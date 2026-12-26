@@ -5,6 +5,33 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-26
+
+### Added
+- **Self-Emitted C11 Bootstrap Snapshot (`core/stage0/bitmunk_stage0.c`)**:
+  - Replaced the retired Rust seed compiler in `core/stage0/` with a checked-in, self-emitted strict C11 snapshot compiled directly with `clang`/`gcc -std=c11 -O2` against `lib/libbitmunk_core.a` (zero Rust compiler source left in `core/stage0/`; genesis seed remains preserved in git history up to `v0.3.0`).
+  - Added `make promote-stage0` to promote `core/stage0/bitmunk_stage0.c` atomically only after verifying `Stage 1 -> Stage 2 == Stage 3` fixed-point equivalence, inline compiler tests, and a clean smoke check of the newly built `bin/bitmunk-stage0`.
+- **Read-Only `let`-Captured Closures in `http.serve`**:
+  - `http.serve(host, port, handler)` now accepts explicit `fn(req: HttpRequest) -> HttpResponse { ... }` closures in addition to named top-level functions.
+  - Statically rejects outer mutable `var` and builder (`StrBuf`/`ByteBuf`) captures (`E_IMMUTABLE_BINDING`), passes a heap-allocated env struct via `bm_http_serve`'s `void* user_ctx` (freed on bind failure), and retains `HttpResponse.{headers,body}` across concurrent requests.
+- **Structural `==`, `!=`, and `assert_eq` Equality**:
+  - Enabled structural equality on `Option<T>`, `Result<T, E>`, `struct`, payload and recursive `enum`, `List<T>`, `Set<K>`, and `Map<K, V>`.
+  - Statically rejects `Secret<T>` (direct or transitive) with `E_SECRET_LEAK` and non-equatable opaque types (`Fn`, `Json`, `Interp`, `StrBuf`, `ByteBuf`, `Decision`) with `E_TYPE_MISMATCH`.
+- **Generic `Map<K, V>` and `Set<K>` Keys (`BmKeyOps` & `*_typed` C ABI)**:
+  - Added `BmKeyOps`, `bm_bytes_hash`, scale-invariant `bm_dec_hash`, `bm_uuid_hash`, and `bm_map_*_typed` / `bm_set_*_typed` in `bitmunk_core.h` and `bm-core` (keeping `BmStr` maps/sets on the existing fast path).
+  - Supports `Int`, `Score<MIN, MAX>`, `Uuid`, `Decimal`, `Bool`, `Char`, `Byte`, `Duration`, `Instant`, `Unit`, `Bytes`, and equatable `struct`/`enum`/`Option`/`Result`/`Untrusted` keys, with `Map.keys() -> List<K>`.
+  - Statically rejects `Float` (NaN != NaN) and unsupported key types (`List`/`Map`/`Set`/`Fn`/`Json`/`Interp`/`StrBuf`/`ByteBuf`) with `E_TYPE_MISMATCH`, `Secret<T>` keys with `E_SECRET_LEAK`, and `Json.decode_validated<T>` when `T` transitively contains non-`Str`-keyed `Map<K, V>`.
+
+### Changed
+- **Shrank Bootstrap C11 Snapshot (~54%)**: Gated reflection metadata emission on `uses_ai` and omitted per-site liveness counter tables when liveness instrumentation is disabled (`--no-liveness`), shrinking `core/stage0/bitmunk_stage0.c` from ~7.55 MB to ~3.4 MB.
+- **Bundled Package Bump**: Bumped `packages/bm_web_kit` to `0.4.1` (`X-Powered-By: Bitmunk/0.4.0`).
+
+### Fixed
+- **True Copy-on-Write Value Isolation (`List`, `Map`, `Set`)**: Added `ec_cow_retain` to emit `bm_list_retain` / `bm_map_retain` / `bm_set_retain` when aliasing existing collection bindings, fields, or elements across `let`, `var`, assignments, struct literals, and list literals, preventing in-place mutation of shared snapshots.
+- **Value-Position `match` Arm Type Compatibility**: Enforced arm-to-arm compatibility across all value-position multi-arm and nested `match` expressions (statement-position `match ... { ... };` continues to allow heterogeneous arm types).
+- **Generic Collection Wrapper Registration**: Registered `Map<K, V>` (including `Option<V>`), `Set<K>`, and `List<T>` (including `Option<T>`) during wrapper collection so `map.get(...)` works even without explicit `Option<V>` annotations.
+- **Cycle-Safe Type Graph Traversal**: Replaced depth-bounded recursion in `typecheck_eq.bm` and `emit_c_eq.bm` with `Set<Str>`-backed iterative BFS to prevent exponential blowup on mutually recursive AST/domain types.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

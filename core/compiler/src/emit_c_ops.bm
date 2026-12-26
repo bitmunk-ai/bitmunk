@@ -3,6 +3,7 @@ module bitmunk.emit_c_ops uses {}
 import ast
 import emit_c_types
 import emit_c_ctx
+import emit_c_eq
 
 @intent("Return peeled primitive/user type name for TyNamed, or empty string otherwise")
 fn eco_named(tab: SymTab, ty: BmType) -> Str {
@@ -64,7 +65,7 @@ fn eco_emit_float_binop(ce: CEmit, op: Str, l: Str, r: Str) -> EVal {
     return EVal { ce: ce, code: "((" + l + ") " + op + " (" + r + "))", ty: rt };
 }
 
-@intent("Emit C11 binary operator for Int, Float, Decimal, Str, Bool, Uuid, Bytes, Duration, Char, Enum")
+@intent("Emit C11 binary operator for scalars, wrappers, structs, enums, and collections")
 pub fn ec_emit_binop(ce: CEmit, op: Str, lv: EVal, rv: EVal) -> EVal {
     let bool_ty: BmType = .TyNamed("Bool");
     let ln = eco_named(ce.tab, lv.ty);
@@ -76,20 +77,13 @@ pub fn ec_emit_binop(ce: CEmit, op: Str, lv: EVal, rv: EVal) -> EVal {
         if op == "<" || op == "<=" || op == ">" || op == ">=" { return eco_emit_str_cmp(ce, op, lv.code, rv.code); }
         return EVal { ce: ce, code: "bm_str_eq(" + lv.code + ", " + rv.code + ")", ty: bool_ty };
     }
+    if op == "==" || op == "!=" {
+        let eq_ty = match ec_peel_alias(ce.tab, lv.ty) { .TyUnit => rv.ty, _ => lv.ty };
+        let eqc = ec_eq_expr(ce.tab, eq_ty, lv.code, rv.code);
+        return EVal { ce: ce, code: if op == "!=" { "(!" + eqc + ")" } else { eqc }, ty: bool_ty };
+    }
     if ln == "Decimal" || rn == "Decimal" { return eco_emit_dec_binop(ce, op, lv.code, rv.code); }
-    if ln == "Uuid" || rn == "Uuid" {
-        let code = match op == "!=" { true => "(!bm_uuid_eq(" + lv.code + ", " + rv.code + "))", false => "bm_uuid_eq(" + lv.code + ", " + rv.code + ")" };
-        return EVal { ce: ce, code: code, ty: bool_ty };
-    }
-    if ln == "Bytes" || rn == "Bytes" {
-        let code = match op == "!=" { true => "(!bm_bytes_eq(" + lv.code + ", " + rv.code + "))", false => "bm_bytes_eq(" + lv.code + ", " + rv.code + ")" };
-        return EVal { ce: ce, code: code, ty: bool_ty };
-    }
     if ln == "Duration" || rn == "Duration" { return eco_emit_dur_binop(ce, op, lv.code, rv.code); }
-    if ln != "" && ec_is_enum_name(ce.tab, ln) {
-        let cmp = match op == "!=" { true => "!=", false => "==" };
-        return EVal { ce: ce, code: "((" + lv.code + ").tag " + cmp + " (" + rv.code + ").tag)", ty: bool_ty };
-    }
     if ln == "Float" || rn == "Float" {
         return eco_emit_float_binop(ce, op, lv.code, rv.code);
     }
@@ -217,14 +211,8 @@ pub fn ec_emit_str_concat_vals(ce_in: CEmit, parts: List<BmExpr>, evals: List<EV
 @intent("Emit type-aware C11 assert_eq check for tests and runtime assertions")
 pub fn ec_emit_assert_eq(ce: CEmit, lv: EVal, rv: EVal, line: Int) -> EVal {
     let afn = match ce.in_test { true => "__bm_test_assert", false => "bm_assert" };
-    let ln = eco_named(ce.tab, lv.ty);
-    var cond = "((" + lv.code + ") == (" + rv.code + "))";
-    if ln == "Str" { cond = "bm_str_eq(" + lv.code + ", " + rv.code + ")"; }
-    else if ln == "Decimal" { cond = "bm_dec_eq(" + lv.code + ", " + rv.code + ")"; }
-    else if ln == "Uuid" { cond = "bm_uuid_eq(" + lv.code + ", " + rv.code + ")"; }
-    else if ln == "Bytes" { cond = "bm_bytes_eq(" + lv.code + ", " + rv.code + ")"; }
-    else if ln == "Duration" { cond = "((" + lv.code + ").nanos == (" + rv.code + ").nanos)"; }
-    else if ln != "" && ec_is_enum_name(ce.tab, ln) { cond = "((" + lv.code + ").tag == (" + rv.code + ").tag)"; }
+    let eq_ty = match ec_peel_alias(ce.tab, lv.ty) { .TyUnit => rv.ty, _ => lv.ty };
+    let cond = ec_eq_expr(ce.tab, eq_ty, lv.code, rv.code);
     ce.sb.push("    " + afn + "(" + cond + ", \"assert_eq failed\", " + ec_c_str(ce.cur_file) + ", " + Str.from_int(line) + ");\n");
     return EVal { ce: ce, code: "BM_UNIT", ty: .TyUnit };
 }

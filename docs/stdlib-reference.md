@@ -1,6 +1,6 @@
 # Bitmunk Standard Library & Runtime Reference
 
-This reference documents every callable global builtin, namespace function, instance method, and built-in wrapper exposed by the self-hosted Bitmunk compiler (`bin/bitmunk`, v0.3.0) and its native runtime archives (`libbitmunk_core.a`, `libbitmunk_rt.a`, `libbitmunk_ai.a`).
+This reference documents every callable global builtin, namespace function, instance method, and built-in wrapper exposed by the self-hosted Bitmunk compiler (`bin/bitmunk`, v0.4.0) and its native runtime archives (`libbitmunk_core.a`, `libbitmunk_rt.a`, `libbitmunk_ai.a`).
 
 > **Archive boundary:** `io`, `env`, `fs`, `proc`, `crypto`, `cache`, `Json`, `JsonKind`, `Str`, `StrBuf`, `Bytes`, `ByteBuf`, `List`, `Map`, `Set`, `Decimal`, `Uuid`, `Duration`, `Instant`, `Option`, `Result`, `Untrusted`, `Secret`, `Interp`, `HttpRequest`, and `HttpResponse` live in slim **`libbitmunk_core.a`** (linked by default). Only `http.{get,post_json,request,serve}` and structured concurrency (`par`, `par_map`, `race`) require **`libbitmunk_rt.a`**. AI operators (`decide<T>`, `answer<T>`) require **`libbitmunk_ai.a`**.
 
@@ -111,7 +111,7 @@ http.serve(host: Str, port: Int, handler_fn) -> Result<Unit, Str>
 ```
 
 **Strict contract:**
-- `handler_fn` **must be a named top-level function** with exact signature `fn(req: HttpRequest) -> HttpResponse` referenced by identifier (`handle` or `mod.handle`). **Closures are NOT accepted.**
+- `handler_fn` accepts either a **named top-level function** (`handle` or `mod.handle`) or an **inline closure** `fn(req: HttpRequest) -> HttpResponse { ... }` that captures only read-only outer `let` bindings (mutable `var` and `StrBuf`/`ByteBuf` captures are rejected with `E_IMMUTABLE_BINDING`). Closure environments are heap-allocated into `bm_http_serve`'s `void* user_ctx` (freed on bind failure), and returned `HttpResponse.{headers,body}` are retained across requests.
 - **Request fields passed to `handler_fn`:**
   - `req.method: Str` — uppercase HTTP method (`"GET"`, `"POST"`, `"HEAD"`, etc.).
   - `req.path: Str` — request target **including `?query` string** (e.g., `"/tickets?status=open"`).
@@ -329,9 +329,9 @@ Appendable via `let`:
 
 ---
 
-## 10. Collections: `List<T>`, `Map<Str, V>`, `Set<Str>`
+## 10. Collections: `List<T>`, `Map<K, V>`, `Set<K>`
 
-All collections use Copy-on-Write (CoW) semantics; `Map` and `Set` preserve insertion order. **Explicit `<...>` type arguments are mandatory** on `List.new<T>()`, `Map.new<Str, V>()`, and `Set.new<Str>()` (bare calls fail `E_TYPE_MISMATCH`).
+All collections use true Copy-on-Write (CoW) value semantics (aliasing bindings, assignments, struct literals, and list literals retain via `bm_{list,map,set}_retain`); `Map` and `Set` preserve insertion order. **Explicit `<...>` type arguments are mandatory** on `List.new<T>()`, `Map.new<K, V>()`, and `Set.new<K>()` (bare calls fail `E_TYPE_MISMATCH`).
 
 ### `List<T>` (0-indexed)
 
@@ -350,28 +350,32 @@ All collections use Copy-on-Write (CoW) semantics; `Map` and `Set` preserve inse
 
 > Not implemented on `List<T>`: `.pop()`, `.remove()`, `.contains()`, `.slice()`, `.clear()`.
 
-### `Map<Str, V>` (`Str` Keys Only)
+### `Map<K, V>` (Generic Hashable Keys)
+
+Valid `K` types: `Str`, `Bytes`, `Int`, `Score<MIN, MAX>`, `Decimal` (scale-invariant hashing), `Uuid`, `Bool`, `Byte`, `Char`, `Duration`, `Instant`, `Unit`, and equatable `struct`/`enum`/`Option`/`Result`/`Untrusted`. `Float` and unsupported container/opaque types fail `E_TYPE_MISMATCH`; `Secret<T>` fails `E_SECRET_LEAK`. `Json.decode_validated<T>` rejects `T` transitively containing non-`Str`-keyed `Map<K, V>`. `Str`-keyed maps stay on the fast `BmStr` path; non-`Str` keys dispatch via `BmKeyOps`.
 
 | Call | Signature | Notes |
 | --- | --- | --- |
-| `Map.new<Str, V>()` | `Map.new<Str, V>() -> Map<Str, V>` | Keys are hardcoded to `Str` in the runtime. |
+| `Map.new<K, V>()` | `Map.new<K, V>() -> Map<K, V>` | Creates insertion-ordered CoW map. |
 | `.len()` | `m.len() -> Int` | Entry count. |
-| `.contains(k)` | `m.contains(k: Str) -> Bool` | Key membership check. |
-| `.insert(k, v)` | `m.insert(k: Str, v: V) -> Unit` | Inserts or overwrites `k` (requires `var m`). |
-| `.get(k)` | `m.get(k: Str) -> Option<V>` | Returns `.Some(v)` or `.None`. |
-| `.keys()` | `m.keys() -> List<Str>` | Returns insertion-ordered keys list. |
-| `.remove(k)` | `m.remove(k: Str) -> Bool` | CoW-safe removal with rehash; returns `true` if `k` existed (requires `var m`). |
+| `.contains(k)` | `m.contains(k: K) -> Bool` | Key membership check. |
+| `.insert(k, v)` | `m.insert(k: K, v: V) -> Unit` | Inserts or overwrites `k` (requires `var m`). |
+| `.get(k)` | `m.get(k: K) -> Option<V>` | Returns `.Some(v)` or `.None`. |
+| `.keys()` | `m.keys() -> List<K>` | Returns insertion-ordered keys list. |
+| `.remove(k)` | `m.remove(k: K) -> Bool` | CoW-safe removal with rehash; returns `true` if `k` existed (requires `var m`). |
 
 > Not implemented on `Map`: `.is_empty()`, direct `for` iteration (use `m.keys()`).
 
-### `Set<Str>` (`Str` Items Only)
+### `Set<K>` (Generic Hashable Elements)
+
+Accepts the same keyable `K` types as `Map<K, V>`.
 
 | Call | Signature | Notes |
 | --- | --- | --- |
-| `Set.new<Str>()` | `Set.new<Str>() -> Set<Str>` | Items are hardcoded to `Str` in the runtime. |
+| `Set.new<K>()` | `Set.new<K>() -> Set<K>` | Creates insertion-ordered CoW set. |
 | `.len()` | `s.len() -> Int` | Member count. |
-| `.contains(x)` | `s.contains(x: Str) -> Bool` | Membership test. |
-| `.insert(x)` | `s.insert(x: Str) -> Unit` | Inserts `x` (requires `var s`). |
+| `.contains(x)` | `s.contains(x: K) -> Bool` | Membership test. |
+| `.insert(x)` | `s.insert(x: K) -> Unit` | Inserts `x` (requires `var s`). |
 
 > Not implemented on `Set`: `.is_empty()`, `.remove()`, iteration.
 
@@ -421,7 +425,7 @@ Lives in `libbitmunk_core.a` (used by `bm_web_kit.store`, `bm_web_kit.auth.rate_
 | `.is_ok()` / `.is_err()` | `Result<T, E> -> Bool` | Pure (allowed in contracts/`where`). |
 | `.unwrap_or(def)` | `Option<T> -> T` / `Result<T, E> -> T` | Returns inner value or `def`. |
 
-> **No `==` or `!=` on `Option<T>` / `Result<T, E>`:** Equality comparisons on `Option` or `Result` are rejected at compile time. Use `match`, `.is_some()`, `.is_none()`, `.is_ok()`, or `.is_err()`.
+> **Structural `==` / `!=` / `assert_eq`:** Equality works across `Option<T>`, `Result<T, E>`, `struct`, payload/recursive `enum`, `List<T>`, `Set<K>`, and `Map<K, V>` when payload types are equatable and contain no `Secret<T>` (direct or transitive `Secret<T>` fails `E_SECRET_LEAK`; opaque handles fail `E_TYPE_MISMATCH`).
 
 ---
 

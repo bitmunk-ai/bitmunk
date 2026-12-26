@@ -1,6 +1,6 @@
 ---
 name: bitmunk-lang
-description: Write, check, build, package, deploy, and maintain Bitmunk (.bm) programs with its LL(1) grammar, 10 anti-pitfall compiler rules, 7-pillar data types and where refinements, stdlib and typed http.serve (HttpRequest/HttpResponse) quick reference, Json.schema<T>() and Bitmunk Typed RPC (bm_web_kit v0.4.0), Secret<T> credential hygiene, first-party AI primitives (decide<T>, answer<T>), colorless M:N structured concurrency (par, par_map, race), Acorn package manager, bmdock FROM scratch OCI container packaging, @verified proofs, and LLM JSON maintenance commands.
+description: Write, check, build, package, deploy, and maintain Bitmunk (.bm) programs with its LL(1) grammar, 10 anti-pitfall compiler rules, 7-pillar data types and where refinements, stdlib and typed http.serve (HttpRequest/HttpResponse, named fn or read-only let-captured closure) quick reference, structural equality, generic Map<K, V>/Set<K>, Json.schema<T>() and Bitmunk Typed RPC (bm_web_kit v0.4.1), Secret<T> credential hygiene, first-party AI primitives (decide<T>, answer<T>), colorless M:N structured concurrency (par, par_map, race), Acorn package manager, bmdock FROM scratch OCI container packaging, @verified proofs, and LLM JSON maintenance commands.
 ---
 
 # Bitmunk (`.bm`) Language & Tooling
@@ -20,7 +20,7 @@ Install Bitmunk yourself — do **not** ask the user to run installation command
    curl -fsSL https://github.com/nethunter/bitmunk/releases/latest/download/install.sh | sh
    export PATH="$HOME/.bitmunk/bin:$PATH"
    ```
-   (Pin version or directory via `curl -fsSL ... | BITMUNK_VERSION=v0.3.0 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`.)
+   (Pin version or directory via `curl -fsSL ... | BITMUNK_VERSION=v0.4.0 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`.)
 3. Fallback (if prebuilt binaries are unavailable for the current platform or you need to build from source):
    ```sh
    git clone https://github.com/nethunter/bitmunk && cd bitmunk && make bootstrap && make runtime-musl tools
@@ -104,7 +104,7 @@ test "double_val computes twice input" {
   }
   ```
 - **Strings & interpolation**: `f"hello {x}"` returns `Str` (auto-formatting scalars and JSON-serializing `struct`/`enum`). `sql"..."` and `html"..."` return `Interp` (`.render()`, `.tag`, `.parts()`, `.args()`, `.is_arg_tainted(i)`). `html"..."` auto-escapes HTML entities on `.render()` and `f"{html_interp}"`.
-- **Collections & wrappers**: `List<T>` (0-indexed), `Map<Str, V>` (`Str` keys only — explicit `Map.new<Str, V>()` required), `Set<Str>` (`Str` items only — explicit `Set.new<Str>()` required), `StrBuf`, `ByteBuf`, `Option<T>`, `Result<T, E>` (bare or `.Ok`/`.Err`/`.Some`/`.None`; use `.Ok()` / `Ok()` / `.Ok` for `Result<Unit, E>`; **no `==`/`!=` on `Option`/`Result`** — use `match`, `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()`, `.unwrap_or(def)`), `Decision<T>`, `Untrusted<T>`, `Secret<T>`, `Score<MIN, MAX>`, `Json`, `JsonKind`, `Interp`, `HttpRequest`, `HttpResponse`. No positional tuples — use named `struct` types.
+- **Collections & wrappers**: `List<T>` (0-indexed), `Map<K, V>` (explicit `Map.new<K, V>()` required; `Str`, `Bytes`, `Int`, `Score<MIN, MAX>`, `Decimal`, `Uuid`, `Bool`, `Byte`, `Char`, `Duration`, `Instant`, `Unit`, and equatable `struct`/`enum`/`Option`/`Result`/`Untrusted` keys; rejects `Float`/`Secret<T>`), `Set<K>` (explicit `Set.new<K>()` required), `StrBuf`, `ByteBuf`, `Option<T>`, `Result<T, E>` (bare or `.Ok`/`.Err`/`.Some`/`.None`; use `.Ok()` / `Ok()` / `.Ok` for `Result<Unit, E>`; structural `==`/`!=`/`assert_eq` work across `Option`, `Result`, `struct`, payload/recursive `enum`, `List`, `Set`, and `Map` when free of `Secret<T>` and opaque types; plus `match`, `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()`, `.unwrap_or(def)`), `Decision<T>`, `Untrusted<T>`, `Secret<T>`, `Score<MIN, MAX>`, `Json`, `JsonKind`, `Interp`, `HttpRequest`, `HttpResponse`. No positional tuples — use named `struct` types.
 - **Contracts & cleanup**: `requires <pure_expr>`, `ensures <pure_expr>` (using `result`), and LIFO `defer { ... }` blocks executed on `return`, `yield`, `?`, `break`, `continue`, and scope exit.
 - **Generics**: Static monomorphization via `struct Pair<A, B>` and `fn id<T>(x: T) -> T` (no `trait`/`impl`/`extern`).
 
@@ -119,11 +119,11 @@ Full signatures, return/error types, and rejected API table live in **[`docs/std
 - **`crypto`**: `crypto.sha256_hex(Str|Bytes) -> Str`, `crypto.hmac_sha256_hex(Bytes, Bytes) -> Str` *(both `Bytes`!)*, `crypto.argon2_hash(s) -> Result<Str, Str>`, `crypto.argon2_verify(pwd, hash) -> Bool` *(returns `Bool`, not `Result`)*.
 - **`cache` (`uses { cache }`; `E_SECRET_LEAK` on `Secret<T>`)**: `cache.get(tbl, k)`, `cache.contains(tbl, k)`, `cache.len(tbl)`, `cache.version(tbl)`, `cache.put(tbl, k, v)`, `cache.put_scored(tbl, k, score, v)`, `cache.put_if_absent(tbl, k, v)`, `cache.put_scored_if_absent(tbl, k, score, v)`, `cache.remove(tbl, k)`, `cache.clear(tbl)`, `cache.values(tbl)`, `cache.keys(tbl)`, `cache.lock_key(tbl, k) -> Int`, `cache.unlock_key(tok)`.
 - **`Instant` (`uses { clock }`) / `Uuid`**: `Instant.now()`, `.elapsed_ms()`, `Instant.unix_ms() -> Int`, `Instant.unix_sec() -> Int`. `Uuid.v4() -> Uuid` (`uses { rand }`), `Uuid.parse(s)`.
-- **`Json` & `JsonKind`**: `Json.schema<T>() -> Str`, `Json.decode_validated<T>(raw)`, `Json.parse(s)`, `Json.stringify(j)`; methods `.get_field(k)`, `.at(i)`, `.as_str()`, `.as_int()`, `.as_float()`, `.as_bool()`, `.len()`, `.kind() -> JsonKind` (`.Null`/`.Bool`/`.Int`/`.Float`/`.Str`/`.Array`/`.Object`), `.stringify()`, `.obj_keys()`. Serialize structs via `f"{dto}"` *(no `Json.encode`, no static `Json.obj_keys`, no lowercase `json.*`)*.
+- **`Json` & `JsonKind`**: `Json.schema<T>() -> Str`, `Json.decode_validated<T>(raw)`, `Json.parse(s)`, `Json.stringify(j)`; methods `.get_field(k)`, `.at(i)`, `.as_str()`, `.as_int()`, `.as_float()`, `.as_bool()`, `.len()`, `.kind() -> JsonKind` (`.Null`/`.Bool`/`.Int`/`.Float`/`.Str`/`.Array`/`.Object`), `.stringify()`, `.obj_keys()`. Serialize structs via `f"{dto}"` *(no `Json.encode`, no static `Json.obj_keys`, no lowercase `json.*`; `decode_validated` requires `Str` keys on `Map<K, V>`)*.
 - **`Str` / `StrBuf` / `Bytes` / `ByteBuf`**: `Str.from_{int,bool,float,decimal,uuid,codepoint}`, `.len()`, `.is_empty()`, `.trim()`, `.to_lower()`, `.to_upper()`, `.replace(needle, repl)`, `.split(sep)`, `.find(sub) -> Option<Int>`, `.contains()`, `.starts_with()`, `.ends_with()`, `.slice(s, e)`, `.char_at(i)`, `.byte_at(i) -> Option<Int>`, `.find_byte(byte, start) -> Option<Int>`, `.hash()`, `.html_escape()`, `.json_escape()`, `.json_quote()`, `.parse_int()`, `.parse_float()`. `StrBuf.new()`, `.push(s)`, `.push_html(s)`, `.push_json(s)`, `.finish()` *(no `.push_str`, no `.len()`)*. `Bytes.from_str(s)`, `Bytes.gzip(b)` *(no instance `b.gzip()`)*, `Bytes.concat(a, b)`, `.byte_at(i) -> Option<Int>`, `.find_byte(byte, start) -> Option<Int>`, `.slice(s, e)`, `.to_str()`. `ByteBuf.new()`, `.push_byte(b)`, `.push_bytes(bs)`, `.push_str(s)`, `.push_zeros(n)`, `.finish()`.
-- **`List` / `Map` / `Set`**: `List.new<T>()`, `.len()`, `.is_empty()`, `.push(x)`, `.set(i, v)`, `.sort()`, `.extend(other)`, `.get(i)`. `Map.new<Str, V>()`, `.len()`, `.contains(k)`, `.insert(k, v)`, `.get(k)`, `.keys() -> List<Str>`, `.remove(k) -> Bool`. `Set.new<Str>()`, `.len()`, `.contains(x)`, `.insert(x)`.
+- **`List` / `Map` / `Set`**: `List.new<T>()`, `.len()`, `.is_empty()`, `.push(x)`, `.set(i, v)`, `.sort()`, `.extend(other)`, `.get(i)`. `Map.new<K, V>()`, `.len()`, `.contains(k)`, `.insert(k, v)`, `.get(k)`, `.keys() -> List<K>`, `.remove(k) -> Bool`. `Set.new<K>()`, `.len()`, `.contains(x)`, `.insert(x)`.
 - **`http` client (`uses { net }`)**: `http.get(url) -> Result<HttpResponse, Str>`, `http.post_json(url, body[, headers_map]) -> Result<HttpResponse, Str>`, `http.request(method, url, headers_map, body_bytes) -> Result<HttpResponse, Str>`.
-- **`http.serve(host, port, handler_fn) -> Result<Unit, Str>` (`uses { net }`)**: `handler_fn` MUST be a **named top-level fn** `fn(req: HttpRequest) -> HttpResponse` (no closures). `HttpRequest` has `{ method: Str, path: Str, headers: Map<Str, Untrusted<Str>>, body: Untrusted<Str> }`; `HttpResponse` has `{ status: Int, headers: Map<Str, Str>, body: Str }`. Ambient `http.{req_header,req_headers,set_test_headers,clear_test_headers}` were removed — construct test requests with `http_test_req` / `http_test_req_hdrs`.
+- **`http.serve(host, port, handler) -> Result<Unit, Str>` (`uses { net }`)**: `handler` accepts a **named top-level fn** OR a **closure** `fn(req: HttpRequest) -> HttpResponse { ... }` capturing only read-only outer `let` bindings (`E_IMMUTABLE_BINDING` rejects `var`/`StrBuf`/`ByteBuf` captures). `HttpRequest` has `{ method: Str, path: Str, headers: Map<Str, Untrusted<Str>>, body: Untrusted<Str> }`; `HttpResponse` has `{ status: Int, headers: Map<Str, Str>, body: Str }`. Ambient `http.{req_header,req_headers,set_test_headers,clear_test_headers}` were removed — construct test requests with `http_test_req` / `http_test_req_hdrs`.
 - **Canonical wrappers**: `Untrusted.new(x)` + `Untrusted.validate(u[, pred])`, `Secret.new(x)` + `Secret.expose(s, fn(raw: T) -> R { ... })`, `Interp.tag` *(no `Untrusted.wrap`, `u.validate`, `s.expose`, `Interp.tag_name()`, or lowercase `untrusted`/`secret`)*.
 
 ## 3. First-Party AI Primitives: `decide<T>` vs `answer<T>`
@@ -198,7 +198,7 @@ Native manifest syntax (no prose comments allowed). Both `acorn.bm` and `acorn.l
 ```bm
 Package {
     name: "web_primitives_poc",
-    version: "0.3.0",
+    version: "0.4.0",
     ai_profile: "none",
     arch: Arch {
         max_file_lines: 500,
@@ -214,7 +214,7 @@ Package {
 
 Commands (standalone `acorn` binary built from `core/acorn/`):
 - `acorn templates [--json]` — list all 11 templates (`cli`, `lib`, `web`, `ai-agent`, `macos-ui`, `android-app`, `ffi-binding`, plus vibe quick-starts `tracker`, `crm`, `saas`, `game`)
-- `acorn new <dir> [-t/--template <id>] [--lib]` — scaffold a package (`tracker`/`crm`/`saas`/`game` auto-import bundled `bm_web_kit` v0.4.0 + `bm_json` v0.1.1 with real Merkle lockfiles, Typed RPC, `BM_DRY_RUN=1`, and inline tests)
+- `acorn new <dir> [-t/--template <id>] [--lib]` — scaffold a package (`tracker`/`crm`/`saas`/`game` auto-import bundled `bm_web_kit` v0.4.1 + `bm_json` v0.1.1 with real Merkle lockfiles, Typed RPC, `BM_DRY_RUN=1`, and inline tests)
 - `acorn init [dir] [-t/--template <id>] [--lib]` — initialize Acorn in an existing directory without clobbering files
 - `acorn add <name> [--path <dir>] [--store] [--version <v>] --allow-uses <caps>` — add a dependency (`acorn add <bundled_pkg>` auto-resolves bundled packages like `bm_web_kit`/`bm_json`/`bm_base64`/`bm_nb3`/`bm_odm` into `~/.acorn/store/v1/<sha256>` without `--path`)
 - `acorn install [dir]` — verify local store and lockfile entries
@@ -261,9 +261,9 @@ When authoring or modifying `@verified` pure logic (see `docs/THREAT_MODEL.md` a
    - Optionally inspect independently: `bitmunk-core check audit.bmcert --json` / `bitmunk-core show audit.bmcert --symbol <mod::fn> --json`.
    - Run **mutation testing**: temporarily break a `@verified` body or tighten a postcondition, confirm `bitmunk check <path> --no-cache --json` fails with exit `1` (`E_VERIFICATION_FAILED`), then revert and re-verify `bitmunk test <path> --json`.
 
-## 7. Generic Web Primitives & `bm_web_kit` v0.4.0
+## 7. Generic Web Primitives & `bm_web_kit` v0.4.1
 
-`bm_web_kit` v0.4.0 (`allow_uses: ["cache", "crypto", "fs", "secret.expose"]`) provides 12 modules: `sql`, `html`, `security`, `url`, `http`, `ui`, `client`, `store`, `auth`, `rpc`, `components`, `game`.
+`bm_web_kit` v0.4.1 (`allow_uses: ["cache", "crypto", "fs", "secret.expose"]`) provides 12 modules: `sql`, `html`, `security`, `url`, `http`, `ui`, `client`, `store`, `auth`, `rpc`, `components`, `game`.
 
 - **Zero-macro DTO reflection**: Compile-time `BmTypeInfo` metadata enables `Json.decode_validated<T>(raw)`, `f"{dto}"` JSON serialization, and `Json.schema<T>() -> Str` emission with `where` enforcement.
 - **Tagged safe interpolation**: `sql"SELECT * FROM orders WHERE id = {id}"` and `html"<h1>Hello {name}</h1>"` produce `Interp` (`.render()`, `.tag`, `.parts()`, `.args()`, `.is_arg_tainted(i)`). `html"..."` auto-escapes HTML entities on `.render()` and `f"{html_interp}"`. Bitmunk has no built-in SQL driver; pass `sql"..."` parts and bound args to your own DB adapter.

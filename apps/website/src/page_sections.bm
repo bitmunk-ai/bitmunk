@@ -127,7 +127,7 @@ pub fn architecture_section_html() -> Str {
         + "[stage 1 -> 2] emitted native ELF bin/bitmunk\n"
         + "[stage 2 == 3] SHA-256 fixed point verified (byte-identical)\n\n"
         + "{\"ok\":true,\"trust\":{\"clean\":true,\"holes\":0,\"cached_certs\":0,\"core_kernel_present\":true}}\n\n"
-        + "$ bitmunk build apps/website --release --static --docker -t ghcr.io/nethunter/bitmunk-site:v0.3.0\n"
+        + "$ bitmunk build apps/website --release --static --docker -t ghcr.io/nethunter/bitmunk-site:v0.4.0\n"
         + "[bmdock] ELF static musl verified (zero PT_INTERP)\n"
         + "[bmdock] packed FROM scratch OCI image: ~3.5 MB (0 OS packages)";
     let parts: List<Str> = [

@@ -1,27 +1,34 @@
-# `stage0/` — Frozen Minimal Bootstrap Seed Compiler
+# `core/stage0/` — Checked-In Self-Emitted C11 Bootstrap Snapshot
 
-`bitmunk-stage0` is a **frozen, zero-dependency, bootstrap-only seed compiler** written in plain Rust (`std` only).
+`core/stage0/bitmunk_stage0.c` is a **checked-in, deterministic, self-emitted strict C11 snapshot** of the self-hosted Bitmunk compiler (`core/compiler/`, built with `--release --no-liveness --skip-tests`).
 
-Its **sole purpose** is to compile the self-hosted Bitmunk compiler (`src/*.bm`) into `bitmunk-stage1` during initial bootstrapping (`scripts/bootstrap.sh`: `Stage 0 -> Stage 1 -> Stage 2 == Stage 3`).
+Its **sole purpose** is to bootstrap `bin/bitmunk` on a fresh checkout (`scripts/bootstrap.sh`: compile `bitmunk_stage0.c` -> `bin/bitmunk-stage0`, then `Stage 0 -> Stage 1 -> Stage 2 == Stage 3` fixed-point verification) **without maintaining a duplicate lexer, parser, or code generator in Rust**.
 
-## Freeze Policy
+## Building `bin/bitmunk-stage0`
 
-- **Do NOT add new Bitmunk language features, semantic lints, AI primitives, concurrency, JSON codecs, container tooling, or Acorn package-manager commands here.**
-- Implement all language, compiler, CLI, and Acorn features once in `src/` (and C-ABI primitives in `runtime/`).
-- `src/*.bm` itself MUST stay within the minimal bootstrap subset supported by `bitmunk-stage0` (even as `src/` compiles the full Bitmunk language for user programs).
-
-## Supported CLI
-
-```text
-bitmunk-stage0 build <dir-or-file> [-o <output>] [--emit-c <path>]
-bitmunk-stage0 --version | -V | version
+```bash
+make stage0
 ```
 
-`bitmunk-stage0` never links `libbitmunk_ai.a`, skips `test "..." { ... }` blocks (verified by Stage 2 `bin/bitmunk test`), and links only `lib/libbitmunk_rt.a` via `clang -std=c11 -O2`.
+This compiles `core/stage0/bitmunk_stage0.c` directly with `${CC:-clang} -std=c11 -O2` against `lib/libbitmunk_core.a` (zero Tokio/Reqwest/HTTP/AI symbols).
 
-## Bootstrap Subset Supported for `src/*.bm`
+## Refreshing the Snapshot (`make promote-stage0`)
 
-- **Declarations**: `module ... uses { ... }`, single-segment `import <mod>`, non-generic `struct`, non-generic `enum` (unit + tuple variants with auto-ARC boxing for recursive enums), non-generic `fn`, `@...` attributes (skipped), `test "..." { ... }` blocks (skipped).
-- **Types**: `Int`, `Bool`, `Str`, `StrBuf`, `Unit` (implicit), `List<T>`, `Option<T>`, `Result<T, E>`, user structs & enums.
-- **Statements & Expressions**: `let x [: T] = expr;`, `var x [: T] = expr;`, `let _ = expr;`, `x = expr;`, `x.f = expr;`, `return [expr];`, `while`, `break`, `continue`, `if`/`else if`/`else`, `match` (`_`, literals, `.V`, `E.V`, `.V(...)`, `E.V(...)`, `Ok`/`Err`/`Some`/`None`), blocks, literals (`Int`, `Bool`, `Str`), binary ops (`+ - * / % == != < <= > >= && ||`), unary `!` / `-`, struct/list literals (including typed empty `[]`), field access, list indexing, calls & methods.
-- **Runtime / Stdlib**: `println`, `eprintln`, `assert`, `assert_eq`, `Str.{from_int,from_bool,len,contains,starts_with,ends_with,trim,slice}`, `StrBuf.{new,push,push_str,finish}`, `List.{len,push}`, `env.{args,get,cwd}`, `fs.{exists,is_dir,read_dir,read_to_str,write_str,mkdir_all,remove_file,mtime_ms,canonicalize}`, `proc.{run,exec_inherit}`, `crypto.sha256_hex(Str)`.
+**Do NOT edit `core/stage0/bitmunk_stage0.c` by hand.**
+
+To promote a new compiler revision after verifying it passes all tests and reaches a byte-identical fixed point:
+
+```bash
+make promote-stage0
+```
+
+`make promote-stage0` runs:
+1. `bin/bitmunk test core/compiler`
+2. `bin/bitmunk -> p1.c`, `p1 -> p2.c`, `diff -u p1.c p2.c`
+3. `p2 -> bitmunk_stage0.c.tmp` (`--release --no-liveness --skip-tests`)
+4. Compiles `bitmunk_stage0.c.tmp` with `clang -std=c11 -O2` and smoke-tests `--version`
+5. Atomically moves `bitmunk_stage0.c.tmp` into `core/stage0/bitmunk_stage0.c` and installs `bin/bitmunk-stage0`
+
+## Genesis Provenance
+
+Prior to `v0.4.0`, `core/stage0/` held a minimal frozen Rust bootstrap seed compiler (preserved in git history up to tag `v0.3.0`). That genesis seed bootstrapped the self-hosted compiler in `core/compiler/` to a verified fixed point; starting with `v0.4.0`, `core/stage0/bitmunk_stage0.c` replaces it so the repository has a single compiler implementation written in Bitmunk.

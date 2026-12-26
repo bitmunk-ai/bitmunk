@@ -61,13 +61,15 @@ fn ec_json_write_val(sb: StrBuf, st: SymTab, val_c: Str, ty: BmType, depth: Int)
             ec_json_write_val(sb, st, "_je_" + ds, inner, depth + 1);
             sb.push("      } bm_strbuf_push_cstr(_sb, \"]\"); }\n");
         },
-        .TyMap(_, vty) => {
+        .TyMap(kty, vty) => {
+            let is_sk = match ec_peel_alias(st, kty) { .TyNamed(n) => n == "Str", _ => false };
+            if !is_sk { sb.push("    bm_strbuf_push_cstr(_sb, \"{}\");\n"); } else {
             let ect = ec_c_type_st(st, vty); let ez = ec_zero_val_st(st, vty);
             sb.push("    { bm_strbuf_push_cstr(_sb, \"{\"); if (" + val_c + ") { BmList* _mk_" + ds + " = bm_map_keys(" + val_c + "); bm_list_sort_str(&_mk_" + ds + "); uint64_t _mn_" + ds + " = bm_list_len(_mk_" + ds + ");\n");
             sb.push("      for (uint64_t _mi_" + ds + " = 0; _mi_" + ds + " < _mn_" + ds + "; _mi_" + ds + "++) { if (_mi_" + ds + " > 0) bm_strbuf_push_cstr(_sb, \",\");\n");
             sb.push("          BmStr _mkk_" + ds + " = {0}; bm_list_get(_mk_" + ds + ", _mi_" + ds + ", &_mkk_" + ds + "); bm_strbuf_push_json_str(_sb, _mkk_" + ds + "); bm_strbuf_push_cstr(_sb, \":\"); " + ect + " _mv_" + ds + " = " + ez + "; bm_map_get(" + val_c + ", _mkk_" + ds + ", &_mv_" + ds + ");\n");
             ec_json_write_val(sb, st, "_mv_" + ds, vty, depth + 1);
-            sb.push("      } bm_list_release(_mk_" + ds + "); } bm_strbuf_push_cstr(_sb, \"}\"); }\n");
+            sb.push("      } bm_list_release(_mk_" + ds + "); } bm_strbuf_push_cstr(_sb, \"}\"); }\n"); }
         },
         .TyUntrusted(inner) => ec_json_write_val(sb, st, "(" + val_c + ").value", inner, depth + 1),
         .TySecret(_) => sb.push("    bm_strbuf_push_cstr(_sb, \"\\\"[REDACTED]\\\"\");\n"),
@@ -128,27 +130,20 @@ fn ec_json_decode_val(sb: StrBuf, st: SymTab, jvar: Str, dst: Str, ty: BmType, l
             ec_json_decode_val(sb, st, "_ae_" + ds, "_av_" + ds, inner, lbl + "[]", depth + 1);
             sb.push("          bm_list_push(&_al_" + ds + ", &_av_" + ds + ");\n      } (" + dst + ") = _al_" + ds + "; }\n");
         },
-        .TyMap(_, vty) => {
+        .TyMap(kty, vty) => {
+            if !(match ec_peel_alias(st, kty) { .TyNamed(n) => n == "Str", _ => false }) { sb.push("    (void)" + jvar + ";\n"); } else {
             let ect = ec_c_type_st(st, vty); let ez = ec_zero_val_st(st, vty);
             sb.push("    if (!" + jvar + " || bm_json_kind(" + jvar + ") != BM_JSON_OBJECT) { if (_err) *_err = " + ec_bm_str("expected JSON object for " + lbl) + "; return false; }\n");
             sb.push("    { BmList* _ok_" + ds + " = bm_json_obj_keys(" + jvar + "); uint64_t _on_" + ds + " = bm_list_len(_ok_" + ds + "); BmMap* _om_" + ds + " = bm_map_new(sizeof(" + ect + "));\n");
             sb.push("      for (uint64_t _oi_" + ds + " = 0; _oi_" + ds + " < _on_" + ds + "; _oi_" + ds + "++) { BmStr _okk_" + ds + " = {0}; bm_list_get(_ok_" + ds + ", _oi_" + ds + ", &_okk_" + ds + "); const BmJson* _oe_" + ds + " = bm_json_get_field(" + jvar + ", _okk_" + ds + "); " + ect + " _ov_" + ds + " = " + ez + ";\n");
             ec_json_decode_val(sb, st, "_oe_" + ds, "_ov_" + ds, vty, lbl + "{}", depth + 1);
-            sb.push("          bm_map_insert(&_om_" + ds + ", _okk_" + ds + ", &_ov_" + ds + "); } bm_list_release(_ok_" + ds + "); (" + dst + ") = _om_" + ds + "; }\n");
+            sb.push("          bm_map_insert(&_om_" + ds + ", _okk_" + ds + ", &_ov_" + ds + "); } bm_list_release(_ok_" + ds + "); (" + dst + ") = _om_" + ds + "; }\n"); }
         },
-        .TyUntrusted(inner) => {
-            ec_json_decode_val(sb, st, jvar, "(" + dst + ").value", inner, lbl, depth + 1);
-        },
-        .TySecret(inner) => {
-            ec_json_decode_val(sb, st, jvar, "(" + dst + ").value", inner, lbl, depth + 1);
-        },
-        _ => {
-            sb.push("    (void)" + jvar + ";\n");
-        },
+        .TyUntrusted(inner) => { ec_json_decode_val(sb, st, jvar, "(" + dst + ").value", inner, lbl, depth + 1); },
+        .TySecret(inner) => { ec_json_decode_val(sb, st, jvar, "(" + dst + ").value", inner, lbl, depth + 1); },
+        _ => { sb.push("    (void)" + jvar + ";\n"); },
     }
-    if alias_n != "" {
-        sb.push("    if (!" + ec_val_name(alias_n) + "(&(" + dst + "), _err)) return false;\n");
-    }
+    if alias_n != "" { sb.push("    if (!" + ec_val_name(alias_n) + "(&(" + dst + "), _err)) return false;\n"); }
 }
 
 @intent("Return true if a field type can be decoded directly via streaming BmJsonScan")

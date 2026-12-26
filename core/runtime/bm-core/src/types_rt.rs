@@ -920,7 +920,8 @@ pub unsafe extern "C" fn bm_req_headers_set_test(hdrs: *const BmMap) {
         let m = unsafe { &*hdrs };
         let str_sz = std::mem::size_of::<BmStr>();
         if m.val_size == str_sz {
-            for (k, mv) in &m.entries {
+            if let MapStorage::Str(map_entries) = &m.storage {
+                for (k, mv) in map_entries {
                 let vbytes = mv.as_slice(str_sz);
                 let mut s = BmStr::empty();
                 unsafe {
@@ -937,6 +938,7 @@ pub unsafe extern "C" fn bm_req_headers_set_test(hdrs: *const BmMap) {
                 } else {
                     entries.push((lk, vb));
                 }
+            }
             }
         }
     }
@@ -1885,6 +1887,11 @@ pub extern "C" fn bm_bytes_eq(a: BmBytes, b: BmBytes) -> bool {
 }
 
 #[no_mangle]
+pub extern "C" fn bm_bytes_hash(b: BmBytes) -> u64 {
+    fast_hash_bytes(b.as_bytes())
+}
+
+#[no_mangle]
 pub extern "C" fn bm_bytes_len(b: BmBytes) -> u64 {
     if b.ptr.is_null() { 0 } else { b.len }
 }
@@ -2211,6 +2218,17 @@ pub extern "C" fn bm_dec_eq(a: BmDecimal, b: BmDecimal) -> bool {
     a.to_decimal() == b.to_decimal()
 }
 
+#[no_mangle]
+pub extern "C" fn bm_dec_hash(v: BmDecimal) -> u64 {
+    let d = v.to_decimal();
+    let canon = if d.is_zero() {
+        Decimal::ZERO
+    } else {
+        d.normalize()
+    };
+    fast_hash_bytes(&canon.serialize())
+}
+
 // ============================================================================
 // UUID (BmUuid)
 // ============================================================================
@@ -2251,6 +2269,11 @@ pub extern "C" fn bm_uuid_to_str(v: BmUuid) -> BmStr {
 #[no_mangle]
 pub extern "C" fn bm_uuid_eq(a: BmUuid, b: BmUuid) -> bool {
     a.bytes == b.bytes
+}
+
+#[no_mangle]
+pub extern "C" fn bm_uuid_hash(v: BmUuid) -> u64 {
+    fast_hash_bytes(&v.bytes)
 }
 
 // ============================================================================
@@ -3188,12 +3211,52 @@ impl MapVal {
             Self::Heap(b) => &b[..sz],
         }
     }
+
+    #[inline(always)]
+    fn as_ptr(&self) -> *const u8 {
+        match self {
+            Self::Inline(buf) => buf.as_ptr(),
+            Self::Heap(b) => b.as_ptr(),
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct BmKeyOps {
+    pub key_size: usize,
+    pub hash: unsafe extern "C" fn(*const c_void) -> u64,
+    pub eq: unsafe extern "C" fn(*const c_void, *const c_void) -> bool,
+}
+
+#[derive(Clone)]
+enum MapStorage {
+    Str(Vec<(CompactBytes, MapVal)>),
+    Typed {
+        ops: BmKeyOps,
+        entries: Vec<(MapVal, MapVal)>,
+    },
+}
+
+impl MapStorage {
+    #[inline(always)]
+    fn len(&self) -> usize {
+        match self {
+            Self::Str(v) => v.len(),
+            Self::Typed { entries, .. } => entries.len(),
+        }
+    }
+
+    #[inline(always)]
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 pub struct BmMap {
     val_size: usize,
     slots: Vec<(u32, u32)>,
-    entries: Vec<(CompactBytes, MapVal)>,
+    storage: MapStorage,
     rc: AtomicUsize,
 }
 
@@ -3202,13 +3265,16 @@ impl BmMap {
         Box::new(Self {
             val_size: self.val_size,
             slots: self.slots.clone(),
-            entries: self.entries.clone(),
+            storage: self.storage.clone(),
             rc: AtomicUsize::new(1),
         })
     }
 
     #[inline(always)]
     fn find_idx(&self, kb: &[u8]) -> Option<usize> {
+        let MapStorage::Str(entries) = &self.storage else {
+            return None;
+        };
         let cap = self.slots.len();
         if cap == 0 {
             return None;
@@ -3224,8 +3290,37 @@ impl BmMap {
             }
             if stag == tag {
                 let idx = (idx1 - 1) as usize;
-                let k = unsafe { &self.entries.get_unchecked(idx).0 };
+                let k = unsafe { &entries.get_unchecked(idx).0 };
                 if fast_bytes_eq(k.as_bytes(), kb) {
+                    return Some(idx);
+                }
+            }
+            i = (i + 1) & mask;
+        }
+    }
+
+    #[inline(always)]
+    unsafe fn find_idx_typed(&self, key: *const c_void) -> Option<usize> {
+        let MapStorage::Typed { ops, entries } = &self.storage else {
+            return None;
+        };
+        let cap = self.slots.len();
+        if cap == 0 || key.is_null() {
+            return None;
+        }
+        let h = unsafe { (ops.hash)(key) };
+        let mask = cap - 1;
+        let tag = (h >> 32) as u32;
+        let mut i = (h as usize) & mask;
+        loop {
+            let (stag, idx1) = unsafe { *self.slots.get_unchecked(i) };
+            if idx1 == 0 {
+                return None;
+            }
+            if stag == tag {
+                let idx = (idx1 - 1) as usize;
+                let k = unsafe { &entries.get_unchecked(idx).0 };
+                if unsafe { (ops.eq)(k.as_ptr() as *const c_void, key) } {
                     return Some(idx);
                 }
             }
@@ -3236,24 +3331,45 @@ impl BmMap {
     fn rehash(&mut self, new_cap: usize) {
         let mut new_slots = vec![(0u32, 0u32); new_cap];
         let mask = new_cap - 1;
-        for (idx, (k, _)) in self.entries.iter().enumerate() {
-            let h = fast_hash_bytes(k.as_bytes());
-            let tag = (h >> 32) as u32;
-            let mut i = (h as usize) & mask;
-            while new_slots[i].1 != 0 {
-                i = (i + 1) & mask;
+        match &self.storage {
+            MapStorage::Str(entries) => {
+                for (idx, (k, _)) in entries.iter().enumerate() {
+                    let h = fast_hash_bytes(k.as_bytes());
+                    let tag = (h >> 32) as u32;
+                    let mut i = (h as usize) & mask;
+                    while new_slots[i].1 != 0 {
+                        i = (i + 1) & mask;
+                    }
+                    new_slots[i] = (tag, (idx + 1) as u32);
+                }
             }
-            new_slots[i] = (tag, (idx + 1) as u32);
+            MapStorage::Typed { ops, entries } => {
+                for (idx, (k, _)) in entries.iter().enumerate() {
+                    let h = unsafe { (ops.hash)(k.as_ptr() as *const c_void) };
+                    let tag = (h >> 32) as u32;
+                    let mut i = (h as usize) & mask;
+                    while new_slots[i].1 != 0 {
+                        i = (i + 1) & mask;
+                    }
+                    new_slots[i] = (tag, (idx + 1) as u32);
+                }
+            }
         }
         self.slots = new_slots;
     }
 
     #[inline]
     unsafe fn insert_raw(&mut self, kb: &[u8], val: *const c_void) {
-        if self.entries.len() * 2 >= self.slots.len() {
+        if !matches!(self.storage, MapStorage::Str(_)) {
+            return;
+        }
+        if self.storage.len() * 2 >= self.slots.len() {
             let new_cap = (self.slots.len() * 2).max(16);
             self.rehash(new_cap);
         }
+        let MapStorage::Str(entries) = &mut self.storage else {
+            return;
+        };
         let h = fast_hash_bytes(kb);
         let mask = self.slots.len() - 1;
         let tag = (h >> 32) as u32;
@@ -3262,17 +3378,59 @@ impl BmMap {
         loop {
             let (stag, idx1) = unsafe { *self.slots.get_unchecked(i) };
             if idx1 == 0 {
-                let new_idx = self.entries.len();
-                self.entries
-                    .push((CompactBytes::from_slice(kb), unsafe { MapVal::from_raw(val, sz) }));
+                let new_idx = entries.len();
+                entries.push((CompactBytes::from_slice(kb), unsafe {
+                    MapVal::from_raw(val, sz)
+                }));
                 unsafe { *self.slots.get_unchecked_mut(i) = (tag, (new_idx + 1) as u32) };
                 return;
             }
             if stag == tag {
                 let idx = (idx1 - 1) as usize;
-                let entry = unsafe { self.entries.get_unchecked_mut(idx) };
+                let entry = unsafe { entries.get_unchecked_mut(idx) };
                 if fast_bytes_eq(entry.0.as_bytes(), kb) {
                     unsafe { entry.1.overwrite_from_raw(val, sz) };
+                    return;
+                }
+            }
+            i = (i + 1) & mask;
+        }
+    }
+
+    #[inline]
+    unsafe fn insert_typed_raw(&mut self, key: *const c_void, val: *const c_void) {
+        if key.is_null() || !matches!(self.storage, MapStorage::Typed { .. }) {
+            return;
+        }
+        if self.storage.len() * 2 >= self.slots.len() {
+            let new_cap = (self.slots.len() * 2).max(16);
+            self.rehash(new_cap);
+        }
+        let MapStorage::Typed { ops, entries } = &mut self.storage else {
+            return;
+        };
+        let h = unsafe { (ops.hash)(key) };
+        let mask = self.slots.len() - 1;
+        let tag = (h >> 32) as u32;
+        let mut i = (h as usize) & mask;
+        let ksz = ops.key_size;
+        let vsz = self.val_size;
+        loop {
+            let (stag, idx1) = unsafe { *self.slots.get_unchecked(i) };
+            if idx1 == 0 {
+                let new_idx = entries.len();
+                entries.push((
+                    unsafe { MapVal::from_raw(key, ksz) },
+                    unsafe { MapVal::from_raw(val, vsz) },
+                ));
+                unsafe { *self.slots.get_unchecked_mut(i) = (tag, (new_idx + 1) as u32) };
+                return;
+            }
+            if stag == tag {
+                let idx = (idx1 - 1) as usize;
+                let entry = unsafe { entries.get_unchecked_mut(idx) };
+                if unsafe { (ops.eq)(entry.0.as_ptr() as *const c_void, key) } {
+                    unsafe { entry.1.overwrite_from_raw(val, vsz) };
                     return;
                 }
             }
@@ -3299,7 +3457,29 @@ pub extern "C" fn bm_map_new(val_size: usize) -> *mut BmMap {
     let ptr = Box::into_raw(Box::new(BmMap {
         val_size,
         slots: Vec::new(),
-        entries: Vec::new(),
+        storage: MapStorage::Str(Vec::new()),
+        rc: AtomicUsize::new(1),
+    }));
+    arena_track_map(ptr);
+    ptr
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bm_map_new_typed(
+    key_ops: *const BmKeyOps,
+    val_size: usize,
+) -> *mut BmMap {
+    if key_ops.is_null() {
+        return ptr::null_mut();
+    }
+    let ops = unsafe { *key_ops };
+    let ptr = Box::into_raw(Box::new(BmMap {
+        val_size,
+        slots: Vec::new(),
+        storage: MapStorage::Typed {
+            ops,
+            entries: Vec::new(),
+        },
         rc: AtomicUsize::new(1),
     }));
     arena_track_map(ptr);
@@ -3311,7 +3491,7 @@ pub unsafe extern "C" fn bm_map_len(map: *const BmMap) -> u64 {
     if map.is_null() {
         return 0;
     }
-    unsafe { (*map).entries.len() as u64 }
+    unsafe { (*map).storage.len() as u64 }
 }
 
 #[no_mangle]
@@ -3328,6 +3508,34 @@ pub unsafe extern "C" fn bm_map_insert(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn bm_map_insert_typed(
+    map_ptr: *mut *mut BmMap,
+    key: *const c_void,
+    val: *const c_void,
+) {
+    if map_ptr.is_null() || unsafe { (*map_ptr).is_null() } || key.is_null() {
+        return;
+    }
+    let ptr = unsafe { bm_map_make_mut(map_ptr) };
+    unsafe { (*ptr).insert_typed_raw(key, val) };
+}
+
+#[inline(always)]
+unsafe fn copy_map_val(mv: &MapVal, sz: usize, out_val: *mut c_void) {
+    if sz == 8 && !out_val.is_null() {
+        let bytes = mv.as_slice(8);
+        unsafe {
+            (out_val as *mut u64).write_unaligned((bytes.as_ptr() as *const u64).read_unaligned());
+        }
+    } else if sz > 0 && !out_val.is_null() {
+        let bytes = mv.as_slice(sz);
+        unsafe {
+            ptr::copy_nonoverlapping(bytes.as_ptr(), out_val as *mut u8, sz);
+        }
+    }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn bm_map_get(
     map: *const BmMap,
     key: BmStr,
@@ -3340,18 +3548,30 @@ pub unsafe extern "C" fn bm_map_get(
     let Some(idx) = m.find_idx(key.as_bytes()) else {
         return false;
     };
-    let sz = m.val_size;
-    if sz == 8 && !out_val.is_null() {
-        let bytes = unsafe { m.entries.get_unchecked(idx).1.as_slice(8) };
-        unsafe {
-            (out_val as *mut u64).write_unaligned((bytes.as_ptr() as *const u64).read_unaligned());
-        }
-    } else if sz > 0 && !out_val.is_null() {
-        let bytes = unsafe { m.entries.get_unchecked(idx).1.as_slice(sz) };
-        unsafe {
-            ptr::copy_nonoverlapping(bytes.as_ptr(), out_val as *mut u8, sz);
-        }
+    let MapStorage::Str(entries) = &m.storage else {
+        return false;
+    };
+    unsafe { copy_map_val(&entries.get_unchecked(idx).1, m.val_size, out_val) };
+    true
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bm_map_get_typed(
+    map: *const BmMap,
+    key: *const c_void,
+    out_val: *mut c_void,
+) -> bool {
+    if map.is_null() || key.is_null() {
+        return false;
     }
+    let m = unsafe { &*map };
+    let Some(idx) = (unsafe { m.find_idx_typed(key) }) else {
+        return false;
+    };
+    let MapStorage::Typed { entries, .. } = &m.storage else {
+        return false;
+    };
+    unsafe { copy_map_val(&entries.get_unchecked(idx).1, m.val_size, out_val) };
     true
 }
 
@@ -3364,14 +3584,46 @@ pub unsafe extern "C" fn bm_map_contains(map: *const BmMap, key: BmStr) -> bool 
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn bm_map_contains_typed(map: *const BmMap, key: *const c_void) -> bool {
+    if map.is_null() || key.is_null() {
+        return false;
+    }
+    unsafe { (*map).find_idx_typed(key).is_some() }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn bm_map_key_at(map: *const BmMap, idx: u64) -> BmStr {
     if map.is_null() {
         return BmStr::empty();
     }
-    match unsafe { (&(*map).entries).get(idx as usize) } {
+    let MapStorage::Str(entries) = (unsafe { &(*map).storage }) else {
+        return BmStr::empty();
+    };
+    match entries.get(idx as usize) {
         Some((k, _)) => BmStr::from_rust_bytes(k.as_bytes()),
         None => BmStr::empty(),
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bm_map_key_at_typed(
+    map: *const BmMap,
+    idx: u64,
+    out_key: *mut c_void,
+) -> bool {
+    if map.is_null() || out_key.is_null() {
+        return false;
+    }
+    let MapStorage::Typed { ops, entries } = (unsafe { &(*map).storage }) else {
+        return false;
+    };
+    let Some((k, _)) = entries.get(idx as usize) else {
+        return false;
+    };
+    if ops.key_size > 0 {
+        unsafe { copy_map_val(k, ops.key_size, out_key) };
+    }
+    true
 }
 
 #[no_mangle]
@@ -3384,15 +3636,14 @@ pub unsafe extern "C" fn bm_map_val_at(
         return false;
     }
     let m = unsafe { &*map };
-    let Some((_, mv)) = m.entries.get(idx as usize) else {
+    let mv = match &m.storage {
+        MapStorage::Str(entries) => entries.get(idx as usize).map(|(_, v)| v),
+        MapStorage::Typed { entries, .. } => entries.get(idx as usize).map(|(_, v)| v),
+    };
+    let Some(mv) = mv else {
         return false;
     };
-    if m.val_size > 0 && !out_val.is_null() {
-        let bytes = mv.as_slice(m.val_size);
-        unsafe {
-            ptr::copy_nonoverlapping(bytes.as_ptr(), out_val as *mut u8, m.val_size);
-        }
-    }
+    unsafe { copy_map_val(mv, m.val_size, out_val) };
     true
 }
 
@@ -3402,11 +3653,32 @@ pub unsafe extern "C" fn bm_map_keys(map: *const BmMap) -> *mut BmList {
         return bm_list_new(std::mem::size_of::<BmStr>());
     }
     let m = unsafe { &*map };
-    let mut keys: Vec<BmStr> = Vec::with_capacity(m.entries.len());
-    for (k, _) in &m.entries {
-        keys.push(BmStr::from_rust_bytes(k.as_bytes()));
+    match &m.storage {
+        MapStorage::Str(entries) => {
+            let mut keys: Vec<BmStr> = Vec::with_capacity(entries.len());
+            for (k, _) in entries {
+                keys.push(BmStr::from_rust_bytes(k.as_bytes()));
+            }
+            bm_list_from_bm_strs(&keys)
+        }
+        MapStorage::Typed { .. } => unsafe { bm_map_keys_typed(map) },
     }
-    bm_list_from_bm_strs(&keys)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bm_map_keys_typed(map: *const BmMap) -> *mut BmList {
+    if map.is_null() {
+        return bm_list_new(0);
+    }
+    let m = unsafe { &*map };
+    let MapStorage::Typed { ops, entries } = &m.storage else {
+        return unsafe { bm_map_keys(map) };
+    };
+    let mut out = bm_list_new(ops.key_size);
+    for (k, _) in entries {
+        unsafe { bm_list_push(&mut out, k.as_ptr() as *const c_void) };
+    }
+    out
 }
 
 #[no_mangle]
@@ -3420,8 +3692,39 @@ pub unsafe extern "C" fn bm_map_remove(map_ptr: *mut *mut BmMap, key: BmStr) -> 
     let ptr = unsafe { bm_map_make_mut(map_ptr) };
     let m = unsafe { &mut *ptr };
     if let Some(idx) = m.find_idx(key.as_bytes()) {
-        m.entries.remove(idx);
-        if m.entries.is_empty() {
+        if let MapStorage::Str(entries) = &mut m.storage {
+            entries.remove(idx);
+        }
+        if m.storage.is_empty() {
+            m.slots.clear();
+        } else {
+            let cap = m.slots.len();
+            m.rehash(cap);
+        }
+        true
+    } else {
+        false
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bm_map_remove_typed(
+    map_ptr: *mut *mut BmMap,
+    key: *const c_void,
+) -> bool {
+    if map_ptr.is_null() || unsafe { (*map_ptr).is_null() } || key.is_null() {
+        return false;
+    }
+    if unsafe { (**map_ptr).find_idx_typed(key).is_none() } {
+        return false;
+    }
+    let ptr = unsafe { bm_map_make_mut(map_ptr) };
+    let m = unsafe { &mut *ptr };
+    if let Some(idx) = unsafe { m.find_idx_typed(key) } {
+        if let MapStorage::Typed { entries, .. } = &mut m.storage {
+            entries.remove(idx);
+        }
+        if m.storage.is_empty() {
             m.slots.clear();
         } else {
             let cap = m.slots.len();
@@ -3466,12 +3769,15 @@ pub unsafe fn map_extract_str_headers(map: *const BmMap) -> Vec<(String, String)
         return Vec::new();
     }
     let m = unsafe { &*map };
+    let MapStorage::Str(entries) = &m.storage else {
+        return Vec::new();
+    };
     let str_sz = std::mem::size_of::<BmStr>();
     if m.val_size != str_sz {
         return Vec::new();
     }
-    let mut out = Vec::with_capacity(m.entries.len());
-    for (k, mv) in &m.entries {
+    let mut out = Vec::with_capacity(entries.len());
+    for (k, mv) in entries {
         let vbytes = mv.as_slice(str_sz);
         let mut s = BmStr::empty();
         unsafe {
@@ -3485,9 +3791,28 @@ pub unsafe fn map_extract_str_headers(map: *const BmMap) -> Vec<(String, String)
     out
 }
 
+#[derive(Clone)]
+enum SetStorage {
+    Str(Vec<CompactBytes>),
+    Typed {
+        ops: BmKeyOps,
+        entries: Vec<MapVal>,
+    },
+}
+
+impl SetStorage {
+    #[inline(always)]
+    fn len(&self) -> usize {
+        match self {
+            Self::Str(v) => v.len(),
+            Self::Typed { entries, .. } => entries.len(),
+        }
+    }
+}
+
 pub struct BmSet {
     slots: Vec<(u32, u32)>,
-    entries: Vec<CompactBytes>,
+    storage: SetStorage,
     rc: AtomicUsize,
 }
 
@@ -3495,13 +3820,16 @@ impl BmSet {
     fn clone_unique(&self) -> Box<Self> {
         Box::new(Self {
             slots: self.slots.clone(),
-            entries: self.entries.clone(),
+            storage: self.storage.clone(),
             rc: AtomicUsize::new(1),
         })
     }
 
     #[inline(always)]
     fn contains_bytes(&self, kb: &[u8]) -> bool {
+        let SetStorage::Str(entries) = &self.storage else {
+            return false;
+        };
         let cap = self.slots.len();
         if cap == 0 {
             return false;
@@ -3516,8 +3844,36 @@ impl BmSet {
                 return false;
             }
             if stag == tag {
-                let k = unsafe { self.entries.get_unchecked((idx1 - 1) as usize) };
+                let k = unsafe { entries.get_unchecked((idx1 - 1) as usize) };
                 if fast_bytes_eq(k.as_bytes(), kb) {
+                    return true;
+                }
+            }
+            i = (i + 1) & mask;
+        }
+    }
+
+    #[inline(always)]
+    unsafe fn contains_typed_raw(&self, item: *const c_void) -> bool {
+        let SetStorage::Typed { ops, entries } = &self.storage else {
+            return false;
+        };
+        let cap = self.slots.len();
+        if cap == 0 || item.is_null() {
+            return false;
+        }
+        let h = unsafe { (ops.hash)(item) };
+        let mask = cap - 1;
+        let tag = (h >> 32) as u32;
+        let mut i = (h as usize) & mask;
+        loop {
+            let (stag, idx1) = unsafe { *self.slots.get_unchecked(i) };
+            if idx1 == 0 {
+                return false;
+            }
+            if stag == tag {
+                let k = unsafe { entries.get_unchecked((idx1 - 1) as usize) };
+                if unsafe { (ops.eq)(k.as_ptr() as *const c_void, item) } {
                     return true;
                 }
             }
@@ -3528,24 +3884,45 @@ impl BmSet {
     fn rehash(&mut self, new_cap: usize) {
         let mut new_slots = vec![(0u32, 0u32); new_cap];
         let mask = new_cap - 1;
-        for (idx, k) in self.entries.iter().enumerate() {
-            let h = fast_hash_bytes(k.as_bytes());
-            let tag = (h >> 32) as u32;
-            let mut i = (h as usize) & mask;
-            while new_slots[i].1 != 0 {
-                i = (i + 1) & mask;
+        match &self.storage {
+            SetStorage::Str(entries) => {
+                for (idx, k) in entries.iter().enumerate() {
+                    let h = fast_hash_bytes(k.as_bytes());
+                    let tag = (h >> 32) as u32;
+                    let mut i = (h as usize) & mask;
+                    while new_slots[i].1 != 0 {
+                        i = (i + 1) & mask;
+                    }
+                    new_slots[i] = (tag, (idx + 1) as u32);
+                }
             }
-            new_slots[i] = (tag, (idx + 1) as u32);
+            SetStorage::Typed { ops, entries } => {
+                for (idx, k) in entries.iter().enumerate() {
+                    let h = unsafe { (ops.hash)(k.as_ptr() as *const c_void) };
+                    let tag = (h >> 32) as u32;
+                    let mut i = (h as usize) & mask;
+                    while new_slots[i].1 != 0 {
+                        i = (i + 1) & mask;
+                    }
+                    new_slots[i] = (tag, (idx + 1) as u32);
+                }
+            }
         }
         self.slots = new_slots;
     }
 
     #[inline]
     fn insert_bytes(&mut self, kb: &[u8]) {
-        if self.entries.len() * 2 >= self.slots.len() {
+        if !matches!(self.storage, SetStorage::Str(_)) {
+            return;
+        }
+        if self.storage.len() * 2 >= self.slots.len() {
             let new_cap = (self.slots.len() * 2).max(16);
             self.rehash(new_cap);
         }
+        let SetStorage::Str(entries) = &mut self.storage else {
+            return;
+        };
         let h = fast_hash_bytes(kb);
         let mask = self.slots.len() - 1;
         let tag = (h >> 32) as u32;
@@ -3553,14 +3930,49 @@ impl BmSet {
         loop {
             let (stag, idx1) = unsafe { *self.slots.get_unchecked(i) };
             if idx1 == 0 {
-                let new_idx = self.entries.len();
-                self.entries.push(CompactBytes::from_slice(kb));
+                let new_idx = entries.len();
+                entries.push(CompactBytes::from_slice(kb));
                 unsafe { *self.slots.get_unchecked_mut(i) = (tag, (new_idx + 1) as u32) };
                 return;
             }
             if stag == tag {
-                let k = unsafe { self.entries.get_unchecked((idx1 - 1) as usize) };
+                let k = unsafe { entries.get_unchecked((idx1 - 1) as usize) };
                 if fast_bytes_eq(k.as_bytes(), kb) {
+                    return;
+                }
+            }
+            i = (i + 1) & mask;
+        }
+    }
+
+    #[inline]
+    unsafe fn insert_typed_raw(&mut self, item: *const c_void) {
+        if item.is_null() || !matches!(self.storage, SetStorage::Typed { .. }) {
+            return;
+        }
+        if self.storage.len() * 2 >= self.slots.len() {
+            let new_cap = (self.slots.len() * 2).max(16);
+            self.rehash(new_cap);
+        }
+        let SetStorage::Typed { ops, entries } = &mut self.storage else {
+            return;
+        };
+        let h = unsafe { (ops.hash)(item) };
+        let mask = self.slots.len() - 1;
+        let tag = (h >> 32) as u32;
+        let mut i = (h as usize) & mask;
+        let ksz = ops.key_size;
+        loop {
+            let (stag, idx1) = unsafe { *self.slots.get_unchecked(i) };
+            if idx1 == 0 {
+                let new_idx = entries.len();
+                entries.push(unsafe { MapVal::from_raw(item, ksz) });
+                unsafe { *self.slots.get_unchecked_mut(i) = (tag, (new_idx + 1) as u32) };
+                return;
+            }
+            if stag == tag {
+                let k = unsafe { entries.get_unchecked((idx1 - 1) as usize) };
+                if unsafe { (ops.eq)(k.as_ptr() as *const c_void, item) } {
                     return;
                 }
             }
@@ -3573,7 +3985,25 @@ impl BmSet {
 pub extern "C" fn bm_set_new() -> *mut BmSet {
     let ptr = Box::into_raw(Box::new(BmSet {
         slots: Vec::new(),
-        entries: Vec::new(),
+        storage: SetStorage::Str(Vec::new()),
+        rc: AtomicUsize::new(1),
+    }));
+    arena_track_set(ptr);
+    ptr
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bm_set_new_typed(key_ops: *const BmKeyOps) -> *mut BmSet {
+    if key_ops.is_null() {
+        return ptr::null_mut();
+    }
+    let ops = unsafe { *key_ops };
+    let ptr = Box::into_raw(Box::new(BmSet {
+        slots: Vec::new(),
+        storage: SetStorage::Typed {
+            ops,
+            entries: Vec::new(),
+        },
         rc: AtomicUsize::new(1),
     }));
     arena_track_set(ptr);
@@ -3604,6 +4034,28 @@ pub unsafe extern "C" fn bm_set_insert(set_ptr: *mut *mut BmSet, item: BmStr) {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn bm_set_insert_typed(set_ptr: *mut *mut BmSet, item: *const c_void) {
+    if set_ptr.is_null() || unsafe { (*set_ptr).is_null() } || item.is_null() {
+        return;
+    }
+    let old_ptr = unsafe { *set_ptr };
+    if unsafe { (*old_ptr).rc.load(Ordering::Acquire) } == 1 {
+        unsafe { (*old_ptr).insert_typed_raw(item) };
+        return;
+    }
+    if unsafe { (*old_ptr).contains_typed_raw(item) } {
+        return;
+    }
+    let new_ptr = Box::into_raw(unsafe { (*old_ptr).clone_unique() });
+    unsafe {
+        (*new_ptr).insert_typed_raw(item);
+        bm_set_release(old_ptr);
+    }
+    arena_track_set(new_ptr);
+    unsafe { *set_ptr = new_ptr };
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn bm_set_contains(set: *const BmSet, item: BmStr) -> bool {
     if set.is_null() {
         return false;
@@ -3612,11 +4064,19 @@ pub unsafe extern "C" fn bm_set_contains(set: *const BmSet, item: BmStr) -> bool
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn bm_set_contains_typed(set: *const BmSet, item: *const c_void) -> bool {
+    if set.is_null() || item.is_null() {
+        return false;
+    }
+    unsafe { (*set).contains_typed_raw(item) }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn bm_set_len(set: *const BmSet) -> u64 {
     if set.is_null() {
         return 0;
     }
-    unsafe { (*set).entries.len() as u64 }
+    unsafe { (*set).storage.len() as u64 }
 }
 
 #[no_mangle]
@@ -3624,10 +4084,34 @@ pub unsafe extern "C" fn bm_set_at(set: *const BmSet, idx: u64) -> BmStr {
     if set.is_null() {
         return BmStr::empty();
     }
-    match unsafe { (&(*set).entries).get(idx as usize) } {
+    let SetStorage::Str(entries) = (unsafe { &(*set).storage }) else {
+        return BmStr::empty();
+    };
+    match entries.get(idx as usize) {
         Some(item) => BmStr::from_rust_bytes(item.as_bytes()),
         None => BmStr::empty(),
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bm_set_at_typed(
+    set: *const BmSet,
+    idx: u64,
+    out_item: *mut c_void,
+) -> bool {
+    if set.is_null() || out_item.is_null() {
+        return false;
+    }
+    let SetStorage::Typed { ops, entries } = (unsafe { &(*set).storage }) else {
+        return false;
+    };
+    let Some(item) = entries.get(idx as usize) else {
+        return false;
+    };
+    if ops.key_size > 0 {
+        unsafe { copy_map_val(item, ops.key_size, out_item) };
+    }
+    true
 }
 
 #[no_mangle]

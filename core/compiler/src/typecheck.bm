@@ -5,10 +5,11 @@ import manifest_scan
 import sema_types
 import typecheck_expr
 import typecheck_calls
+import typecheck_eq
 import builtins
 
-@intent("Check match exhaustiveness on Bool, Option, Result, and user enum scrutinees")
-fn tc_check_match(ctx_in: TcCtx, sc: BmExpr, arms: List<BmMatchArm>) -> TcCtx {
+@intent("Check match exhaustiveness and arm-to-arm type compatibility")
+fn tc_check_match(ctx_in: TcCtx, sc: BmExpr, arms: List<BmMatchArm>, want_val: Bool) -> TcCtx {
     var ctx = tc_check_expr(ctx_in, sc);
     let sc_ty = st_peel_alias(ctx.idx.aliases, tc_infer_expr(ctx, sc));
     var has_wild = false;
@@ -54,9 +55,11 @@ fn tc_check_match(ctx_in: TcCtx, sc: BmExpr, arms: List<BmMatchArm>) -> TcCtx {
             ctx = tc_err(ctx, "E_NON_EXHAUSTIVE_MATCH", "non-exhaustive match on `" + ast_type_key(sc_ty) + "`, missing: " + man_join_strs(missing, ", "));
         }
     }
+    var exp_arm_ty: BmType = tc_unknown();
     i = 1;
     while i < arms.len() {
         let saved = ctx.binds.len(); let p = arms[i].pat; var bi = 1;
+        if p.kind == "ident" && p.name != "_" { ctx.binds.push(TcBind { name: p.name, ty: sc_ty }); }
         while bi < p.binds.len() {
             let bty = match sc_ty {
                 .TyOption(it) => match p.var_name == "Some" { true => it, false => tc_unknown() },
@@ -66,14 +69,33 @@ fn tc_check_match(ctx_in: TcCtx, sc: BmExpr, arms: List<BmMatchArm>) -> TcCtx {
             };
             ctx.binds.push(TcBind { name: p.binds[bi], ty: bty }); bi = bi + 1;
         }
-        ctx = tc_pop_binds(tc_check_expr(ctx, arms[i].body), saved); i = i + 1;
+        var c_arm = tc_check_expr(ctx, arms[i].body);
+        if want_val {
+            let aty = st_peel_alias(c_arm.idx.aliases, tc_infer_expr(c_arm, arms[i].body));
+            if !tc_is_unknown(c_arm.idx, aty) {
+                if tc_is_unknown(c_arm.idx, exp_arm_ty) { exp_arm_ty = aty; }
+                else if !tc_types_compat(c_arm.idx, exp_arm_ty, aty) {
+                    c_arm = tc_err(c_arm, "E_TYPE_MISMATCH", "`match` arm type mismatch: expected `" + ast_type_key(exp_arm_ty) + "`, got `" + ast_type_key(aty) + "`");
+                }
+            }
+        }
+        ctx = tc_pop_binds(c_arm, saved); i = i + 1;
     }
     return ctx;
 }
 
-@intent("Return true if ty is an Option or Result wrapper")
-fn tc_is_opt_or_res(ty: BmType) -> Bool {
-    return match ty { .TyOption(_) => true, .TyResult(_, _) => true, _ => false };
+@intent("Check equality legality rejecting Secret<T> and non-equatable types")
+fn tc_check_eq_types(ctx: TcCtx, lt: BmType, rt: BmType, label: Str) -> TcCtx {
+    if tc_ty_has_secret(ctx.idx, lt, 0) || tc_ty_has_secret(ctx.idx, rt, 0) {
+        return tc_err(ctx, "E_SECRET_LEAK", "cannot compare Secret<T> with `" + label + "`; unwrap inside Secret.expose");
+    }
+    if !tc_ty_is_equatable(ctx.idx, lt, 0) {
+        return tc_err(ctx, "E_TYPE_MISMATCH", "type `" + ast_type_key(lt) + "` does not support structural equality");
+    }
+    if !tc_ty_is_equatable(ctx.idx, rt, 0) {
+        return tc_err(ctx, "E_TYPE_MISMATCH", "type `" + ast_type_key(rt) + "` does not support structural equality");
+    }
+    return ctx;
 }
 
 @intent("Return true if lt and rt belong to the same numeric domain")
@@ -86,16 +108,17 @@ fn tc_same_num_domain(idx: TcIndex, lt: BmType, rt: BmType, allow_dur: Bool, all
     return false;
 }
 
-@intent("Check binary operand compatibility when both sides have known concrete types")
+@intent("Check binary operand compatibility and structural equality safety")
 fn tc_check_binop(ctx_in: TcCtx, op: BmBinOp, l: BmExpr, r: BmExpr) -> TcCtx {
     var ctx = tc_check_expr(tc_check_expr(ctx_in, l), r);
     let lt = st_peel_alias(ctx.idx.aliases, tc_infer_expr(ctx, l));
     let rt = st_peel_alias(ctx.idx.aliases, tc_infer_expr(ctx, r));
-    if tc_is_unknown(ctx.idx, lt) || tc_is_unknown(ctx.idx, rt) { return ctx; }
-    let eq_bad = match op { .Eq => tc_is_opt_or_res(lt) || tc_is_opt_or_res(rt), .Neq => tc_is_opt_or_res(lt) || tc_is_opt_or_res(rt), _ => false };
-    if eq_bad {
-        return tc_err(ctx, "E_TYPE_MISMATCH", "cannot compare `Option`/`Result` with `" + ast_binop_sym(op) + "`; use `match` or `.is_some()`/`.is_none()`/`.is_ok()`/`.is_err()`");
+    if op == .Eq || op == .Neq {
+        let prev = ctx.issues.len();
+        ctx = tc_check_eq_types(ctx, lt, rt, ast_binop_sym(op));
+        if ctx.issues.len() > prev { return ctx; }
     }
+    if tc_is_unknown(ctx.idx, lt) || tc_is_unknown(ctx.idx, rt) { return ctx; }
     let bad = match op {
         .Add => !((tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt)) || tc_same_num_domain(ctx.idx, lt, rt, true, true)),
         .Sub => !tc_same_num_domain(ctx.idx, lt, rt, true, true),
@@ -131,11 +154,19 @@ fn tc_check_field_sink(ctx_in: TcCtx, e: BmExpr, kind: Str, sink: Str) -> TcCtx 
     return ctx_in;
 }
 
-@intent("Check direct call validity, arity, sink taint/secret fields, and argument wrapper mismatches")
+@intent("Check direct call validity, arity, assert_eq equality safety, sink leaks, and wrapper mismatches")
 fn tc_check_call(ctx_in: TcCtx, nm: Str, args: List<BmExpr>) -> TcCtx {
     var ctx = tcc_check_direct_call(ctx_in, nm, args); var i = 1;
     if nm == "println" || nm == "eprintln" {
         while i < args.len() { ctx = tc_check_field_sink(ctx, args[i], "secret", nm); i = i + 1; }
+    } else if nm == "assert_eq" && args.len() >= 3 {
+        let lt = st_peel_alias(ctx.idx.aliases, tc_infer_expr(ctx, args[1]));
+        let rt = st_peel_alias(ctx.idx.aliases, tc_infer_expr(ctx, args[2]));
+        let prev = ctx.issues.len();
+        ctx = tc_check_eq_types(ctx, lt, rt, "assert_eq");
+        if ctx.issues.len() == prev && !tc_is_unknown(ctx.idx, lt) && !tc_is_unknown(ctx.idx, rt) && !tc_types_compat(ctx.idx, lt, rt) {
+            ctx = tc_err(ctx, "E_TYPE_MISMATCH", "incompatible operands for `assert_eq`: `" + ast_type_key(lt) + "` and `" + ast_type_key(rt) + "`");
+        }
     } else if nm != "print" && nm != "Ok" && nm != "Err" && nm != "Some" && nm != "None" && nm != "assert" && nm != "assert_eq" && nm != "todo" && nm != "unimplemented" && !nm.starts_with(".") {
         let lk = tc_lookup_fn(ctx.idx, ctx.mod_name, nm);
         if lk.found {
@@ -159,21 +190,34 @@ fn tc_check_call(ctx_in: TcCtx, nm: Str, args: List<BmExpr>) -> TcCtx {
     return ctx;
 }
 
-@intent("Validate generic static method type arguments and check receiver and argument expressions")
+@intent("Validate generic static method type arguments including Map/Set keys and Json.decode_validated")
 fn tc_check_method_gen(ctx_in: TcCtx, recv: BmExpr, meth: Str, targs: List<BmType>, args: List<BmExpr>) -> TcCtx {
     var ctx = ctx_in;
     let ns = match recv { .EIdent(n) => n, _ => "" };
     let tn = targs.len() - 1;
     if ns == "Map" && meth == "new" {
-        if tn != 2 { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Map.new<Str, V>()` expects 2 type arguments, got " + Str.from_int(tn)); }
-        else if !tc_is_unknown(ctx.idx, targs[1]) && !tc_is_str(ctx.idx, targs[1]) { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Map.new<K, V>()` currently requires `Str` keys"); }
+        if tn != 2 { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Map.new<K, V>()` expects 2 type arguments, got " + Str.from_int(tn)); }
+        else {
+            let kerr = tc_ty_key_err(ctx.idx, targs[1], 0);
+            if kerr == "SECRET" { ctx = tc_err(ctx, "E_SECRET_LEAK", "cannot use Secret<T> as a Map key"); }
+            else if kerr == "FLOAT" { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Float` cannot be used as a `Map` key (IEEE-754 NaN != NaN); use `Decimal` or `Int`"); }
+            else if kerr == "UNSUPPORTED" { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "type `" + ast_type_key(targs[1]) + "` cannot be used as a `Map` key"); }
+        }
     } else if ns == "Set" && meth == "new" {
-        if tn != 1 { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Set.new<Str>()` expects 1 type argument, got " + Str.from_int(tn)); }
-        else if !tc_is_unknown(ctx.idx, targs[1]) && !tc_is_str(ctx.idx, targs[1]) { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Set.new<T>()` currently requires `Str` elements"); }
+        if tn != 1 { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Set.new<T>()` expects 1 type argument, got " + Str.from_int(tn)); }
+        else {
+            let kerr = tc_ty_key_err(ctx.idx, targs[1], 0);
+            if kerr == "SECRET" { ctx = tc_err(ctx, "E_SECRET_LEAK", "cannot use Secret<T> as a Set element"); }
+            else if kerr == "FLOAT" { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Float` cannot be used as a `Set` element (IEEE-754 NaN != NaN); use `Decimal` or `Int`"); }
+            else if kerr == "UNSUPPORTED" { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "type `" + ast_type_key(targs[1]) + "` cannot be used as a `Set` element"); }
+        }
     } else if ns == "List" && meth == "new" && tn != 1 {
         ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`List.new<T>()` expects 1 type argument, got " + Str.from_int(tn));
-    } else if ns == "Json" && (meth == "schema" || meth == "decode_validated") && tn != 1 {
-        ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Json." + meth + "<T>` expects 1 type argument, got " + Str.from_int(tn));
+    } else if ns == "Json" && (meth == "schema" || meth == "decode_validated") {
+        if tn != 1 { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Json." + meth + "<T>` expects 1 type argument, got " + Str.from_int(tn)); }
+        else if meth == "decode_validated" && tc_ty_has_nonstr_map(ctx.idx, targs[1], 0) {
+            ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Json.decode_validated` requires `Str` keys on `Map<K, V>` fields");
+        }
     } else if (ns == "Untrusted" || ns == "Secret") && meth == "new" && tn != 1 {
         ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`" + ns + ".new<T>` expects 1 type argument, got " + Str.from_int(tn));
     }
@@ -246,7 +290,7 @@ fn tc_check_expr(ctx_in: TcCtx, e: BmExpr) -> TcCtx {
             }
             yield ctx;
         },
-        .EMatch(sc, arms) => tc_check_match(ctx, sc, arms),
+        .EMatch(sc, arms) => tc_check_match(ctx, sc, arms, true),
         .EBlock(ss) => { let sv = ctx.binds.len(); yield tc_pop_binds(tc_check_stmts(ctx, ss), sv); },
         .EField(o, fnm) => tc_check_expr(tcc_check_field(ctx, o, fnm), o), .ETry(x) => tc_check_expr(ctx, x), .EProbe(x) => tc_check_expr(ctx, x),
         .EIndex(o, ix) => tc_check_expr(tc_check_expr(ctx, o), ix),
@@ -300,7 +344,10 @@ fn tc_check_stmts(ctx_in: TcCtx, ss: List<BmStmt>) -> TcCtx {
                 c1.binds.push(TcBind { name: nm, ty: elem }); yield tc_pop_binds(tc_check_stmts(c1, b), sv);
             },
             .SDefer(b) => { let sv = ctx.binds.len(); yield tc_pop_binds(tc_check_stmts(ctx, b), sv); },
-            .SExpr(ex, _) => tc_check_expr(ctx, ex),
+            .SExpr(ex, semi) => match semi {
+                true => match ex { .EMatch(sc, arms) => tc_check_match(ctx, sc, arms, false), _ => tc_check_expr(ctx, ex) },
+                false => tc_check_expr(ctx, ex),
+            },
             .SBreak => ctx, .SContinue => ctx,
         };
         i = i + 1;
@@ -379,11 +426,11 @@ test "typecheck detects non-exhaustive matches on Bool, Option, Result, and enum
     assert(tc_check_module(gm, [ast_empty_module("", ""), gm]).len() == 1, "exhaustive matches pass");
 }
 
-test "typecheck detects arity, op, condition, return, and wrapped-field mismatches" {
+test "typecheck detects arity, op, condition, return, equality, match, and key mismatches" {
     var m = ast_empty_module("tc", "tc.bm");
     m.structs.push(BmStructDecl { name: "Req", type_params: [""], fields: [ast_seed_field(), BmField { name: "raw", ty: .TyUntrusted(.TyNamed("Str")), desc: "" }, BmField { name: "tok", ty: .TySecret(.TyNamed("Str")), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 1 });
     var cal = ast_seed_fn(); cal.name = "take_str"; cal.start_line = 2; cal.params.push(BmParam { name: "s", ty: .TyNamed("Str") }); cal.ret_ty = .TyUnit; cal.body.push(.SReturn(false, .ENone));
-    var f = ast_seed_fn(); f.name = "bad"; f.start_line = 3; f.ret_ty = .TyNamed("Str"); f.params.push(BmParam { name: "req", ty: .TyNamed("Req") });
+    var f = ast_seed_fn(); f.name = "bad"; f.start_line = 3; f.ret_ty = .TyNamed("Str"); f.params.push(BmParam { name: "req", ty: .TyNamed("Req") }); f.params.push(BmParam { name: "b", ty: .TyNamed("Bool") });
     f.body.push(.SExpr(.ECall("take_str", [.ENone, .ELitStr("a"), .ELitStr("b")]), true));
     f.body.push(.SExpr(.ECall("take_str", [.ENone, .EField(.EIdent("req"), "raw")]), true));
     f.body.push(.SExpr(.EBinary(.Add, .ELitInt(1), .ELitStr("x")), true));
@@ -394,8 +441,10 @@ test "typecheck detects arity, op, condition, return, and wrapped-field mismatch
     f.body.push(.SWhile(.ELitStr("yes"), [.ENone], [.SBreak]));
     f.body.push(.SExpr(.EMethod(.EIdent("fs"), "read_to_str", [.ENone, .EField(.EIdent("req"), "raw")]), true));
     f.body.push(.SExpr(.ECall("println", [.ENone, .EField(.EIdent("req"), "tok")]), true));
-    f.body.push(.SExpr(.EBinary(.Eq, .ECall("Some", [.ENone, .ELitInt(1)]), .EIdent("None")), true));
+    f.body.push(.SExpr(.EBinary(.Eq, .EField(.EIdent("req"), "tok"), .EField(.EIdent("req"), "tok")), true));
+    f.body.push(.SExpr(.ECall("assert_eq", [.ENone, .EField(.EIdent("req"), "tok"), .EField(.EIdent("req"), "tok")]), true));
     f.body.push(.SExpr(.EIf(.ELitBool(true), [.SBreak, .SExpr(.ELitInt(1), false)], true, [.SBreak, .SExpr(.ELitStr("x"), false)]), true));
+    f.body.push(.SLet(false, "mm", false, .TyUnit, .EMatch(.EIdent("b"), [ast_seed_arm(), BmMatchArm { pat: BmPat { kind: "bool", name: "true", var_name: "", binds: [""] }, body: .ELitInt(1) }, BmMatchArm { pat: BmPat { kind: "bool", name: "false", var_name: "", binds: [""] }, body: .ELitStr("no") }])));
     f.body.push(.SReturn(true, .EField(.EIdent("req"), "raw")));
     f.body.push(.SReturn(true, .ELitInt(42)));
     m.fns.push(cal); m.fns.push(f);
@@ -404,14 +453,17 @@ test "typecheck detects arity, op, condition, return, and wrapped-field mismatch
     assert(sig.contains("incompatible operands for `+`") && sig.contains("incompatible operands for `&&`"), "binop mismatches caught");
     assert(sig.contains("operator `!` expects `Bool`") && sig.contains("unary `-` expects numeric type"), "unary mismatches caught");
     assert(sig.contains("`if` condition expects `Bool`") && sig.contains("`while` condition expects `Bool`"), "cond mismatches caught");
-    assert(sig.contains("cannot compare `Option`/`Result`") && sig.contains("branch type mismatch"), "opt eq and if/else mismatch caught");
+    assert(sig.contains("cannot compare Secret<T> with `==`") && sig.contains("cannot compare Secret<T> with `assert_eq`") && sig.contains("`match` arm type mismatch") && sig.contains("branch type mismatch"), "secret eq, match arm, and if/else mismatch caught");
     assert(sig.contains("E_TAINT_VIOLATION") && sig.contains("E_SECRET_LEAK"), "wrapped field sinks caught");
     assert(sig.contains("expected `Str`, got `Untrusted_Str`") && sig.contains("expected `Str`, got `Int`"), "return mismatches caught");
     var gm = ast_empty_module("sc", "sc.bm");
     gm.aliases.push(BmAliasDecl { name: "Whole", target: .TyNamed("Int"), has_where: false, where_expr: .ENone, line: 1 });
     var gf = ast_seed_fn(); gf.name = "score_ok"; gf.start_line = 2; gf.ret_ty = .TyNamed("Whole");
-    gf.params.push(BmParam { name: "s", ty: .TyScore(1, 5) }); gf.body.push(.SReturn(true, .EIdent("s"))); gm.fns.push(gf);
-    assert(tc_check_module(gm, [ast_empty_module("", ""), gm]).len() == 1, "Score and aliased Int are compatible");
+    gf.params.push(BmParam { name: "s", ty: .TyScore(1, 5) });
+    gf.body.push(.SExpr(.EBinary(.Eq, .ECall("Some", [.ENone, .ELitInt(1)]), .EIdent("None")), true));
+    gf.body.push(.SExpr(.ECall("assert_eq", [.ENone, .ECall("Ok", [.ENone, .ELitInt(1)]), .ECall("Ok", [.ENone, .ELitInt(1)])]), true));
+    gf.body.push(.SReturn(true, .EIdent("s"))); gm.fns.push(gf);
+    assert(tc_check_module(gm, [ast_empty_module("", ""), gm]).len() == 1, "Score, aliased Int, and Option/Result eq pass");
     var bm = ast_empty_module("strict", "strict.bm");
     var bf = ast_seed_fn(); bf.name = "bad_mix"; bf.start_line = 2; bf.ret_ty = .TyUnit;
     bf.body.push(.SExpr(.EBinary(.Add, .ELitInt(1), .ELitFloat("2.5")), true));
@@ -420,9 +472,12 @@ test "typecheck detects arity, op, condition, return, and wrapped-field mismatch
     bf.body.push(.SExpr(.EMethod(.EIdent("Map"), "new", [.ENone]), true));
     bf.body.push(.SExpr(.EMethod(.EIdent("List"), "new", [.ENone]), true));
     bf.body.push(.SExpr(.EMethod(.EIdent("Set"), "new", [.ENone]), true));
+    bf.body.push(.SExpr(.EMethodGen(.EIdent("Map"), "new", [.TyUnit, .TyNamed("Float"), .TyNamed("Int")], [.ENone]), true));
+    bf.body.push(.SExpr(.EMethodGen(.EIdent("Set"), "new", [.TyUnit, .TySecret(.TyNamed("Str"))], [.ENone]), true));
+    bf.body.push(.SExpr(.EMethodGen(.EIdent("Json"), "decode_validated", [.TyUnit, .TyMap(.TyNamed("Int"), .TyNamed("Str"))], [.ENone, .ELitStr("{}")]), true));
     bf.body.push(.SExpr(.EMethod(.EIdent("Json"), "schema", [.ENone]), true));
     bf.body.push(.SExpr(.EMethod(.EIdent("Json"), "decode_validated", [.ENone, .ELitStr("{}")]), true));
     bm.fns.push(bf);
     let bsig = tc_issues_sig(tc_check_module(bm, [ast_empty_module("", ""), bm]));
-    assert(bsig.contains("`Int` and `Float`") && bsig.contains("`Int` and `Duration`") && bsig.contains("Map.new<Str, V>()") && bsig.contains("List.new<T>()") && bsig.contains("Set.new<Str>()") && bsig.contains("Json.schema<T>()") && bsig.contains("Json.decode_validated<T>(raw)"), "strict numeric domains and bare generic bans enforced");
+    assert(bsig.contains("`Int` and `Float`") && bsig.contains("`Int` and `Duration`") && bsig.contains("Map.new<K, V>()") && bsig.contains("List.new<T>()") && bsig.contains("Set.new<T>()") && bsig.contains("IEEE-754 NaN") && bsig.contains("cannot use Secret<T> as a Set element") && bsig.contains("requires `Str` keys") && bsig.contains("Json.schema<T>()") && bsig.contains("Json.decode_validated<T>(raw)"), "strict numeric domains, key bans, and bare generic bans enforced");
 }

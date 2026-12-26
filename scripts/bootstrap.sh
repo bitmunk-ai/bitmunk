@@ -15,19 +15,25 @@ cp "$REPO_ROOT/core/runtime/target/release/libbitmunk_core.a" "$REPO_ROOT/lib/li
 cp "$REPO_ROOT/core/runtime/target/release/libbitmunk_rt.a" "$REPO_ROOT/lib/libbitmunk_rt.a"
 cp "$REPO_ROOT/core/runtime/target/release/libbitmunk_ai.a" "$REPO_ROOT/lib/libbitmunk_ai.a"
 
-echo "==> [2/5] Building frozen minimal Stage-0 bootstrap seed (core/stage0/)"
-cargo build --release --manifest-path "$REPO_ROOT/core/stage0/Cargo.toml"
-cp "$REPO_ROOT/core/stage0/target/release/bitmunk-stage0" "$REPO_ROOT/bin/bitmunk-stage0"
+echo "==> [2/5] Building Stage-0 bootstrap compiler from checked-in C11 snapshot (core/stage0/bitmunk_stage0.c)"
+"${CC:-clang}" -std=c11 -O2 \
+    -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
+    -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type \
+    -I "$REPO_ROOT/core/include" \
+    "$REPO_ROOT/core/stage0/bitmunk_stage0.c" \
+    "$REPO_ROOT/lib/libbitmunk_core.a" \
+    -lpthread -ldl -lm \
+    -o "$REPO_ROOT/bin/bitmunk-stage0"
 
 echo "==> [3/5] Bootstrapping self-hosted Bitmunk compiler (core/compiler/: Stage 0 -> 1 -> 2 == 3)"
-BITMUNK_HOME="$REPO_ROOT" "$REPO_ROOT/bin/bitmunk-stage0" build "$COMPILER_DIR" \
+BITMUNK_HOME="$REPO_ROOT" "$REPO_ROOT/bin/bitmunk-stage0" build "$COMPILER_DIR" --skip-tests \
     -o "$BOOTSTRAP_DIR/bitmunk-stage1"
 
-BITMUNK_HOME="$REPO_ROOT" "$BOOTSTRAP_DIR/bitmunk-stage1" build "$COMPILER_DIR" \
+BITMUNK_HOME="$REPO_ROOT" "$BOOTSTRAP_DIR/bitmunk-stage1" build "$COMPILER_DIR" --skip-tests \
     -o "$BOOTSTRAP_DIR/bitmunk-stage2" \
     --emit-c "$BOOTSTRAP_DIR/stage2.c"
 
-BITMUNK_HOME="$REPO_ROOT" "$BOOTSTRAP_DIR/bitmunk-stage2" build "$COMPILER_DIR" \
+BITMUNK_HOME="$REPO_ROOT" "$BOOTSTRAP_DIR/bitmunk-stage2" build "$COMPILER_DIR" --skip-tests \
     -o "$BOOTSTRAP_DIR/bitmunk-stage3" \
     --emit-c "$BOOTSTRAP_DIR/stage3.c"
 
@@ -61,7 +67,7 @@ fi
 echo "    zero AI/http/par/reqwest/tokio symbols verified in bin/acorn"
 
 echo "==> [5/5] Building standalone pure-Bitmunk certificate verifier (core/verifier/: dual-built by Stage-0 & self-hosted Bitmunk)"
-BITMUNK_HOME="$REPO_ROOT" "$REPO_ROOT/bin/bitmunk-stage0" build "$VERIFIER_DIR" \
+BITMUNK_HOME="$REPO_ROOT" "$REPO_ROOT/bin/bitmunk-stage0" build "$VERIFIER_DIR" --skip-tests \
     -o "$BOOTSTRAP_DIR/bitmunk-core-s0"
 
 BITMUNK_HOME="$REPO_ROOT" "$REPO_ROOT/bin/bitmunk" build "$VERIFIER_DIR" \
@@ -84,7 +90,7 @@ echo "Bootstrap complete:"
 echo "  bin/bitmunk           (offline self-hosted Bitmunk compiler)"
 echo "  bin/acorn             (standalone Acorn package manager & plugin host)"
 echo "  bin/bitmunk-core      (standalone pure-Bitmunk .bmcert v1 verifier)"
-echo "  bin/bitmunk-stage0    (frozen minimal Stage-0 bootstrap seed)"
+echo "  bin/bitmunk-stage0    (checked-in C11 Stage-0 bootstrap snapshot)"
 echo "  lib/libbitmunk_core.a (slim core + OS + crypto runtime; zero net/tokio/AI)"
 echo "  lib/libbitmunk_rt.a   (full native runtime: core + os + crypto + net)"
 echo "  lib/libbitmunk_ai.a   (optional AI operator runtime)"

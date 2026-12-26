@@ -199,7 +199,7 @@ pub fn ec_build_symtab(mods: List<BmModule>) -> SymTab {
 }
 
 @intent("Check whether a BmType directly references the named enum (triggers ARC boxing)")
-fn ec_is_rec_field(ty: BmType, enum_name: Str) -> Bool {
+pub fn ec_is_rec_field(ty: BmType, enum_name: Str) -> Bool {
     return match ty { .TyNamed(n) => n == enum_name, _ => false };
 }
 

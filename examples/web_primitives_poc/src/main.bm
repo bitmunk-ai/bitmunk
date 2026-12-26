@@ -1,6 +1,7 @@
 module main uses { io, crypto }
 import bm_web_kit.security;
 import orders;
+import collections_demo;
 
 @intent("Build sample request payloads including an XSS attempt for verification")
 fn sample_payloads() -> List<Str> {

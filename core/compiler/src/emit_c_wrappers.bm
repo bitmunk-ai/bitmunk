@@ -5,11 +5,11 @@ import parser_items
 import emit_c_types
 
 @desc("Registry collecting wrapper types in post-order dependency sequence")
-struct WrapReg {
-    keys: List<Str>,
-    kinds: List<Str>,
-    ty_a: List<BmType>,
-    ty_b: List<BmType>,
+pub struct WrapReg {
+    pub keys: List<Str>,
+    pub kinds: List<Str>,
+    pub ty_a: List<BmType>,
+    pub ty_b: List<BmType>,
 }
 
 @intent("Return the C11 struct name for Result<ok, err>")
@@ -145,6 +145,10 @@ fn wr_scan_expr(reg_in: WrapReg, st: SymTab, e: BmExpr) -> WrapReg {
                 if meth == "decode_validated" { reg = wr_reg_type(reg, st, .TyResult(targs[ti], str_ty)); }
                 ti = ti + 1;
             }
+            let ns = match recv { .EIdent(n) => n, _ => "" };
+            if ns == "Map" && meth == "new" && targs.len() >= 3 { reg = wr_reg_type(reg, st, .TyMap(targs[1], targs[2])); }
+            else if ns == "Set" && meth == "new" && targs.len() >= 2 { reg = wr_reg_type(reg, st, .TySet(targs[1])); }
+            else if ns == "List" && meth == "new" && targs.len() >= 2 { reg = wr_reg_type(reg, st, .TyList(targs[1])); }
             reg = wr_scan_exprs(wr_scan_expr(reg, st, recv), st, args);
         },
         .ECallGen(_, targs, args) => {
@@ -153,7 +157,23 @@ fn wr_scan_expr(reg_in: WrapReg, st: SymTab, e: BmExpr) -> WrapReg {
             reg = wr_scan_exprs(reg, st, args);
         },
         .EMethod(recv, _, args) => { reg = wr_scan_exprs(wr_scan_expr(reg, st, recv), st, args); },
-        .ECall(_, args) => { reg = wr_scan_exprs(reg, st, args); },
+        .ECall(nm, args) => {
+            if args.len() >= 2 && (nm == "Some" || nm == "Ok" || nm == "Err") {
+                let it = match args[1] {
+                    .ELitInt(_) => .TyNamed("Int"), .ELitFloat(_) => .TyNamed("Float"), .ELitDec(_) => .TyNamed("Decimal"),
+                    .ELitStr(_) => .TyNamed("Str"), .ELitBool(_) => .TyNamed("Bool"), .ELitChar(_) => .TyNamed("Char"),
+                    .ELitDur(_) => .TyNamed("Duration"), .EStructLit(sn, _) => .TyNamed(sn),
+                    .EPath(en, _) => if en != "" { .TyNamed(en) } else { .TyUnit },
+                    _ => .TyUnit,
+                };
+                if (match it { .TyUnit => false, _ => true }) {
+                    if nm == "Some" { reg = wr_reg_type(reg, st, .TyOption(it)); }
+                    else if nm == "Ok" { reg = wr_reg_type(reg, st, .TyResult(it, str_ty)); }
+                    else { reg = wr_reg_type(reg, st, .TyResult(str_ty, it)); }
+                }
+            }
+            reg = wr_scan_exprs(reg, st, args);
+        },
         .EUnary(_, a) => { reg = wr_scan_expr(reg, st, a); },
         .ETry(a) => { reg = wr_scan_expr(reg, st, a); },
         .EField(a, _) => { reg = wr_scan_expr(reg, st, a); },
@@ -230,6 +250,11 @@ fn wr_reg_builtins(reg_in: WrapReg, st: SymTab) -> WrapReg {
     r = wr_reg_type(r, st, .TyResult(.TyNamed("HttpResponse"), s));
     r = wr_reg_type(r, st, .TySecret(s));
     return r;
+}
+
+@intent("Export collected wrapper registry for structural equality emission")
+pub fn ec_collect_wrap_reg(mods: List<BmModule>, st: SymTab) -> WrapReg {
+    return wr_collect_all(mods, st);
 }
 
 @intent("Scan all modules (decls, bodies, tests, mocks) to collect every wrapper type")

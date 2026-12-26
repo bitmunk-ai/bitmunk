@@ -123,6 +123,13 @@ fn sf_infer_ty(ctx: SfCtx, e: BmExpr) -> BmType {
             if ns != "" && sf_find_bind_idx(ctx.binds, ns) == 0 && sf_enum_has_var(ctx.all_mods, ns, meth) { return .TyNamed(ns); }
             yield .TyUnit;
         },
+        .EMethodGen(recv, meth, targs, _) => {
+            let ns = match recv { .EIdent(n) => n, _ => "" };
+            if ns == "List" && meth == "new" && targs.len() >= 2 { return .TyList(targs[1]); }
+            if ns == "Map" && meth == "new" && targs.len() >= 3 { return .TyMap(targs[1], targs[2]); }
+            if ns == "Set" && meth == "new" && targs.len() >= 2 { return .TySet(targs[1]); }
+            yield .TyUnit;
+        },
         .EStructLit(sn, _) => .TyNamed(sn),
         .EPath(en, vn) => { let ren = if en != "" { en } else { sf_resolve_enum_name(ctx, vn, .TyUnit) }; yield if ren != "" { .TyNamed(ren) } else { .TyUnit }; },
         .ECall(nm, _) => { if nm.starts_with(".") { let ren = sf_resolve_enum_name(ctx, nm.slice(1, nm.len()), .TyUnit); return if ren != "" { .TyNamed(ren) } else { .TyUnit }; } yield sf_fn_ret_ty(ctx.all_mods, nm); },
@@ -282,21 +289,71 @@ fn sf_walk_expr(ctx_in: SfCtx, e: BmExpr, want_val: Bool, exp_ty: BmType) -> SfC
     };
 }
 
-@intent("Check mutating collection methods, Enum.Variant args, and list.push element inference")
+@intent("Verify an http.serve closure body does not capture outer var or StrBuf/ByteBuf bindings")
+fn sf_check_ro_stmts(ctx_in: SfCtx, ol: Int, sh_in: List<Str>, ss: List<BmStmt>) -> SfCtx {
+    var ctx = ctx_in; var sh = sh_in; var i = 1;
+    while i < ss.len() {
+        match ss[i] {
+            .SLet(_, nm, _, _, val) => { ctx = sf_check_ro_captures(ctx, ol, sh, val); sh.push(nm); },
+            .SAssign(l, r) => { ctx = sf_check_ro_captures(sf_check_ro_captures(ctx, ol, sh, l), ol, sh, r); },
+            .SReturn(hv, v) => { if hv { ctx = sf_check_ro_captures(ctx, ol, sh, v); } }, .SYield(v) => { ctx = sf_check_ro_captures(ctx, ol, sh, v); },
+            .SWhile(c, _, b) => { ctx = sf_check_ro_stmts(sf_check_ro_captures(ctx, ol, sh, c), ol, sh, b); },
+            .SFor(vnm, it, b) => { ctx = sf_check_ro_captures(ctx, ol, sh, it); var s2 = sh; s2.push(vnm); ctx = sf_check_ro_stmts(ctx, ol, s2, b); },
+            .SDefer(b) => { ctx = sf_check_ro_stmts(ctx, ol, sh, b); }, .SExpr(ex, _) => { ctx = sf_check_ro_captures(ctx, ol, sh, ex); },
+            _ => {},
+        }
+        i = i + 1;
+    }
+    return ctx;
+}
+@intent("Reject outer mutable var or builder captures inside http.serve closures")
+fn sf_check_ro_captures(ctx_in: SfCtx, ol: Int, sh: List<Str>, e: BmExpr) -> SfCtx {
+    var ctx = ctx_in;
+    return match e {
+        .EIdent(nm) => { if !man_str_list_has(sh, nm) { let ix = sf_find_bind_idx(ctx.binds, nm); if ix >= 1 && ix < ol { if ctx.binds[ix].is_var { return sf_err(ctx, "E_IMMUTABLE_BINDING", "closure passed to 'http.serve' cannot capture mutable 'var' binding '" + nm + "'; use a read-only 'let' binding"); } if ctx.binds[ix].is_buf { return sf_err(ctx, "E_IMMUTABLE_BINDING", "closure passed to 'http.serve' cannot capture mutable builder '" + nm + "' ('StrBuf'/'ByteBuf')"); } } } yield ctx; },
+        .ECall(_, xs) => { var i = 1; while i < xs.len() { ctx = sf_check_ro_captures(ctx, ol, sh, xs[i]); i = i + 1; } yield ctx; },
+        .ECallGen(_, _, xs) => { var i = 1; while i < xs.len() { ctx = sf_check_ro_captures(ctx, ol, sh, xs[i]); i = i + 1; } yield ctx; },
+        .EMethod(r, _, xs) => { ctx = sf_check_ro_captures(ctx, ol, sh, r); var i = 1; while i < xs.len() { ctx = sf_check_ro_captures(ctx, ol, sh, xs[i]); i = i + 1; } yield ctx; },
+        .EMethodGen(r, _, _, xs) => { ctx = sf_check_ro_captures(ctx, ol, sh, r); var i = 1; while i < xs.len() { ctx = sf_check_ro_captures(ctx, ol, sh, xs[i]); i = i + 1; } yield ctx; },
+        .EBinary(_, l, r) => sf_check_ro_captures(sf_check_ro_captures(ctx, ol, sh, l), ol, sh, r),
+        .EUnary(_, x) => sf_check_ro_captures(ctx, ol, sh, x), .ETry(x) => sf_check_ro_captures(ctx, ol, sh, x), .EProbe(x) => sf_check_ro_captures(ctx, ol, sh, x),
+        .EField(o, _) => sf_check_ro_captures(ctx, ol, sh, o), .EIndex(o, ix) => sf_check_ro_captures(sf_check_ro_captures(ctx, ol, sh, o), ol, sh, ix),
+        .EStructLit(_, fs) => { var i = 1; while i < fs.len() { ctx = sf_check_ro_captures(ctx, ol, sh, fs[i].value); i = i + 1; } yield ctx; },
+        .EList(es) => { var i = 1; while i < es.len() { ctx = sf_check_ro_captures(ctx, ol, sh, es[i]); i = i + 1; } yield ctx; },
+        .ETaggedStr(_, ps) => { var i = 1; while i < ps.len() { if ps[i].is_expr { ctx = sf_check_ro_captures(ctx, ol, sh, ps[i].expr); } i = i + 1; } yield ctx; },
+        .EIf(c, th, he, el) => { ctx = sf_check_ro_stmts(sf_check_ro_captures(ctx, ol, sh, c), ol, sh, th); yield if he { sf_check_ro_stmts(ctx, ol, sh, el) } else { ctx }; },
+        .EMatch(sc, arms) => { ctx = sf_check_ro_captures(ctx, ol, sh, sc); var i = 1; while i < arms.len() { var s2 = sh; let pat = arms[i].pat; if pat.kind == "ident" && pat.name != "_" { s2.push(pat.name); } var bi = 1; while bi < pat.binds.len() { if pat.binds[bi] != "_" { s2.push(pat.binds[bi]); } bi = bi + 1; } ctx = sf_check_ro_captures(ctx, ol, s2, arms[i].body); i = i + 1; } yield ctx; },
+        .EClosure(ps, _, _, b) => { var s2 = sh; var i = 1; while i < ps.len() { s2.push(ps[i].name); i = i + 1; } yield sf_check_ro_captures(ctx, ol, s2, b); },
+        .EBlock(ss) => sf_check_ro_stmts(ctx, ol, sh, ss),
+        _ => ctx,
+    };
+}
+@intent("Check mutating collection methods, http.serve closures, Enum.Variant args, and expected arg types")
 fn sf_check_method(ctx_in: SfCtx, recv: BmExpr, meth: Str, args: List<BmExpr>) -> SfCtx {
     var ctx = ctx_in; let ns = match recv { .EIdent(n) => n, _ => "" };
     if ns != "" && sf_find_bind_idx(ctx.binds, ns) == 0 && sf_enum_has_var(ctx.all_mods, ns, meth) {
         var i = 1; while i < args.len() { ctx = sf_val_expr(ctx, args[i], sf_enum_var_field_ty(ctx.all_mods, ns, meth, i - 1)); i = i + 1; }
         return ctx;
     }
+    if ns == "http" && meth == "serve" && args.len() >= 4 {
+        match args[3] { .EClosure(ps, _, _, b) => { var sh: List<Str> = [""]; var pi = 1; while pi < ps.len() { sh.push(ps[pi].name); pi = pi + 1; } ctx = sf_check_ro_captures(ctx, ctx.binds.len(), sh, b); }, _ => {} }
+    }
     let rty = st_peel_alias(ctx.aliases, sf_infer_ty(ctx, recv));
-    if (meth == "push" || meth == "insert" || meth == "set" || meth == "sort" || meth == "extend") && !sf_is_buf_ty(ctx.aliases, rty) {
+    if (meth == "push" || meth == "insert" || meth == "remove" || meth == "set" || meth == "sort" || meth == "extend") && !sf_is_buf_ty(ctx.aliases, rty) {
         let root = sf_lvalue_root(recv); let ix = sf_find_bind_idx(ctx.binds, root);
         if ix >= 1 && !ctx.binds[ix].is_var { ctx = sf_err(ctx, "E_IMMUTABLE_BINDING", "cannot call '." + meth + "(...)' on read-only 'let' binding '" + root + "'; declare with 'var'"); }
     }
-    ctx = sf_val_expr(ctx, recv, .TyUnit);
-    let pexp = match rty { .TyList(t) => if meth == "push" { t } else { .TyUnit }, _ => .TyUnit };
-    return sf_walk_exprs(ctx, args, pexp);
+    ctx = sf_val_expr(ctx, recv, .TyUnit); var i = 1;
+    while i < args.len() {
+        let exp: BmType = match rty {
+            .TyList(t) => if meth == "push" && i == 1 { t } else { .TyUnit },
+            .TySet(k) => if (meth == "insert" || meth == "contains") && i == 1 { k } else { .TyUnit },
+            .TyMap(k, v) => if (meth == "insert" || meth == "get" || meth == "contains" || meth == "remove") && i == 1 { k } else if meth == "insert" && i == 2 { v } else { .TyUnit },
+            _ => .TyUnit,
+        };
+        ctx = sf_val_expr(ctx, args[i], exp); i = i + 1;
+    }
+    return ctx;
 }
 
 @intent("Check closure parameter types, mutability scope, and explicit return")
@@ -416,28 +473,24 @@ test "sema_flow enforces yield reachability variants Ok() inference and immutabi
     var m = ast_empty_module("fl", "fl.bm");
     var e1 = ast_seed_enum(); e1.name = "Tok"; e1.variants.push(BmVariant { name: "Lt", fields: [.TyUnit], desc: "" }); e1.variants.push(BmVariant { name: "badVar", fields: [.TyUnit], desc: "" }); m.enums.push(e1);
     var e2 = ast_seed_enum(); e2.name = "Op"; e2.variants.push(BmVariant { name: "Lt", fields: [.TyUnit], desc: "" }); m.enums.push(e2);
-    var f = ast_seed_fn(); f.name = "bad"; f.start_line = 2; f.ret_ty = .TyNamed("i64");
-    f.params.push(BmParam { name: "xs", ty: .TyList(.TyNamed("Tok")) });
-    f.body.push(.SLet(false, "x", false, .TyUnit, .ELitInt(1)));
-    f.body.push(.SAssign(.EIdent("x"), .ELitInt(2)));
+    var f = ast_seed_fn(); f.name = "bad"; f.start_line = 2; f.ret_ty = .TyNamed("i64"); f.params.push(BmParam { name: "xs", ty: .TyList(.TyNamed("Tok")) });
+    f.body.push(.SLet(false, "x", false, .TyUnit, .ELitInt(1))); f.body.push(.SAssign(.EIdent("x"), .ELitInt(2)));
+    f.body.push(.SLet(true, "mv", false, .TyUnit, .ELitInt(1))); f.body.push(.SLet(false, "mb", false, .TyUnit, .EMethod(.EIdent("StrBuf"), "new", [.ENone])));
+    f.body.push(.SLet(true, "tm", false, .TyUnit, .EMethodGen(.EIdent("Map"), "new", [.TyUnit, .TyNamed("Tok"), .TyNamed("Int")], [.ENone])));
+    f.body.push(.SExpr(.EMethod(.EIdent("tm"), "insert", [.ENone, .EPath("", "Lt"), .ELitInt(1)]), true));
+    f.body.push(.SExpr(.EMethod(.EIdent("http"), "serve", [.ENone, .ELitStr("127.0.0.1"), .ELitInt(8080), .EClosure([ast_seed_param(), BmParam { name: "r", ty: .TyNamed("HttpRequest") }], true, .TyNamed("HttpResponse"), .EBlock([.SBreak, .SLet(true, "loc", false, .TyUnit, .EIdent("x")), .SExpr(.EIdent("mv"), true), .SExpr(.EIdent("mb"), true), .SReturn(true, .EIdent("loc"))]))]), true));
     f.body.push(.SExpr(.EMethod(.EIdent("xs"), "push", [.ENone, .EPath("", "Lt")]), true));
     f.body.push(.SLet(false, "ok_t", false, .TyUnit, .EBinary(.Eq, .EIndex(.EIdent("xs"), .ELitInt(0)), .EPath("", "Lt"))));
     f.body.push(.SLet(false, "no_y", false, .TyUnit, .EBlock([.SBreak, .SLet(false, "a", false, .TyUnit, .ELitInt(1)), .SExpr(.ELitInt(2), false)])));
     f.body.push(.SExpr(.EClosure([ast_seed_param()], true, .TyNamed("Int"), .EBlock([.SBreak, .SExpr(.ELitInt(1), false)])), true));
-    var arms: List<BmMatchArm> = [ast_seed_arm()];
-    arms.push(BmMatchArm { pat: BmPat { kind: "ident", name: "Lt", var_name: "", binds: [""] }, body: .ELitInt(1) });
-    f.body.push(.SExpr(.EMatch(.EPath("", "Ghost"), arms), true));
-    f.body.push(.SYield(.ELitInt(9)));
-    f.body.push(.SExpr(.ELitInt(0), true));
-    m.fns.push(f);
-    var f2 = ast_seed_fn(); f2.name = "bad_ok"; f2.start_line = 20; f2.ret_ty = .TyResult(.TyNamed("Int"), .TyNamed("Str"));
-    f2.body.push(.SReturn(true, .ECall("Ok", [.ENone])));
-    m.fns.push(f2);
+    var arms: List<BmMatchArm> = [ast_seed_arm(), BmMatchArm { pat: BmPat { kind: "ident", name: "Lt", var_name: "", binds: [""] }, body: .ELitInt(1) }];
+    f.body.push(.SExpr(.EMatch(.EPath("", "Ghost"), arms), true)); f.body.push(.SYield(.ELitInt(9))); f.body.push(.SExpr(.ELitInt(0), true)); m.fns.push(f);
+    var f2 = ast_seed_fn(); f2.name = "bad_ok"; f2.start_line = 20; f2.ret_ty = .TyResult(.TyNamed("Int"), .TyNamed("Str")); f2.body.push(.SReturn(true, .ECall("Ok", [.ENone]))); m.fns.push(f2);
     let iss = sf_check_module_flow(m, [ast_empty_module("", ""), m]);
-    let sb = StrBuf.new(); var i = 1; while i < iss.len() { sb.push(iss[i].code + "|"); i = i + 1; }
-    let codes = sb.finish();
+    let sb = StrBuf.new(); var i = 1; while i < iss.len() { sb.push(iss[i].code + ":" + iss[i].msg + "|"); i = i + 1; } let codes = sb.finish();
     assert(codes.contains("E_NONCANONICAL_TYPE") && codes.contains("E_IMMUTABLE_BINDING") && codes.contains("E_MISSING_RETURN"), "core rules");
+    assert(codes.contains("mutable 'var' binding 'mv'") && codes.contains("mutable builder 'mb'") && !codes.contains("'x'; use a read-only"), "http.serve captures");
     assert(codes.contains("E_BARE_VARIANT_PATTERN") && codes.contains("E_UNKNOWN_VARIANT") && codes.contains("E_INVALID_VARIANT_NAME"), "variant rules");
     assert(codes.contains("E_MISSING_YIELD") && codes.contains("E_YIELD_OUTSIDE_BLOCK") && codes.contains("E_UNREACHABLE_CODE") && codes.contains("E_TYPE_MISMATCH"), "yield/ok rules");
-    assert(!codes.contains("E_AMBIGUOUS_VARIANT"), "list[i] and push disambiguate .Lt without qualification");
+    assert(!codes.contains("E_AMBIGUOUS_VARIANT"), "list[i], push, and Map<Tok, Int>.insert disambiguate .Lt");
 }

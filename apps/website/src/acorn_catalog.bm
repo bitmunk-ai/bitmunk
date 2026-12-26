@@ -66,17 +66,17 @@ fn ac_dep_manifest(name: Str, caps: Str) -> Str {
     return sb.finish();
 }
 
-@intent("Return core Bitmunk repository packages including bm_json and bm_web_kit v0.4.0")
+@intent("Return core Bitmunk repository packages including bm_json and bm_web_kit v0.4.1")
 fn ac_core_packages() -> List<AcornPkg> {
     let p1 = ac_mk_pkg(
-        "bitmunk", "0.3.0",
+        "bitmunk", "0.4.0",
         "Self-hosted modular Bitmunk compiler with @verified contracts, proof-producing solver, bitmunk report, and strict UB-free C11 output.",
         "core", "io,fs,env,proc", "", "none",
         "pub fn main() -> Int {\n    let opts = drv_parse_args(env.args());\n    return drv_execute(opts);\n}",
         94, 54, 2410,
     );
     let p2 = ac_mk_pkg(
-        "bmdock", "0.3.0",
+        "bmdock", "0.4.0",
         "Daemonless FROM scratch OCI and Docker container compiler written purely in Bitmunk.",
         "core", "io,fs,env,proc,crypto,net,secret.expose", "", "none",
         "let bundle = build_oci_bundle(app, elf_bytes, img_ref, \"65532:65532\", \"8080/tcp\", prov);",
@@ -90,7 +90,7 @@ fn ac_core_packages() -> List<AcornPkg> {
         26, 6, 554,
     );
     let p4 = ac_mk_pkg(
-        "bm_web_kit", "0.4.0",
+        "bm_web_kit", "0.4.1",
         "Declarative Bitmunk web framework: Typed RPC, Secret<Str> auth, durable WAL store, UI components, @verified guards, HTML5/llms.txt builders, and arcade game helpers.",
         "web", "cache,crypto,fs,secret.expose", "", "none",
         "pub fn greeting_template(name: Str) -> Interp {\n    return html\"<h1>Hello {escape_html(name)}</h1>\";\n}",
@@ -104,8 +104,8 @@ fn ac_core_packages() -> List<AcornPkg> {
         118, 12, 3890,
     );
     let p5 = ac_mk_pkg(
-        "web_primitives_poc", "0.1.0",
-        "End-to-end Laravel-enabling showcase combining Decimal billing, defer cleanup, and par_map.",
+        "web_primitives_poc", "0.4.0",
+        "End-to-end Laravel-enabling showcase combining Decimal billing, defer cleanup, par_map, structural equality, generic Map/Set keys, and http.serve closures.",
         "web", "io,crypto", "bm_json,bm_web_kit", "none",
         "let out = par_map(orders, limit: 4, timeout: 2s, fn(item: Str) -> Str {\n    return process_order(item);\n});",
         8, 3, 172,
@@ -123,7 +123,7 @@ fn ac_core_packages() -> List<AcornPkg> {
 @intent("Return formal verification core and example packages")
 fn ac_verification_packages() -> List<AcornPkg> {
     let p_core = ac_mk_pkg(
-        "bitmunk-core", "0.3.0",
+        "bitmunk-core", "0.4.0",
         "Standalone pure-Bitmunk .bmcert v1 proof certificate checker (core/verifier) with zero AI, net, or tokio deps.",
         "core", "io,fs,env", "", "none",
         "bitmunk-core check proof.bmcert --json\nbitmunk-core show proof.bmcert --symbol clamp_budget",
@@ -312,7 +312,7 @@ test "acorn catalog includes bm_json, filters, computes merkle, and verifies pol
     assert(all.contains("verified_triage_core"));
 
     let wk_opt = find_acorn_package("bm_web_kit");
-    assert(match wk_opt { .Some(p) => p.version == "0.4.0", .None => false });
+    assert(match wk_opt { .Some(p) => p.version == "0.4.1", .None => false });
     let filtered = filter_acorn_packages("", "crypto", true);
     assert(filtered.len() >= 1);
     let crypto_only = search_packages_json("", "crypto", true);

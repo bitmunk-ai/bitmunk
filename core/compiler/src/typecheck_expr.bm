@@ -386,7 +386,7 @@ fn tc_infer_method(ctx: TcCtx, recv: BmExpr, meth: Str, args: List<BmExpr>) -> B
     if meth == "trim" || meth == "to_lower" || meth == "to_upper" || meth == "replace" || meth == "html_escape" || meth == "json_escape" || meth == "json_quote" || meth == "slice" || meth == "to_str" || meth == "to_json" || meth == "stringify" || meth == "render" {
         return match rty { .TyNamed(n) => if n == "Bytes" && meth == "slice" { .TyNamed("Bytes") } else { .TyNamed("Str") }, _ => .TyNamed("Str") };
     }
-    if meth == "keys" { return match rty { .TyMap(_, _) => .TyList(.TyNamed("Str")), _ => tc_unknown() }; }
+    if meth == "keys" { return match rty { .TyMap(k, _) => .TyList(k), _ => tc_unknown() }; }
     if meth == "remove" { return match rty { .TyMap(_, _) => .TyNamed("Bool"), _ => tc_unknown() }; }
     if meth == "char_at" { return .TyNamed("Char"); }
     if meth == "parse_int" || meth == "as_int" || meth == "find" { return .TyOption(.TyNamed("Int")); }
@@ -470,7 +470,15 @@ fn tc_infer_expr_d(ctx: TcCtx, e: BmExpr, d: Int) -> BmType {
         .EDecide(ty, _, _) => .TyResult(.TyDecision(ty), .TyNamed("Str")),
         .EAnswer(ty, _, _) => .TyResult(ty, .TyNamed("Str")),
         .EIf(_, th, he, _) => match he { true => tc_infer_tail_stmts(ctx, th, nd), false => tc_unknown() },
-        .EMatch(_, arms) => match arms.len() > 1 { true => tc_infer_expr_d(ctx, arms[1].body, nd), false => tc_unknown() },
+        .EMatch(_, arms) => {
+            var ai = 1;
+            while ai < arms.len() {
+                let aty = tc_infer_expr_d(ctx, arms[ai].body, nd);
+                if !tc_is_unknown(ctx.idx, aty) { return aty; }
+                ai = ai + 1;
+            }
+            yield tc_unknown();
+        },
         .EBlock(ss) => tc_infer_tail_stmts(ctx, ss, nd),
         .EProbe(x) => tc_infer_expr_d(ctx, x, nd),
         _ => tc_unknown(),

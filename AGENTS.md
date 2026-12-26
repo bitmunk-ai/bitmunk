@@ -10,7 +10,7 @@ This file defines mandatory conventions, workflows, and release rules for coding
   - `core/verifier/` — Standalone pure-Bitmunk `.bmcert` v1 proof certificate checker (`bin/bitmunk-core`).
   - `core/runtime/` — Modular static Rust runtime archives (`libbitmunk_core.a`, `libbitmunk_rt.a`, `libbitmunk_ai.a`).
   - `core/include/` — Modular C11 ABI headers (`bitmunk_{core,os,crypto,net,ai}.h`).
-  - `core/stage0/` — Frozen minimal bootstrap-only Rust seed compiler (`bin/bitmunk-stage0`). **Never add new language or CLI features to `core/stage0/`.**
+  - `core/stage0/` — Checked-in self-emitted strict C11 bootstrap snapshot (`core/stage0/bitmunk_stage0.c`, compiled to `bin/bitmunk-stage0` and promoted via `make promote-stage0`). **Never edit `bitmunk_stage0.c` by hand or add features to `core/stage0/`.**
 - **`packages/`** — Bundled Acorn packages: `bm_json`, `bm_web_kit`, `bm_base64`, `bm_nb3`, `bm_odm`.
 - **`tools/`** — Standalone tools: `bmdock` (daemonless `FROM scratch` static musl OCI container compiler).
 - **`apps/`** — Production Bitmunk web apps: `apps/website/` (`bitmunk.ai`) and `apps/registry/` (`acorns.bitmunk.ai`).
@@ -41,7 +41,7 @@ Update all synchronized toolchain version surfaces together:
 - **Docs & installer examples**:
   - Update pinned version examples in `README.md`, `skill/SKILL.md`, `docs/stdlib-reference.md`, `docs/language-reference.md`, `scripts/install.sh`, `.github/workflows/release.yml`, and `apps/website/src/page_sections.bm`.
 
-Leave `core/stage0/Cargo.toml` and `core/runtime/Cargo.toml` at their internal `0.1.0` crate version unless explicitly versioning the Rust crates.
+Leave `core/runtime/Cargo.toml` at its internal `0.1.0` crate version unless explicitly versioning the Rust runtime crates.
 
 ### Major Changes to an Individual Bundled Package (`packages/bm_*`)
 

@@ -74,7 +74,7 @@ pub fn mk_seed_pkg(
 @intent("Return the canonical seed catalog of real Bitmunk packages and planned bindings")
 pub fn seed_packages() -> List<RegPkg> {
     let p1 = mk_seed_pkg(
-        "bm_web_kit", "0.3.0",
+        "bm_web_kit", "0.4.1",
         "Zero-dependency web framework: Typed RPC (rpc), Secret<Str> auth (auth), durable WAL store (store), UI components (components), URL/query/form parsing, HTTP responses, XSS-safe html, and arcade game helpers (game).",
         "web", "crypto,fs,secret.expose", "", "none",
         "25ecde4ef534453d51ad17643d966042da5d07115ea3efa1350f78a97aba878a",
@@ -229,7 +229,7 @@ test "seed catalog provides verified hashes manifests and lookups" {
     }
     match find_pkg_by_name(all, "bm_web_kit") {
         .Some(p) => {
-            assert_eq(p.version, "0.3.0");
+            assert_eq(p.version, "0.4.1");
             assert_eq(p.capabilities, "crypto,fs,secret.expose");
             assert_eq(p.merkle_sha256, "25ecde4ef534453d51ad17643d966042da5d07115ea3efa1350f78a97aba878a");
         },

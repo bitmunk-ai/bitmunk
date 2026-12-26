@@ -161,6 +161,7 @@ BmBytes bm_bytes_from_str(BmStr s);
 BmBytes bm_bytes_retain(BmBytes b);
 void bm_bytes_release(BmBytes b);
 bool bm_bytes_eq(BmBytes a, BmBytes b);
+uint64_t bm_bytes_hash(BmBytes b);
 uint64_t bm_bytes_len(BmBytes b);
 BmBytes bm_bytes_slice(BmBytes b, uint64_t start, uint64_t end);
 int64_t bm_bytes_byte_at(BmBytes b, uint64_t idx);
@@ -201,6 +202,7 @@ BmDecimal bm_dec_mul(BmDecimal a, BmDecimal b);
 BmDecimal bm_dec_div(BmDecimal a, BmDecimal b);
 int32_t bm_dec_cmp(BmDecimal a, BmDecimal b);
 bool bm_dec_eq(BmDecimal a, BmDecimal b);
+uint64_t bm_dec_hash(BmDecimal v);
 
 /* ============================================================================
  * UUID (BmUuid) — 128-bit UUID v4
@@ -214,6 +216,7 @@ BmUuid bm_uuid_v4(void);
 bool bm_uuid_parse(BmStr s, BmUuid* out_val);
 BmStr bm_uuid_to_str(BmUuid v);
 bool bm_uuid_eq(BmUuid a, BmUuid b);
+uint64_t bm_uuid_hash(BmUuid v);
 
 /* ============================================================================
  * Time (BmDuration & BmInstant)
@@ -286,17 +289,30 @@ void bm_list_release(BmList* list);
 
 BmList* bm_str_split(BmStr s, BmStr delim);
 
+typedef struct BmKeyOps {
+    size_t key_size;
+    uint64_t (*hash)(const void* key);
+    bool (*eq)(const void* a, const void* b);
+} BmKeyOps;
+
 typedef struct BmMap BmMap;
 
 BmMap* bm_map_new(size_t val_size);
+BmMap* bm_map_new_typed(const BmKeyOps* key_ops, size_t val_size);
 uint64_t bm_map_len(const BmMap* map);
 void bm_map_insert(BmMap** map_ptr, BmStr key, const void* val);
+void bm_map_insert_typed(BmMap** map_ptr, const void* key, const void* val);
 bool bm_map_get(const BmMap* map, BmStr key, void* out_val);
+bool bm_map_get_typed(const BmMap* map, const void* key, void* out_val);
 bool bm_map_contains(const BmMap* map, BmStr key);
+bool bm_map_contains_typed(const BmMap* map, const void* key);
 BmStr bm_map_key_at(const BmMap* map, uint64_t idx);
+bool bm_map_key_at_typed(const BmMap* map, uint64_t idx, void* out_key);
 bool bm_map_val_at(const BmMap* map, uint64_t idx, void* out_val);
 BmList* bm_map_keys(const BmMap* map);
+BmList* bm_map_keys_typed(const BmMap* map);
 bool bm_map_remove(BmMap** map_ptr, BmStr key);
+bool bm_map_remove_typed(BmMap** map_ptr, const void* key);
 BmMap* bm_map_retain(BmMap* map);
 void bm_map_release(BmMap* map);
 
@@ -332,10 +348,14 @@ static inline BmStr bm_str_from_codepoint(int64_t cp) {
 typedef struct BmSet BmSet;
 
 BmSet* bm_set_new(void);
+BmSet* bm_set_new_typed(const BmKeyOps* key_ops);
 void bm_set_insert(BmSet** set_ptr, BmStr item);
+void bm_set_insert_typed(BmSet** set_ptr, const void* item);
 bool bm_set_contains(const BmSet* set, BmStr item);
+bool bm_set_contains_typed(const BmSet* set, const void* item);
 uint64_t bm_set_len(const BmSet* set);
 BmStr bm_set_at(const BmSet* set, uint64_t idx);
+bool bm_set_at_typed(const BmSet* set, uint64_t idx, void* out_item);
 BmSet* bm_set_retain(BmSet* set);
 void bm_set_release(BmSet* set);
 

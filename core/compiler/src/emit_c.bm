@@ -5,6 +5,7 @@ import parser_items
 import emit_c_types
 import builtins
 import emit_c_wrappers
+import emit_c_eq
 import emit_c_schema
 import emit_c_json
 import emit_c_ctx
@@ -17,8 +18,12 @@ fn ec_emit_cov(sb: StrBuf, fn_idx: Int, total_sites: Int) {
     sb.push("    __bm_cov_hit(" + Str.from_int(fn_idx) + "ULL, " + Str.from_int(total_sites) + "ULL, __bm_cov_counters);\n");
 }
 
-@intent("Emit static __bm_cov_counters and __bm_cov_sites liveness tables")
-fn ec_emit_liveness_globals(sb: StrBuf, tab: SymTab, cov_sites: List<Str>) -> Int {
+@intent("Emit static __bm_cov_counters and optional __bm_cov_sites liveness tables")
+fn ec_emit_liveness_globals(sb: StrBuf, tab: SymTab, cov_sites: List<Str>, with_sites: Bool) -> Int {
+    if !with_sites {
+        sb.push("static _Atomic uint64_t __bm_cov_counters[1];\n\n");
+        return 1;
+    }
     var count = cov_sites.len() - 1;
     if count < tab.fns.len() - 1 { count = tab.fns.len() - 1; }
     if count < 1 { count = 1; }
@@ -289,9 +294,10 @@ pub fn emit_program_c_full_proved(mods: List<BmModule>, uses_ai: Bool, is_test: 
     ec_emit_structs_and_enums(sb, tab);
     bi_emit_c_builtins(sb);
     sb.push(ec_emit_wrappers_split(mods, tab, false));
-    sb.push(ec_emit_reflection_tables(mods, tab));
+    sb.push(ec_emit_eq_and_keyops(mods, tab));
+    if uses_ai { sb.push(ec_emit_reflection_tables(mods, tab)); }
     sb.push(ec_emit_validators_and_json_codecs(mods, tab));
-    let total_sites = ec_emit_liveness_globals(sb, tab, cov_sites);
+    let total_sites = ec_emit_liveness_globals(sb, tab, cov_sites, liveness_path != "");
     var fi = 1;
     while fi < tab.fns.len() { ec_emit_fn_proto(sb, tab, tab.fns[fi]); fi = fi + 1; }
     sb.push("\n");
@@ -347,24 +353,27 @@ test "emit_program_c_full produces deterministic C11 with reflection json codecs
     assert(c1.contains("__bm_validate_Pos"), "where validator emitted");
     assert(c1.contains("__bm_from_json_Pos"), "from_json codec emitted");
     assert(c1.contains("__bm_decode_validated_Pos"), "decode_validated codec emitted");
-    assert(c1.contains("__bm_type_Pos"), "reflection table emitted");
+    assert(!c1.contains("__bm_type_Pos"), "reflection table omitted when uses_ai=false");
+    assert(!c1.contains("__bm_cov_sites"), "liveness sites table omitted when liveness disabled");
     assert(c1.contains("__bm_cov_hit(0ULL, 1ULL"), "0-based liveness site index emitted");
     assert(!c1.contains("bm_ai_"), "zero bm_ai_ symbols in pure program");
     let ct = emit_program_c_full(mods, true, true, "cascade", ".bitmunk/liveness.json", ["", "fn:demo::main"], false, true);
+    assert(ct.contains("__bm_type_Pos"), "reflection table emitted when uses_ai=true");
+    assert(ct.contains("__bm_cov_sites"), "liveness sites table emitted when liveness enabled");
     assert(ct.contains("bm_ai_mock_begin()"), "AI mock begin emitted");
     assert(ct.contains("bm_liveness_init("), "liveness init emitted");
     assert(ct.contains("skipped"), "live_ai test skipped when live_ai=false");
 }
 
 test "emit_program_c_full emits hoisted trampoline for http.serve" {
-    let src = "module srv uses { net }\nfn handle_req(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: req.path }; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, handle_req); return 0; }";
+    let src = "module srv uses { net }\nenum Resp { Ok(Int), Fail(Str) }\nstruct Key { id: Int, tag: Str }\npub fn main() -> Int { let msg = \"hi\"; let _ = http.serve(\"127.0.0.1\", 8080, fn(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: msg + req.path }; }); var m = Map.new<Key, Resp>(); m.insert(Key { id: 1, tag: \"a\" }, .Ok(2)); let _eq = m.get(Key { id: 1, tag: \"a\" }) == Some(.Ok(2)); var s = Set.new<Int>(); s.insert(7); return 0; }";
     let pr = parse_source(src, "srv.bm");
     assert(pr.ok, "server sample parses");
-    var mods: List<BmModule> = [ast_empty_module("", "")];
-    mods.push(pr.mod_val);
+    var mods: List<BmModule> = [ast_empty_module("", ""), pr.mod_val];
     let c = emit_program_c_full(mods, false, false, "none", "", [""], false, false);
     assert(c.contains("__bm_http_srv_") && c.contains("BmRawHttpReq") && c.contains("BmHttpResp"), "hoisted typed trampoline emitted");
-    assert(c.contains("bm_http_serve("), "bm_http_serve runtime call emitted");
+    assert(c.contains("bm_http_serve(") && c.contains("malloc(sizeof(__bm_hsrv_env_") && c.contains("__bm_hsrv_fn_"), "closure user_ctx trampoline emitted");
+    assert(c.contains("__bm_eq_Option_Resp(") && c.contains("__bm_keyops_Key") && c.contains("bm_map_new_typed(") && c.contains("bm_set_new_typed("), "structural eq and typed Map/Set emitted");
 }
 
 test "emit_program_c_full enforces requires ensures invariants field-where holes and probes" {

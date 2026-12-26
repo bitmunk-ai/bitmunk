@@ -1,0 +1,496 @@
+module bitmunk.emit_c_eq uses {}
+
+import ast
+import parser_items
+import emit_c_types
+import emit_c_wrappers
+import emit_c_ctx
+import emit_c_stdlib_ext
+
+@desc("Registry of unique equatable compound types and hashable non-Str key types")
+struct EqReg {
+    eq_keys: List<Str>,
+    eq_tys: List<BmType>,
+    hk_keys: List<Str>,
+    hk_tys: List<BmType>,
+    ko_keys: List<Str>,
+    ko_tys: List<BmType>,
+}
+
+@intent("Return true if ty peels directly to Str")
+pub fn ec_is_raw_str_ty(tab: SymTab, ty: BmType) -> Bool {
+    return match ec_peel_alias(tab, ty) { .TyNamed(n) => n == "Str", _ => false };
+}
+
+@intent("Return true if ty is a known built-in scalar primitive type name")
+fn eq_is_prim_name(n: Str) -> Bool {
+    return n == "Int" || n == "Float" || n == "Decimal" || n == "Dec" || n == "Bool"
+        || n == "Byte" || n == "Char" || n == "Unit" || n == "Duration"
+        || n == "Instant" || n == "Uuid" || n == "Str" || n == "Bytes";
+}
+
+@intent("Find struct declaration by name in SymTab or return index 0")
+fn eq_find_struct(tab: SymTab, name: Str) -> Int {
+    var i = 1;
+    while i < tab.structs.len() { if tab.structs[i].name == name { return i; } i = i + 1; }
+    return 0;
+}
+
+@intent("Find enum declaration by name in SymTab or return index 0")
+fn eq_find_enum(tab: SymTab, name: Str) -> Int {
+    var i = 1;
+    while i < tab.enums.len() { if tab.enums[i].name == name { return i; } i = i + 1; }
+    return 0;
+}
+
+@intent("Enqueue child struct and enum variant field types for BFS equality/hash checks")
+fn eq_push_named_children(tab: SymTab, nm: Str, q_in: List<BmType>) -> List<BmType> {
+    var q = q_in;
+    let si = eq_find_struct(tab, nm);
+    if si > 0 {
+        let fs = tab.structs[si].fields; var fi = 1;
+        while fi < fs.len() { q.push(fs[fi].ty); fi = fi + 1; }
+        return q;
+    }
+    let ei = eq_find_enum(tab, nm);
+    if ei > 0 {
+        let vs = tab.enums[ei].variants; var vi = 1;
+        while vi < vs.len() {
+            let vfs = vs[vi].fields; var vfi = 1;
+            while vfi < vfs.len() { q.push(vfs[vfi]); vfi = vfi + 1; }
+            vi = vi + 1;
+        }
+    }
+    return q;
+}
+
+@intent("Return true if ty can emit a valid C11 structural equality helper via cycle-safe BFS")
+fn eq_can_eq(tab: SymTab, ty: BmType, _depth: Int) -> Bool {
+    var q: List<BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
+    while qi < q.len() {
+        let p = ec_peel_alias(tab, q[qi]); qi = qi + 1;
+        let k = ast_type_key(p);
+        if seen.contains(k) { continue; }
+        seen.insert(k);
+        match p {
+            .TyUnit => {}, .TyScore(_, _) => {},
+            .TyOption(a) => { q.push(a); }, .TyUntrusted(a) => { q.push(a); }, .TyList(a) => { q.push(a); },
+            .TySet(a) => { if !eq_can_hash(tab, a, 0) { return false; } },
+            .TyResult(o, e) => { q.push(o); q.push(e); },
+            .TyMap(mk, mv) => { if !eq_can_hash(tab, mk, 0) { return false; } q.push(mv); },
+            .TyNamed(n) => {
+                if eq_is_prim_name(n) { continue; }
+                if eq_find_struct(tab, n) == 0 && eq_find_enum(tab, n) == 0 { return false; }
+                q = eq_push_named_children(tab, n, q);
+            },
+            _ => { return false; },
+        }
+    }
+    return true;
+}
+
+@intent("Return true if ty can emit a valid C11 deterministic hash helper and BmKeyOps via cycle-safe BFS")
+fn eq_can_hash(tab: SymTab, ty: BmType, _depth: Int) -> Bool {
+    var q: List<BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
+    while qi < q.len() {
+        let p = ec_peel_alias(tab, q[qi]); qi = qi + 1;
+        let k = ast_type_key(p);
+        if seen.contains(k) { continue; }
+        seen.insert(k);
+        match p {
+            .TyUnit => {}, .TyScore(_, _) => {},
+            .TyOption(a) => { q.push(a); }, .TyUntrusted(a) => { q.push(a); },
+            .TyResult(o, e) => { q.push(o); q.push(e); },
+            .TyNamed(n) => {
+                if n == "Float" { return false; }
+                if eq_is_prim_name(n) { continue; }
+                if eq_find_struct(tab, n) == 0 && eq_find_enum(tab, n) == 0 { return false; }
+                q = eq_push_named_children(tab, n, q);
+            },
+            _ => { return false; },
+        }
+    }
+    return true;
+}
+
+@intent("Format a C11 boolean equality expression for any equatable Bitmunk type")
+pub fn ec_eq_expr(tab: SymTab, ty: BmType, a: Str, b: Str) -> Str {
+    let p = ec_peel_alias(tab, ty);
+    return match p {
+        .TyUntrusted(inner) => ec_eq_expr(tab, inner, "(" + a + ").value", "(" + b + ").value"),
+        .TyUnit => "((void)(" + a + "), (void)(" + b + "), true)",
+        .TyScore(_, _) => "((" + a + ") == (" + b + "))",
+        .TyNamed(n) => {
+            if n == "Str" { return "bm_str_eq(" + a + ", " + b + ")"; }
+            if n == "Bytes" { return "bm_bytes_eq(" + a + ", " + b + ")"; }
+            if n == "Decimal" || n == "Dec" { return "bm_dec_eq(" + a + ", " + b + ")"; }
+            if n == "Uuid" { return "bm_uuid_eq(" + a + ", " + b + ")"; }
+            if n == "Duration" { return "((" + a + ").nanos == (" + b + ").nanos)"; }
+            if n == "Instant" { return "((" + a + ").epoch_nanos == (" + b + ").epoch_nanos)"; }
+            if eq_is_prim_name(n) { return "((" + a + ") == (" + b + "))"; }
+            if ec_is_struct_name(tab, n) || ec_is_enum_name(tab, n) {
+                return "__bm_eq_" + ec_mangle(n) + "(" + a + ", " + b + ")";
+            }
+            yield "((" + a + ") == (" + b + "))";
+        },
+        .TyOption(_) => "__bm_eq_" + ec_mangle(ast_type_key(p)) + "(" + a + ", " + b + ")",
+        .TyResult(_, _) => "__bm_eq_" + ec_mangle(ast_type_key(p)) + "(" + a + ", " + b + ")",
+        .TyList(_) => "__bm_eq_" + ec_mangle(ast_type_key(p)) + "(" + a + ", " + b + ")",
+        .TySet(_) => "__bm_eq_" + ec_mangle(ast_type_key(p)) + "(" + a + ", " + b + ")",
+        .TyMap(_, _) => "__bm_eq_" + ec_mangle(ast_type_key(p)) + "(" + a + ", " + b + ")",
+        _ => "((" + a + ") == (" + b + "))",
+    };
+}
+
+@intent("Format a C11 uint64_t deterministic hash expression for any hashable Bitmunk type")
+fn eq_hash_expr(tab: SymTab, ty: BmType, v: Str) -> Str {
+    let p = ec_peel_alias(tab, ty);
+    return match p {
+        .TyUntrusted(inner) => eq_hash_expr(tab, inner, "(" + v + ").value"),
+        .TyUnit => "((void)(" + v + "), 0ULL)",
+        .TyScore(_, _) => "__bm_mix64((uint64_t)(" + v + "))",
+        .TyNamed(n) => {
+            if n == "Str" { return "(uint64_t)bm_str_hash(" + v + ")"; }
+            if n == "Bytes" { return "bm_bytes_hash(" + v + ")"; }
+            if n == "Decimal" || n == "Dec" { return "bm_dec_hash(" + v + ")"; }
+            if n == "Uuid" { return "bm_uuid_hash(" + v + ")"; }
+            if n == "Duration" { return "__bm_mix64((uint64_t)(" + v + ").nanos)"; }
+            if n == "Instant" { return "__bm_mix64((uint64_t)(" + v + ").epoch_nanos)"; }
+            if eq_is_prim_name(n) { return "__bm_mix64((uint64_t)(" + v + "))"; }
+            yield "__bm_hash_" + ec_mangle(n) + "(" + v + ")";
+        },
+        _ => "__bm_hash_" + ec_mangle(ast_type_key(p)) + "(" + v + ")",
+    };
+}
+
+@intent("Register a compound type for equality helper emission")
+fn eq_reg_eq(reg_in: EqReg, tab: SymTab, ty: BmType) -> EqReg {
+    var reg = reg_in;
+    let p = ec_peel_alias(tab, ty);
+    let is_comp = match p {
+        .TyOption(_) => true, .TyResult(_, _) => true, .TyList(_) => true, .TySet(_) => true, .TyMap(_, _) => true,
+        .TyNamed(n) => ec_is_struct_name(tab, n) || ec_is_enum_name(tab, n),
+        _ => false,
+    };
+    if !is_comp { return reg; }
+    let mk = ec_mangle(ast_type_key(p));
+    if !ec_str_list_has(reg.eq_keys, mk) && eq_can_eq(tab, p, 0) { reg.eq_keys.push(mk); reg.eq_tys.push(p); }
+    return reg;
+}
+
+@intent("Register a hashable type and recursively any nested compound key helpers")
+fn eq_reg_hash(reg_in: EqReg, tab: SymTab, ty: BmType, as_keyops: Bool, depth: Int) -> EqReg {
+    if depth >= 12 { return reg_in; }
+    var reg = reg_in;
+    let p = ec_peel_alias(tab, ty);
+    if !eq_can_hash(tab, p, 0) { return reg; }
+    let mk = ec_mangle(ast_type_key(p));
+    if as_keyops && !ec_is_raw_str_ty(tab, p) && !ec_str_list_has(reg.ko_keys, mk) {
+        reg.ko_keys.push(mk); reg.ko_tys.push(p);
+    }
+    let nd = depth + 1;
+    let is_comp = match p {
+        .TyOption(_) => true, .TyResult(_, _) => true,
+        .TyNamed(n) => ec_is_struct_name(tab, n) || ec_is_enum_name(tab, n),
+        _ => false,
+    };
+    if is_comp {
+        reg = eq_reg_eq(reg, tab, p);
+        if !ec_str_list_has(reg.hk_keys, mk) {
+            reg.hk_keys.push(mk); reg.hk_tys.push(p);
+            match p {
+                .TyOption(a) => { reg = eq_reg_hash(reg, tab, a, false, nd); },
+                .TyResult(o, e) => { reg = eq_reg_hash(eq_reg_hash(reg, tab, o, false, nd), tab, e, false, nd); },
+                .TyNamed(n) => {
+                    let si = eq_find_struct(tab, n);
+                    if si > 0 { var fi = 1; while fi < tab.structs[si].fields.len() { reg = eq_reg_hash(reg, tab, tab.structs[si].fields[fi].ty, false, nd); fi = fi + 1; } }
+                    let ei = eq_find_enum(tab, n);
+                    if ei > 0 { var vi = 1; while vi < tab.enums[ei].variants.len() { var vfi = 1; while vfi < tab.enums[ei].variants[vi].fields.len() { reg = eq_reg_hash(reg, tab, tab.enums[ei].variants[vi].fields[vfi], false, nd); vfi = vfi + 1; } vi = vi + 1; } }
+                },
+                _ => {},
+            }
+        }
+    }
+    return reg;
+}
+
+@intent("Recursively discover compound equality and Map/Set key types inside ty")
+fn eq_reg_type(reg_in: EqReg, tab: SymTab, ty: BmType, depth: Int) -> EqReg {
+    if depth >= 12 { return reg_in; }
+    var reg = reg_in; let nd = depth + 1; let p = ec_peel_alias(tab, ty);
+    reg = eq_reg_eq(reg, tab, p);
+    match p {
+        .TyOption(a) => { reg = eq_reg_type(reg, tab, a, nd); },
+        .TyUntrusted(a) => { reg = eq_reg_type(reg, tab, a, nd); },
+        .TyResult(o, e) => { reg = eq_reg_type(eq_reg_type(reg, tab, o, nd), tab, e, nd); },
+        .TyList(a) => { reg = eq_reg_type(reg, tab, a, nd); },
+        .TySet(k) => { reg = eq_reg_hash(eq_reg_type(reg, tab, k, nd), tab, k, true, nd); },
+        .TyMap(k, v) => { reg = eq_reg_type(eq_reg_hash(eq_reg_type(reg, tab, k, nd), tab, k, true, nd), tab, v, nd); },
+        _ => {},
+    }
+    return reg;
+}
+
+@intent("Scan expressions for Map/Set/List constructors and equality target types")
+fn eq_scan_expr(reg_in: EqReg, tab: SymTab, e: BmExpr) -> EqReg {
+    var reg = reg_in;
+    match e {
+        .EMethodGen(r, m, ts, xs) => {
+            let ns = match r { .EIdent(n) => n, _ => "" };
+            if ns == "Map" && m == "new" && ts.len() >= 3 { reg = eq_reg_type(reg, tab, .TyMap(ts[1], ts[2]), 0); }
+            else if ns == "Set" && m == "new" && ts.len() >= 2 { reg = eq_reg_type(reg, tab, .TySet(ts[1]), 0); }
+            else if ns == "List" && m == "new" && ts.len() >= 2 { reg = eq_reg_type(reg, tab, .TyList(ts[1]), 0); }
+            reg = eq_scan_expr(reg, tab, r); var i = 1; while i < xs.len() { reg = eq_scan_expr(reg, tab, xs[i]); i = i + 1; }
+        },
+        .EMethod(r, _, xs) => { reg = eq_scan_expr(reg, tab, r); var i = 1; while i < xs.len() { reg = eq_scan_expr(reg, tab, xs[i]); i = i + 1; } },
+        .ECall(_, xs) => { var i = 1; while i < xs.len() { reg = eq_scan_expr(reg, tab, xs[i]); i = i + 1; } },
+        .ECallGen(_, _, xs) => { var i = 1; while i < xs.len() { reg = eq_scan_expr(reg, tab, xs[i]); i = i + 1; } },
+        .EBinary(_, l, r) => { reg = eq_scan_expr(eq_scan_expr(reg, tab, l), tab, r); },
+        .EUnary(_, x) => { reg = eq_scan_expr(reg, tab, x); }, .ETry(x) => { reg = eq_scan_expr(reg, tab, x); },
+        .EField(o, _) => { reg = eq_scan_expr(reg, tab, o); }, .EIndex(o, ix) => { reg = eq_scan_expr(eq_scan_expr(reg, tab, o), tab, ix); },
+        .EStructLit(_, fs) => { var i = 1; while i < fs.len() { reg = eq_scan_expr(reg, tab, fs[i].value); i = i + 1; } },
+        .EList(es) => {
+            if es.len() > 1 { let et: BmType = match es[1] { .ELitInt(_) => .TyNamed("Int"), .ELitStr(_) => .TyNamed("Str"), .ELitBool(_) => .TyNamed("Bool"), .ELitFloat(_) => .TyNamed("Float"), .ELitDec(_) => .TyNamed("Decimal"), .ELitDur(_) => .TyNamed("Duration"), .ELitChar(_) => .TyNamed("Char"), .EStructLit(sn, _) => .TyNamed(sn), .EPath(en, _) => if en != "" { .TyNamed(en) } else { .TyUnit }, _ => .TyUnit }; if !ec_is_unit(et) { reg = eq_reg_type(reg, tab, .TyList(et), 0); } }
+            var i = 1; while i < es.len() { reg = eq_scan_expr(reg, tab, es[i]); i = i + 1; }
+        },
+        .EIf(c, ts, he, es) => { reg = eq_scan_stmts(eq_scan_expr(reg, tab, c), tab, ts); if he { reg = eq_scan_stmts(reg, tab, es); } },
+        .EMatch(sc, arms) => { reg = eq_scan_expr(reg, tab, sc); var i = 1; while i < arms.len() { reg = eq_scan_expr(reg, tab, arms[i].body); i = i + 1; } },
+        .EBlock(ss) => { reg = eq_scan_stmts(reg, tab, ss); },
+        .EClosure(ps, hr, rt, b) => { var i = 1; while i < ps.len() { reg = eq_reg_type(reg, tab, ps[i].ty, 0); i = i + 1; } if hr { reg = eq_reg_type(reg, tab, rt, 0); } reg = eq_scan_expr(reg, tab, b); },
+        .EPar(fs, hto, to) => { var i = 1; while i < fs.len() { reg = eq_scan_expr(reg, tab, fs[i].expr); i = i + 1; } if hto { reg = eq_scan_expr(reg, tab, to); } },
+        .EParMap(ls, hl, lm, ht, to, mp) => { reg = eq_scan_expr(reg, tab, ls); if hl { reg = eq_scan_expr(reg, tab, lm); } if ht { reg = eq_scan_expr(reg, tab, to); } reg = eq_scan_expr(reg, tab, mp); },
+        .ERace(bs, ht, to) => { var i = 1; while i < bs.len() { reg = eq_scan_expr(reg, tab, bs[i]); i = i + 1; } if ht { reg = eq_scan_expr(reg, tab, to); } },
+        _ => {},
+    }
+    return reg;
+}
+
+@intent("Scan statement lists for typed collections and equality types")
+fn eq_scan_stmts(reg_in: EqReg, tab: SymTab, ss: List<BmStmt>) -> EqReg {
+    var reg = reg_in; var i = 1;
+    while i < ss.len() {
+        reg = match ss[i] {
+            .SLet(_, _, ht, ty, v) => eq_scan_expr(if ht { eq_reg_type(reg, tab, ty, 0) } else { reg }, tab, v),
+            .SAssign(l, r) => eq_scan_expr(eq_scan_expr(reg, tab, l), tab, r),
+            .SReturn(hv, v) => if hv { eq_scan_expr(reg, tab, v) } else { reg },
+            .SYield(v) => eq_scan_expr(reg, tab, v),
+            .SWhile(c, _, b) => eq_scan_stmts(eq_scan_expr(reg, tab, c), tab, b),
+            .SFor(_, it, b) => eq_scan_stmts(eq_scan_expr(reg, tab, it), tab, b),
+            .SDefer(b) => eq_scan_stmts(reg, tab, b),
+            .SExpr(ex, _) => eq_scan_expr(reg, tab, ex),
+            _ => reg,
+        };
+        i = i + 1;
+    }
+    return reg;
+}
+
+@intent("Emit one static __bm_eq_<M> definition for a struct, enum, Option, Result, List, Set, or Map")
+fn eq_emit_eq_def(sb: StrBuf, tab: SymTab, mk: Str, ty: BmType) {
+    let ct = ec_c_type_st(tab, ty);
+    sb.push("static bool __bm_eq_" + mk + "(" + ct + " _a, " + ct + " _b) {\n");
+    match ty {
+        .TyOption(a) => sb.push("    if (_a.is_some != _b.is_some) return false;\n    return !_a.is_some || " + ec_eq_expr(tab, a, "_a.value", "_b.value") + ";\n"),
+        .TyResult(o, e) => sb.push("    if (_a.is_ok != _b.is_ok) return false;\n    return _a.is_ok ? " + ec_eq_expr(tab, o, "_a.data.ok", "_b.data.ok") + " : " + ec_eq_expr(tab, e, "_a.data.err", "_b.data.err") + ";\n"),
+        .TyList(a) => {
+            let ect = ec_c_type_st(tab, a); let ez = ec_zero_val_st(tab, a);
+            sb.push("    uint64_t _n = bm_list_len(_a); if (_n != bm_list_len(_b)) return false;\n    for (uint64_t _i = 0; _i < _n; _i++) { " + ect + " _x = " + ez + ", _y = " + ez + "; bm_list_get(_a, _i, &_x); bm_list_get(_b, _i, &_y); if (!" + ec_eq_expr(tab, a, "_x", "_y") + ") return false; }\n    return true;\n");
+        },
+        .TySet(k) => {
+            let is_s = ec_is_raw_str_ty(tab, k);
+            sb.push("    uint64_t _n = bm_set_len(_a); if (_n != bm_set_len(_b)) return false;\n");
+            if is_s { sb.push("    for (uint64_t _i = 0; _i < _n; _i++) { BmStr _k = bm_set_at(_a, _i); if (!bm_set_contains(_b, _k)) return false; }\n    return true;\n"); }
+            else { let kct = ec_c_type_st(tab, k); let kz = ec_zero_val_st(tab, k); sb.push("    for (uint64_t _i = 0; _i < _n; _i++) { " + kct + " _k = " + kz + "; if (!bm_set_at_typed(_a, _i, &_k) || !bm_set_contains_typed(_b, &_k)) return false; }\n    return true;\n"); }
+        },
+        .TyMap(k, v) => {
+            let is_s = ec_is_raw_str_ty(tab, k); let vct = ec_c_type_st(tab, v); let vz = ec_zero_val_st(tab, v);
+            sb.push("    uint64_t _n = bm_map_len(_a); if (_n != bm_map_len(_b)) return false;\n");
+            if is_s { sb.push("    for (uint64_t _i = 0; _i < _n; _i++) { BmStr _k = bm_map_key_at(_a, _i); " + vct + " _x = " + vz + ", _y = " + vz + "; if (!bm_map_val_at(_a, _i, &_x) || !bm_map_get(_b, _k, &_y) || !" + ec_eq_expr(tab, v, "_x", "_y") + ") return false; }\n    return true;\n"); }
+            else { let kct = ec_c_type_st(tab, k); let kz = ec_zero_val_st(tab, k); sb.push("    for (uint64_t _i = 0; _i < _n; _i++) { " + kct + " _k = " + kz + "; " + vct + " _x = " + vz + ", _y = " + vz + "; if (!bm_map_key_at_typed(_a, _i, &_k) || !bm_map_val_at(_a, _i, &_x) || !bm_map_get_typed(_b, &_k, &_y) || !" + ec_eq_expr(tab, v, "_x", "_y") + ") return false; }\n    return true;\n"); }
+        },
+        .TyNamed(n) => {
+            let si = eq_find_struct(tab, n);
+            if si > 0 {
+                let fs = tab.structs[si].fields; var fi = 1;
+                while fi < fs.len() { let fnm = ec_mangle(fs[fi].name); sb.push("    if (!" + ec_eq_expr(tab, fs[fi].ty, "_a." + fnm, "_b." + fnm) + ") return false;\n"); fi = fi + 1; }
+                sb.push("    (void)_a; (void)_b; return true;\n");
+            } else {
+                let ei = eq_find_enum(tab, n);
+                sb.push("    if (_a.tag != _b.tag) return false;\n");
+                if ei > 0 {
+                    let cn = ec_mangle(n); let vs = tab.enums[ei].variants; var has_p = false; var vi = 1;
+                    while vi < vs.len() { if vs[vi].fields.len() > 1 { has_p = true; } vi = vi + 1; }
+                    if has_p {
+                        sb.push("    switch (_a.tag) {\n"); vi = 1;
+                        while vi < vs.len() {
+                            let v = vs[vi];
+                            if v.fields.len() > 1 {
+                                let vn = ec_mangle(v.name); sb.push("    case " + cn + "_TAG_" + vn + ":\n"); var fi = 1;
+                                while fi < v.fields.len() {
+                                    let fty = ec_peel_alias(tab, v.fields[fi]); let fa = "_a.data." + vn + ".f" + Str.from_int(fi - 1); let fb = "_b.data." + vn + ".f" + Str.from_int(fi - 1);
+                                    if ec_is_rec_field(fty, n) { sb.push("        if (" + fa + " != " + fb + " && (!" + fa + " || !" + fb + " || !__bm_eq_" + cn + "(*" + fa + ", *" + fb + "))) return false;\n"); }
+                                    else { sb.push("        if (!" + ec_eq_expr(tab, fty, fa, fb) + ") return false;\n"); }
+                                    fi = fi + 1;
+                                }
+                                sb.push("        break;\n");
+                            }
+                            vi = vi + 1;
+                        }
+                        sb.push("    default: break;\n    }\n");
+                    }
+                }
+                sb.push("    return true;\n");
+            }
+        },
+        _ => sb.push("    (void)_a; (void)_b; return true;\n"),
+    }
+    sb.push("}\n");
+}
+
+@intent("Emit one static __bm_hash_<M> definition for a compound hashable key type")
+fn eq_emit_hash_def(sb: StrBuf, tab: SymTab, mk: Str, ty: BmType) {
+    let ct = ec_c_type_st(tab, ty);
+    sb.push("static uint64_t __bm_hash_" + mk + "(" + ct + " _v) {\n    uint64_t _h = 0ULL;\n");
+    match ty {
+        .TyOption(a) => sb.push("    _h = __bm_mix64(_v.is_some ? 1ULL : 0ULL);\n    if (_v.is_some) _h = __bm_hcomb(_h, " + eq_hash_expr(tab, a, "_v.value") + ");\n"),
+        .TyResult(o, e) => sb.push("    _h = __bm_mix64(_v.is_ok ? 1ULL : 0ULL);\n    _h = __bm_hcomb(_h, _v.is_ok ? " + eq_hash_expr(tab, o, "_v.data.ok") + " : " + eq_hash_expr(tab, e, "_v.data.err") + ");\n"),
+        .TyNamed(n) => {
+            let si = eq_find_struct(tab, n);
+            if si > 0 { var fi = 1; while fi < tab.structs[si].fields.len() { let f = tab.structs[si].fields[fi]; sb.push("    _h = __bm_hcomb(_h, " + eq_hash_expr(tab, f.ty, "_v." + ec_mangle(f.name)) + ");\n"); fi = fi + 1; } sb.push("    (void)_v;\n"); }
+            else {
+                let ei = eq_find_enum(tab, n); let cn = ec_mangle(n);
+                sb.push("    _h = __bm_mix64((uint64_t)_v.tag);\n");
+                if ei > 0 {
+                    let vs = tab.enums[ei].variants; var has_p = false; var vi = 1;
+                    while vi < vs.len() { if vs[vi].fields.len() > 1 { has_p = true; } vi = vi + 1; }
+                    if has_p {
+                        sb.push("    switch (_v.tag) {\n"); vi = 1;
+                        while vi < vs.len() {
+                            let v = vs[vi];
+                            if v.fields.len() > 1 {
+                                let vn = ec_mangle(v.name); sb.push("    case " + cn + "_TAG_" + vn + ":\n"); var fi = 1;
+                                while fi < v.fields.len() {
+                                    let fty = ec_peel_alias(tab, v.fields[fi]); let fv = "_v.data." + vn + ".f" + Str.from_int(fi - 1);
+                                    if ec_is_rec_field(fty, n) { sb.push("        _h = __bm_hcomb(_h, " + fv + " ? __bm_hash_" + cn + "(*" + fv + ") : 0ULL);\n"); }
+                                    else { sb.push("        _h = __bm_hcomb(_h, " + eq_hash_expr(tab, fty, fv) + ");\n"); }
+                                    fi = fi + 1;
+                                }
+                                sb.push("        break;\n");
+                            }
+                            vi = vi + 1;
+                        }
+                        sb.push("    default: break;\n    }\n");
+                    }
+                }
+            }
+        },
+        _ => sb.push("    (void)_v;\n"),
+    }
+    sb.push("    return _h;\n}\n");
+}
+
+@intent("Emit all structural equality, hash, and BmKeyOps tables after structs, enums, and wrappers")
+pub fn ec_emit_eq_and_keyops(mods: List<BmModule>, tab: SymTab) -> Str {
+    var reg = EqReg { eq_keys: [""], eq_tys: [.TyUnit], hk_keys: [""], hk_tys: [.TyUnit], ko_keys: [""], ko_tys: [.TyUnit] };
+    let wreg = ec_collect_wrap_reg(mods, tab); var wi = 1;
+    while wi < wreg.keys.len() {
+        let k = wreg.kinds[wi];
+        if k == "opt" { reg = eq_reg_type(reg, tab, .TyOption(wreg.ty_a[wi]), 0); }
+        else if k == "res" { reg = eq_reg_type(reg, tab, .TyResult(wreg.ty_a[wi], wreg.ty_b[wi]), 0); }
+        wi = wi + 1;
+    }
+    var i = 1; while i < tab.structs.len() { reg = eq_reg_eq(reg, tab, .TyNamed(tab.structs[i].name)); var fi = 1; while fi < tab.structs[i].fields.len() { reg = eq_reg_type(reg, tab, tab.structs[i].fields[fi].ty, 0); fi = fi + 1; } i = i + 1; }
+    i = 1; while i < tab.enums.len() { reg = eq_reg_eq(reg, tab, .TyNamed(tab.enums[i].name)); var vi = 1; while vi < tab.enums[i].variants.len() { var vfi = 1; while vfi < tab.enums[i].variants[vi].fields.len() { reg = eq_reg_type(reg, tab, tab.enums[i].variants[vi].fields[vfi], 0); vfi = vfi + 1; } vi = vi + 1; } i = i + 1; }
+    i = 1; while i < tab.fns.len() { reg = eq_reg_type(reg, tab, tab.fns[i].ret_ty, 0); var pi = 1; while pi < tab.fns[i].params.len() { reg = eq_reg_type(reg, tab, tab.fns[i].params[pi].ty, 0); pi = pi + 1; } reg = eq_scan_stmts(reg, tab, tab.fns[i].body); i = i + 1; }
+    i = 1; while i < tab.tests.len() { reg = eq_scan_stmts(reg, tab, tab.tests[i].body); i = i + 1; }
+    let sb = StrBuf.new();
+    sb.push("static inline uint64_t __bm_mix64(uint64_t x) { x ^= x >> 30; x *= 0xbf58476d1ce4e5b9ULL; x ^= x >> 27; x *= 0x94d049bb133111ebULL; x ^= x >> 31; return x; }\n");
+    sb.push("static inline uint64_t __bm_hcomb(uint64_t h, uint64_t v) { return h ^ (__bm_mix64(v) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2)); }\n");
+    i = 1; while i < reg.eq_keys.len() { let ct = ec_c_type_st(tab, reg.eq_tys[i]); sb.push("static bool __bm_eq_" + reg.eq_keys[i] + "(" + ct + " _a, " + ct + " _b);\n"); i = i + 1; }
+    i = 1; while i < reg.hk_keys.len() { let ct = ec_c_type_st(tab, reg.hk_tys[i]); sb.push("static uint64_t __bm_hash_" + reg.hk_keys[i] + "(" + ct + " _v);\n"); i = i + 1; }
+    i = 1; while i < reg.eq_keys.len() { eq_emit_eq_def(sb, tab, reg.eq_keys[i], reg.eq_tys[i]); i = i + 1; }
+    i = 1; while i < reg.hk_keys.len() { eq_emit_hash_def(sb, tab, reg.hk_keys[i], reg.hk_tys[i]); i = i + 1; }
+    i = 1;
+    while i < reg.ko_keys.len() {
+        let mk = reg.ko_keys[i]; let ty = reg.ko_tys[i]; let ct = ec_c_type_st(tab, ty); let z = ec_zero_val_st(tab, ty);
+        sb.push("static uint64_t __bm_khash_" + mk + "(const void* _p) { " + ct + " _v = " + z + "; memcpy(&_v, _p, sizeof(_v)); return " + eq_hash_expr(tab, ty, "_v") + "; }\n");
+        sb.push("static bool __bm_keq_" + mk + "(const void* _a, const void* _b) { " + ct + " _x = " + z + ", _y = " + z + "; memcpy(&_x, _a, sizeof(_x)); memcpy(&_y, _b, sizeof(_y)); return " + ec_eq_expr(tab, ty, "_x", "_y") + "; }\n");
+        sb.push("static const BmKeyOps __bm_keyops_" + mk + " = { sizeof(" + ct + "), __bm_khash_" + mk + ", __bm_keq_" + mk + " };\n");
+        i = i + 1;
+    }
+    sb.push("\n");
+    return sb.finish();
+}
+
+@intent("Emit Map<K, V> and Set<K> instance methods dispatching Str fast path vs typed BmKeyOps path")
+pub fn ec_inst_map_set(ce_in: CEmit, recv: EVal, meth: Str, args: List<EVal>) -> StdRes {
+    let rc = recv.code;
+    match ec_peel_alias(ce_in.tab, recv.ty) {
+        .TyMap(kty, val_ty) => {
+            if meth == "len" { return ec_std_ok(EVal { ce: ce_in, code: "((int64_t)bm_map_len(" + rc + "))", ty: .TyNamed("Int") }); }
+            if ec_is_raw_str_ty(ce_in.tab, kty) {
+                if meth == "keys" { return ec_std_ok(EVal { ce: ce_in, code: "bm_map_keys(" + rc + ")", ty: .TyList(.TyNamed("Str")) }); }
+                if meth == "remove" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_map_remove(&(" + rc + "), " + args[1].code + ")", ty: .TyNamed("Bool") }); }
+                if meth == "contains" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_map_contains(" + rc + ", " + args[1].code + ")", ty: .TyNamed("Bool") }); }
+                if meth == "insert" && args.len() >= 3 { let t = ec_fresh_tmp(ce_in, "mi"); t.ce.sb.push("    " + ec_c_type_st(t.ce.tab, val_ty) + " " + t.name + " = " + args[2].code + "; bm_map_insert(&(" + rc + "), " + args[1].code + ", &" + t.name + ");\n"); return ec_std_ok(EVal { ce: t.ce, code: "BM_UNIT", ty: .TyUnit }); }
+                if meth == "get" && args.len() >= 2 { let t = ec_fresh_tmp(ce_in, "mg"); let ok = ec_opt_key(t.ce.tab, val_ty); t.ce.sb.push("    " + ec_c_type_st(t.ce.tab, val_ty) + " " + t.name + " = " + ec_zero_val_st(t.ce.tab, val_ty) + ";\n"); return ec_std_ok(EVal { ce: t.ce, code: "(bm_map_get(" + rc + ", " + args[1].code + ", &" + t.name + ") ? __bm_some_" + ok + "(" + t.name + ") : __bm_none_" + ok + "())", ty: .TyOption(val_ty) }); }
+            } else {
+                let kct = ec_c_type_st(ce_in.tab, kty);
+                if meth == "keys" { return ec_std_ok(EVal { ce: ce_in, code: "bm_map_keys_typed(" + rc + ")", ty: .TyList(kty) }); }
+                if meth == "remove" && args.len() >= 2 { let kt = ec_fresh_tmp(ce_in, "mk"); kt.ce.sb.push("    " + kct + " " + kt.name + " = " + args[1].code + ";\n"); return ec_std_ok(EVal { ce: kt.ce, code: "bm_map_remove_typed(&(" + rc + "), &" + kt.name + ")", ty: .TyNamed("Bool") }); }
+                if meth == "contains" && args.len() >= 2 { let kt = ec_fresh_tmp(ce_in, "mk"); kt.ce.sb.push("    " + kct + " " + kt.name + " = " + args[1].code + ";\n"); return ec_std_ok(EVal { ce: kt.ce, code: "bm_map_contains_typed(" + rc + ", &" + kt.name + ")", ty: .TyNamed("Bool") }); }
+                if meth == "insert" && args.len() >= 3 { let kt = ec_fresh_tmp(ce_in, "mk"); let t = ec_fresh_tmp(kt.ce, "mi"); t.ce.sb.push("    " + kct + " " + kt.name + " = " + args[1].code + "; " + ec_c_type_st(t.ce.tab, val_ty) + " " + t.name + " = " + args[2].code + "; bm_map_insert_typed(&(" + rc + "), &" + kt.name + ", &" + t.name + ");\n"); return ec_std_ok(EVal { ce: t.ce, code: "BM_UNIT", ty: .TyUnit }); }
+                if meth == "get" && args.len() >= 2 { let kt = ec_fresh_tmp(ce_in, "mk"); let t = ec_fresh_tmp(kt.ce, "mg"); let ok = ec_opt_key(t.ce.tab, val_ty); t.ce.sb.push("    " + kct + " " + kt.name + " = " + args[1].code + "; " + ec_c_type_st(t.ce.tab, val_ty) + " " + t.name + " = " + ec_zero_val_st(t.ce.tab, val_ty) + ";\n"); return ec_std_ok(EVal { ce: t.ce, code: "(bm_map_get_typed(" + rc + ", &" + kt.name + ", &" + t.name + ") ? __bm_some_" + ok + "(" + t.name + ") : __bm_none_" + ok + "())", ty: .TyOption(val_ty) }); }
+            }
+        },
+        .TySet(kty) => {
+            if meth == "len" { return ec_std_ok(EVal { ce: ce_in, code: "((int64_t)bm_set_len(" + rc + "))", ty: .TyNamed("Int") }); }
+            if ec_is_raw_str_ty(ce_in.tab, kty) {
+                if meth == "contains" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_set_contains(" + rc + ", " + args[1].code + ")", ty: .TyNamed("Bool") }); }
+                if meth == "insert" && args.len() >= 2 { ce_in.sb.push("    bm_set_insert(&(" + rc + "), " + args[1].code + ");\n"); return ec_std_ok(EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit }); }
+            } else {
+                let kct = ec_c_type_st(ce_in.tab, kty);
+                if meth == "contains" && args.len() >= 2 { let kt = ec_fresh_tmp(ce_in, "sk"); kt.ce.sb.push("    " + kct + " " + kt.name + " = " + args[1].code + ";\n"); return ec_std_ok(EVal { ce: kt.ce, code: "bm_set_contains_typed(" + rc + ", &" + kt.name + ")", ty: .TyNamed("Bool") }); }
+                if meth == "insert" && args.len() >= 2 { let kt = ec_fresh_tmp(ce_in, "sk"); kt.ce.sb.push("    " + kct + " " + kt.name + " = " + args[1].code + "; bm_set_insert_typed(&(" + rc + "), &" + kt.name + ");\n"); return ec_std_ok(EVal { ce: kt.ce, code: "BM_UNIT", ty: .TyUnit }); }
+            }
+        },
+        _ => {},
+    }
+    return ec_std_none(ce_in);
+}
+
+@intent("Wrap aliased List, Map, or Set place expressions in C11 CoW retain calls")
+pub fn ec_cow_retain(tab: SymTab, ty: BmType, src: BmExpr, code: Str) -> Str {
+    let is_place = match src { .EIdent(_) => true, .EField(_, _) => true, .EIndex(_, _) => true, _ => false };
+    if !is_place { return code; }
+    return match ec_peel_alias(tab, ty) {
+        .TyList(_) => "bm_list_retain(" + code + ")",
+        .TyMap(_, _) => "bm_map_retain(" + code + ")",
+        .TySet(_) => "bm_set_retain(" + code + ")",
+        _ => code,
+    };
+}
+
+test "emit_c_eq generates structural eq, recursive enum eq/hash, BmKeyOps, and typed Map/Set methods" {
+    let src = "module eqm uses {}\nstruct Pair { a: Int, b: Str }\nenum Tree { Leaf(Int), Node(Tree, Tree) }\npub fn demo() -> Int {\n  var m = Map.new<Pair, Int>();\n  m.insert(Pair { a: 1, b: \"x\" }, 2);\n  var s = Set.new<Tree>();\n  s.insert(.Leaf(1));\n  let _o: Option<Int> = Some(1);\n  let _r: Result<Int, Str> = Ok(1);\n  return m.len();\n}";
+    let pr = parse_source(src, "eqm.bm"); assert(pr.ok, "sample parses");
+    var mods: List<BmModule> = [ast_empty_module("", ""), pr.mod_val];
+    let tab = ec_build_symtab(mods);
+    let c = ec_emit_eq_and_keyops(mods, tab);
+    assert(c.contains("__bm_eq_Pair(") && c.contains("__bm_hash_Pair(") && c.contains("__bm_keyops_Pair"), "Pair eq/hash/keyops");
+    assert(c.contains("__bm_eq_Tree(") && c.contains("__bm_hash_Tree(") && c.contains("__bm_keyops_Tree"), "recursive Tree eq/hash/keyops");
+    assert(c.contains("__bm_eq_Option_Int(") && c.contains("__bm_eq_Result_Int_Str(") && c.contains("memcpy("), "Option/Result eq and UB-safe memcpy");
+    assert_eq(ec_eq_expr(tab, .TyNamed("Pair"), "p1", "p2"), "__bm_eq_Pair(p1, p2)");
+    assert(ec_is_raw_str_ty(tab, .TyNamed("Str")) && !ec_is_raw_str_ty(tab, .TyNamed("Int")), "raw Str check");
+    assert_eq(ec_cow_retain(tab, .TyMap(.TyNamed("Int"), .TyNamed("Str")), .EIdent("m"), "m"), "bm_map_retain(m)");
+    assert_eq(ec_cow_retain(tab, .TyList(.TyNamed("Int")), .EIdent("xs"), "xs"), "bm_list_retain(xs)");
+    assert_eq(ec_cow_retain(tab, .TySet(.TyNamed("Int")), .EIdent("s"), "s"), "bm_set_retain(s)");
+    assert_eq(ec_cow_retain(tab, .TyMap(.TyNamed("Int"), .TyNamed("Str")), .ELitInt(0), "m"), "m");
+    let ce = CEmit { sb: StrBuf.new(), hoist_sb: StrBuf.new(), tab: tab, tmp_id: 0, fn_id: 1, var_names: [""], var_cnames: [""], var_types: [.TyUnit], cur_ret: .TyNamed("Int"), cur_file: "eqm.bm", in_test: false };
+    let r1 = ec_inst_map_set(ce, EVal { ce: ce, code: "m", ty: .TyMap(.TyNamed("Int"), .TyNamed("Str")) }, "get", [ec_seed_eval(ce), EVal { ce: ce, code: "7", ty: .TyNamed("Int") }]);
+    let r2 = ec_inst_map_set(r1.val.ce, EVal { ce: r1.val.ce, code: "s", ty: .TySet(.TyNamed("Int")) }, "insert", [ec_seed_eval(r1.val.ce), EVal { ce: r1.val.ce, code: "9", ty: .TyNamed("Int") }]);
+    let r3 = ec_inst_map_set(r2.val.ce, EVal { ce: r2.val.ce, code: "m", ty: .TyMap(.TyNamed("Int"), .TyNamed("Str")) }, "keys", [ec_seed_eval(r2.val.ce)]);
+    assert(r1.handled && r1.val.code.contains("bm_map_get_typed("), "typed map get");
+    assert(r2.handled && r2.val.ce.sb.finish().contains("bm_set_insert_typed("), "typed set insert");
+    assert(r3.handled && r3.val.code.contains("bm_map_keys_typed(") && ast_type_key(r3.val.ty) == "List_Int", "typed map keys");
+}

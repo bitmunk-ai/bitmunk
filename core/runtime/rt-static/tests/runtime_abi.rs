@@ -818,3 +818,136 @@ fn fs_dir_meta_env_cwd_proc_inherit_and_json_keys() {
     }
 }
 
+#[test]
+fn typed_map_set_cow_and_value_hashes() {
+    #[repr(C)]
+    #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+    struct PairKey {
+        a: i64,
+        b: i64,
+    }
+
+    unsafe extern "C" fn hash_i64(ptr: *const c_void) -> u64 {
+        let v = unsafe { (ptr as *const u64).read_unaligned() };
+        v.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+    }
+    unsafe extern "C" fn eq_i64(a: *const c_void, b: *const c_void) -> bool {
+        unsafe { (a as *const i64).read_unaligned() == (b as *const i64).read_unaligned() }
+    }
+    unsafe extern "C" fn hash_pair(ptr: *const c_void) -> u64 {
+        let k = unsafe { (ptr as *const PairKey).read_unaligned() };
+        (k.a as u64).wrapping_mul(31) ^ (k.b as u64)
+    }
+    unsafe extern "C" fn eq_pair(a: *const c_void, b: *const c_void) -> bool {
+        unsafe { (a as *const PairKey).read_unaligned() == (b as *const PairKey).read_unaligned() }
+    }
+
+    unsafe {
+        let i_ops = BmKeyOps {
+            key_size: std::mem::size_of::<i64>(),
+            hash: hash_i64,
+            eq: eq_i64,
+        };
+        let mut m1 = bm_map_new_typed(&i_ops, std::mem::size_of::<i64>());
+        for (k, v) in [(30i64, 300i64), (10, 100), (20, 200)] {
+            bm_map_insert_typed(
+                &mut m1,
+                &k as *const i64 as *const c_void,
+                &v as *const i64 as *const c_void,
+            );
+        }
+        let mut m2 = bm_map_retain(m1);
+        let k10 = 10i64;
+        let v999 = 999i64;
+        bm_map_insert_typed(
+            &mut m2,
+            &k10 as *const i64 as *const c_void,
+            &v999 as *const i64 as *const c_void,
+        );
+        let mut out = 0i64;
+        assert!(bm_map_get_typed(
+            m1,
+            &k10 as *const i64 as *const c_void,
+            &mut out as *mut i64 as *mut c_void
+        ));
+        assert_eq!(out, 100);
+        assert!(bm_map_get_typed(
+            m2,
+            &k10 as *const i64 as *const c_void,
+            &mut out as *mut i64 as *mut c_void
+        ));
+        assert_eq!(out, 999);
+        assert!(bm_map_contains_typed(m1, &k10 as *const i64 as *const c_void));
+
+        let keys = bm_map_keys_typed(m1);
+        assert_eq!(bm_list_len(keys), 3);
+        let mut got_keys = Vec::new();
+        for i in 0..3 {
+            let mut kv = 0i64;
+            assert!(bm_list_get(keys, i, &mut kv as *mut i64 as *mut c_void));
+            got_keys.push(kv);
+        }
+        assert_eq!(got_keys, vec![30, 10, 20]);
+        bm_list_release(keys);
+
+        let k30 = 30i64;
+        let mut ok_k = 0i64;
+        assert!(bm_map_key_at_typed(m1, 0, &mut ok_k as *mut i64 as *mut c_void));
+        assert_eq!(ok_k, 30);
+        assert!(bm_map_remove_typed(&mut m2, &k30 as *const i64 as *const c_void));
+        assert_eq!(bm_map_len(m1), 3);
+        assert_eq!(bm_map_len(m2), 2);
+        assert!(!bm_map_contains_typed(m2, &k30 as *const i64 as *const c_void));
+        assert!(!bm_map_remove_typed(&mut m2, &k30 as *const i64 as *const c_void));
+        bm_map_release(m1);
+        bm_map_release(m2);
+
+        let p_ops = BmKeyOps {
+            key_size: std::mem::size_of::<PairKey>(),
+            hash: hash_pair,
+            eq: eq_pair,
+        };
+        let mut s1 = bm_set_new_typed(&p_ops);
+        let p1 = PairKey { a: 1, b: 2 };
+        let p2 = PairKey { a: 3, b: 4 };
+        let p3 = PairKey { a: 5, b: 6 };
+        bm_set_insert_typed(&mut s1, &p1 as *const PairKey as *const c_void);
+        bm_set_insert_typed(&mut s1, &p2 as *const PairKey as *const c_void);
+        bm_set_insert_typed(&mut s1, &p1 as *const PairKey as *const c_void);
+        assert_eq!(bm_set_len(s1), 2);
+        let mut s2 = bm_set_retain(s1);
+        bm_set_insert_typed(&mut s2, &p3 as *const PairKey as *const c_void);
+        assert_eq!(bm_set_len(s1), 2);
+        assert_eq!(bm_set_len(s2), 3);
+        assert!(bm_set_contains_typed(s1, &p2 as *const PairKey as *const c_void));
+        assert!(!bm_set_contains_typed(s1, &p3 as *const PairKey as *const c_void));
+        let mut out_p = PairKey { a: 0, b: 0 };
+        assert!(bm_set_at_typed(s2, 2, &mut out_p as *mut PairKey as *mut c_void));
+        assert_eq!(out_p, p3);
+        bm_set_release(s1);
+        bm_set_release(s2);
+
+        let mut d1 = BmDecimal::default();
+        let mut d2 = BmDecimal::default();
+        let mut dz1 = BmDecimal::default();
+        let mut dz2 = BmDecimal::default();
+        assert!(bm_dec_from_str(cstr_bm("1.0"), &mut d1));
+        assert!(bm_dec_from_str(cstr_bm("1.00"), &mut d2));
+        assert!(bm_dec_from_str(cstr_bm("0.0"), &mut dz1));
+        assert!(bm_dec_from_str(cstr_bm("-0.00"), &mut dz2));
+        assert_eq!(bm_dec_hash(d1), bm_dec_hash(d2));
+        assert_eq!(bm_dec_hash(dz1), bm_dec_hash(dz2));
+
+        let raw = [7u8, 8, 9];
+        let b1 = bm_bytes_from_raw(raw.as_ptr(), 3);
+        let b2 = bm_bytes_from_raw(raw.as_ptr(), 3);
+        assert_eq!(bm_bytes_hash(b1), bm_bytes_hash(b2));
+        bm_bytes_release(b1);
+        bm_bytes_release(b2);
+
+        let u1 = bm_uuid_v4();
+        assert_eq!(bm_uuid_hash(u1), bm_uuid_hash(u1));
+    }
+}
+
+

@@ -1,0 +1,174 @@
+module bitmunk.typecheck_eq uses {}
+
+import ast
+import manifest_scan
+import sema_types
+import typecheck_expr
+
+@intent("Look up a struct declaration index in TcIndex (0 if absent)")
+fn tce_find_struct_idx(idx: TcIndex, sname: Str) -> Int {
+    var si = 1;
+    while si < idx.structs.len() {
+        if idx.struct_names[si] == sname { return si; }
+        si = si + 1;
+    }
+    return 0;
+}
+
+@intent("Enqueue child field and type-arg types for iterative BFS type graph traversal")
+fn tce_push_named_children(idx: TcIndex, nm: Str, q_in: List<BmType>) -> List<BmType> {
+    var q = q_in;
+    let si = tce_find_struct_idx(idx, nm);
+    if si > 0 {
+        let fs = idx.structs[si].fields; var fi = 1;
+        while fi < fs.len() { q.push(fs[fi].ty); fi = fi + 1; }
+        return q;
+    }
+    let ei = tc_find_enum_idx(idx, nm);
+    if ei > 0 {
+        let vs = idx.enums[ei].variants; var vi = 1;
+        while vi < vs.len() {
+            let vfs = vs[vi].fields; var vfi = 1;
+            while vfi < vfs.len() { q.push(vfs[vfi]); vfi = vfi + 1; }
+            vi = vi + 1;
+        }
+    }
+    return q;
+}
+
+@intent("Return true if ty directly or transitively contains Secret<T> via cycle-safe BFS")
+pub fn tc_ty_has_secret(idx: TcIndex, ty: BmType, _depth: Int) -> Bool {
+    var q: List<BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
+    while qi < q.len() {
+        let p = st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
+        let k = ast_type_key(p);
+        if seen.contains(k) { continue; }
+        seen.insert(k);
+        match p {
+            .TySecret(_) => { return true; },
+            .TyOption(a) => { q.push(a); }, .TyUntrusted(a) => { q.push(a); },
+            .TyDecision(a) => { q.push(a); }, .TyList(a) => { q.push(a); }, .TySet(a) => { q.push(a); },
+            .TyResult(o, e) => { q.push(o); q.push(e); },
+            .TyMap(mk, mv) => { q.push(mk); q.push(mv); },
+            .TyNamed(nm) => { q = tce_push_named_children(idx, nm, q); },
+            _ => {},
+        }
+    }
+    return false;
+}
+
+@intent("Return true if ty supports structural equality without Secret or opaque handle fields")
+pub fn tc_ty_is_equatable(idx: TcIndex, ty: BmType, _depth: Int) -> Bool {
+    var q: List<BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
+    while qi < q.len() {
+        let p = st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
+        if tc_is_unknown(idx, p) { continue; }
+        let k = ast_type_key(p);
+        if seen.contains(k) { continue; }
+        seen.insert(k);
+        match p {
+            .TySecret(_) => { return false; }, .TyFn(_, _) => { return false; },
+            .TyStrBuf => { return false; }, .TyByteBuf => { return false; }, .TyDecision(_) => { return false; },
+            .TyOption(a) => { q.push(a); }, .TyUntrusted(a) => { q.push(a); },
+            .TyList(a) => { q.push(a); }, .TySet(a) => { q.push(a); },
+            .TyResult(o, e) => { q.push(o); q.push(e); },
+            .TyMap(mk, mv) => { q.push(mk); q.push(mv); },
+            .TyNamed(n) => {
+                if n == "StrBuf" || n == "ByteBuf" || n == "Json" || n == "Interp" { return false; }
+                if n == "Int" || n == "Dec" || n == "Decimal" || n == "Float" || n == "Bool"
+                    || n == "Byte" || n == "Char" || n == "Unit" || n == "Str" || n == "Bytes"
+                    || n == "Uuid" || n == "Duration" || n == "Instant" { continue; }
+                q = tce_push_named_children(idx, n, q);
+            },
+            _ => {},
+        }
+    }
+    return true;
+}
+
+@intent("Check whether ty is valid as a Map or Set key returning '', 'SECRET', 'FLOAT', or 'UNSUPPORTED'")
+pub fn tc_ty_key_err(idx: TcIndex, ty: BmType, _depth: Int) -> Str {
+    var q: List<BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1; var err = "";
+    while qi < q.len() {
+        let p = st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
+        if tc_is_unknown(idx, p) { continue; }
+        let k = ast_type_key(p);
+        if seen.contains(k) { continue; }
+        seen.insert(k);
+        match p {
+            .TySecret(_) => { return "SECRET"; },
+            .TyFn(_, _) => { if err == "" { err = "UNSUPPORTED"; } },
+            .TyStrBuf => { if err == "" { err = "UNSUPPORTED"; } },
+            .TyByteBuf => { if err == "" { err = "UNSUPPORTED"; } },
+            .TyDecision(_) => { if err == "" { err = "UNSUPPORTED"; } },
+            .TyList(_) => { if err == "" { err = "UNSUPPORTED"; } },
+            .TyMap(_, _) => { if err == "" { err = "UNSUPPORTED"; } },
+            .TySet(_) => { if err == "" { err = "UNSUPPORTED"; } },
+            .TyApp(_, _) => { if err == "" { err = "UNSUPPORTED"; } },
+            .TyOption(a) => { q.push(a); }, .TyUntrusted(a) => { q.push(a); },
+            .TyResult(o, e) => { q.push(o); q.push(e); },
+            .TyNamed(n) => {
+                if n == "Float" { if err == "" { err = "FLOAT"; } }
+                else if n == "StrBuf" || n == "ByteBuf" || n == "Json" || n == "Interp" { if err == "" { err = "UNSUPPORTED"; } }
+                else if n == "Str" || n == "Bytes" || n == "Int" || n == "Dec" || n == "Decimal"
+                    || n == "Bool" || n == "Byte" || n == "Char" || n == "Uuid"
+                    || n == "Duration" || n == "Instant" || n == "Unit" { continue; }
+                else { q = tce_push_named_children(idx, n, q); }
+            },
+            _ => {},
+        }
+    }
+    return err;
+}
+
+@intent("Return true if ty is or transitively contains a Map with non-Str keys via cycle-safe BFS")
+pub fn tc_ty_has_nonstr_map(idx: TcIndex, ty: BmType, _depth: Int) -> Bool {
+    var q: List<BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
+    while qi < q.len() {
+        let p = st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
+        let k = ast_type_key(p);
+        if seen.contains(k) { continue; }
+        seen.insert(k);
+        match p {
+            .TyMap(mk, mv) => {
+                if !tc_is_unknown(idx, mk) && !tc_is_str(idx, mk) { return true; }
+                q.push(mv);
+            },
+            .TyList(a) => { q.push(a); }, .TySet(a) => { q.push(a); },
+            .TyOption(a) => { q.push(a); }, .TyUntrusted(a) => { q.push(a); }, .TySecret(a) => { q.push(a); },
+            .TyResult(o, e) => { q.push(o); q.push(e); },
+            .TyNamed(nm) => { q = tce_push_named_children(idx, nm, q); },
+            _ => {},
+        }
+    }
+    return false;
+}
+
+test "typecheck_eq classifies secret, equatable, keyable, and non-Str map types" {
+    var m = ast_empty_module("eqt", "eqt.bm");
+    m.structs.push(BmStructDecl { name: "Coord", type_params: [""], fields: [ast_seed_field(), BmField { name: "x", ty: .TyNamed("Int"), desc: "" }, BmField { name: "y", ty: .TyNamed("Int"), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 1 });
+    m.structs.push(BmStructDecl { name: "Cred", type_params: [""], fields: [ast_seed_field(), BmField { name: "tok", ty: .TySecret(.TyNamed("Str")), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 2 });
+    m.structs.push(BmStructDecl { name: "Vec2", type_params: [""], fields: [ast_seed_field(), BmField { name: "x", ty: .TyNamed("Float"), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 3 });
+    m.structs.push(BmStructDecl { name: "IdxBox", type_params: [""], fields: [ast_seed_field(), BmField { name: "m", ty: .TyMap(.TyNamed("Int"), .TyNamed("Str")), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 4 });
+    m.enums.push(BmEnumDecl { name: "Tree", type_params: [""], variants: [ast_seed_variant(), BmVariant { name: "Leaf", fields: [.TyUnit, .TyNamed("Int")], desc: "" }, BmVariant { name: "Node", fields: [.TyUnit, .TyNamed("Tree"), .TyNamed("Tree")], desc: "" }], desc: "", line: 5 });
+    m.enums.push(BmEnumDecl { name: "SecWrap", type_params: [""], variants: [ast_seed_variant(), BmVariant { name: "Held", fields: [.TyUnit, .TyNamed("Cred")], desc: "" }], desc: "", line: 6 });
+    let idx = tc_build_index([ast_empty_module("", ""), m]);
+    assert(!tc_ty_has_secret(idx, .TyNamed("Coord"), 0), "Coord has no secret");
+    assert(tc_ty_has_secret(idx, .TyNamed("Cred"), 0), "Cred contains secret");
+    assert(tc_ty_has_secret(idx, .TyNamed("SecWrap"), 0), "SecWrap transitively contains secret");
+    assert(tc_ty_is_equatable(idx, .TyNamed("Coord"), 0), "Coord equatable");
+    assert(tc_ty_is_equatable(idx, .TyNamed("Tree"), 0), "recursive Tree equatable");
+    assert(tc_ty_is_equatable(idx, .TyOption(.TyNamed("Coord")), 0), "Option<Coord> equatable");
+    assert(!tc_ty_is_equatable(idx, .TyNamed("Cred"), 0), "Cred not equatable");
+    assert(!tc_ty_is_equatable(idx, .TyFn([.TyUnit], .TyNamed("Int")), 0), "Fn not equatable");
+    assert(!tc_ty_is_equatable(idx, .TyNamed("Json"), 0), "Json not equatable");
+    assert_eq(tc_ty_key_err(idx, .TyNamed("Int"), 0), "");
+    assert_eq(tc_ty_key_err(idx, .TyNamed("Coord"), 0), "");
+    assert_eq(tc_ty_key_err(idx, .TyNamed("Tree"), 0), "");
+    assert_eq(tc_ty_key_err(idx, .TyNamed("Float"), 0), "FLOAT");
+    assert_eq(tc_ty_key_err(idx, .TyNamed("Vec2"), 0), "FLOAT");
+    assert_eq(tc_ty_key_err(idx, .TyNamed("Cred"), 0), "SECRET");
+    assert_eq(tc_ty_key_err(idx, .TyList(.TyNamed("Int")), 0), "UNSUPPORTED");
+    assert(tc_ty_has_nonstr_map(idx, .TyNamed("IdxBox"), 0), "IdxBox has Int-keyed map");
+    assert(!tc_ty_has_nonstr_map(idx, .TyMap(.TyNamed("Str"), .TyNamed("Int")), 0), "Str-keyed map allowed");
+}

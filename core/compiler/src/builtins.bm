@@ -71,9 +71,9 @@ pub fn bi_emit_c_builtins(sb: StrBuf) {
 
 @intent("Check whether a static method call is a bare generic call missing required type arguments")
 pub fn bi_bare_generic_err(ns: Str, meth: Str) -> Str {
-    if ns == "Map" && meth == "new" { return "`Map.new` requires explicit type arguments `Map.new<Str, V>()`"; }
+    if ns == "Map" && meth == "new" { return "`Map.new` requires explicit type arguments `Map.new<K, V>()`"; }
     if ns == "List" && meth == "new" { return "`List.new` requires explicit type arguments `List.new<T>()`"; }
-    if ns == "Set" && meth == "new" { return "`Set.new` requires explicit type arguments `Set.new<Str>()`"; }
+    if ns == "Set" && meth == "new" { return "`Set.new` requires explicit type arguments `Set.new<T>()`"; }
     if ns == "Json" && meth == "schema" { return "`Json.schema` requires explicit type argument `Json.schema<T>()`"; }
     if ns == "Json" && meth == "decode_validated" { return "`Json.decode_validated` requires explicit type argument `Json.decode_validated<T>(raw)`"; }
     return "";
@@ -147,9 +147,9 @@ test "builtins declares HttpRequest, HttpResponse, JsonKind, 12 canonical caps, 
     assert(bi_removed_inst_hint("StrBuf", "push_str").contains("; use "));
     assert(bi_is_builtin_type_name("HttpRequest") && bi_is_builtin_type_name("HttpResponse") && bi_is_builtin_type_name("JsonKind"));
     assert(!bi_is_builtin_type_name("Custom"));
-    assert(bi_bare_generic_err("Map", "new").contains("Map.new<Str, V>()"));
+    assert(bi_bare_generic_err("Map", "new").contains("Map.new<K, V>()"));
     assert(bi_bare_generic_err("List", "new").contains("List.new<T>()"));
-    assert(bi_bare_generic_err("Set", "new").contains("Set.new<Str>()"));
+    assert(bi_bare_generic_err("Set", "new").contains("Set.new<T>()"));
     assert_eq(bi_bare_generic_err("StrBuf", "new"), "");
     let sb = StrBuf.new();
     bi_emit_c_builtins(sb);

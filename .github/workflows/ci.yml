@@ -36,16 +36,15 @@ jobs:
         with:
           workspaces: |
             core/runtime -> target
-            core/stage0 -> target
 
       - name: Test modular runtime workspace
-        run: cargo test --manifest-path core/runtime/Cargo.toml
-
-      - name: Test minimal Stage-0 bootstrap seed
-        run: cargo test --manifest-path core/stage0/Cargo.toml
+        run: cargo test --manifest-path core/runtime/Cargo.toml -- --test-threads=1
 
       - name: Bootstrap self-hosted Bitmunk compiler & Acorn CLI (Stage 0 -> 1 -> 2 == 3)
         run: make
+
+      - name: Verify C11 Stage-0 bootstrap compiler
+        run: make test-stage0
 
       - name: Rebuild self-hosted Bitmunk & Acorn without Cargo
         run: make selfhost

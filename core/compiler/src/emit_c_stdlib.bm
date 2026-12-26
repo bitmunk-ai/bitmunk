@@ -4,6 +4,7 @@ import ast
 import emit_c_types
 import emit_c_wrappers
 import emit_c_ctx
+import emit_c_eq
 import emit_c_stdlib_ext
 import emit_c_schema
 
@@ -308,10 +309,20 @@ pub fn ec_emit_static_call(ce: CEmit, recv_name: Str, meth: Str, targs: List<BmT
         return ec_std_ok(EVal { ce: ce, code: "bm_list_new(sizeof(" + ec_c_type_st(ce.tab, ety) + "))", ty: .TyList(ety) });
     }
     if recv_name == "Map" && meth == "new" {
+        let kty: BmType = match targs.len() >= 3 { true => ec_peel_alias(ce.tab, targs[1]), false => str_ty };
         let vty: BmType = match targs.len() >= 3 { true => ec_peel_alias(ce.tab, targs[2]), false => .TyNamed("Int") };
-        return ec_std_ok(EVal { ce: ce, code: "bm_map_new(sizeof(" + ec_c_type_st(ce.tab, vty) + "))", ty: .TyMap(str_ty, vty) });
+        if ec_is_raw_str_ty(ce.tab, kty) {
+            return ec_std_ok(EVal { ce: ce, code: "bm_map_new(sizeof(" + ec_c_type_st(ce.tab, vty) + "))", ty: .TyMap(kty, vty) });
+        }
+        let mk = ec_mangle(ast_type_key(kty));
+        return ec_std_ok(EVal { ce: ce, code: "bm_map_new_typed(&__bm_keyops_" + mk + ", sizeof(" + ec_c_type_st(ce.tab, vty) + "))", ty: .TyMap(kty, vty) });
     }
-    if recv_name == "Set" && meth == "new" { return ec_std_ok(EVal { ce: ce, code: "bm_set_new()", ty: .TySet(str_ty) }); }
+    if recv_name == "Set" && meth == "new" {
+        let kty: BmType = match targs.len() >= 2 { true => ec_peel_alias(ce.tab, targs[1]), false => str_ty };
+        if ec_is_raw_str_ty(ce.tab, kty) { return ec_std_ok(EVal { ce: ce, code: "bm_set_new()", ty: .TySet(kty) }); }
+        let mk = ec_mangle(ast_type_key(kty));
+        return ec_std_ok(EVal { ce: ce, code: "bm_set_new_typed(&__bm_keyops_" + mk + ")", ty: .TySet(kty) });
+    }
     if recv_name == "Instant" {
         if meth == "now" { return ec_std_ok(EVal { ce: ce, code: "bm_instant_now()", ty: .TyNamed("Instant") }); }
         if meth == "unix_ms" { return ec_std_ok(EVal { ce: ce, code: "bm_instant_unix_ms()", ty: .TyNamed("Int") }); }
@@ -319,6 +330,22 @@ pub fn ec_emit_static_call(ce: CEmit, recv_name: Str, meth: Str, targs: List<BmT
     }
     if recv_name == "cache" { return ec_static_cache(ce, meth, args); }
     return ec_std_none(ce);
+}
+
+@intent("Emit hoisted trampoline and heap-backed user_ctx call to bm_http_serve for a closure handler")
+pub fn ec_finish_http_serve_closure(ce_in: CEmit, hid: Str, env_struct: Str, env_var: Str, fn_name: Str, host_code: Str, port_code: Str) -> EVal {
+    let tr = ec_fresh_tmp(ce_in, "hsrv");
+    let ce = tr.ce;
+    let tramp = "__bm_http_srv_" + hid;
+    ce.hoist_sb.push("static BmHttpResp " + tramp + "(BmRawHttpReq _raw, void* _ctx) {\n");
+    ce.hoist_sb.push("    HttpRequest _req = { _raw.method, _raw.path, _raw.headers, __bm_untrusted_Untrusted_Str(_raw.body) };\n");
+    ce.hoist_sb.push("    HttpResponse _resp = " + fn_name + "((const " + env_struct + "*)_ctx, _req);\n");
+    ce.hoist_sb.push("    BmHttpResp _out = { _resp.status, bm_map_retain(_resp.headers), bm_str_retain(_resp.body) }; return _out;\n}\n\n");
+    ce.sb.push("    " + env_struct + "* " + tr.name + "_ctx = (" + env_struct + "*)malloc(sizeof(" + env_struct + ")); *" + tr.name + "_ctx = " + env_var + ";\n");
+    ce.sb.push("    BmStr " + tr.name + "_e = {0};\n");
+    ce.sb.push("    bool " + tr.name + "_ok = bm_http_serve(" + host_code + ", (uint16_t)(" + port_code + "), " + tramp + ", " + tr.name + "_ctx, &" + tr.name + "_e);\n");
+    ce.sb.push("    if (!" + tr.name + "_ok) free(" + tr.name + "_ctx);\n");
+    return EVal { ce: ce, code: "(" + tr.name + "_ok ? __bm_ok_Result_Unit_Str(BM_UNIT) : __bm_err_Result_Unit_Str(" + tr.name + "_e))", ty: .TyResult(.TyUnit, .TyNamed("Str")) };
 }
 
 @intent("Emit C11 code for cache.* concurrent ordered in-memory store calls")
@@ -455,4 +482,13 @@ test "emit_c_stdlib emits static bindings across fs, crypto, http, Json, proc, B
     let c2 = r31.val.ce.sb.finish();
     assert(c2.contains("bm_fs_append_str(") && c2.contains("bm_http_get(") && c2.contains("bm_http_post_json(") && c2.contains("bm_http_request("), "typed http emitted");
     assert(c2.contains("bm_gcp_metadata_project_id(") && c2.contains("bm_http_call_raw("), "gcp_project_id and call_raw emitted");
+    var m_t: List<BmType> = [.TyUnit]; m_t.push(.TyNamed("Int")); m_t.push(.TyNamed("Str"));
+    let rm = ec_emit_static_call(r31.val.ce, "Map", "new", m_t, no_a);
+    let rs = ec_emit_static_call(rm.val.ce, "Set", "new", sch_t, no_a);
+    assert(rm.handled && rm.val.code.contains("bm_map_new_typed(&__bm_keyops_Int,"), "typed Map.new emitted");
+    assert(rs.handled && rs.val.code.contains("bm_set_new_typed(&__bm_keyops_Int)"), "typed Set.new emitted");
+    let hs = ec_finish_http_serve_closure(rs.val.ce, "1_1", "__bm_hsrv_env_1_1", "_env1", "__bm_hsrv_fn_1_1", "host", "port");
+    let hso = hs.ce.sb.finish();
+    assert(hs.code.contains("Result_Unit_Str") && hso.contains("malloc(sizeof(__bm_hsrv_env_1_1))") && hso.contains("free("), "http.serve closure ctx alloc/free emitted");
+    assert(hs.ce.hoist_sb.finish().contains("__bm_hsrv_fn_1_1((const __bm_hsrv_env_1_1*)_ctx, _req)"), "http.serve closure trampoline emitted");
 }

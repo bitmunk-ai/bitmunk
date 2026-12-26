@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.3.0). Defaults to v<core/compiler/acorn.bm version>."
+        description: "Release tag (e.g. v0.4.0). Defaults to v<core/compiler/acorn.bm version>."
         required: false
         type: string
       draft:
@@ -98,13 +98,11 @@ jobs:
           key: ${{ matrix.target }}
           workspaces: |
             core/runtime -> target
-            core/stage0 -> target
 
       - name: Run workspace test suites
         if: matrix.native_test
         run: |
           cargo test --manifest-path core/runtime/Cargo.toml
-          cargo test --manifest-path core/stage0/Cargo.toml
 
       - name: Build release runtime archives
         env:
@@ -131,21 +129,24 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
           set -euo pipefail
-          cargo build --release \
-            --manifest-path core/stage0/Cargo.toml \
-            --target "${{ matrix.target }}"
           mkdir -p bin lib dist_stage/bin target/bootstrap
           cp "core/runtime/target/${{ matrix.target }}/release/libbitmunk_core.a" lib/libbitmunk_core.a
           cp "core/runtime/target/${{ matrix.target }}/release/libbitmunk_rt.a" lib/libbitmunk_rt.a
           cp "core/runtime/target/${{ matrix.target }}/release/libbitmunk_ai.a" lib/libbitmunk_ai.a
-          STAGE0="core/stage0/target/${{ matrix.target }}/release/bitmunk-stage0"
+          STAGE0="target/bootstrap/bitmunk-stage0"
+          clang -std=c11 -O2 \
+            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
+            -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality \
+            -I core/include core/stage0/bitmunk_stage0.c \
+            lib/libbitmunk_core.a -lpthread -ldl -lm \
+            -o "$STAGE0"
 
-          BITMUNK_HOME="$PWD" "$STAGE0" build "$PWD/core/compiler" \
+          BITMUNK_HOME="$PWD" "$STAGE0" build "$PWD/core/compiler" --skip-tests \
             -o target/bootstrap/bitmunk-stage1
-          BITMUNK_HOME="$PWD" target/bootstrap/bitmunk-stage1 build "$PWD/core/compiler" \
+          BITMUNK_HOME="$PWD" target/bootstrap/bitmunk-stage1 build "$PWD/core/compiler" --skip-tests \
             -o target/bootstrap/bitmunk-stage2 \
             --emit-c target/bootstrap/stage2.c
-          BITMUNK_HOME="$PWD" target/bootstrap/bitmunk-stage2 build "$PWD/core/compiler" \
+          BITMUNK_HOME="$PWD" target/bootstrap/bitmunk-stage2 build "$PWD/core/compiler" --skip-tests \
             -o target/bootstrap/bitmunk-stage3 \
             --emit-c target/bootstrap/stage3.c
 

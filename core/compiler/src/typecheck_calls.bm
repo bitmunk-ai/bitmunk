@@ -67,19 +67,39 @@ fn tcc_check_enum_ctor(ctx: TcCtx, ename: Str, vname: Str, act_n: Int) -> TcCtx 
 @intent("Validate http.serve handler signature is fn(HttpRequest) -> HttpResponse")
 fn tcc_check_http_serve(ctx: TcCtx, args: List<BmExpr>, act_n: Int) -> TcCtx {
     if act_n != 3 { return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve(host, port, handler)` expects 3 argument(s), got " + Str.from_int(act_n)); }
-    let fn_name = match args[3] { .EIdent(n) => n, _ => "" };
-    if fn_name == "" {
-        return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` 3rd argument (handler) must be a named function identifier, not an inline closure");
+    match args[3] {
+        .EClosure(ps, hr, rt, _) => {
+            let p_ok = ps.len() == 2 && !tc_is_unknown(ctx.idx, ps[1].ty) && tc_types_compat(ctx.idx, .TyNamed("HttpRequest"), ps[1].ty);
+            let r_ok = hr && !tc_is_unknown(ctx.idx, rt) && tc_types_compat(ctx.idx, .TyNamed("HttpResponse"), rt);
+            if !p_ok || !r_ok {
+                return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` handler closure must have signature `fn(req: HttpRequest) -> HttpResponse`");
+            }
+            return ctx;
+        },
+        .EIdent(fn_name) => {
+            let lk = tc_lookup_fn(ctx.idx, ctx.mod_name, fn_name);
+            if lk.found {
+                let p_ok = lk.decl.params.len() == 2 && tc_types_compat(ctx.idx, .TyNamed("HttpRequest"), lk.decl.params[1].ty);
+                let r_ok = tc_types_compat(ctx.idx, .TyNamed("HttpResponse"), lk.decl.ret_ty);
+                if !p_ok || !r_ok {
+                    return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` handler `" + fn_name + "` must have signature `fn(req: HttpRequest) -> HttpResponse`");
+                }
+            }
+            return ctx;
+        },
+        .EPath(_, fn_name) => {
+            let lk = tc_lookup_fn(ctx.idx, ctx.mod_name, fn_name);
+            if lk.found {
+                let p_ok = lk.decl.params.len() == 2 && tc_types_compat(ctx.idx, .TyNamed("HttpRequest"), lk.decl.params[1].ty);
+                let r_ok = tc_types_compat(ctx.idx, .TyNamed("HttpResponse"), lk.decl.ret_ty);
+                if !p_ok || !r_ok {
+                    return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` handler `" + fn_name + "` must have signature `fn(req: HttpRequest) -> HttpResponse`");
+                }
+            }
+            return ctx;
+        },
+        _ => { return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` 3rd argument (handler) must be a function or `fn(req: HttpRequest) -> HttpResponse` closure"); },
     }
-    let lk = tc_lookup_fn(ctx.idx, ctx.mod_name, fn_name);
-    if lk.found {
-        let p_ok = lk.decl.params.len() == 2 && tc_types_compat(ctx.idx, .TyNamed("HttpRequest"), lk.decl.params[1].ty);
-        let r_ok = tc_types_compat(ctx.idx, .TyNamed("HttpResponse"), lk.decl.ret_ty);
-        if !p_ok || !r_ok {
-            return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` handler `" + fn_name + "` must have signature `fn(req: HttpRequest) -> HttpResponse`");
-        }
-    }
-    return ctx;
 }
 
 @intent("Validate static OS and net namespace calls with targeted error messages")
@@ -238,6 +258,13 @@ fn tcc_check_inst_named(ctx: TcCtx, tn: Str, meth: Str, act_n: Int) -> TcCtx {
     return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
 }
 
+@intent("Verify a collection method argument type when both expected and actual types are concrete")
+fn tcc_check_arg_ty(ctx: TcCtx, label: Str, arg: BmExpr, exp_ty: BmType) -> TcCtx {
+    let at = tc_infer_expr(ctx, arg);
+    if tc_is_unknown(ctx.idx, exp_ty) || tc_is_unknown(ctx.idx, at) || tc_types_compat(ctx.idx, exp_ty, at) { return ctx; }
+    return tc_err(ctx, "E_TYPE_MISMATCH", "`" + label + "` expects `" + ast_type_key(exp_ty) + "`, got `" + ast_type_key(at) + "`");
+}
+
 @intent("Validate a method call expression covering qualified paths, static namespaces, enums, and instances")
 pub fn tcc_check_method_call(ctx: TcCtx, recv: BmExpr, meth: Str, args: List<BmExpr>) -> TcCtx {
     let act_n = args.len() - 1;
@@ -267,9 +294,9 @@ pub fn tcc_check_method_call(ctx: TcCtx, recv: BmExpr, meth: Str, args: List<BmE
         .TyNamed(tn) => tcc_check_inst_named(ctx, tn, meth, act_n),
         .TyStrBuf => tcc_check_inst_named(ctx, "StrBuf", meth, act_n),
         .TyByteBuf => tcc_check_inst_named(ctx, "ByteBuf", meth, act_n),
-        .TyList(_) => if meth == "len" || meth == "is_empty" || meth == "sort" { tcc_check_arity(ctx, "List." + meth, act_n, 0, 0) } else if meth == "push" || meth == "get" || meth == "extend" { tcc_check_arity(ctx, "List." + meth, act_n, 1, 1) } else if meth == "set" { tcc_check_arity(ctx, "List.set", act_n, 2, 2) } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `List." + meth + "`") },
-        .TyMap(_, _) => if meth == "len" || meth == "keys" { tcc_check_arity(ctx, "Map." + meth, act_n, 0, 0) } else if meth == "contains" || meth == "get" || meth == "remove" { tcc_check_arity(ctx, "Map." + meth, act_n, 1, 1) } else if meth == "insert" { tcc_check_arity(ctx, "Map.insert", act_n, 2, 2) } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Map." + meth + "`") },
-        .TySet(_) => if meth == "len" { tcc_check_arity(ctx, "Set.len", act_n, 0, 0) } else if meth == "contains" || meth == "insert" { tcc_check_arity(ctx, "Set." + meth, act_n, 1, 1) } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Set." + meth + "`") },
+        .TyList(et) => if meth == "len" || meth == "is_empty" || meth == "sort" { tcc_check_arity(ctx, "List." + meth, act_n, 0, 0) } else if meth == "push" { let c1 = tcc_check_arity(ctx, "List.push", act_n, 1, 1); yield if act_n == 1 { tcc_check_arg_ty(c1, "List.push", args[1], et) } else { c1 } } else if meth == "get" || meth == "extend" { tcc_check_arity(ctx, "List." + meth, act_n, 1, 1) } else if meth == "set" { let c1 = tcc_check_arity(ctx, "List.set", act_n, 2, 2); yield if act_n == 2 { tcc_check_arg_ty(c1, "List.set", args[2], et) } else { c1 } } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `List." + meth + "`") },
+        .TyMap(kt, vt) => if meth == "len" || meth == "keys" { tcc_check_arity(ctx, "Map." + meth, act_n, 0, 0) } else if meth == "contains" || meth == "get" || meth == "remove" { let c1 = tcc_check_arity(ctx, "Map." + meth, act_n, 1, 1); yield if act_n == 1 { tcc_check_arg_ty(c1, "Map." + meth, args[1], kt) } else { c1 } } else if meth == "insert" { let c1 = tcc_check_arity(ctx, "Map.insert", act_n, 2, 2); yield if act_n == 2 { tcc_check_arg_ty(tcc_check_arg_ty(c1, "Map.insert", args[1], kt), "Map.insert", args[2], vt) } else { c1 } } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Map." + meth + "`") },
+        .TySet(kt) => if meth == "len" { tcc_check_arity(ctx, "Set.len", act_n, 0, 0) } else if meth == "contains" || meth == "insert" { let c1 = tcc_check_arity(ctx, "Set." + meth, act_n, 1, 1); yield if act_n == 1 { tcc_check_arg_ty(c1, "Set." + meth, args[1], kt) } else { c1 } } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Set." + meth + "`") },
         .TyOption(_) => if meth == "is_some" || meth == "is_none" { tcc_check_arity(ctx, "Option." + meth, act_n, 0, 0) } else if meth == "unwrap_or" { tcc_check_arity(ctx, "Option.unwrap_or", act_n, 1, 1) } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Option." + meth + "`") },
         .TyResult(_, _) => if meth == "is_ok" || meth == "is_err" { tcc_check_arity(ctx, "Result." + meth, act_n, 0, 0) } else if meth == "unwrap_or" { tcc_check_arity(ctx, "Result.unwrap_or", act_n, 1, 1) } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Result." + meth + "`") },
         .TyUntrusted(_) => { let h = bi_removed_inst_hint("Untrusted", meth); yield tc_err(ctx, "E_UNKNOWN_METHOD", if h != "" { h } else { "unknown method `Untrusted." + meth + "`" }); },
@@ -335,6 +362,12 @@ test "typecheck_calls rejects unknown calls, namespaces, methods, arity, and raw
     ok = tcc_check_method_call(ok, .EIdent("s"), "replace", [.ENone, .ELitStr("a"), .ELitStr("b")]);
     ok = tcc_check_method_call(ok, .EIdent("mp"), "keys", [.ENone]);
     ok = tcc_check_method_call(ok, .EIdent("mp"), "remove", [.ENone, .ELitStr("k")]);
+    ok = tcc_check_method_call(ok, .EIdent("http"), "serve", [.ENone, .ELitStr("127.0.0.1"), .ELitInt(8080), .EClosure([ast_seed_param(), BmParam { name: "req", ty: .TyNamed("HttpRequest") }], true, .TyNamed("HttpResponse"), .ENone)]);
     assert_eq(ok.issues.len(), 1);
+    var bad_c = TcCtx { mod_name: "t", file: "t.bm", line: 1, idx: idx, binds: [tc_seed_bind(), TcBind { name: "im", ty: .TyMap(.TyNamed("Int"), .TyNamed("Str")) }, TcBind { name: "is", ty: .TySet(.TyNamed("Int")) }], ret_ty: .TyUnit, issues: [st_seed_issue()] };
+    bad_c = tcc_check_method_call(bad_c, .EIdent("http"), "serve", [.ENone, .ELitStr("h"), .ELitInt(80), .EClosure([ast_seed_param(), BmParam { name: "req", ty: .TyNamed("HttpRequest") }], true, .TyNamed("Str"), .ENone)]);
+    bad_c = tcc_check_method_call(bad_c, .EIdent("im"), "get", [.ENone, .ELitStr("nope")]);
+    bad_c = tcc_check_method_call(bad_c, .EIdent("is"), "insert", [.ENone, .ELitStr("nope")]);
+    assert_eq(bad_c.issues.len(), 4);
     assert(tcc_has_bind(ctx.binds, "s") && tcc_is_known_ns("Instant"), "helpers work");
 }

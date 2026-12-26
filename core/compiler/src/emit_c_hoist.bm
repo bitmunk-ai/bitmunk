@@ -231,20 +231,24 @@ pub fn ec_hoist_call_vals(ce_in: CEmit, name: Str, evals: List<EVal>, exp_ty: Bm
         return EVal { ce: ce, code: "__bm_ok_" + rk + "(BM_UNIT)", ty: eff_t };
     }
     if name == "Ok" && evals.len() > 1 {
-        let rk = match target { .TyResult(o, e) => ec_res_key(ce.tab, o, e), _ => ec_res_key(ce.tab, evals[1].ty, .TyNamed("Str")) };
-        return EVal { ce: ce, code: "__bm_ok_" + rk + "(" + evals[1].code + ")", ty: target };
+        let eff_t = match target { .TyResult(_, _) => target, _ => .TyResult(evals[1].ty, .TyNamed("Str")) };
+        let rk = match eff_t { .TyResult(o, e) => ec_res_key(ce.tab, o, e), _ => ec_res_key(ce.tab, evals[1].ty, .TyNamed("Str")) };
+        return EVal { ce: ce, code: "__bm_ok_" + rk + "(" + evals[1].code + ")", ty: eff_t };
     }
     if name == "Err" && evals.len() > 1 {
-        let rk = match target { .TyResult(o, e) => ec_res_key(ce.tab, o, e), _ => ec_res_key(ce.tab, .TyNamed("Str"), evals[1].ty) };
-        return EVal { ce: ce, code: "__bm_err_" + rk + "(" + evals[1].code + ")", ty: target };
+        let eff_t = match target { .TyResult(_, _) => target, _ => .TyResult(.TyNamed("Str"), evals[1].ty) };
+        let rk = match eff_t { .TyResult(o, e) => ec_res_key(ce.tab, o, e), _ => ec_res_key(ce.tab, .TyNamed("Str"), evals[1].ty) };
+        return EVal { ce: ce, code: "__bm_err_" + rk + "(" + evals[1].code + ")", ty: eff_t };
     }
     if name == "Some" && evals.len() > 1 {
-        let ok = match target { .TyOption(o) => ec_opt_key(ce.tab, o), _ => ec_opt_key(ce.tab, evals[1].ty) };
-        return EVal { ce: ce, code: "__bm_some_" + ok + "(" + evals[1].code + ")", ty: match target { .TyOption(_) => target, _ => .TyOption(evals[1].ty) } };
+        let eff_t = match target { .TyOption(_) => target, _ => .TyOption(evals[1].ty) };
+        let ok = match eff_t { .TyOption(o) => ec_opt_key(ce.tab, o), _ => ec_opt_key(ce.tab, evals[1].ty) };
+        return EVal { ce: ce, code: "__bm_some_" + ok + "(" + evals[1].code + ")", ty: eff_t };
     }
     if name == "None" {
-        let ok = match target { .TyOption(o) => ec_opt_key(ce.tab, o), _ => "Option_Str" };
-        return EVal { ce: ce, code: "__bm_none_" + ok + "()", ty: target };
+        let eff_t = match target { .TyOption(_) => target, _ => .TyOption(.TyNamed("Str")) };
+        let ok = match eff_t { .TyOption(o) => ec_opt_key(ce.tab, o), _ => "Option_Str" };
+        return EVal { ce: ce, code: "__bm_none_" + ok + "()", ty: eff_t };
     }
     let csb = StrBuf.new();
     var i = 1;

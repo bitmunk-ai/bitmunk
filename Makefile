@@ -1,4 +1,4 @@
-.PHONY: all core bootstrap selfhost runtime runtime-musl stage0 acorn verifier tools test test-core test-selfhost test-acorn test-verifier test-packages test-tools test-apps test-examples test-runtime test-stage0 clean
+.PHONY: all core bootstrap selfhost runtime runtime-musl stage0 promote-stage0 acorn verifier tools test test-core test-selfhost test-acorn test-verifier test-packages test-tools test-apps test-examples test-runtime test-stage0 clean
 
 ROOT := $(CURDIR)
 BOOTSTRAP_DIR := $(ROOT)/target/bootstrap
@@ -7,6 +7,10 @@ ACORN_DIR := $(ROOT)/core/acorn
 VERIFIER_DIR := $(ROOT)/core/verifier
 RUNTIME_DIR := $(ROOT)/core/runtime
 STAGE0_DIR := $(ROOT)/core/stage0
+ifeq ($(origin CC),default)
+CC := clang
+endif
+STAGE0_CFLAGS := -std=c11 -O2 -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type
 
 all: bootstrap
 
@@ -43,9 +47,23 @@ runtime-musl:
 	cp $(RUNTIME_DIR)/target/x86_64-unknown-linux-musl/release/libbitmunk_ai.a $(ROOT)/lib/musl/libbitmunk_ai.a
 
 stage0:
+	@test -f $(ROOT)/lib/libbitmunk_core.a || $(MAKE) runtime
 	@mkdir -p $(ROOT)/bin
-	cargo build --release --manifest-path $(STAGE0_DIR)/Cargo.toml
-	cp $(STAGE0_DIR)/target/release/bitmunk-stage0 $(ROOT)/bin/bitmunk-stage0
+	$(CC) $(STAGE0_CFLAGS) -I $(ROOT)/core/include $(STAGE0_DIR)/bitmunk_stage0.c $(ROOT)/lib/libbitmunk_core.a -lpthread -ldl -lm -o $(ROOT)/bin/bitmunk-stage0
+
+promote-stage0:
+	@test -f $(ROOT)/lib/libbitmunk_core.a || $(MAKE) runtime
+	@mkdir -p $(BOOTSTRAP_DIR) $(ROOT)/bin
+	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk test "$(COMPILER_DIR)"
+	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk build "$(COMPILER_DIR)" --skip-tests -o $(BOOTSTRAP_DIR)/bitmunk-p1 --emit-c $(BOOTSTRAP_DIR)/p1.c
+	BITMUNK_HOME="$(ROOT)" $(BOOTSTRAP_DIR)/bitmunk-p1 build "$(COMPILER_DIR)" --skip-tests -o $(BOOTSTRAP_DIR)/bitmunk-p2 --emit-c $(BOOTSTRAP_DIR)/p2.c
+	diff -u $(BOOTSTRAP_DIR)/p1.c $(BOOTSTRAP_DIR)/p2.c
+	BITMUNK_HOME="$(ROOT)" $(BOOTSTRAP_DIR)/bitmunk-p2 build "$(COMPILER_DIR)" --release --no-liveness --skip-tests -o $(BOOTSTRAP_DIR)/bitmunk-stage0-next --emit-c $(STAGE0_DIR)/bitmunk_stage0.next.c
+	$(CC) $(STAGE0_CFLAGS) -I $(ROOT)/core/include $(STAGE0_DIR)/bitmunk_stage0.next.c $(ROOT)/lib/libbitmunk_core.a -lpthread -ldl -lm -o $(BOOTSTRAP_DIR)/bitmunk-stage0-check
+	$(BOOTSTRAP_DIR)/bitmunk-stage0-check --version >/dev/null
+	mv $(STAGE0_DIR)/bitmunk_stage0.next.c $(STAGE0_DIR)/bitmunk_stage0.c
+	cp $(BOOTSTRAP_DIR)/bitmunk-stage0-check $(ROOT)/bin/bitmunk-stage0
+	@echo "Promoted verified fixed-point C11 snapshot to core/stage0/bitmunk_stage0.c"
 
 acorn:
 	@mkdir -p $(ROOT)/bin $(BOOTSTRAP_DIR)
@@ -110,10 +128,11 @@ test-examples:
 	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test examples/firestore_odm_service --json
 
 test-runtime:
-	cargo test --manifest-path $(RUNTIME_DIR)/Cargo.toml
+	cargo test --manifest-path $(RUNTIME_DIR)/Cargo.toml -- --test-threads=1
 
-test-stage0:
-	cargo test --manifest-path $(STAGE0_DIR)/Cargo.toml
+test-stage0: stage0
+	$(ROOT)/bin/bitmunk-stage0 --version
+	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk-stage0 check "$(VERIFIER_DIR)" --json
 
 clean:
-	rm -rf $(ROOT)/bin $(ROOT)/lib $(ROOT)/target $(COMPILER_DIR)/target $(ACORN_DIR)/target $(VERIFIER_DIR)/target $(RUNTIME_DIR)/target $(STAGE0_DIR)/target $(ROOT)/tools/bmdock/target $(ROOT)/apps/website/target $(ROOT)/apps/registry/target $(ROOT)/examples/vibe_tracker/target $(ROOT)/examples/vibe_crm/target $(ROOT)/examples/vibe_saas/target $(ROOT)/examples/vibe_game/target $(ROOT)/examples/firestore_odm_service/target
+	rm -rf $(ROOT)/bin $(ROOT)/lib $(ROOT)/target $(COMPILER_DIR)/target $(ACORN_DIR)/target $(VERIFIER_DIR)/target $(RUNTIME_DIR)/target $(ROOT)/tools/bmdock/target $(ROOT)/apps/website/target $(ROOT)/apps/registry/target $(ROOT)/examples/vibe_tracker/target $(ROOT)/examples/vibe_crm/target $(ROOT)/examples/vibe_saas/target $(ROOT)/examples/vibe_game/target $(ROOT)/examples/firestore_odm_service/target
