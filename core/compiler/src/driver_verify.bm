@@ -1,0 +1,256 @@
+module bitmunk.driver_verify uses { fs, io }
+
+
+@intent("Return true if a dependency lock source comes from an external store, registry, or git URL")
+fn dv_is_external_source(dep: self.manifest.AcornDep, lock: List<self.manifest.AcornLockEntry>) -> Bool {
+    if dep.path == "" { return true; }
+    let lidx = self.driver_load.drv_find_lock_idx(lock, self.manifest.manifest_dep_key(dep));
+    if lidx < 1 { return false; }
+    let src = lock[lidx].source;
+    return src.starts_with("store:") || src.starts_with("registry:") || src.starts_with("http");
+}
+
+@intent("Verify lockfile presence, allow_uses, allow_ffi, grants, and Merkle hashes for path and store deps")
+fn dv_verify_lock_diags(proj_dir: Str, m: self.manifest.AcornManifest) -> List<self.sema.Diag> {
+    var diags: List<self.sema.Diag> = [self.sema.sema_seed_diag()];
+    let lock_path = proj_dir + "/acorn.lock.json";
+    if !m.found {
+        diags.push(self.sema.sema_err("E_MANIFEST_ERROR", "no acorn.bm found in `" + proj_dir + "`", proj_dir + "/acorn.bm", 1, 1));
+        return diags;
+    }
+    if m.deps.len() <= 1 && m.grants.len() <= 1 { return diags; }
+    if !fs.exists(lock_path) {
+        diags.push(self.sema.sema_err("E_LOCKFILE_MISMATCH", "missing acorn.lock.json for package `" + m.name + "`", lock_path, 1, 1));
+        return diags;
+    }
+    var lock_raw = "";
+    match fs.read_to_str(lock_path) { .Ok(s) => { lock_raw = s; }, .Err(e) => { let _d = e.len(); }, }
+    let lock = self.manifest.manifest_parse_lock_json(lock_raw);
+    let lock_grants = self.manifest.manifest_parse_lock_grants(lock_raw);
+    if !self.manifest_grant.grant_lists_eq(m.grants, lock_grants) {
+        diags.push(self.sema.sema_err("E_LOCKFILE_MISMATCH", "grants mismatch between acorn.bm and acorn.lock.json; run `acorn lock`", lock_path, 1, 1));
+    }
+    var i = 1;
+    while i < m.deps.len() {
+        let d = m.deps[i]; let dk = self.manifest.manifest_dep_key(d);
+        let lidx = self.driver_load.drv_find_lock_idx(lock, dk);
+        if lidx < 1 {
+            diags.push(self.sema.sema_err("E_LOCKFILE_MISMATCH", "dependency `" + dk + "` declared in acorn.bm is missing from acorn.lock.json", lock_path, 1, 1));
+        } else {
+            let entry = lock[lidx];
+            if !self.manifest_grant.grant_str_lists_eq(self.manifest_scan.man_sort_dedup_strs(d.allow_uses), self.manifest_scan.man_sort_dedup_strs(entry.allow_uses)) {
+                diags.push(self.sema.sema_err("E_LOCKFILE_MISMATCH", "dependency `" + dk + "` allow_uses mismatch between acorn.bm and acorn.lock.json", lock_path, 1, 1));
+            }
+            if d.allow_ffi != entry.allow_ffi {
+                diags.push(self.sema.sema_err("E_LOCKFILE_MISMATCH", "dependency `" + dk + "` allow_ffi mismatch between acorn.bm and acorn.lock.json", lock_path, 1, 1));
+            }
+            let resolved = self.driver_load.drv_resolve_dep_root(proj_dir, d, lock);
+            if resolved == "" || !fs.is_dir(resolved) {
+                diags.push(self.sema.sema_err("E_LOCKFILE_MISMATCH", "dependency `" + dk + "` directory `" + resolved + "` is missing (run `acorn install`)", lock_path, 1, 1));
+            } else if self.manifest.manifest_dir_merkle_sha256(resolved) != entry.merkle_sha256 {
+                diags.push(self.sema.sema_err("E_LOCKFILE_MISMATCH", "dependency `" + dk + "` Merkle hash mismatch for `" + resolved + "`", lock_path, 1, 1));
+            }
+        }
+        i = i + 1;
+    }
+    return diags;
+}
+
+@intent("Check whether all intermediate ancestor packages authorize via_tail for cap or ffi")
+fn dv_ancestors_allow(anc_dirs: List<Str>, via_hops: List<Str>, cap: Str, is_ffi: Bool) -> Bool {
+    var j = 1;
+    while j < anc_dirs.len() {
+        let pm = self.manifest.manifest_load(anc_dirs[j]);
+        let pl = self.driver_load.drv_read_lock(anc_dirs[j]);
+        if !pm.found { return false; }
+        let rem = anc_dirs.len() - j;
+        if rem == 1 {
+            let child = via_hops[via_hops.len() - 1];
+            let dep = self.driver_load.drv_find_dep(pm, child);
+            if dep.name == "" { return false; }
+            if is_ffi {
+                if dv_is_external_source(dep, pl) || !dep.allow_ffi { return false; }
+            } else if !self.manifest_scan.man_str_list_has(dep.allow_uses, cap) {
+                return false;
+            }
+        } else {
+            var tail_hops: List<Str> = [""]; var tk = j + 1;
+            while tk < via_hops.len() { tail_hops.push(via_hops[tk]); tk = tk + 1; }
+            let tail_key = self.manifest_grant.grant_via_key(tail_hops);
+            if is_ffi {
+                if !self.manifest_grant.grant_allows_ffi(pm.grants, tail_key) { return false; }
+            } else if !self.manifest_grant.grant_allows_cap(pm.grants, tail_key, cap) {
+                return false;
+            }
+        }
+        j = j + 1;
+    }
+    return true;
+}
+
+@intent("Recursively audit a dependency DAG enforcing zero-default transitive Grant { via } and allow_ffi")
+fn dv_audit_dag(
+    root_man: self.manifest.AcornManifest,
+    cur_dir: Str,
+    cur_man: self.manifest.AcornManifest,
+    cur_lock: List<self.manifest.AcornLockEntry>,
+    via_hops: List<Str>,
+    anc_dirs: List<Str>,
+    ext_in_path: Bool,
+    diags_in: List<self.sema.Diag>,
+) -> List<self.sema.Diag> {
+    var diags = diags_in;
+    var di = 1;
+    while di < cur_man.deps.len() {
+        let dep = cur_man.deps[di]; let dk = self.manifest.manifest_dep_key(dep);
+        var next_hops = self.manifest_scan.man_copy_str_list(via_hops); next_hops.push(dk);
+        let via_key = self.manifest_grant.grant_via_key(next_hops);
+        let dep_ext = ext_in_path || dv_is_external_source(dep, cur_lock);
+        let dep_dir = self.driver_load.drv_resolve_dep_root(cur_dir, dep, cur_lock);
+        if self.manifest_scan.man_str_list_has(dep.allow_uses, "ffi") {
+            diags.push(self.sema.sema_err("E_FFI_FORBIDDEN_IN_DEP", "dependency `" + via_key + "` must use `allow_ffi: true` instead of `\"ffi\"` in `allow_uses`", cur_dir + "/acorn.bm", 1, 1));
+        }
+        if dep_dir != "" && fs.is_dir(dep_dir) {
+            let dload = self.driver_load.drv_load_project(dep_dir);
+            if dload.ok {
+                var mi = 1;
+                while mi < dload.root_mods.len() {
+                    let dm = dload.root_mods[mi]; var ci = 1;
+                    while ci < dm.uses_caps.len() {
+                        let cap = dm.uses_caps[ci];
+                        if cap != "" {
+                            let is_trans = next_hops.len() > 2;
+                            if cap == "ffi" {
+                                let root_ok = if is_trans { self.manifest_grant.grant_allows_ffi(root_man.grants, via_key) } else { dep.allow_ffi };
+                                let anc_ok = if is_trans { dv_ancestors_allow(anc_dirs, next_hops, cap, true) } else { true };
+                                if dep_ext || !root_ok || !anc_ok {
+                                    diags.push(self.sema.sema_err("E_FFI_FORBIDDEN_IN_DEP", "dependency `" + via_key + "` module `" + dm.name + "` uses forbidden `ffi`", dm.file, 1, 1));
+                                }
+                            } else if is_trans {
+                                let root_ok = self.manifest_grant.grant_allows_cap(root_man.grants, via_key, cap);
+                                let anc_ok = dv_ancestors_allow(anc_dirs, next_hops, cap, false);
+                                if !root_ok || !anc_ok {
+                                    let why = if !root_ok { "add " + self.manifest_grant.grant_format_fix_snippet(via_key, cap) + " to root acorn.bm" } else { "intermediate dependency must authorize `" + cap + "` for `" + dk + "`" };
+                                    diags.push(self.sema.sema_err("E_DEP_CAPABILITY_VIOLATION", "transitive dependency `" + via_key + "` uses disallowed cap `" + cap + "`; " + why, dm.file, 1, 1));
+                                }
+                            } else if !self.manifest_scan.man_str_list_has(dep.allow_uses, cap) {
+                                diags.push(self.sema.sema_err("E_DEP_CAPABILITY_VIOLATION", "dependency `" + dk + "` module `" + dm.name + "` uses disallowed capability `" + cap + "`", dm.file, 1, 1));
+                            }
+                        }
+                        ci = ci + 1;
+                    }
+                    mi = mi + 1;
+                }
+            }
+            let dman = self.manifest.manifest_load(dep_dir);
+            if dman.found && dman.deps.len() > 1 && next_hops.len() < 9 {
+                var next_anc = self.manifest_scan.man_copy_str_list(anc_dirs); next_anc.push(dep_dir);
+                diags = dv_audit_dag(root_man, dep_dir, dman, self.driver_load.drv_read_lock(dep_dir), next_hops, next_anc, dep_ext, diags);
+            }
+        }
+        di = di + 1;
+    }
+    return diags;
+}
+
+@intent("Audit a project's lockfile Merkle hashes and full transitive dependency capability DAG")
+pub fn drv_verify_diags(input_path: Str) -> List<self.sema.Diag> {
+    let proj_dir = self.driver_opts.drv_resolve_proj_dir(input_path);
+    let m = self.manifest.manifest_load(proj_dir);
+    var diags = dv_verify_lock_diags(proj_dir, m);
+    if m.deps.len() <= 1 { return diags; }
+    let lock = self.driver_load.drv_read_lock(proj_dir);
+    let loaded = self.driver_load.drv_load_project(proj_dir);
+    if loaded.ok {
+        let sr = self.sema.sema_check_project_full(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.dep_via_chains, loaded.manifest, true, loaded.is_lib, false);
+        var j = 1;
+        while j < sr.diags.len() {
+            let code = sr.diags[j].code;
+            if code == "E_DEP_CAPABILITY_VIOLATION" || code == "E_FFI_FORBIDDEN_IN_DEP" { diags.push(sr.diags[j]); }
+            j = j + 1;
+        }
+    }
+    return dv_audit_dag(m, proj_dir, m, lock, [""], [""], false, diags);
+}
+
+@intent("Run bitmunk verify command and report lockfile and capability verification status")
+pub fn drv_cmd_verify(input_path: Str, json: Bool) -> Int {
+    let diags = drv_verify_diags(input_path);
+    if diags.len() > 1 {
+        self.driver_build.db_print_diags(diags, json);
+        return 1;
+    }
+    if json {
+        println("{\"ok\":true,\"path\":\"" + self.manifest_scan.man_escape_str(self.driver_opts.drv_resolve_proj_dir(input_path)) + "\",\"diagnostics\":[]}");
+    } else {
+        println("verified: lockfile Merkle hashes and dependency capabilities ok");
+    }
+    return 0;
+}
+
+@intent("Verify dependency hashes and capabilities by default before check/test/build/run unless --unlocked")
+pub fn drv_maybe_verify_deps(opts: self.driver_opts.BuildOpts) -> Bool {
+    if opts.unlocked { return true; }
+    let proj_dir = self.driver_opts.drv_resolve_proj_dir(opts.input_path);
+    let m = self.manifest.manifest_load(proj_dir);
+    if !m.found || (m.deps.len() <= 1 && m.grants.len() <= 1) { return true; }
+    let diags = drv_verify_diags(opts.input_path);
+    if diags.len() > 1 {
+        self.driver_build.db_print_diags(diags, opts.json);
+        return false;
+    }
+    return true;
+}
+
+@intent("Write a temp package manifest, lockfile, and module for verify tests")
+fn dv_write_pkg(dir: Str, man_txt: Str, lock_txt: Str, mod_file: Str, mod_src: Str) {
+    let _ = fs.mkdir_all(dir + "/src");
+    let _ = fs.write_str(dir + "/acorn.bm", man_txt);
+    if lock_txt != "" { let _ = fs.write_str(dir + "/acorn.lock.json", lock_txt); }
+    let _ = fs.write_str(dir + "/src/" + mod_file, mod_src);
+}
+
+test "driver_verify enforces transitive Grant { via }, intermediate hops, Dep aliases, and allow_ffi" {
+    let root = "/tmp/bm_dv_m2_test";
+    let leaf = root + "/leaf"; let mid = root + "/mid"; let app = root + "/app";
+    let ffid = root + "/ffid";
+    dv_write_pkg(leaf, "Package { name: \"leaf\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [] }\n", "", "lib.bm", "module lib uses { fs }\npub fn read_it(p: Str) -> Bool { return fs.exists(p); }\n");
+    let leaf_sha = self.manifest.manifest_dir_merkle_sha256(leaf);
+    dv_write_pkg(mid, "Package { name: \"mid\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"leaf\", path: \"../leaf\", allow_uses: [] } ] }\n", "{\"leaf\":{\"path\":\"../leaf\",\"sha256_merkle\":\"" + leaf_sha + "\",\"allow_uses\":[]}}\n", "lib.bm", "module lib uses { fs }\npub fn call_it(p: Str) -> Bool { return leaf.lib.read_it(p); }\n");
+    let mid_sha = self.manifest.manifest_dir_merkle_sha256(mid);
+    dv_write_pkg(app, "Package { name: \"app\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"mid\", path: \"../mid\", allow_uses: [\"fs\"] } ] }\n", "{\"mid\":{\"path\":\"../mid\",\"sha256_merkle\":\"" + mid_sha + "\",\"allow_uses\":[\"fs\"]}}\n", "main.bm", "module main uses { fs }\npub fn main() -> Int { return if mid.lib.call_it(\"/x\") { 0 } else { 1 }; }\ntest \"t\" { assert(mid.lib.call_it(\"/x\") || true); }\n");
+    let d1 = drv_verify_diags(app);
+    assert(d1.len() > 1, "ungranted transitive fs rejected");
+    let g_txt = "Grant { via: [\"mid\", \"leaf\"], allow_uses: [\"fs\"] }";
+    let g_man = "Package { name: \"app\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"mid\", path: \"../mid\", allow_uses: [\"fs\"] } ], grants: [ " + g_txt + " ] }\n";
+    let g_lck = "{\"mid\":{\"path\":\"../mid\",\"sha256_merkle\":\"" + mid_sha + "\",\"allow_uses\":[\"fs\"]},\"grants\":[{\"via\":[\"mid\",\"leaf\"],\"allow_uses\":[\"fs\"]}]}\n";
+    let _ = fs.write_str(app + "/acorn.bm", g_man); let _ = fs.write_str(app + "/acorn.lock.json", g_lck);
+    let d2 = drv_verify_diags(app);
+    assert(d2.len() > 1, "intermediate hop missing allow_uses rejected");
+    let _ = fs.write_str(mid + "/acorn.bm", "Package { name: \"mid\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"leaf\", path: \"../leaf\", allow_uses: [\"fs\"] } ] }\n");
+    let _ = fs.write_str(mid + "/acorn.lock.json", "{\"leaf\":{\"path\":\"../leaf\",\"sha256_merkle\":\"" + leaf_sha + "\",\"allow_uses\":[\"fs\"]}}\n");
+    let mid_sha2 = self.manifest.manifest_dir_merkle_sha256(mid);
+    let _ = fs.write_str(app + "/acorn.lock.json", "{\"mid\":{\"path\":\"../mid\",\"sha256_merkle\":\"" + mid_sha2 + "\",\"allow_uses\":[\"fs\"]},\"grants\":[{\"via\":[\"mid\",\"leaf\"],\"allow_uses\":[\"fs\"]}]}\n");
+    assert_eq(drv_verify_diags(app).len(), 1);
+    assert_eq(drv_cmd_verify(app, true), 0);
+    assert(drv_maybe_verify_deps(self.driver_opts.drv_parse_args(["bin/bitmunk", "check", app])), "maybe_verify passes");
+    dv_write_pkg(ffid, "Package { name: \"ffid\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [] }\n", "", "lib.bm", "module lib uses { ffi }\npub fn ok() -> Int { return 1; }\n");
+    let fsha = self.manifest.manifest_dir_merkle_sha256(ffid);
+    let fapp = root + "/fapp";
+    dv_write_pkg(fapp, "Package { name: \"fapp\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"ffid\", path: \"../ffid\", allow_uses: [] } ] }\n", "{\"ffid\":{\"path\":\"../ffid\",\"sha256_merkle\":\"" + fsha + "\",\"allow_uses\":[]}}\n", "main.bm", "module main uses {}\npub fn main() -> Int { return ffid.lib.ok(); }\n");
+    let fd1 = drv_verify_diags(fapp);
+    assert(fd1.len() > 1 && fd1[1].code == "E_FFI_FORBIDDEN_IN_DEP", "ffi rejected without allow_ffi");
+    let _ = fs.write_str(fapp + "/acorn.bm", "Package { name: \"fapp\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"ffid\", path: \"../ffid\", allow_uses: [], allow_ffi: true } ] }\n");
+    let _ = fs.write_str(fapp + "/acorn.lock.json", "{\"ffid\":{\"path\":\"../ffid\",\"sha256_merkle\":\"" + fsha + "\",\"allow_uses\":[],\"allow_ffi\":true}}\n");
+    assert_eq(drv_verify_diags(fapp).len(), 1);
+    let _ = fs.write_str(fapp + "/acorn.lock.json", "{\"ffid\":{\"path\":\"store:" + fsha + "\",\"sha256_merkle\":\"" + fsha + "\",\"allow_uses\":[],\"allow_ffi\":true}}\n");
+    assert(drv_verify_diags(fapp).len() > 1, "store dep forbidden from using ffi");
+    let sh1 = root + "/sh1"; let sh2 = root + "/sh2"; let aapp = root + "/aapp";
+    dv_write_pkg(sh1, "Package { name: \"shared\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [] }\n", "", "lib.bm", "module lib uses {}\npub fn val() -> Int { return 1; }\n");
+    dv_write_pkg(sh2, "Package { name: \"shared\", version: \"0.2.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [] }\n", "", "lib.bm", "module lib uses {}\npub fn val() -> Int { return 2; }\n");
+    let s1h = self.manifest.manifest_dir_merkle_sha256(sh1); let s2h = self.manifest.manifest_dir_merkle_sha256(sh2);
+    dv_write_pkg(aapp, "Package { name: \"aapp\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"shared\", as: \"s1\", path: \"../sh1\", allow_uses: [] }, Dep { name: \"shared\", as: \"s2\", path: \"../sh2\", allow_uses: [] } ] }\n", "{\"s1\":{\"path\":\"../sh1\",\"sha256_merkle\":\"" + s1h + "\",\"allow_uses\":[]},\"s2\":{\"path\":\"../sh2\",\"sha256_merkle\":\"" + s2h + "\",\"allow_uses\":[]}}\n", "main.bm", "module main uses {}\npub fn main() -> Int { return s1.lib.val() + s2.lib.val(); }\ntest \"t\" { assert_eq(s1.lib.val() + s2.lib.val(), 3); }\n");
+    assert_eq(drv_verify_diags(aapp).len(), 1);
+    let aload = self.driver_load.drv_load_project(aapp);
+    assert(aload.ok, "aliased shared deps load and resolve without collision");
+}

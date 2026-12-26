@@ -98,12 +98,13 @@ pub fn sema_check_modules(mods_in: List<self.ast.BmModule>, max_file_lines: Int,
     return SemaResult { ok: diags.len() == 1, uses_ai: uses_ai, diags: diags };
 }
 
-@intent("Run full project-level semantic, flow, arch, security, symbol-map, and liveness analysis with hole policy")
-pub fn sema_check_project_opts(
+@intent("Run full project-level semantic, flow, arch, transitive cap, security, and symbol-map analysis")
+pub fn sema_check_project_full(
     proj_dir: Str,
     root_mods: List<self.ast.BmModule>,
     dep_mods: List<self.ast.BmModule>,
     dep_names: List<Str>,
+    dep_via_chains: List<Str>,
     m: self.manifest.AcornManifest,
     allow_untested: Bool,
     is_lib: Bool,
@@ -127,7 +128,7 @@ pub fn sema_check_project_opts(
         let _mir = self.mir_lower.mir_lower_module(all_mods[mi], all_mods);
         mi = mi + 1;
     }
-    let arch_issues = self.sema_arch.sema_check_arch(proj_dir, root_mods, dep_mods, dep_names, m, allow_untested, is_lib);
+    let arch_issues = self.sema_arch.sema_check_arch_via(proj_dir, root_mods, dep_mods, dep_names, dep_via_chains, m, allow_untested, is_lib);
     diags = sema_append_issues(diags, arch_issues);
     let errs = sema_diags_to_errs(diags);
     let cov_sites = self.sema_arch.sema_collect_cov_sites(all_mods);
@@ -152,7 +153,7 @@ pub fn sema_check_project(
     allow_untested: Bool,
     is_lib: Bool,
 ) -> SemaProjRes {
-    return sema_check_project_opts(proj_dir, root_mods, dep_mods, dep_names, m, allow_untested, is_lib, false);
+    return sema_check_project_full(proj_dir, root_mods, dep_mods, dep_names, [""], m, allow_untested, is_lib, false);
 }
 
 @intent("Escape a string for valid JSON output")
@@ -230,7 +231,8 @@ pub fn sema_fix_hint(code: Str, msg: Str) -> Str {
         "E_PRIVATE_SYMBOL" => "Add 'pub' to the referenced item or struct field in its defining module.",
         "E_MODULE_CYCLE" => "Break the cyclic cross-module reference so modules form a strict DAG.",
         "E_AI_PROFILE_CONFLICT" => "Set ai_profile to \"cascade\", \"local\", or \"cloud\" in acorn.bm, or pass --ai-profile <profile>.",
-        "E_DEP_CAPABILITY_VIOLATION" => "Grant the capability in the dependency's allow_uses list in acorn.bm or remove the capability use from the dependency.",
+        "E_DEP_CAPABILITY_VIOLATION" => if msg.contains("Grant {") { msg } else { "Grant the capability in Dep.allow_uses (for direct deps) or grants: [Grant { via: [...], allow_uses: [...] }] (for transitive deps) in acorn.bm." },
+        "E_FFI_FORBIDDEN_IN_DEP" => "Set 'allow_ffi: true' on the local path Dep (and matching Grant { via: [...] } for transitive deps) in acorn.bm, or remove 'uses { ffi }'; store/registry dependencies cannot use 'ffi'.",
         "E_LOCKFILE_MISMATCH" => "Run 'acorn lock' (or 'acorn install') to refresh acorn.lock.json after reviewing dependency changes.",
         "E_SCRATCH_PROC_FORBIDDEN" => "Remove the 'proc' capability for FROM scratch images, or pass '--allow-proc' if the binary exists in the target environment.",
         _ => "Run 'bitmunk check --json' after addressing the diagnostic.",

@@ -302,6 +302,21 @@ pub fn path_dirname(path: Str) -> Str {
     return ".";
 }
 
+@desc("Cursor paired with a parsed boolean")
+pub struct ManBoolRes {
+    pub cur: ManCur,
+    pub val: Bool,
+}
+
+@intent("Read a bare true or false boolean literal from cursor")
+pub fn mc_read_bool(c_in: ManCur) -> ManBoolRes {
+    let c = mc_skip_ws(c_in);
+    let kr = mc_read_key(c);
+    if kr.val == "true" { return ManBoolRes { cur: kr.cur, val: true }; }
+    if kr.val == "false" { return ManBoolRes { cur: kr.cur, val: false }; }
+    return ManBoolRes { cur: mc_skip_val(c), val: false };
+}
+
 @intent("Strip trailing slashes from a path while preserving root /")
 pub fn path_strip_slash(path: Str) -> Str {
     var s = path;
@@ -329,4 +344,5 @@ test "scan helpers escape UTF-8 sort lists parse fields and format JSON arrays" 
     assert_eq(mc_peek(skipped), ",");
     assert_eq(path_dirname("/a/b/c"), "/a/b");
     assert_eq(path_strip_slash("/a/b///"), "/a/b");
+    assert(mc_read_bool(mc_new(" true ")).val && !mc_read_bool(mc_new("false")).val, "bool parsing");
 }

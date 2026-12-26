@@ -117,10 +117,14 @@ typedef struct bitmunk_BM_manifest_BM_AcornManifest bitmunk_BM_manifest_BM_Acorn
 typedef struct bitmunk_BM_manifest_BM_AcornLockEntry bitmunk_BM_manifest_BM_AcornLockEntry;
 typedef struct bitmunk_BM_manifest_BM_ManDepRes bitmunk_BM_manifest_BM_ManDepRes;
 typedef struct bitmunk_BM_manifest_BM_ManArchRes bitmunk_BM_manifest_BM_ManArchRes;
+typedef struct bitmunk_BM_manifest_grant_BM_AcornGrant bitmunk_BM_manifest_grant_BM_AcornGrant;
+typedef struct bitmunk_BM_manifest_grant_BM_GrantRes bitmunk_BM_manifest_grant_BM_GrantRes;
+typedef struct bitmunk_BM_manifest_grant_BM_GrantListRes bitmunk_BM_manifest_grant_BM_GrantListRes;
 typedef struct bitmunk_BM_manifest_scan_BM_ManCur bitmunk_BM_manifest_scan_BM_ManCur;
 typedef struct bitmunk_BM_manifest_scan_BM_ManStrRes bitmunk_BM_manifest_scan_BM_ManStrRes;
 typedef struct bitmunk_BM_manifest_scan_BM_ManIntRes bitmunk_BM_manifest_scan_BM_ManIntRes;
 typedef struct bitmunk_BM_manifest_scan_BM_ManListRes bitmunk_BM_manifest_scan_BM_ManListRes;
+typedef struct bitmunk_BM_manifest_scan_BM_ManBoolRes bitmunk_BM_manifest_scan_BM_ManBoolRes;
 typedef struct bitmunk_BM_mir_BM_MirCheck bitmunk_BM_mir_BM_MirCheck;
 typedef struct bitmunk_BM_mir_BM_MirBlock bitmunk_BM_mir_BM_MirBlock;
 typedef struct bitmunk_BM_mir_BM_MirFn bitmunk_BM_mir_BM_MirFn;
@@ -2299,10 +2303,12 @@ struct bitmunk_BM_manifest_BM_AcornArch {
 
 struct bitmunk_BM_manifest_BM_AcornDep {
     BmStr name;
+    BmStr alias;
     BmStr version;
     BmStr path;
     BmStr git;
     BmList* allow_uses;
+    bool allow_ffi;
 };
 
 struct bitmunk_BM_manifest_BM_AcornManifest {
@@ -2311,6 +2317,7 @@ struct bitmunk_BM_manifest_BM_AcornManifest {
     BmStr ai_profile;
     bitmunk_BM_manifest_BM_AcornArch arch;
     BmList* deps;
+    BmList* grants;
     bool found;
 };
 
@@ -2320,6 +2327,13 @@ struct bitmunk_BM_manifest_BM_AcornLockEntry {
     BmStr source;
     BmStr merkle_sha256;
     BmList* allow_uses;
+    bool allow_ffi;
+};
+
+struct bitmunk_BM_manifest_grant_BM_AcornGrant {
+    BmList* via;
+    BmList* allow_uses;
+    bool allow_ffi;
 };
 
 struct bitmunk_BM_manifest_scan_BM_ManCur {
@@ -2341,6 +2355,11 @@ struct bitmunk_BM_manifest_scan_BM_ManIntRes {
 struct bitmunk_BM_manifest_scan_BM_ManListRes {
     bitmunk_BM_manifest_scan_BM_ManCur cur;
     BmList* items;
+};
+
+struct bitmunk_BM_manifest_scan_BM_ManBoolRes {
+    bitmunk_BM_manifest_scan_BM_ManCur cur;
+    bool val;
 };
 
 struct bitmunk_BM_mir_BM_MirCheck {
@@ -3081,6 +3100,8 @@ struct bitmunk_BM_driver_opts_BM_LoadRes {
     BmList* root_mods;
     BmList* dep_mods;
     BmList* dep_names;
+    BmList* dep_direct_csvs;
+    BmList* dep_via_chains;
     BmList* direct_dep_names;
     BmList* loaded;
     BmList* diags;
@@ -3145,6 +3166,16 @@ struct bitmunk_BM_manifest_BM_ManDepRes {
 struct bitmunk_BM_manifest_BM_ManArchRes {
     bitmunk_BM_manifest_scan_BM_ManCur cur;
     bitmunk_BM_manifest_BM_AcornArch arch;
+};
+
+struct bitmunk_BM_manifest_grant_BM_GrantRes {
+    bitmunk_BM_manifest_scan_BM_ManCur cur;
+    bitmunk_BM_manifest_grant_BM_AcornGrant grant;
+};
+
+struct bitmunk_BM_manifest_grant_BM_GrantListRes {
+    bitmunk_BM_manifest_scan_BM_ManCur cur;
+    BmList* grants;
 };
 
 struct bitmunk_BM_mir_lower_BM_MlCtx {
@@ -3408,6 +3439,9 @@ static inline BmResult_Result_bitmunk_BM_manifest_BM_AcornManifest_Str __bm_err_
 typedef struct BmOption_Option_bitmunk_BM_manifest_BM_AcornDep { bool is_some; bitmunk_BM_manifest_BM_AcornDep value; } BmOption_Option_bitmunk_BM_manifest_BM_AcornDep;
 static inline BmOption_Option_bitmunk_BM_manifest_BM_AcornDep __bm_some_Option_bitmunk_BM_manifest_BM_AcornDep(bitmunk_BM_manifest_BM_AcornDep _v) { BmOption_Option_bitmunk_BM_manifest_BM_AcornDep _o={true,_v}; return _o; }
 static inline BmOption_Option_bitmunk_BM_manifest_BM_AcornDep __bm_none_Option_bitmunk_BM_manifest_BM_AcornDep(void) { BmOption_Option_bitmunk_BM_manifest_BM_AcornDep _o={0}; return _o; }
+typedef struct BmOption_Option_bitmunk_BM_manifest_grant_BM_AcornGrant { bool is_some; bitmunk_BM_manifest_grant_BM_AcornGrant value; } BmOption_Option_bitmunk_BM_manifest_grant_BM_AcornGrant;
+static inline BmOption_Option_bitmunk_BM_manifest_grant_BM_AcornGrant __bm_some_Option_bitmunk_BM_manifest_grant_BM_AcornGrant(bitmunk_BM_manifest_grant_BM_AcornGrant _v) { BmOption_Option_bitmunk_BM_manifest_grant_BM_AcornGrant _o={true,_v}; return _o; }
+static inline BmOption_Option_bitmunk_BM_manifest_grant_BM_AcornGrant __bm_none_Option_bitmunk_BM_manifest_grant_BM_AcornGrant(void) { BmOption_Option_bitmunk_BM_manifest_grant_BM_AcornGrant _o={0}; return _o; }
 typedef struct BmResult_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str { bool is_ok; union { bitmunk_BM_manifest_BM_AcornLockEntry ok; BmStr err; } data; } BmResult_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str;
 static inline BmResult_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str __bm_ok_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str(bitmunk_BM_manifest_BM_AcornLockEntry _v) { BmResult_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str _r={0}; _r.is_ok=true; _r.data.ok=_v; return _r; }
 static inline BmResult_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str __bm_err_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str(BmStr _e) { BmResult_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str _r={0}; _r.is_ok=false; _r.data.err=_e; return _r; }
@@ -3417,6 +3451,15 @@ static inline BmResult_Result_bitmunk_BM_manifest_BM_ManDepRes_Str __bm_err_Resu
 typedef struct BmResult_Result_bitmunk_BM_manifest_BM_ManArchRes_Str { bool is_ok; union { bitmunk_BM_manifest_BM_ManArchRes ok; BmStr err; } data; } BmResult_Result_bitmunk_BM_manifest_BM_ManArchRes_Str;
 static inline BmResult_Result_bitmunk_BM_manifest_BM_ManArchRes_Str __bm_ok_Result_bitmunk_BM_manifest_BM_ManArchRes_Str(bitmunk_BM_manifest_BM_ManArchRes _v) { BmResult_Result_bitmunk_BM_manifest_BM_ManArchRes_Str _r={0}; _r.is_ok=true; _r.data.ok=_v; return _r; }
 static inline BmResult_Result_bitmunk_BM_manifest_BM_ManArchRes_Str __bm_err_Result_bitmunk_BM_manifest_BM_ManArchRes_Str(BmStr _e) { BmResult_Result_bitmunk_BM_manifest_BM_ManArchRes_Str _r={0}; _r.is_ok=false; _r.data.err=_e; return _r; }
+typedef struct BmResult_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str { bool is_ok; union { bitmunk_BM_manifest_grant_BM_AcornGrant ok; BmStr err; } data; } BmResult_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str;
+static inline BmResult_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str __bm_ok_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str(bitmunk_BM_manifest_grant_BM_AcornGrant _v) { BmResult_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str _r={0}; _r.is_ok=true; _r.data.ok=_v; return _r; }
+static inline BmResult_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str __bm_err_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str(BmStr _e) { BmResult_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str _r={0}; _r.is_ok=false; _r.data.err=_e; return _r; }
+typedef struct BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str { bool is_ok; union { bitmunk_BM_manifest_grant_BM_GrantRes ok; BmStr err; } data; } BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str;
+static inline BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str __bm_ok_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str(bitmunk_BM_manifest_grant_BM_GrantRes _v) { BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str _r={0}; _r.is_ok=true; _r.data.ok=_v; return _r; }
+static inline BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str __bm_err_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str(BmStr _e) { BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str _r={0}; _r.is_ok=false; _r.data.err=_e; return _r; }
+typedef struct BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str { bool is_ok; union { bitmunk_BM_manifest_grant_BM_GrantListRes ok; BmStr err; } data; } BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str;
+static inline BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str __bm_ok_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str(bitmunk_BM_manifest_grant_BM_GrantListRes _v) { BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str _r={0}; _r.is_ok=true; _r.data.ok=_v; return _r; }
+static inline BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str __bm_err_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str(BmStr _e) { BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str _r={0}; _r.is_ok=false; _r.data.err=_e; return _r; }
 typedef struct BmResult_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str { bool is_ok; union { bitmunk_BM_manifest_scan_BM_ManCur ok; BmStr err; } data; } BmResult_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str;
 static inline BmResult_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str __bm_ok_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str(bitmunk_BM_manifest_scan_BM_ManCur _v) { BmResult_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str _r={0}; _r.is_ok=true; _r.data.ok=_v; return _r; }
 static inline BmResult_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str __bm_err_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str(BmStr _e) { BmResult_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str _r={0}; _r.is_ok=false; _r.data.err=_e; return _r; }
@@ -3429,6 +3472,9 @@ static inline BmResult_Result_bitmunk_BM_manifest_scan_BM_ManIntRes_Str __bm_err
 typedef struct BmResult_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str { bool is_ok; union { bitmunk_BM_manifest_scan_BM_ManListRes ok; BmStr err; } data; } BmResult_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str;
 static inline BmResult_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str __bm_ok_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str(bitmunk_BM_manifest_scan_BM_ManListRes _v) { BmResult_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str _r={0}; _r.is_ok=true; _r.data.ok=_v; return _r; }
 static inline BmResult_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str __bm_err_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str(BmStr _e) { BmResult_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str _r={0}; _r.is_ok=false; _r.data.err=_e; return _r; }
+typedef struct BmResult_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str { bool is_ok; union { bitmunk_BM_manifest_scan_BM_ManBoolRes ok; BmStr err; } data; } BmResult_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str;
+static inline BmResult_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str __bm_ok_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str(bitmunk_BM_manifest_scan_BM_ManBoolRes _v) { BmResult_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str _r={0}; _r.is_ok=true; _r.data.ok=_v; return _r; }
+static inline BmResult_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str __bm_err_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str(BmStr _e) { BmResult_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str _r={0}; _r.is_ok=false; _r.data.err=_e; return _r; }
 typedef struct BmResult_Result_bitmunk_BM_mir_BM_MirCheck_Str { bool is_ok; union { bitmunk_BM_mir_BM_MirCheck ok; BmStr err; } data; } BmResult_Result_bitmunk_BM_mir_BM_MirCheck_Str;
 static inline BmResult_Result_bitmunk_BM_mir_BM_MirCheck_Str __bm_ok_Result_bitmunk_BM_mir_BM_MirCheck_Str(bitmunk_BM_mir_BM_MirCheck _v) { BmResult_Result_bitmunk_BM_mir_BM_MirCheck_Str _r={0}; _r.is_ok=true; _r.data.ok=_v; return _r; }
 static inline BmResult_Result_bitmunk_BM_mir_BM_MirCheck_Str __bm_err_Result_bitmunk_BM_mir_BM_MirCheck_Str(BmStr _e) { BmResult_Result_bitmunk_BM_mir_BM_MirCheck_Str _r={0}; _r.is_ok=false; _r.data.err=_e; return _r; }
@@ -3948,11 +3994,18 @@ static bool __bm_eq_bitmunk_BM_manifest_BM_AcornDep(bitmunk_BM_manifest_BM_Acorn
 static bool __bm_eq_Result_bitmunk_BM_manifest_BM_AcornManifest_Str(BmResult_Result_bitmunk_BM_manifest_BM_AcornManifest_Str _a, BmResult_Result_bitmunk_BM_manifest_BM_AcornManifest_Str _b);
 static bool __bm_eq_bitmunk_BM_manifest_BM_AcornManifest(bitmunk_BM_manifest_BM_AcornManifest _a, bitmunk_BM_manifest_BM_AcornManifest _b);
 static bool __bm_eq_Option_bitmunk_BM_manifest_BM_AcornDep(BmOption_Option_bitmunk_BM_manifest_BM_AcornDep _a, BmOption_Option_bitmunk_BM_manifest_BM_AcornDep _b);
+static bool __bm_eq_Option_bitmunk_BM_manifest_grant_BM_AcornGrant(BmOption_Option_bitmunk_BM_manifest_grant_BM_AcornGrant _a, BmOption_Option_bitmunk_BM_manifest_grant_BM_AcornGrant _b);
+static bool __bm_eq_bitmunk_BM_manifest_grant_BM_AcornGrant(bitmunk_BM_manifest_grant_BM_AcornGrant _a, bitmunk_BM_manifest_grant_BM_AcornGrant _b);
 static bool __bm_eq_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str(BmResult_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str _a, BmResult_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str _b);
 static bool __bm_eq_Result_bitmunk_BM_manifest_BM_ManDepRes_Str(BmResult_Result_bitmunk_BM_manifest_BM_ManDepRes_Str _a, BmResult_Result_bitmunk_BM_manifest_BM_ManDepRes_Str _b);
 static bool __bm_eq_bitmunk_BM_manifest_BM_ManDepRes(bitmunk_BM_manifest_BM_ManDepRes _a, bitmunk_BM_manifest_BM_ManDepRes _b);
 static bool __bm_eq_Result_bitmunk_BM_manifest_BM_ManArchRes_Str(BmResult_Result_bitmunk_BM_manifest_BM_ManArchRes_Str _a, BmResult_Result_bitmunk_BM_manifest_BM_ManArchRes_Str _b);
 static bool __bm_eq_bitmunk_BM_manifest_BM_ManArchRes(bitmunk_BM_manifest_BM_ManArchRes _a, bitmunk_BM_manifest_BM_ManArchRes _b);
+static bool __bm_eq_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str(BmResult_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str _a, BmResult_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str _b);
+static bool __bm_eq_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str(BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str _a, BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str _b);
+static bool __bm_eq_bitmunk_BM_manifest_grant_BM_GrantRes(bitmunk_BM_manifest_grant_BM_GrantRes _a, bitmunk_BM_manifest_grant_BM_GrantRes _b);
+static bool __bm_eq_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str(BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str _a, BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str _b);
+static bool __bm_eq_bitmunk_BM_manifest_grant_BM_GrantListRes(bitmunk_BM_manifest_grant_BM_GrantListRes _a, bitmunk_BM_manifest_grant_BM_GrantListRes _b);
 static bool __bm_eq_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str(BmResult_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str _a, BmResult_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str _b);
 static bool __bm_eq_bitmunk_BM_manifest_scan_BM_ManCur(bitmunk_BM_manifest_scan_BM_ManCur _a, bitmunk_BM_manifest_scan_BM_ManCur _b);
 static bool __bm_eq_Result_bitmunk_BM_manifest_scan_BM_ManStrRes_Str(BmResult_Result_bitmunk_BM_manifest_scan_BM_ManStrRes_Str _a, BmResult_Result_bitmunk_BM_manifest_scan_BM_ManStrRes_Str _b);
@@ -3961,6 +4014,8 @@ static bool __bm_eq_Result_bitmunk_BM_manifest_scan_BM_ManIntRes_Str(BmResult_Re
 static bool __bm_eq_bitmunk_BM_manifest_scan_BM_ManIntRes(bitmunk_BM_manifest_scan_BM_ManIntRes _a, bitmunk_BM_manifest_scan_BM_ManIntRes _b);
 static bool __bm_eq_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str(BmResult_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str _a, BmResult_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str _b);
 static bool __bm_eq_bitmunk_BM_manifest_scan_BM_ManListRes(bitmunk_BM_manifest_scan_BM_ManListRes _a, bitmunk_BM_manifest_scan_BM_ManListRes _b);
+static bool __bm_eq_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str(BmResult_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str _a, BmResult_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str _b);
+static bool __bm_eq_bitmunk_BM_manifest_scan_BM_ManBoolRes(bitmunk_BM_manifest_scan_BM_ManBoolRes _a, bitmunk_BM_manifest_scan_BM_ManBoolRes _b);
 static bool __bm_eq_Result_bitmunk_BM_mir_BM_MirCheck_Str(BmResult_Result_bitmunk_BM_mir_BM_MirCheck_Str _a, BmResult_Result_bitmunk_BM_mir_BM_MirCheck_Str _b);
 static bool __bm_eq_bitmunk_BM_mir_BM_MirCheck(bitmunk_BM_mir_BM_MirCheck _a, bitmunk_BM_mir_BM_MirCheck _b);
 static bool __bm_eq_Result_bitmunk_BM_mir_BM_MirBlock_Str(BmResult_Result_bitmunk_BM_mir_BM_MirBlock_Str _a, BmResult_Result_bitmunk_BM_mir_BM_MirBlock_Str _b);
@@ -4220,6 +4275,7 @@ static bool __bm_eq_List_bitmunk_BM_manifest_BM_AcornLockEntry(BmList* _a, BmLis
 static bool __bm_eq_List_Int(BmList* _a, BmList* _b);
 static bool __bm_eq_List_bitmunk_BM_token_BM_Token(BmList* _a, BmList* _b);
 static bool __bm_eq_List_bitmunk_BM_manifest_BM_AcornDep(BmList* _a, BmList* _b);
+static bool __bm_eq_List_bitmunk_BM_manifest_grant_BM_AcornGrant(BmList* _a, BmList* _b);
 static bool __bm_eq_List_bitmunk_BM_mir_BM_MirInst(BmList* _a, BmList* _b);
 static bool __bm_eq_List_bitmunk_BM_mir_BM_MirBlock(BmList* _a, BmList* _b);
 static bool __bm_eq_List_bitmunk_BM_mir_BM_MirCheck(BmList* _a, BmList* _b);
@@ -4854,6 +4910,7 @@ static bool __bm_eq_bitmunk_BM_manifest_BM_AcornLockEntry(bitmunk_BM_manifest_BM
     if (!bm_str_eq(_a.source, _b.source)) return false;
     if (!bm_str_eq(_a.merkle_sha256, _b.merkle_sha256)) return false;
     if (!__bm_eq_List_Str(_a.allow_uses, _b.allow_uses)) return false;
+    if (!((_a.allow_ffi) == (_b.allow_ffi))) return false;
     (void)_a; (void)_b; return true;
 }
 static bool __bm_eq_Result_bitmunk_BM_driver_opts_BM_BuildOpts_Str(BmResult_Result_bitmunk_BM_driver_opts_BM_BuildOpts_Str _a, BmResult_Result_bitmunk_BM_driver_opts_BM_BuildOpts_Str _b) {
@@ -4907,6 +4964,8 @@ static bool __bm_eq_bitmunk_BM_driver_opts_BM_LoadRes(bitmunk_BM_driver_opts_BM_
     if (!__bm_eq_List_bitmunk_BM_ast_BM_BmModule(_a.root_mods, _b.root_mods)) return false;
     if (!__bm_eq_List_bitmunk_BM_ast_BM_BmModule(_a.dep_mods, _b.dep_mods)) return false;
     if (!__bm_eq_List_Str(_a.dep_names, _b.dep_names)) return false;
+    if (!__bm_eq_List_Str(_a.dep_direct_csvs, _b.dep_direct_csvs)) return false;
+    if (!__bm_eq_List_Str(_a.dep_via_chains, _b.dep_via_chains)) return false;
     if (!__bm_eq_List_Str(_a.direct_dep_names, _b.direct_dep_names)) return false;
     if (!__bm_eq_List_Str(_a.loaded, _b.loaded)) return false;
     if (!__bm_eq_List_bitmunk_BM_sema_BM_Diag(_a.diags, _b.diags)) return false;
@@ -5091,10 +5150,12 @@ static bool __bm_eq_Result_bitmunk_BM_manifest_BM_AcornDep_Str(BmResult_Result_b
 }
 static bool __bm_eq_bitmunk_BM_manifest_BM_AcornDep(bitmunk_BM_manifest_BM_AcornDep _a, bitmunk_BM_manifest_BM_AcornDep _b) {
     if (!bm_str_eq(_a.name, _b.name)) return false;
+    if (!bm_str_eq(_a.alias, _b.alias)) return false;
     if (!bm_str_eq(_a.version, _b.version)) return false;
     if (!bm_str_eq(_a.path, _b.path)) return false;
     if (!bm_str_eq(_a.git, _b.git)) return false;
     if (!__bm_eq_List_Str(_a.allow_uses, _b.allow_uses)) return false;
+    if (!((_a.allow_ffi) == (_b.allow_ffi))) return false;
     (void)_a; (void)_b; return true;
 }
 static bool __bm_eq_Result_bitmunk_BM_manifest_BM_AcornManifest_Str(BmResult_Result_bitmunk_BM_manifest_BM_AcornManifest_Str _a, BmResult_Result_bitmunk_BM_manifest_BM_AcornManifest_Str _b) {
@@ -5107,12 +5168,23 @@ static bool __bm_eq_bitmunk_BM_manifest_BM_AcornManifest(bitmunk_BM_manifest_BM_
     if (!bm_str_eq(_a.ai_profile, _b.ai_profile)) return false;
     if (!__bm_eq_bitmunk_BM_manifest_BM_AcornArch(_a.arch, _b.arch)) return false;
     if (!__bm_eq_List_bitmunk_BM_manifest_BM_AcornDep(_a.deps, _b.deps)) return false;
+    if (!__bm_eq_List_bitmunk_BM_manifest_grant_BM_AcornGrant(_a.grants, _b.grants)) return false;
     if (!((_a.found) == (_b.found))) return false;
     (void)_a; (void)_b; return true;
 }
 static bool __bm_eq_Option_bitmunk_BM_manifest_BM_AcornDep(BmOption_Option_bitmunk_BM_manifest_BM_AcornDep _a, BmOption_Option_bitmunk_BM_manifest_BM_AcornDep _b) {
     if (_a.is_some != _b.is_some) return false;
     return !_a.is_some || __bm_eq_bitmunk_BM_manifest_BM_AcornDep(_a.value, _b.value);
+}
+static bool __bm_eq_Option_bitmunk_BM_manifest_grant_BM_AcornGrant(BmOption_Option_bitmunk_BM_manifest_grant_BM_AcornGrant _a, BmOption_Option_bitmunk_BM_manifest_grant_BM_AcornGrant _b) {
+    if (_a.is_some != _b.is_some) return false;
+    return !_a.is_some || __bm_eq_bitmunk_BM_manifest_grant_BM_AcornGrant(_a.value, _b.value);
+}
+static bool __bm_eq_bitmunk_BM_manifest_grant_BM_AcornGrant(bitmunk_BM_manifest_grant_BM_AcornGrant _a, bitmunk_BM_manifest_grant_BM_AcornGrant _b) {
+    if (!__bm_eq_List_Str(_a.via, _b.via)) return false;
+    if (!__bm_eq_List_Str(_a.allow_uses, _b.allow_uses)) return false;
+    if (!((_a.allow_ffi) == (_b.allow_ffi))) return false;
+    (void)_a; (void)_b; return true;
 }
 static bool __bm_eq_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str(BmResult_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str _a, BmResult_Result_bitmunk_BM_manifest_BM_AcornLockEntry_Str _b) {
     if (_a.is_ok != _b.is_ok) return false;
@@ -5134,6 +5206,28 @@ static bool __bm_eq_Result_bitmunk_BM_manifest_BM_ManArchRes_Str(BmResult_Result
 static bool __bm_eq_bitmunk_BM_manifest_BM_ManArchRes(bitmunk_BM_manifest_BM_ManArchRes _a, bitmunk_BM_manifest_BM_ManArchRes _b) {
     if (!__bm_eq_bitmunk_BM_manifest_scan_BM_ManCur(_a.cur, _b.cur)) return false;
     if (!__bm_eq_bitmunk_BM_manifest_BM_AcornArch(_a.arch, _b.arch)) return false;
+    (void)_a; (void)_b; return true;
+}
+static bool __bm_eq_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str(BmResult_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str _a, BmResult_Result_bitmunk_BM_manifest_grant_BM_AcornGrant_Str _b) {
+    if (_a.is_ok != _b.is_ok) return false;
+    return _a.is_ok ? __bm_eq_bitmunk_BM_manifest_grant_BM_AcornGrant(_a.data.ok, _b.data.ok) : bm_str_eq(_a.data.err, _b.data.err);
+}
+static bool __bm_eq_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str(BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str _a, BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantRes_Str _b) {
+    if (_a.is_ok != _b.is_ok) return false;
+    return _a.is_ok ? __bm_eq_bitmunk_BM_manifest_grant_BM_GrantRes(_a.data.ok, _b.data.ok) : bm_str_eq(_a.data.err, _b.data.err);
+}
+static bool __bm_eq_bitmunk_BM_manifest_grant_BM_GrantRes(bitmunk_BM_manifest_grant_BM_GrantRes _a, bitmunk_BM_manifest_grant_BM_GrantRes _b) {
+    if (!__bm_eq_bitmunk_BM_manifest_scan_BM_ManCur(_a.cur, _b.cur)) return false;
+    if (!__bm_eq_bitmunk_BM_manifest_grant_BM_AcornGrant(_a.grant, _b.grant)) return false;
+    (void)_a; (void)_b; return true;
+}
+static bool __bm_eq_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str(BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str _a, BmResult_Result_bitmunk_BM_manifest_grant_BM_GrantListRes_Str _b) {
+    if (_a.is_ok != _b.is_ok) return false;
+    return _a.is_ok ? __bm_eq_bitmunk_BM_manifest_grant_BM_GrantListRes(_a.data.ok, _b.data.ok) : bm_str_eq(_a.data.err, _b.data.err);
+}
+static bool __bm_eq_bitmunk_BM_manifest_grant_BM_GrantListRes(bitmunk_BM_manifest_grant_BM_GrantListRes _a, bitmunk_BM_manifest_grant_BM_GrantListRes _b) {
+    if (!__bm_eq_bitmunk_BM_manifest_scan_BM_ManCur(_a.cur, _b.cur)) return false;
+    if (!__bm_eq_List_bitmunk_BM_manifest_grant_BM_AcornGrant(_a.grants, _b.grants)) return false;
     (void)_a; (void)_b; return true;
 }
 static bool __bm_eq_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str(BmResult_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str _a, BmResult_Result_bitmunk_BM_manifest_scan_BM_ManCur_Str _b) {
@@ -5171,6 +5265,15 @@ static bool __bm_eq_Result_bitmunk_BM_manifest_scan_BM_ManListRes_Str(BmResult_R
 static bool __bm_eq_bitmunk_BM_manifest_scan_BM_ManListRes(bitmunk_BM_manifest_scan_BM_ManListRes _a, bitmunk_BM_manifest_scan_BM_ManListRes _b) {
     if (!__bm_eq_bitmunk_BM_manifest_scan_BM_ManCur(_a.cur, _b.cur)) return false;
     if (!__bm_eq_List_Str(_a.items, _b.items)) return false;
+    (void)_a; (void)_b; return true;
+}
+static bool __bm_eq_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str(BmResult_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str _a, BmResult_Result_bitmunk_BM_manifest_scan_BM_ManBoolRes_Str _b) {
+    if (_a.is_ok != _b.is_ok) return false;
+    return _a.is_ok ? __bm_eq_bitmunk_BM_manifest_scan_BM_ManBoolRes(_a.data.ok, _b.data.ok) : bm_str_eq(_a.data.err, _b.data.err);
+}
+static bool __bm_eq_bitmunk_BM_manifest_scan_BM_ManBoolRes(bitmunk_BM_manifest_scan_BM_ManBoolRes _a, bitmunk_BM_manifest_scan_BM_ManBoolRes _b) {
+    if (!__bm_eq_bitmunk_BM_manifest_scan_BM_ManCur(_a.cur, _b.cur)) return false;
+    if (!((_a.val) == (_b.val))) return false;
     (void)_a; (void)_b; return true;
 }
 static bool __bm_eq_Result_bitmunk_BM_mir_BM_MirCheck_Str(BmResult_Result_bitmunk_BM_mir_BM_MirCheck_Str _a, BmResult_Result_bitmunk_BM_mir_BM_MirCheck_Str _b) {
@@ -6751,6 +6854,11 @@ static bool __bm_eq_List_bitmunk_BM_manifest_BM_AcornDep(BmList* _a, BmList* _b)
     for (uint64_t _i = 0; _i < _n; _i++) { bitmunk_BM_manifest_BM_AcornDep _x = ((bitmunk_BM_manifest_BM_AcornDep){0}), _y = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get(_a, _i, &_x); bm_list_get(_b, _i, &_y); if (!__bm_eq_bitmunk_BM_manifest_BM_AcornDep(_x, _y)) return false; }
     return true;
 }
+static bool __bm_eq_List_bitmunk_BM_manifest_grant_BM_AcornGrant(BmList* _a, BmList* _b) {
+    uint64_t _n = bm_list_len(_a); if (_n != bm_list_len(_b)) return false;
+    for (uint64_t _i = 0; _i < _n; _i++) { bitmunk_BM_manifest_grant_BM_AcornGrant _x = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}), _y = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(_a, _i, &_x); bm_list_get(_b, _i, &_y); if (!__bm_eq_bitmunk_BM_manifest_grant_BM_AcornGrant(_x, _y)) return false; }
+    return true;
+}
 static bool __bm_eq_List_bitmunk_BM_mir_BM_MirInst(BmList* _a, BmList* _b) {
     uint64_t _n = bm_list_len(_a); if (_n != bm_list_len(_b)) return false;
     for (uint64_t _i = 0; _i < _n; _i++) { bitmunk_BM_mir_BM_MirInst _x = ((bitmunk_BM_mir_BM_MirInst){0}), _y = ((bitmunk_BM_mir_BM_MirInst){0}); bm_list_get(_a, _i, &_x); bm_list_get(_b, _i, &_y); if (!__bm_eq_bitmunk_BM_mir_BM_MirInst(_x, _y)) return false; }
@@ -6957,10 +7065,14 @@ static bool __bm_validate_bitmunk_BM_manifest_BM_AcornManifest(const bitmunk_BM_
 static bool __bm_validate_bitmunk_BM_manifest_BM_AcornLockEntry(const bitmunk_BM_manifest_BM_AcornLockEntry* _self, BmStr* _err);
 static bool __bm_validate_bitmunk_BM_manifest_BM_ManDepRes(const bitmunk_BM_manifest_BM_ManDepRes* _self, BmStr* _err);
 static bool __bm_validate_bitmunk_BM_manifest_BM_ManArchRes(const bitmunk_BM_manifest_BM_ManArchRes* _self, BmStr* _err);
+static bool __bm_validate_bitmunk_BM_manifest_grant_BM_AcornGrant(const bitmunk_BM_manifest_grant_BM_AcornGrant* _self, BmStr* _err);
+static bool __bm_validate_bitmunk_BM_manifest_grant_BM_GrantRes(const bitmunk_BM_manifest_grant_BM_GrantRes* _self, BmStr* _err);
+static bool __bm_validate_bitmunk_BM_manifest_grant_BM_GrantListRes(const bitmunk_BM_manifest_grant_BM_GrantListRes* _self, BmStr* _err);
 static bool __bm_validate_bitmunk_BM_manifest_scan_BM_ManCur(const bitmunk_BM_manifest_scan_BM_ManCur* _self, BmStr* _err);
 static bool __bm_validate_bitmunk_BM_manifest_scan_BM_ManStrRes(const bitmunk_BM_manifest_scan_BM_ManStrRes* _self, BmStr* _err);
 static bool __bm_validate_bitmunk_BM_manifest_scan_BM_ManIntRes(const bitmunk_BM_manifest_scan_BM_ManIntRes* _self, BmStr* _err);
 static bool __bm_validate_bitmunk_BM_manifest_scan_BM_ManListRes(const bitmunk_BM_manifest_scan_BM_ManListRes* _self, BmStr* _err);
+static bool __bm_validate_bitmunk_BM_manifest_scan_BM_ManBoolRes(const bitmunk_BM_manifest_scan_BM_ManBoolRes* _self, BmStr* _err);
 static bool __bm_validate_bitmunk_BM_mir_BM_MirCheck(const bitmunk_BM_mir_BM_MirCheck* _self, BmStr* _err);
 static bool __bm_validate_bitmunk_BM_mir_BM_MirBlock(const bitmunk_BM_mir_BM_MirBlock* _self, BmStr* _err);
 static bool __bm_validate_bitmunk_BM_mir_BM_MirFn(const bitmunk_BM_mir_BM_MirFn* _self, BmStr* _err);
@@ -7253,6 +7365,21 @@ static bool __bm_validate_bitmunk_BM_manifest_BM_ManArchRes(const bitmunk_BM_man
     (void)_self; (void)_err;
     return true;
 }
+static bool __bm_validate_bitmunk_BM_manifest_grant_BM_AcornGrant(const bitmunk_BM_manifest_grant_BM_AcornGrant* _self, BmStr* _err) {
+    (void)_self; (void)_err;
+    return true;
+}
+static bool __bm_validate_bitmunk_BM_manifest_grant_BM_GrantRes(const bitmunk_BM_manifest_grant_BM_GrantRes* _self, BmStr* _err) {
+    if (!__bm_validate_bitmunk_BM_manifest_scan_BM_ManCur(&_self->cur, _err)) return false;
+    if (!__bm_validate_bitmunk_BM_manifest_grant_BM_AcornGrant(&_self->grant, _err)) return false;
+    (void)_self; (void)_err;
+    return true;
+}
+static bool __bm_validate_bitmunk_BM_manifest_grant_BM_GrantListRes(const bitmunk_BM_manifest_grant_BM_GrantListRes* _self, BmStr* _err) {
+    if (!__bm_validate_bitmunk_BM_manifest_scan_BM_ManCur(&_self->cur, _err)) return false;
+    (void)_self; (void)_err;
+    return true;
+}
 static bool __bm_validate_bitmunk_BM_manifest_scan_BM_ManCur(const bitmunk_BM_manifest_scan_BM_ManCur* _self, BmStr* _err) {
     (void)_self; (void)_err;
     return true;
@@ -7268,6 +7395,11 @@ static bool __bm_validate_bitmunk_BM_manifest_scan_BM_ManIntRes(const bitmunk_BM
     return true;
 }
 static bool __bm_validate_bitmunk_BM_manifest_scan_BM_ManListRes(const bitmunk_BM_manifest_scan_BM_ManListRes* _self, BmStr* _err) {
+    if (!__bm_validate_bitmunk_BM_manifest_scan_BM_ManCur(&_self->cur, _err)) return false;
+    (void)_self; (void)_err;
+    return true;
+}
+static bool __bm_validate_bitmunk_BM_manifest_scan_BM_ManBoolRes(const bitmunk_BM_manifest_scan_BM_ManBoolRes* _self, BmStr* _err) {
     if (!__bm_validate_bitmunk_BM_manifest_scan_BM_ManCur(&_self->cur, _err)) return false;
     (void)_self; (void)_err;
     return true;
@@ -7859,6 +7991,15 @@ static bool __bm_from_json_bitmunk_BM_manifest_BM_ManDepRes(const BmJson* _j, bi
 static void __bm_write_json_bitmunk_BM_manifest_BM_ManArchRes(BmStrBuf* _sb, bitmunk_BM_manifest_BM_ManArchRes _v);
 static BmJson* __bm_to_json_bitmunk_BM_manifest_BM_ManArchRes(bitmunk_BM_manifest_BM_ManArchRes _v);
 static bool __bm_from_json_bitmunk_BM_manifest_BM_ManArchRes(const BmJson* _j, bitmunk_BM_manifest_BM_ManArchRes* _out, BmStr* _err);
+static void __bm_write_json_bitmunk_BM_manifest_grant_BM_AcornGrant(BmStrBuf* _sb, bitmunk_BM_manifest_grant_BM_AcornGrant _v);
+static BmJson* __bm_to_json_bitmunk_BM_manifest_grant_BM_AcornGrant(bitmunk_BM_manifest_grant_BM_AcornGrant _v);
+static bool __bm_from_json_bitmunk_BM_manifest_grant_BM_AcornGrant(const BmJson* _j, bitmunk_BM_manifest_grant_BM_AcornGrant* _out, BmStr* _err);
+static void __bm_write_json_bitmunk_BM_manifest_grant_BM_GrantRes(BmStrBuf* _sb, bitmunk_BM_manifest_grant_BM_GrantRes _v);
+static BmJson* __bm_to_json_bitmunk_BM_manifest_grant_BM_GrantRes(bitmunk_BM_manifest_grant_BM_GrantRes _v);
+static bool __bm_from_json_bitmunk_BM_manifest_grant_BM_GrantRes(const BmJson* _j, bitmunk_BM_manifest_grant_BM_GrantRes* _out, BmStr* _err);
+static void __bm_write_json_bitmunk_BM_manifest_grant_BM_GrantListRes(BmStrBuf* _sb, bitmunk_BM_manifest_grant_BM_GrantListRes _v);
+static BmJson* __bm_to_json_bitmunk_BM_manifest_grant_BM_GrantListRes(bitmunk_BM_manifest_grant_BM_GrantListRes _v);
+static bool __bm_from_json_bitmunk_BM_manifest_grant_BM_GrantListRes(const BmJson* _j, bitmunk_BM_manifest_grant_BM_GrantListRes* _out, BmStr* _err);
 static void __bm_write_json_bitmunk_BM_manifest_scan_BM_ManCur(BmStrBuf* _sb, bitmunk_BM_manifest_scan_BM_ManCur _v);
 static BmJson* __bm_to_json_bitmunk_BM_manifest_scan_BM_ManCur(bitmunk_BM_manifest_scan_BM_ManCur _v);
 static bool __bm_from_json_bitmunk_BM_manifest_scan_BM_ManCur(const BmJson* _j, bitmunk_BM_manifest_scan_BM_ManCur* _out, BmStr* _err);
@@ -7871,6 +8012,9 @@ static bool __bm_from_json_bitmunk_BM_manifest_scan_BM_ManIntRes(const BmJson* _
 static void __bm_write_json_bitmunk_BM_manifest_scan_BM_ManListRes(BmStrBuf* _sb, bitmunk_BM_manifest_scan_BM_ManListRes _v);
 static BmJson* __bm_to_json_bitmunk_BM_manifest_scan_BM_ManListRes(bitmunk_BM_manifest_scan_BM_ManListRes _v);
 static bool __bm_from_json_bitmunk_BM_manifest_scan_BM_ManListRes(const BmJson* _j, bitmunk_BM_manifest_scan_BM_ManListRes* _out, BmStr* _err);
+static void __bm_write_json_bitmunk_BM_manifest_scan_BM_ManBoolRes(BmStrBuf* _sb, bitmunk_BM_manifest_scan_BM_ManBoolRes _v);
+static BmJson* __bm_to_json_bitmunk_BM_manifest_scan_BM_ManBoolRes(bitmunk_BM_manifest_scan_BM_ManBoolRes _v);
+static bool __bm_from_json_bitmunk_BM_manifest_scan_BM_ManBoolRes(const BmJson* _j, bitmunk_BM_manifest_scan_BM_ManBoolRes* _out, BmStr* _err);
 static void __bm_write_json_bitmunk_BM_mir_BM_MirCheck(BmStrBuf* _sb, bitmunk_BM_mir_BM_MirCheck _v);
 static BmJson* __bm_to_json_bitmunk_BM_mir_BM_MirCheck(bitmunk_BM_mir_BM_MirCheck _v);
 static bool __bm_from_json_bitmunk_BM_mir_BM_MirCheck(const BmJson* _j, bitmunk_BM_mir_BM_MirCheck* _out, BmStr* _err);
@@ -10476,6 +10620,13 @@ static void __bm_write_json_bitmunk_BM_driver_opts_BM_LoadRes(BmStrBuf* _sb, bit
           bitmunk_BM_ast_BM_BmModule _je_0 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_v.all_mods, _ji_0, &_je_0);
     __bm_write_json_bitmunk_BM_ast_BM_BmModule(_sb, _je_0);
       } bm_strbuf_push_cstr(_sb, "]"); }
+    bm_strbuf_push_cstr(_sb, ",\"dep_direct_csvs\":");
+    { bm_strbuf_push_cstr(_sb, "["); uint64_t _jn_0 = (_v.dep_direct_csvs) ? bm_list_len(_v.dep_direct_csvs) : 0;
+      for (uint64_t _ji_0 = 0; _ji_0 < _jn_0; _ji_0++) {
+          if (_ji_0 > 0) bm_strbuf_push_cstr(_sb, ",");
+          BmStr _je_0 = ((BmStr){0}); bm_list_get(_v.dep_direct_csvs, _ji_0, &_je_0);
+    bm_strbuf_push_json_str(_sb, _je_0);
+      } bm_strbuf_push_cstr(_sb, "]"); }
     bm_strbuf_push_cstr(_sb, ",\"dep_mods\":");
     { bm_strbuf_push_cstr(_sb, "["); uint64_t _jn_0 = (_v.dep_mods) ? bm_list_len(_v.dep_mods) : 0;
       for (uint64_t _ji_0 = 0; _ji_0 < _jn_0; _ji_0++) {
@@ -10488,6 +10639,13 @@ static void __bm_write_json_bitmunk_BM_driver_opts_BM_LoadRes(BmStrBuf* _sb, bit
       for (uint64_t _ji_0 = 0; _ji_0 < _jn_0; _ji_0++) {
           if (_ji_0 > 0) bm_strbuf_push_cstr(_sb, ",");
           BmStr _je_0 = ((BmStr){0}); bm_list_get(_v.dep_names, _ji_0, &_je_0);
+    bm_strbuf_push_json_str(_sb, _je_0);
+      } bm_strbuf_push_cstr(_sb, "]"); }
+    bm_strbuf_push_cstr(_sb, ",\"dep_via_chains\":");
+    { bm_strbuf_push_cstr(_sb, "["); uint64_t _jn_0 = (_v.dep_via_chains) ? bm_list_len(_v.dep_via_chains) : 0;
+      for (uint64_t _ji_0 = 0; _ji_0 < _jn_0; _ji_0++) {
+          if (_ji_0 > 0) bm_strbuf_push_cstr(_sb, ",");
+          BmStr _je_0 = ((BmStr){0}); bm_list_get(_v.dep_via_chains, _ji_0, &_je_0);
     bm_strbuf_push_json_str(_sb, _je_0);
       } bm_strbuf_push_cstr(_sb, "]"); }
     bm_strbuf_push_cstr(_sb, ",\"diags\":");
@@ -10581,6 +10739,22 @@ static bool __bm_from_json_bitmunk_BM_driver_opts_BM_LoadRes(const BmJson* _j, b
     if (!_ae_0 || !bm_json_as_str(_ae_0, &(_av_0))) { if (_err) *_err = bm_str_lit("expected string for bitmunk_BM_driver_opts_BM_LoadRes.dep_names[]"); return false; }
           bm_list_push(&_al_0, &_av_0);
       } (_out->dep_names) = _al_0; }
+    const BmJson* _jf_dep_direct_csvs = bm_json_get_field(_j, bm_str_lit("dep_direct_csvs"));
+    if (!_jf_dep_direct_csvs || bm_json_kind(_jf_dep_direct_csvs) != BM_JSON_ARRAY) { if (_err) *_err = bm_str_lit("expected JSON array for bitmunk_BM_driver_opts_BM_LoadRes.dep_direct_csvs"); return false; }
+    { uint64_t _an_0 = bm_json_len(_jf_dep_direct_csvs); BmList* _al_0 = bm_list_new(sizeof(BmStr));
+      for (uint64_t _ai_0 = 0; _ai_0 < _an_0; _ai_0++) {
+          const BmJson* _ae_0 = bm_json_at(_jf_dep_direct_csvs, _ai_0); BmStr _av_0 = ((BmStr){0});
+    if (!_ae_0 || !bm_json_as_str(_ae_0, &(_av_0))) { if (_err) *_err = bm_str_lit("expected string for bitmunk_BM_driver_opts_BM_LoadRes.dep_direct_csvs[]"); return false; }
+          bm_list_push(&_al_0, &_av_0);
+      } (_out->dep_direct_csvs) = _al_0; }
+    const BmJson* _jf_dep_via_chains = bm_json_get_field(_j, bm_str_lit("dep_via_chains"));
+    if (!_jf_dep_via_chains || bm_json_kind(_jf_dep_via_chains) != BM_JSON_ARRAY) { if (_err) *_err = bm_str_lit("expected JSON array for bitmunk_BM_driver_opts_BM_LoadRes.dep_via_chains"); return false; }
+    { uint64_t _an_0 = bm_json_len(_jf_dep_via_chains); BmList* _al_0 = bm_list_new(sizeof(BmStr));
+      for (uint64_t _ai_0 = 0; _ai_0 < _an_0; _ai_0++) {
+          const BmJson* _ae_0 = bm_json_at(_jf_dep_via_chains, _ai_0); BmStr _av_0 = ((BmStr){0});
+    if (!_ae_0 || !bm_json_as_str(_ae_0, &(_av_0))) { if (_err) *_err = bm_str_lit("expected string for bitmunk_BM_driver_opts_BM_LoadRes.dep_via_chains[]"); return false; }
+          bm_list_push(&_al_0, &_av_0);
+      } (_out->dep_via_chains) = _al_0; }
     const BmJson* _jf_direct_dep_names = bm_json_get_field(_j, bm_str_lit("direct_dep_names"));
     if (!_jf_direct_dep_names || bm_json_kind(_jf_direct_dep_names) != BM_JSON_ARRAY) { if (_err) *_err = bm_str_lit("expected JSON array for bitmunk_BM_driver_opts_BM_LoadRes.direct_dep_names"); return false; }
     { uint64_t _an_0 = bm_json_len(_jf_direct_dep_names); BmList* _al_0 = bm_list_new(sizeof(BmStr));
@@ -11540,7 +11714,11 @@ static bool __bm_from_json_bitmunk_BM_manifest_BM_AcornArch(const BmJson* _j, bi
 }
 static void __bm_write_json_bitmunk_BM_manifest_BM_AcornDep(BmStrBuf* _sb, bitmunk_BM_manifest_BM_AcornDep _v) {
     (void)_v;
-    bm_strbuf_push_cstr(_sb, "{\"allow_uses\":");
+    bm_strbuf_push_cstr(_sb, "{\"alias\":");
+    bm_strbuf_push_json_str(_sb, _v.alias);
+    bm_strbuf_push_cstr(_sb, ",\"allow_ffi\":");
+    bm_strbuf_push_bool(_sb, _v.allow_ffi);
+    bm_strbuf_push_cstr(_sb, ",\"allow_uses\":");
     { bm_strbuf_push_cstr(_sb, "["); uint64_t _jn_0 = (_v.allow_uses) ? bm_list_len(_v.allow_uses) : 0;
       for (uint64_t _ji_0 = 0; _ji_0 < _jn_0; _ji_0++) {
           if (_ji_0 > 0) bm_strbuf_push_cstr(_sb, ",");
@@ -11566,6 +11744,8 @@ static bool __bm_from_json_bitmunk_BM_manifest_BM_AcornDep(const BmJson* _j, bit
     memset(_out, 0, sizeof(bitmunk_BM_manifest_BM_AcornDep));
     const BmJson* _jf_name = bm_json_get_field(_j, bm_str_lit("name"));
     if (!_jf_name || !bm_json_as_str(_jf_name, &(_out->name))) { if (_err) *_err = bm_str_lit("expected string for bitmunk_BM_manifest_BM_AcornDep.name"); return false; }
+    const BmJson* _jf_alias = bm_json_get_field(_j, bm_str_lit("alias"));
+    if (!_jf_alias || !bm_json_as_str(_jf_alias, &(_out->alias))) { if (_err) *_err = bm_str_lit("expected string for bitmunk_BM_manifest_BM_AcornDep.alias"); return false; }
     const BmJson* _jf_version = bm_json_get_field(_j, bm_str_lit("version"));
     if (!_jf_version || !bm_json_as_str(_jf_version, &(_out->version))) { if (_err) *_err = bm_str_lit("expected string for bitmunk_BM_manifest_BM_AcornDep.version"); return false; }
     const BmJson* _jf_path = bm_json_get_field(_j, bm_str_lit("path"));
@@ -11580,6 +11760,8 @@ static bool __bm_from_json_bitmunk_BM_manifest_BM_AcornDep(const BmJson* _j, bit
     if (!_ae_0 || !bm_json_as_str(_ae_0, &(_av_0))) { if (_err) *_err = bm_str_lit("expected string for bitmunk_BM_manifest_BM_AcornDep.allow_uses[]"); return false; }
           bm_list_push(&_al_0, &_av_0);
       } (_out->allow_uses) = _al_0; }
+    const BmJson* _jf_allow_ffi = bm_json_get_field(_j, bm_str_lit("allow_ffi"));
+    if (!_jf_allow_ffi || !bm_json_as_bool(_jf_allow_ffi, &(_out->allow_ffi))) { if (_err) *_err = bm_str_lit("expected bool for bitmunk_BM_manifest_BM_AcornDep.allow_ffi"); return false; }
     return __bm_validate_bitmunk_BM_manifest_BM_AcornDep(_out, _err);
 }
 static void __bm_write_json_bitmunk_BM_manifest_BM_AcornManifest(BmStrBuf* _sb, bitmunk_BM_manifest_BM_AcornManifest _v) {
@@ -11597,6 +11779,13 @@ static void __bm_write_json_bitmunk_BM_manifest_BM_AcornManifest(BmStrBuf* _sb, 
       } bm_strbuf_push_cstr(_sb, "]"); }
     bm_strbuf_push_cstr(_sb, ",\"found\":");
     bm_strbuf_push_bool(_sb, _v.found);
+    bm_strbuf_push_cstr(_sb, ",\"grants\":");
+    { bm_strbuf_push_cstr(_sb, "["); uint64_t _jn_0 = (_v.grants) ? bm_list_len(_v.grants) : 0;
+      for (uint64_t _ji_0 = 0; _ji_0 < _jn_0; _ji_0++) {
+          if (_ji_0 > 0) bm_strbuf_push_cstr(_sb, ",");
+          bitmunk_BM_manifest_grant_BM_AcornGrant _je_0 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(_v.grants, _ji_0, &_je_0);
+    __bm_write_json_bitmunk_BM_manifest_grant_BM_AcornGrant(_sb, _je_0);
+      } bm_strbuf_push_cstr(_sb, "]"); }
     bm_strbuf_push_cstr(_sb, ",\"name\":");
     bm_strbuf_push_json_str(_sb, _v.name);
     bm_strbuf_push_cstr(_sb, ",\"version\":");
@@ -11626,13 +11815,23 @@ static bool __bm_from_json_bitmunk_BM_manifest_BM_AcornManifest(const BmJson* _j
     if (!__bm_from_json_bitmunk_BM_manifest_BM_AcornDep(_ae_0, &(_av_0), _err)) return false;
           bm_list_push(&_al_0, &_av_0);
       } (_out->deps) = _al_0; }
+    const BmJson* _jf_grants = bm_json_get_field(_j, bm_str_lit("grants"));
+    if (!_jf_grants || bm_json_kind(_jf_grants) != BM_JSON_ARRAY) { if (_err) *_err = bm_str_lit("expected JSON array for bitmunk_BM_manifest_BM_AcornManifest.grants"); return false; }
+    { uint64_t _an_0 = bm_json_len(_jf_grants); BmList* _al_0 = bm_list_new(sizeof(bitmunk_BM_manifest_grant_BM_AcornGrant));
+      for (uint64_t _ai_0 = 0; _ai_0 < _an_0; _ai_0++) {
+          const BmJson* _ae_0 = bm_json_at(_jf_grants, _ai_0); bitmunk_BM_manifest_grant_BM_AcornGrant _av_0 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0});
+    if (!__bm_from_json_bitmunk_BM_manifest_grant_BM_AcornGrant(_ae_0, &(_av_0), _err)) return false;
+          bm_list_push(&_al_0, &_av_0);
+      } (_out->grants) = _al_0; }
     const BmJson* _jf_found = bm_json_get_field(_j, bm_str_lit("found"));
     if (!_jf_found || !bm_json_as_bool(_jf_found, &(_out->found))) { if (_err) *_err = bm_str_lit("expected bool for bitmunk_BM_manifest_BM_AcornManifest.found"); return false; }
     return __bm_validate_bitmunk_BM_manifest_BM_AcornManifest(_out, _err);
 }
 static void __bm_write_json_bitmunk_BM_manifest_BM_AcornLockEntry(BmStrBuf* _sb, bitmunk_BM_manifest_BM_AcornLockEntry _v) {
     (void)_v;
-    bm_strbuf_push_cstr(_sb, "{\"allow_uses\":");
+    bm_strbuf_push_cstr(_sb, "{\"allow_ffi\":");
+    bm_strbuf_push_bool(_sb, _v.allow_ffi);
+    bm_strbuf_push_cstr(_sb, ",\"allow_uses\":");
     { bm_strbuf_push_cstr(_sb, "["); uint64_t _jn_0 = (_v.allow_uses) ? bm_list_len(_v.allow_uses) : 0;
       for (uint64_t _ji_0 = 0; _ji_0 < _jn_0; _ji_0++) {
           if (_ji_0 > 0) bm_strbuf_push_cstr(_sb, ",");
@@ -11672,6 +11871,8 @@ static bool __bm_from_json_bitmunk_BM_manifest_BM_AcornLockEntry(const BmJson* _
     if (!_ae_0 || !bm_json_as_str(_ae_0, &(_av_0))) { if (_err) *_err = bm_str_lit("expected string for bitmunk_BM_manifest_BM_AcornLockEntry.allow_uses[]"); return false; }
           bm_list_push(&_al_0, &_av_0);
       } (_out->allow_uses) = _al_0; }
+    const BmJson* _jf_allow_ffi = bm_json_get_field(_j, bm_str_lit("allow_ffi"));
+    if (!_jf_allow_ffi || !bm_json_as_bool(_jf_allow_ffi, &(_out->allow_ffi))) { if (_err) *_err = bm_str_lit("expected bool for bitmunk_BM_manifest_BM_AcornLockEntry.allow_ffi"); return false; }
     return __bm_validate_bitmunk_BM_manifest_BM_AcornLockEntry(_out, _err);
 }
 static void __bm_write_json_bitmunk_BM_manifest_BM_ManDepRes(BmStrBuf* _sb, bitmunk_BM_manifest_BM_ManDepRes _v) {
@@ -11715,6 +11916,106 @@ static bool __bm_from_json_bitmunk_BM_manifest_BM_ManArchRes(const BmJson* _j, b
     const BmJson* _jf_arch = bm_json_get_field(_j, bm_str_lit("arch"));
     if (!__bm_from_json_bitmunk_BM_manifest_BM_AcornArch(_jf_arch, &(_out->arch), _err)) return false;
     return __bm_validate_bitmunk_BM_manifest_BM_ManArchRes(_out, _err);
+}
+static void __bm_write_json_bitmunk_BM_manifest_grant_BM_AcornGrant(BmStrBuf* _sb, bitmunk_BM_manifest_grant_BM_AcornGrant _v) {
+    (void)_v;
+    bm_strbuf_push_cstr(_sb, "{\"allow_ffi\":");
+    bm_strbuf_push_bool(_sb, _v.allow_ffi);
+    bm_strbuf_push_cstr(_sb, ",\"allow_uses\":");
+    { bm_strbuf_push_cstr(_sb, "["); uint64_t _jn_0 = (_v.allow_uses) ? bm_list_len(_v.allow_uses) : 0;
+      for (uint64_t _ji_0 = 0; _ji_0 < _jn_0; _ji_0++) {
+          if (_ji_0 > 0) bm_strbuf_push_cstr(_sb, ",");
+          BmStr _je_0 = ((BmStr){0}); bm_list_get(_v.allow_uses, _ji_0, &_je_0);
+    bm_strbuf_push_json_str(_sb, _je_0);
+      } bm_strbuf_push_cstr(_sb, "]"); }
+    bm_strbuf_push_cstr(_sb, ",\"via\":");
+    { bm_strbuf_push_cstr(_sb, "["); uint64_t _jn_0 = (_v.via) ? bm_list_len(_v.via) : 0;
+      for (uint64_t _ji_0 = 0; _ji_0 < _jn_0; _ji_0++) {
+          if (_ji_0 > 0) bm_strbuf_push_cstr(_sb, ",");
+          BmStr _je_0 = ((BmStr){0}); bm_list_get(_v.via, _ji_0, &_je_0);
+    bm_strbuf_push_json_str(_sb, _je_0);
+      } bm_strbuf_push_cstr(_sb, "]"); }
+    bm_strbuf_push_cstr(_sb, "}");
+}
+static BmJson* __bm_to_json_bitmunk_BM_manifest_grant_BM_AcornGrant(bitmunk_BM_manifest_grant_BM_AcornGrant _v) {
+    BmStrBuf* _sb = bm_strbuf_with_cap(128ULL); __bm_write_json_bitmunk_BM_manifest_grant_BM_AcornGrant(_sb, _v);
+    BmStr _s = bm_strbuf_finish(_sb); bm_strbuf_free(_sb); BmJson* _r = bm_json_parse(_s, NULL); bm_str_release(_s); return _r;
+}
+static bool __bm_from_json_bitmunk_BM_manifest_grant_BM_AcornGrant(const BmJson* _j, bitmunk_BM_manifest_grant_BM_AcornGrant* _out, BmStr* _err) {
+    if (!_j || bm_json_kind(_j) != BM_JSON_OBJECT) { if (_err) *_err = bm_str_lit("expected JSON object for bitmunk_BM_manifest_grant_BM_AcornGrant"); return false; }
+    memset(_out, 0, sizeof(bitmunk_BM_manifest_grant_BM_AcornGrant));
+    const BmJson* _jf_via = bm_json_get_field(_j, bm_str_lit("via"));
+    if (!_jf_via || bm_json_kind(_jf_via) != BM_JSON_ARRAY) { if (_err) *_err = bm_str_lit("expected JSON array for bitmunk_BM_manifest_grant_BM_AcornGrant.via"); return false; }
+    { uint64_t _an_0 = bm_json_len(_jf_via); BmList* _al_0 = bm_list_new(sizeof(BmStr));
+      for (uint64_t _ai_0 = 0; _ai_0 < _an_0; _ai_0++) {
+          const BmJson* _ae_0 = bm_json_at(_jf_via, _ai_0); BmStr _av_0 = ((BmStr){0});
+    if (!_ae_0 || !bm_json_as_str(_ae_0, &(_av_0))) { if (_err) *_err = bm_str_lit("expected string for bitmunk_BM_manifest_grant_BM_AcornGrant.via[]"); return false; }
+          bm_list_push(&_al_0, &_av_0);
+      } (_out->via) = _al_0; }
+    const BmJson* _jf_allow_uses = bm_json_get_field(_j, bm_str_lit("allow_uses"));
+    if (!_jf_allow_uses || bm_json_kind(_jf_allow_uses) != BM_JSON_ARRAY) { if (_err) *_err = bm_str_lit("expected JSON array for bitmunk_BM_manifest_grant_BM_AcornGrant.allow_uses"); return false; }
+    { uint64_t _an_0 = bm_json_len(_jf_allow_uses); BmList* _al_0 = bm_list_new(sizeof(BmStr));
+      for (uint64_t _ai_0 = 0; _ai_0 < _an_0; _ai_0++) {
+          const BmJson* _ae_0 = bm_json_at(_jf_allow_uses, _ai_0); BmStr _av_0 = ((BmStr){0});
+    if (!_ae_0 || !bm_json_as_str(_ae_0, &(_av_0))) { if (_err) *_err = bm_str_lit("expected string for bitmunk_BM_manifest_grant_BM_AcornGrant.allow_uses[]"); return false; }
+          bm_list_push(&_al_0, &_av_0);
+      } (_out->allow_uses) = _al_0; }
+    const BmJson* _jf_allow_ffi = bm_json_get_field(_j, bm_str_lit("allow_ffi"));
+    if (!_jf_allow_ffi || !bm_json_as_bool(_jf_allow_ffi, &(_out->allow_ffi))) { if (_err) *_err = bm_str_lit("expected bool for bitmunk_BM_manifest_grant_BM_AcornGrant.allow_ffi"); return false; }
+    return __bm_validate_bitmunk_BM_manifest_grant_BM_AcornGrant(_out, _err);
+}
+static void __bm_write_json_bitmunk_BM_manifest_grant_BM_GrantRes(BmStrBuf* _sb, bitmunk_BM_manifest_grant_BM_GrantRes _v) {
+    (void)_v;
+    bm_strbuf_push_cstr(_sb, "{\"cur\":");
+    __bm_write_json_bitmunk_BM_manifest_scan_BM_ManCur(_sb, _v.cur);
+    bm_strbuf_push_cstr(_sb, ",\"grant\":");
+    __bm_write_json_bitmunk_BM_manifest_grant_BM_AcornGrant(_sb, _v.grant);
+    bm_strbuf_push_cstr(_sb, "}");
+}
+static BmJson* __bm_to_json_bitmunk_BM_manifest_grant_BM_GrantRes(bitmunk_BM_manifest_grant_BM_GrantRes _v) {
+    BmStrBuf* _sb = bm_strbuf_with_cap(128ULL); __bm_write_json_bitmunk_BM_manifest_grant_BM_GrantRes(_sb, _v);
+    BmStr _s = bm_strbuf_finish(_sb); bm_strbuf_free(_sb); BmJson* _r = bm_json_parse(_s, NULL); bm_str_release(_s); return _r;
+}
+static bool __bm_from_json_bitmunk_BM_manifest_grant_BM_GrantRes(const BmJson* _j, bitmunk_BM_manifest_grant_BM_GrantRes* _out, BmStr* _err) {
+    if (!_j || bm_json_kind(_j) != BM_JSON_OBJECT) { if (_err) *_err = bm_str_lit("expected JSON object for bitmunk_BM_manifest_grant_BM_GrantRes"); return false; }
+    memset(_out, 0, sizeof(bitmunk_BM_manifest_grant_BM_GrantRes));
+    const BmJson* _jf_cur = bm_json_get_field(_j, bm_str_lit("cur"));
+    if (!__bm_from_json_bitmunk_BM_manifest_scan_BM_ManCur(_jf_cur, &(_out->cur), _err)) return false;
+    const BmJson* _jf_grant = bm_json_get_field(_j, bm_str_lit("grant"));
+    if (!__bm_from_json_bitmunk_BM_manifest_grant_BM_AcornGrant(_jf_grant, &(_out->grant), _err)) return false;
+    return __bm_validate_bitmunk_BM_manifest_grant_BM_GrantRes(_out, _err);
+}
+static void __bm_write_json_bitmunk_BM_manifest_grant_BM_GrantListRes(BmStrBuf* _sb, bitmunk_BM_manifest_grant_BM_GrantListRes _v) {
+    (void)_v;
+    bm_strbuf_push_cstr(_sb, "{\"cur\":");
+    __bm_write_json_bitmunk_BM_manifest_scan_BM_ManCur(_sb, _v.cur);
+    bm_strbuf_push_cstr(_sb, ",\"grants\":");
+    { bm_strbuf_push_cstr(_sb, "["); uint64_t _jn_0 = (_v.grants) ? bm_list_len(_v.grants) : 0;
+      for (uint64_t _ji_0 = 0; _ji_0 < _jn_0; _ji_0++) {
+          if (_ji_0 > 0) bm_strbuf_push_cstr(_sb, ",");
+          bitmunk_BM_manifest_grant_BM_AcornGrant _je_0 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(_v.grants, _ji_0, &_je_0);
+    __bm_write_json_bitmunk_BM_manifest_grant_BM_AcornGrant(_sb, _je_0);
+      } bm_strbuf_push_cstr(_sb, "]"); }
+    bm_strbuf_push_cstr(_sb, "}");
+}
+static BmJson* __bm_to_json_bitmunk_BM_manifest_grant_BM_GrantListRes(bitmunk_BM_manifest_grant_BM_GrantListRes _v) {
+    BmStrBuf* _sb = bm_strbuf_with_cap(128ULL); __bm_write_json_bitmunk_BM_manifest_grant_BM_GrantListRes(_sb, _v);
+    BmStr _s = bm_strbuf_finish(_sb); bm_strbuf_free(_sb); BmJson* _r = bm_json_parse(_s, NULL); bm_str_release(_s); return _r;
+}
+static bool __bm_from_json_bitmunk_BM_manifest_grant_BM_GrantListRes(const BmJson* _j, bitmunk_BM_manifest_grant_BM_GrantListRes* _out, BmStr* _err) {
+    if (!_j || bm_json_kind(_j) != BM_JSON_OBJECT) { if (_err) *_err = bm_str_lit("expected JSON object for bitmunk_BM_manifest_grant_BM_GrantListRes"); return false; }
+    memset(_out, 0, sizeof(bitmunk_BM_manifest_grant_BM_GrantListRes));
+    const BmJson* _jf_cur = bm_json_get_field(_j, bm_str_lit("cur"));
+    if (!__bm_from_json_bitmunk_BM_manifest_scan_BM_ManCur(_jf_cur, &(_out->cur), _err)) return false;
+    const BmJson* _jf_grants = bm_json_get_field(_j, bm_str_lit("grants"));
+    if (!_jf_grants || bm_json_kind(_jf_grants) != BM_JSON_ARRAY) { if (_err) *_err = bm_str_lit("expected JSON array for bitmunk_BM_manifest_grant_BM_GrantListRes.grants"); return false; }
+    { uint64_t _an_0 = bm_json_len(_jf_grants); BmList* _al_0 = bm_list_new(sizeof(bitmunk_BM_manifest_grant_BM_AcornGrant));
+      for (uint64_t _ai_0 = 0; _ai_0 < _an_0; _ai_0++) {
+          const BmJson* _ae_0 = bm_json_at(_jf_grants, _ai_0); bitmunk_BM_manifest_grant_BM_AcornGrant _av_0 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0});
+    if (!__bm_from_json_bitmunk_BM_manifest_grant_BM_AcornGrant(_ae_0, &(_av_0), _err)) return false;
+          bm_list_push(&_al_0, &_av_0);
+      } (_out->grants) = _al_0; }
+    return __bm_validate_bitmunk_BM_manifest_grant_BM_GrantListRes(_out, _err);
 }
 static void __bm_write_json_bitmunk_BM_manifest_scan_BM_ManCur(BmStrBuf* _sb, bitmunk_BM_manifest_scan_BM_ManCur _v) {
     (void)_v;
@@ -11814,6 +12115,27 @@ static bool __bm_from_json_bitmunk_BM_manifest_scan_BM_ManListRes(const BmJson* 
           bm_list_push(&_al_0, &_av_0);
       } (_out->items) = _al_0; }
     return __bm_validate_bitmunk_BM_manifest_scan_BM_ManListRes(_out, _err);
+}
+static void __bm_write_json_bitmunk_BM_manifest_scan_BM_ManBoolRes(BmStrBuf* _sb, bitmunk_BM_manifest_scan_BM_ManBoolRes _v) {
+    (void)_v;
+    bm_strbuf_push_cstr(_sb, "{\"cur\":");
+    __bm_write_json_bitmunk_BM_manifest_scan_BM_ManCur(_sb, _v.cur);
+    bm_strbuf_push_cstr(_sb, ",\"val\":");
+    bm_strbuf_push_bool(_sb, _v.val);
+    bm_strbuf_push_cstr(_sb, "}");
+}
+static BmJson* __bm_to_json_bitmunk_BM_manifest_scan_BM_ManBoolRes(bitmunk_BM_manifest_scan_BM_ManBoolRes _v) {
+    BmStrBuf* _sb = bm_strbuf_with_cap(128ULL); __bm_write_json_bitmunk_BM_manifest_scan_BM_ManBoolRes(_sb, _v);
+    BmStr _s = bm_strbuf_finish(_sb); bm_strbuf_free(_sb); BmJson* _r = bm_json_parse(_s, NULL); bm_str_release(_s); return _r;
+}
+static bool __bm_from_json_bitmunk_BM_manifest_scan_BM_ManBoolRes(const BmJson* _j, bitmunk_BM_manifest_scan_BM_ManBoolRes* _out, BmStr* _err) {
+    if (!_j || bm_json_kind(_j) != BM_JSON_OBJECT) { if (_err) *_err = bm_str_lit("expected JSON object for bitmunk_BM_manifest_scan_BM_ManBoolRes"); return false; }
+    memset(_out, 0, sizeof(bitmunk_BM_manifest_scan_BM_ManBoolRes));
+    const BmJson* _jf_cur = bm_json_get_field(_j, bm_str_lit("cur"));
+    if (!__bm_from_json_bitmunk_BM_manifest_scan_BM_ManCur(_jf_cur, &(_out->cur), _err)) return false;
+    const BmJson* _jf_val = bm_json_get_field(_j, bm_str_lit("val"));
+    if (!_jf_val || !bm_json_as_bool(_jf_val, &(_out->val))) { if (_err) *_err = bm_str_lit("expected bool for bitmunk_BM_manifest_scan_BM_ManBoolRes.val"); return false; }
+    return __bm_validate_bitmunk_BM_manifest_scan_BM_ManBoolRes(_out, _err);
 }
 static void __bm_write_json_bitmunk_BM_mir_BM_MirCheck(BmStrBuf* _sb, bitmunk_BM_mir_BM_MirCheck _v) {
     (void)_v;
@@ -18238,11 +18560,6 @@ static BmStr __bm_fn_bitmunk_BM_builtins_BM_bi_removed_static_hint(BmStr _p_ns, 
 static BmStr __bm_fn_bitmunk_BM_builtins_BM_bi_removed_inst_hint(BmStr _p_tn, BmStr _p_meth);
 static BmStr __bm_fn_bitmunk_BM_builtins_BM_bi_cap_err(BmStr _p_cap);
 static int64_t __bm_fn_bitmunk_BM_driver_BM_drv_usage(void);
-static bool __bm_fn_bitmunk_BM_driver_BM_drv_str_lists_eq(BmList* _p_a, BmList* _p_b);
-static BmList* __bm_fn_bitmunk_BM_driver_BM_drv_verify_lock_diags(BmStr _p_proj_dir, bitmunk_BM_manifest_BM_AcornManifest _p_m);
-static BmList* __bm_fn_bitmunk_BM_driver_BM_drv_verify_diags(BmStr _p_input_path);
-static int64_t __bm_fn_bitmunk_BM_driver_BM_drv_cmd_verify(BmStr _p_input_path, bool _p_json);
-static bool __bm_fn_bitmunk_BM_driver_BM_drv_maybe_verify_deps(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts);
 static int64_t __bm_fn_bitmunk_BM_driver_BM_drv_main(BmList* _p_args);
 static BmList* __bm_fn_bitmunk_BM_driver_build_BM_db_to_zero_args(BmList* _p_xs);
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_exec_bin(BmStr _p_bin_path, BmList* _p_fwd_args);
@@ -18275,10 +18592,11 @@ static BmStr __bm_fn_bitmunk_BM_driver_load_BM_drv_store_root(void);
 static BmStr __bm_fn_bitmunk_BM_driver_load_BM_drv_resolve_dep_root(BmStr _p_proj_dir, bitmunk_BM_manifest_BM_AcornDep _p_dep, BmList* _p_lock);
 static BmList* __bm_fn_bitmunk_BM_driver_load_BM_drv_read_lock(BmStr _p_proj_dir);
 static BmList* __bm_fn_bitmunk_BM_driver_load_BM_drv_sort_strs(BmList* _p_xs);
+static BmStr __bm_fn_bitmunk_BM_driver_load_BM_drv_dep_direct_csv(bitmunk_BM_manifest_BM_AcornManifest _p_m);
 static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_check_nested_src(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_dir);
-static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_file(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_file_path, BmStr _p_cur_dep);
-static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_src_dir(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_src_dir, BmStr _p_cur_dep);
-static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_pkg_deps(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_pkg_dir, bitmunk_BM_manifest_BM_AcornManifest _p_man, BmList* _p_lock, bool _p_is_root, BmList* _p_visited_in);
+static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_file(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_file_path, BmStr _p_cur_dep, BmStr _p_direct_csv, BmStr _p_via_chain);
+static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_src_dir(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_src_dir, BmStr _p_cur_dep, BmStr _p_direct_csv, BmStr _p_via_chain);
+static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_pkg_deps(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_pkg_dir, bitmunk_BM_manifest_BM_AcornManifest _p_man, BmList* _p_lock, bool _p_is_root, BmStr _p_via_prefix, BmList* _p_visited_in);
 static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project(BmStr _p_input_path);
 static bool __bm_fn_bitmunk_BM_driver_opts_BM_drv_is_cmd(BmStr _p_tok);
 static int64_t __bm_fn_bitmunk_BM_driver_opts_BM_drv_parse_pos_int(BmStr _p_s);
@@ -18318,6 +18636,14 @@ static bitmunk_BM_driver_rewrite_scan_BM_RwTextRes __bm_fn_bitmunk_BM_driver_rew
 static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_rewrite_mod_line(BmStr _p_line, BmStr _p_stem);
 static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_should_qual(BmStr _p_src, int64_t _p_start, int64_t _p_end, BmStr _p_prev_tok, BmStr _p_prev_ch, BmList* _p_keys, BmList* _p_vals, BmList* _p_locals);
 static bitmunk_BM_driver_rewrite_scan_BM_RwTextRes __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_qualify_tokens(BmStr _p_src, BmList* _p_keys, BmList* _p_vals, BmList* _p_locals);
+static bool __bm_fn_bitmunk_BM_driver_verify_BM_dv_is_external_source(bitmunk_BM_manifest_BM_AcornDep _p_dep, BmList* _p_lock);
+static BmList* __bm_fn_bitmunk_BM_driver_verify_BM_dv_verify_lock_diags(BmStr _p_proj_dir, bitmunk_BM_manifest_BM_AcornManifest _p_m);
+static bool __bm_fn_bitmunk_BM_driver_verify_BM_dv_ancestors_allow(BmList* _p_anc_dirs, BmList* _p_via_hops, BmStr _p_cap, bool _p_is_ffi);
+static BmList* __bm_fn_bitmunk_BM_driver_verify_BM_dv_audit_dag(bitmunk_BM_manifest_BM_AcornManifest _p_root_man, BmStr _p_cur_dir, bitmunk_BM_manifest_BM_AcornManifest _p_cur_man, BmList* _p_cur_lock, BmList* _p_via_hops, BmList* _p_anc_dirs, bool _p_ext_in_path, BmList* _p_diags_in);
+static BmList* __bm_fn_bitmunk_BM_driver_verify_BM_drv_verify_diags(BmStr _p_input_path);
+static int64_t __bm_fn_bitmunk_BM_driver_verify_BM_drv_cmd_verify(BmStr _p_input_path, bool _p_json);
+static bool __bm_fn_bitmunk_BM_driver_verify_BM_drv_maybe_verify_deps(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts);
+static BmUnit __bm_fn_bitmunk_BM_driver_verify_BM_dv_write_pkg(BmStr _p_dir, BmStr _p_man_txt, BmStr _p_lock_txt, BmStr _p_mod_file, BmStr _p_mod_src);
 static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_cov(BmStrBuf* _p_sb, int64_t _p_fn_idx, int64_t _p_total_sites);
 static int64_t __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_liveness_globals(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmList* _p_cov_sites, bool _p_with_sites);
 static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_fn_proto(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmFnDecl _p_fd);
@@ -18593,6 +18919,7 @@ static bitmunk_BM_token_BM_TokKind __bm_fn_bitmunk_BM_lexer_BM_lex_one_char_op(B
 static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_punct(bitmunk_BM_lexer_BM_Scanner _p_sc_in, int64_t _p_line, int64_t _p_col);
 static bitmunk_BM_lexer_BM_LexResult __bm_fn_bitmunk_BM_lexer_BM_lex_source(BmStr _p_src);
 static int64_t __bm_fn_main(void);
+static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(bitmunk_BM_manifest_BM_AcornDep _p_d);
 static bitmunk_BM_manifest_BM_AcornArch __bm_fn_bitmunk_BM_manifest_BM_manifest_default_arch(void);
 static bitmunk_BM_manifest_BM_AcornDep __bm_fn_bitmunk_BM_manifest_BM_manifest_seed_dep(void);
 static bitmunk_BM_manifest_BM_AcornLockEntry __bm_fn_bitmunk_BM_manifest_BM_manifest_seed_lock(void);
@@ -18609,8 +18936,26 @@ static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_resolve_dep_dir(BmStr _p_pr
 static BmList* __bm_fn_bitmunk_BM_manifest_BM_man_collect_rel_files(BmStr _p_root, BmStr _p_rel_prefix, BmList* _p_acc_in);
 static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_dir_merkle_sha256(BmStr _p_dir);
 static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_build_lock(BmStr _p_proj_dir, bitmunk_BM_manifest_BM_AcornManifest _p_m);
+static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_format_lock_full(BmList* _p_entries, BmList* _p_grants);
 static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_format_lock_json(BmList* _p_entries);
+static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_lock_grants(BmStr _p_raw);
 static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_lock_json(BmStr _p_raw);
+static bitmunk_BM_manifest_grant_BM_AcornGrant __bm_fn_bitmunk_BM_manifest_grant_BM_grant_seed(void);
+static BmStr __bm_fn_bitmunk_BM_manifest_grant_BM_grant_json_str_arr(BmList* _p_xs);
+static BmStr __bm_fn_bitmunk_BM_manifest_grant_BM_grant_via_key(BmList* _p_via);
+static BmList* __bm_fn_bitmunk_BM_manifest_grant_BM_grant_split_via(BmStr _p_via_chain);
+static BmStr __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_fix_snippet(BmStr _p_via_chain, BmStr _p_cap);
+static bool __bm_fn_bitmunk_BM_manifest_grant_BM_grant_allows_cap(BmList* _p_grants, BmStr _p_via_chain, BmStr _p_cap);
+static bool __bm_fn_bitmunk_BM_manifest_grant_BM_grant_allows_ffi(BmList* _p_grants, BmStr _p_via_chain);
+static bool __bm_fn_bitmunk_BM_manifest_grant_BM_grant_str_lists_eq(BmList* _p_a, BmList* _p_b);
+static bitmunk_BM_manifest_grant_BM_AcornGrant __bm_fn_bitmunk_BM_manifest_grant_BM_grant_norm_one(bitmunk_BM_manifest_grant_BM_AcornGrant _p_g);
+static BmList* __bm_fn_bitmunk_BM_manifest_grant_BM_grant_sort_list(BmList* _p_grants);
+static bool __bm_fn_bitmunk_BM_manifest_grant_BM_grant_lists_eq(BmList* _p_a_in, BmList* _p_b_in);
+static bitmunk_BM_manifest_grant_BM_GrantRes __bm_fn_bitmunk_BM_manifest_grant_BM_grant_parse_bm(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in);
+static bitmunk_BM_manifest_grant_BM_GrantListRes __bm_fn_bitmunk_BM_manifest_grant_BM_grant_parse_list(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in);
+static BmStr __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_bm(BmList* _p_grants_in);
+static BmStr __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_lock_json(BmList* _p_grants_in);
+static BmList* __bm_fn_bitmunk_BM_manifest_grant_BM_grant_parse_lock_json(BmStr _p_raw);
 static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc_new(BmStr _p_raw);
 static BmStr __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(BmStr _p_s);
 static bool __bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(BmList* _p_xs, BmStr _p_target);
@@ -18628,6 +18973,7 @@ static bitmunk_BM_manifest_scan_BM_ManStrRes __bm_fn_bitmunk_BM_manifest_scan_BM
 static bitmunk_BM_manifest_scan_BM_ManIntRes __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_int(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in);
 static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in);
 static bitmunk_BM_manifest_scan_BM_ManListRes __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str_list(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in);
+static bitmunk_BM_manifest_scan_BM_ManBoolRes __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_bool(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in);
 static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc_enter_brace(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in);
 static bitmunk_BM_mir_BM_MirCheck __bm_fn_bitmunk_BM_mir_BM_mir_seed_check(void);
 static bitmunk_BM_mir_BM_MirInst __bm_fn_bitmunk_BM_mir_BM_mir_seed_inst(void);
@@ -18773,7 +19119,7 @@ static bitmunk_BM_sema_BM_Diag __bm_fn_bitmunk_BM_sema_BM_sema_info(BmStr _p_cod
 static BmList* __bm_fn_bitmunk_BM_sema_BM_sema_append_issues(BmList* _p_diags_in, BmList* _p_issues);
 static BmList* __bm_fn_bitmunk_BM_sema_BM_sema_diags_to_errs(BmList* _p_diags);
 static bitmunk_BM_sema_BM_SemaResult __bm_fn_bitmunk_BM_sema_BM_sema_check_modules(BmList* _p_mods_in, int64_t _p_max_file_lines, int64_t _p_max_fn_lines);
-static bitmunk_BM_sema_BM_SemaProjRes __bm_fn_bitmunk_BM_sema_BM_sema_check_project_opts(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib, bool _p_allow_holes);
+static bitmunk_BM_sema_BM_SemaProjRes __bm_fn_bitmunk_BM_sema_BM_sema_check_project_full(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, BmList* _p_dep_via_chains, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib, bool _p_allow_holes);
 static bitmunk_BM_sema_BM_SemaProjRes __bm_fn_bitmunk_BM_sema_BM_sema_check_project(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib);
 static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_json_escape(BmStr _p_s);
 static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_diags_to_json(BmList* _p_diags);
@@ -18790,10 +19136,11 @@ static bitmunk_BM_sema_arch_BM_CallGraph __bm_fn_bitmunk_BM_sema_arch_BM_sa_buil
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_graph_list(bitmunk_BM_sema_arch_BM_CallGraph _p_cg, BmStr _p_key, bool _p_by_caller);
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_bfs_reach(bitmunk_BM_sema_arch_BM_CallGraph _p_cg, BmList* _p_fn_names, BmList* _p_seeds);
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_all_fn_names(BmList* _p_mods);
-static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_dep_caps(BmList* _p_dep_mods, BmList* _p_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_m, BmList* _p_issues_in);
+static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_dep_caps(BmList* _p_dep_mods, BmList* _p_dep_names, BmList* _p_dep_via_chains, bitmunk_BM_manifest_BM_AcornManifest _p_m, BmList* _p_issues_in);
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_all_spec_names(BmList* _p_mods);
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_add_where_specs(BmList* _p_mods, BmList* _p_spec_names, BmList* _p_seeds_in);
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_reach(BmList* _p_root_mods, bool _p_allow_untested, bool _p_is_lib, BmList* _p_issues_in);
+static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sema_check_arch_via(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, BmList* _p_dep_via_chains, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib);
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sema_check_arch(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib);
 static BmStr __bm_fn_bitmunk_BM_sema_arch_BM_sa_json_str_arr(BmList* _p_xs);
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_short_list(BmList* _p_xs);
@@ -18906,7 +19253,9 @@ static BmStr __bm_fn_bitmunk_BM_sema_resolve_BM_sr_stem_file(BmList* _p_stems, B
 static bitmunk_BM_sema_resolve_BM_SrCycleSt __bm_fn_bitmunk_BM_sema_resolve_BM_sr_dfs_cycle(bitmunk_BM_sema_resolve_BM_SrCycleSt _p_st_in, BmStr _p_stem);
 static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_dag_and_orphans(BmList* _p_root_mods, BmList* _p_edges, bool _p_is_lib, BmList* _p_issues_in);
 static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_norm_pkg_ids(BmList* _p_names);
-static bitmunk_BM_sema_resolve_BM_SrProjRes __bm_fn_bitmunk_BM_sema_resolve_BM_sema_resolve_project(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, BmList* _p_direct_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_man, bool _p_is_lib);
+static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_parse_direct_csv(BmStr _p_csv);
+static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_other_deps(BmList* _p_all_deps, BmStr _p_pkg_id, BmList* _p_direct_deps);
+static bitmunk_BM_sema_resolve_BM_SrProjRes __bm_fn_bitmunk_BM_sema_resolve_BM_sema_resolve_project(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, BmList* _p_dep_direct_csvs, BmList* _p_direct_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_man, bool _p_is_lib);
 static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_check_lit_fields(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmStr _p_pkg_id, BmStr _p_stem, BmStr _p_raw_st, BmList* _p_flds);
 static BmList* __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_root_mod_pair(bitmunk_BM_ast_BM_BmExpr _p_e);
 static bool __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_is_mod_root(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx, BmStr _p_root);
@@ -20063,6 +20412,9 @@ static BmStr __bm_fn_bitmunk_BM_builtins_BM_bi_removed_inst_hint(BmStr _p_tn, Bm
 
 static BmStr __bm_fn_bitmunk_BM_builtins_BM_bi_cap_err(BmStr _p_cap) {
     __bm_cov_hit(34ULL, 1ULL, __bm_cov_counters);
+    if (bm_str_eq(_p_cap, bm_str_lit("ffi"))) {
+    return bm_str_lit("");
+    }
     if (bm_str_eq(_p_cap, bm_str_lit("http"))) {
     return bm_str_lit("capability `http` was removed; use `uses { net }`");
     }
@@ -20086,215 +20438,8 @@ static int64_t __bm_fn_bitmunk_BM_driver_BM_drv_usage(void) {
     return ((int64_t)0LL);
 }
 
-static bool __bm_fn_bitmunk_BM_driver_BM_drv_str_lists_eq(BmList* _p_a, BmList* _p_b) {
-    __bm_cov_hit(36ULL, 1ULL, __bm_cov_counters);
-    if ((!((((int64_t)bm_list_len(_p_a))) == (((int64_t)bm_list_len(_p_b)))))) {
-    return false;
-    }
-    int64_t __bm_v_i_1 = ((int64_t)1LL);
-    while (1) {
-    if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_a)))))) break;
-    BmStr __bm_idx_2 = ((BmStr){0}); bm_list_get(_p_a, (uint64_t)(__bm_v_i_1), &__bm_idx_2);
-    BmStr __bm_idx_3 = ((BmStr){0}); bm_list_get(_p_b, (uint64_t)(__bm_v_i_1), &__bm_idx_3);
-    if (__bm_str_neq(__bm_idx_2, __bm_idx_3)) {
-    return false;
-    }
-    __bm_v_i_1 = bm_checked_add_i64((int64_t)(__bm_v_i_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
-    }
-    return true;
-}
-
-static BmList* __bm_fn_bitmunk_BM_driver_BM_drv_verify_lock_diags(BmStr _p_proj_dir, bitmunk_BM_manifest_BM_AcornManifest _p_m) {
-    __bm_cov_hit(37ULL, 1ULL, __bm_cov_counters);
-    BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_sema_BM_Diag));
-    bitmunk_BM_sema_BM_Diag __bm_el_2 = __bm_fn_bitmunk_BM_sema_BM_sema_seed_diag(); bm_list_push(&__bm_lst_1, &__bm_el_2);
-    BmList* __bm_v_diags_3 = __bm_lst_1;
-    BmStr __bm_v_lock_path_4 = bm_str_concat(_p_proj_dir, bm_str_lit("/acorn.lock.json"));
-    if ((!((_p_m.found)))) {
-    uint8_t __bm_scat_5_sbuf[256]; BmStrBuf __bm_scat_5_sbv = { __bm_scat_5_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_5_sb = &__bm_scat_5_sbv;
-    bm_strbuf_push_str(__bm_scat_5_sb, bm_str_lit("no acorn.bm found in `"));
-    bm_strbuf_push_str(__bm_scat_5_sb, _p_proj_dir);
-    bm_strbuf_push_str(__bm_scat_5_sb, bm_str_lit("`"));
-    BmStr __bm_scat_5 = bm_strbuf_finish(__bm_scat_5_sb); bm_strbuf_drop_stack(__bm_scat_5_sb);
-    bitmunk_BM_sema_BM_Diag __bm_lp_6 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_MANIFEST_ERROR"), __bm_scat_5, bm_str_concat(_p_proj_dir, bm_str_lit("/acorn.bm")), ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_6);
-    return __bm_v_diags_3;
-    }
-    if (((((int64_t)bm_list_len((_p_m.deps)))) <= (((int64_t)1LL)))) {
-    return __bm_v_diags_3;
-    }
-    if ((!(bm_fs_exists(__bm_v_lock_path_4)))) {
-    uint8_t __bm_scat_7_sbuf[256]; BmStrBuf __bm_scat_7_sbv = { __bm_scat_7_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_7_sb = &__bm_scat_7_sbv;
-    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("missing acorn.lock.json for package `"));
-    bm_strbuf_push_str(__bm_scat_7_sb, (_p_m.name));
-    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("`"));
-    BmStr __bm_scat_7 = bm_strbuf_finish(__bm_scat_7_sb); bm_strbuf_drop_stack(__bm_scat_7_sb);
-    bitmunk_BM_sema_BM_Diag __bm_lp_8 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_7, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_8);
-    return __bm_v_diags_3;
-    }
-    BmList* __bm_v_lock_9 = __bm_fn_bitmunk_BM_driver_load_BM_drv_read_lock(_p_proj_dir);
-    int64_t __bm_v_i_10 = ((int64_t)1LL);
-    while (1) {
-    if (!(((__bm_v_i_10) < (((int64_t)bm_list_len((_p_m.deps))))))) break;
-    uint64_t __bm_jmk_11 = bm_json_scope_mark();
-    bitmunk_BM_manifest_BM_AcornDep __bm_idx_12 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_i_10), &__bm_idx_12);
-    bitmunk_BM_manifest_BM_AcornDep __bm_v_d_13 = __bm_idx_12;
-    int64_t __bm_v_lidx_14 = __bm_fn_bitmunk_BM_driver_load_BM_drv_find_lock_idx(__bm_v_lock_9, (__bm_v_d_13.name));
-    if (((__bm_v_lidx_14) < (((int64_t)1LL)))) {
-    uint8_t __bm_scat_15_sbuf[256]; BmStrBuf __bm_scat_15_sbv = { __bm_scat_15_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_15_sb = &__bm_scat_15_sbv;
-    bm_strbuf_push_str(__bm_scat_15_sb, bm_str_lit("dependency `"));
-    bm_strbuf_push_str(__bm_scat_15_sb, (__bm_v_d_13.name));
-    bm_strbuf_push_str(__bm_scat_15_sb, bm_str_lit("` declared in acorn.bm is missing from acorn.lock.json"));
-    BmStr __bm_scat_15 = bm_strbuf_finish(__bm_scat_15_sb); bm_strbuf_drop_stack(__bm_scat_15_sb);
-    bitmunk_BM_sema_BM_Diag __bm_lp_16 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_15, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_16);
-    } else {
-    bitmunk_BM_manifest_BM_AcornLockEntry __bm_idx_17 = ((bitmunk_BM_manifest_BM_AcornLockEntry){0}); bm_list_get(__bm_v_lock_9, (uint64_t)(__bm_v_lidx_14), &__bm_idx_17);
-    bitmunk_BM_manifest_BM_AcornLockEntry __bm_v_entry_18 = __bm_idx_17;
-    BmList* __bm_v_exp_caps_19 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_d_13.allow_uses));
-    BmList* __bm_v_got_caps_20 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_entry_18.allow_uses));
-    if ((!(__bm_fn_bitmunk_BM_driver_BM_drv_str_lists_eq(__bm_v_exp_caps_19, __bm_v_got_caps_20)))) {
-    uint8_t __bm_scat_21_sbuf[256]; BmStrBuf __bm_scat_21_sbv = { __bm_scat_21_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_21_sb = &__bm_scat_21_sbv;
-    bm_strbuf_push_str(__bm_scat_21_sb, bm_str_lit("dependency `"));
-    bm_strbuf_push_str(__bm_scat_21_sb, (__bm_v_d_13.name));
-    bm_strbuf_push_str(__bm_scat_21_sb, bm_str_lit("` allow_uses mismatch between acorn.bm and acorn.lock.json"));
-    BmStr __bm_scat_21 = bm_strbuf_finish(__bm_scat_21_sb); bm_strbuf_drop_stack(__bm_scat_21_sb);
-    bitmunk_BM_sema_BM_Diag __bm_lp_22 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_21, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_22);
-    }
-    BmStr __bm_v_resolved_23 = __bm_fn_bitmunk_BM_driver_load_BM_drv_resolve_dep_root(_p_proj_dir, __bm_v_d_13, __bm_v_lock_9);
-    if (((bm_str_eq(__bm_v_resolved_23, bm_str_lit(""))) || ((!(bm_fs_is_dir(__bm_v_resolved_23)))))) {
-    uint8_t __bm_scat_24_sbuf[256]; BmStrBuf __bm_scat_24_sbv = { __bm_scat_24_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_24_sb = &__bm_scat_24_sbv;
-    bm_strbuf_push_str(__bm_scat_24_sb, bm_str_lit("dependency `"));
-    bm_strbuf_push_str(__bm_scat_24_sb, (__bm_v_d_13.name));
-    bm_strbuf_push_str(__bm_scat_24_sb, bm_str_lit("` directory `"));
-    bm_strbuf_push_str(__bm_scat_24_sb, __bm_v_resolved_23);
-    bm_strbuf_push_str(__bm_scat_24_sb, bm_str_lit("` is missing (run `acorn install`)"));
-    BmStr __bm_scat_24 = bm_strbuf_finish(__bm_scat_24_sb); bm_strbuf_drop_stack(__bm_scat_24_sb);
-    bitmunk_BM_sema_BM_Diag __bm_lp_25 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_24, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_25);
-    } else {
-    BmStr __bm_v_actual_sha_26 = __bm_fn_bitmunk_BM_manifest_BM_manifest_dir_merkle_sha256(__bm_v_resolved_23);
-    if (__bm_str_neq(__bm_v_actual_sha_26, (__bm_v_entry_18.merkle_sha256))) {
-    uint8_t __bm_scat_27_sbuf[256]; BmStrBuf __bm_scat_27_sbv = { __bm_scat_27_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_27_sb = &__bm_scat_27_sbv;
-    bm_strbuf_push_str(__bm_scat_27_sb, bm_str_lit("dependency `"));
-    bm_strbuf_push_str(__bm_scat_27_sb, (__bm_v_d_13.name));
-    bm_strbuf_push_str(__bm_scat_27_sb, bm_str_lit("` Merkle hash mismatch: expected "));
-    bm_strbuf_push_str(__bm_scat_27_sb, (__bm_v_entry_18.merkle_sha256));
-    bm_strbuf_push_str(__bm_scat_27_sb, bm_str_lit(", actual "));
-    bm_strbuf_push_str(__bm_scat_27_sb, __bm_v_actual_sha_26);
-    BmStr __bm_scat_27 = bm_strbuf_finish(__bm_scat_27_sb); bm_strbuf_drop_stack(__bm_scat_27_sb);
-    bitmunk_BM_sema_BM_Diag __bm_lp_28 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_27, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_28);
-    }
-    }
-    }
-    __bm_v_i_10 = bm_checked_add_i64((int64_t)(__bm_v_i_10), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
-    bm_json_scope_release(__bm_jmk_11);
-    }
-    return __bm_v_diags_3;
-}
-
-static BmList* __bm_fn_bitmunk_BM_driver_BM_drv_verify_diags(BmStr _p_input_path) {
-    __bm_cov_hit(38ULL, 1ULL, __bm_cov_counters);
-    BmStr __bm_v_proj_dir_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir(_p_input_path);
-    bitmunk_BM_manifest_BM_AcornManifest __bm_v_m_2 = __bm_fn_bitmunk_BM_manifest_BM_manifest_load(__bm_v_proj_dir_1);
-    BmList* __bm_v_diags_3 = __bm_fn_bitmunk_BM_driver_BM_drv_verify_lock_diags(__bm_v_proj_dir_1, __bm_v_m_2);
-    if (((((int64_t)bm_list_len((__bm_v_m_2.deps)))) <= (((int64_t)1LL)))) {
-    return __bm_v_diags_3;
-    }
-    BmList* __bm_v_lock_4 = __bm_fn_bitmunk_BM_driver_load_BM_drv_read_lock(__bm_v_proj_dir_1);
-    bitmunk_BM_driver_opts_BM_LoadRes __bm_v_loaded_5 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project(__bm_v_proj_dir_1);
-    if ((__bm_v_loaded_5.ok)) {
-    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_6 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project((__bm_v_loaded_5.proj_dir), (__bm_v_loaded_5.root_mods), (__bm_v_loaded_5.dep_mods), (__bm_v_loaded_5.dep_names), (__bm_v_loaded_5.manifest), true, (__bm_v_loaded_5.is_lib));
-    int64_t __bm_v_j_7 = ((int64_t)1LL);
-    while (1) {
-    if (!(((__bm_v_j_7) < (((int64_t)bm_list_len((__bm_v_sr_6.diags))))))) break;
-    bitmunk_BM_sema_BM_Diag __bm_idx_8 = ((bitmunk_BM_sema_BM_Diag){0}); bm_list_get((__bm_v_sr_6.diags), (uint64_t)(__bm_v_j_7), &__bm_idx_8);
-    if (bm_str_eq((__bm_idx_8.code), bm_str_lit("E_DEP_CAPABILITY_VIOLATION"))) {
-    bitmunk_BM_sema_BM_Diag __bm_idx_9 = ((bitmunk_BM_sema_BM_Diag){0}); bm_list_get((__bm_v_sr_6.diags), (uint64_t)(__bm_v_j_7), &__bm_idx_9);
-    bitmunk_BM_sema_BM_Diag __bm_lp_10 = __bm_idx_9; bm_list_push(&(__bm_v_diags_3), &__bm_lp_10);
-    }
-    __bm_v_j_7 = bm_checked_add_i64((int64_t)(__bm_v_j_7), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
-    }
-    }
-    int64_t __bm_v_di_11 = ((int64_t)1LL);
-    while (1) {
-    if (!(((__bm_v_di_11) < (((int64_t)bm_list_len((__bm_v_m_2.deps))))))) break;
-    bitmunk_BM_manifest_BM_AcornDep __bm_idx_12 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((__bm_v_m_2.deps), (uint64_t)(__bm_v_di_11), &__bm_idx_12);
-    bitmunk_BM_manifest_BM_AcornDep __bm_v_dep_13 = __bm_idx_12;
-    BmStr __bm_v_dep_dir_14 = __bm_fn_bitmunk_BM_driver_load_BM_drv_resolve_dep_root(__bm_v_proj_dir_1, __bm_v_dep_13, __bm_v_lock_4);
-    if (((__bm_str_neq(__bm_v_dep_dir_14, bm_str_lit(""))) && (bm_fs_is_dir(__bm_v_dep_dir_14)))) {
-    bitmunk_BM_driver_opts_BM_LoadRes __bm_v_dload_15 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project(__bm_v_dep_dir_14);
-    if ((__bm_v_dload_15.ok)) {
-    int64_t __bm_v_mi_16 = ((int64_t)1LL);
-    while (1) {
-    if (!(((__bm_v_mi_16) < (((int64_t)bm_list_len((__bm_v_dload_15.root_mods))))))) break;
-    bitmunk_BM_ast_BM_BmModule __bm_idx_17 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get((__bm_v_dload_15.root_mods), (uint64_t)(__bm_v_mi_16), &__bm_idx_17);
-    bitmunk_BM_ast_BM_BmModule __bm_v_dm_18 = __bm_idx_17;
-    int64_t __bm_v_ci_19 = ((int64_t)1LL);
-    while (1) {
-    if (!(((__bm_v_ci_19) < (((int64_t)bm_list_len((__bm_v_dm_18.uses_caps))))))) break;
-    BmStr __bm_idx_20 = ((BmStr){0}); bm_list_get((__bm_v_dm_18.uses_caps), (uint64_t)(__bm_v_ci_19), &__bm_idx_20);
-    BmStr __bm_v_cap_21 = __bm_idx_20;
-    if (((__bm_str_neq(__bm_v_cap_21, bm_str_lit(""))) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((__bm_v_dep_13.allow_uses), __bm_v_cap_21)))))) {
-    uint8_t __bm_scat_22_sbuf[256]; BmStrBuf __bm_scat_22_sbv = { __bm_scat_22_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_22_sb = &__bm_scat_22_sbv;
-    bm_strbuf_push_str(__bm_scat_22_sb, bm_str_lit("dependency `"));
-    bm_strbuf_push_str(__bm_scat_22_sb, (__bm_v_dep_13.name));
-    bm_strbuf_push_str(__bm_scat_22_sb, bm_str_lit("` module `"));
-    bm_strbuf_push_str(__bm_scat_22_sb, (__bm_v_dm_18.name));
-    bm_strbuf_push_str(__bm_scat_22_sb, bm_str_lit("` uses disallowed capability `"));
-    bm_strbuf_push_str(__bm_scat_22_sb, __bm_v_cap_21);
-    bm_strbuf_push_str(__bm_scat_22_sb, bm_str_lit("`"));
-    BmStr __bm_scat_22 = bm_strbuf_finish(__bm_scat_22_sb); bm_strbuf_drop_stack(__bm_scat_22_sb);
-    bitmunk_BM_sema_BM_Diag __bm_lp_23 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_DEP_CAPABILITY_VIOLATION"), __bm_scat_22, (__bm_v_dm_18.file), ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_23);
-    }
-    __bm_v_ci_19 = bm_checked_add_i64((int64_t)(__bm_v_ci_19), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
-    }
-    __bm_v_mi_16 = bm_checked_add_i64((int64_t)(__bm_v_mi_16), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
-    }
-    }
-    }
-    __bm_v_di_11 = bm_checked_add_i64((int64_t)(__bm_v_di_11), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
-    }
-    return __bm_v_diags_3;
-}
-
-static int64_t __bm_fn_bitmunk_BM_driver_BM_drv_cmd_verify(BmStr _p_input_path, bool _p_json) {
-    __bm_cov_hit(39ULL, 1ULL, __bm_cov_counters);
-    BmList* __bm_v_diags_1 = __bm_fn_bitmunk_BM_driver_BM_drv_verify_diags(_p_input_path);
-    if (((((int64_t)bm_list_len(__bm_v_diags_1))) > (((int64_t)1LL)))) {
-    (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags(__bm_v_diags_1, _p_json));
-    return ((int64_t)1LL);
-    }
-    if (_p_json) {
-    uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
-    bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("{\"ok\":true,\"path\":\""));
-    bm_strbuf_push_str(__bm_scat_2_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(__bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir(_p_input_path)));
-    bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("\",\"diagnostics\":[]}"));
-    BmStr __bm_scat_2 = bm_strbuf_finish(__bm_scat_2_sb); bm_strbuf_drop_stack(__bm_scat_2_sb);
-    bm_io_println(__bm_scat_2);
-    } else {
-    bm_io_println(bm_str_lit("verified: lockfile Merkle hashes and dependency capabilities ok"));
-    }
-    return ((int64_t)0LL);
-}
-
-static bool __bm_fn_bitmunk_BM_driver_BM_drv_maybe_verify_deps(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts) {
-    __bm_cov_hit(40ULL, 1ULL, __bm_cov_counters);
-    if ((_p_opts.unlocked)) {
-    return true;
-    }
-    BmStr __bm_v_proj_dir_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir((_p_opts.input_path));
-    bitmunk_BM_manifest_BM_AcornManifest __bm_v_m_2 = __bm_fn_bitmunk_BM_manifest_BM_manifest_load(__bm_v_proj_dir_1);
-    if ((((!((__bm_v_m_2.found)))) || (((((int64_t)bm_list_len((__bm_v_m_2.deps)))) <= (((int64_t)1LL)))))) {
-    return true;
-    }
-    BmList* __bm_v_diags_3 = __bm_fn_bitmunk_BM_driver_BM_drv_verify_diags((_p_opts.input_path));
-    if (((((int64_t)bm_list_len(__bm_v_diags_3))) > (((int64_t)1LL)))) {
-    (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags(__bm_v_diags_3, (_p_opts.json)));
-    return false;
-    }
-    return true;
-}
-
 static int64_t __bm_fn_bitmunk_BM_driver_BM_drv_main(BmList* _p_args) {
-    __bm_cov_hit(41ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(36ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_BuildOpts __bm_v_opts_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_parse_args(_p_args);
     if (__bm_str_neq((__bm_v_opts_1.cli_err), bm_str_lit(""))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_emit_err(bm_str_lit("E_CLI_ERROR"), (__bm_v_opts_1.cli_err), (__bm_v_opts_1.input_path), (__bm_v_opts_1.json)));
@@ -20308,7 +20453,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_BM_drv_main(BmList* _p_args) {
     return ((int64_t)0LL);
     }
     if (bm_str_eq((__bm_v_opts_1.cmd), bm_str_lit("verify"))) {
-    return __bm_fn_bitmunk_BM_driver_BM_drv_cmd_verify((__bm_v_opts_1.input_path), (__bm_v_opts_1.json));
+    return __bm_fn_bitmunk_BM_driver_verify_BM_drv_cmd_verify((__bm_v_opts_1.input_path), (__bm_v_opts_1.json));
     }
     if (bm_str_eq((__bm_v_opts_1.cmd), bm_str_lit("deadcode"))) {
     return __bm_fn_bitmunk_BM_driver_build_BM_drv_deadcode(__bm_v_opts_1);
@@ -20319,7 +20464,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_BM_drv_main(BmList* _p_args) {
     if (bm_str_eq((__bm_v_opts_1.cmd), bm_str_lit("rewrite"))) {
     return __bm_fn_bitmunk_BM_driver_rewrite_BM_drv_rewrite(__bm_v_opts_1);
     }
-    if ((!(__bm_fn_bitmunk_BM_driver_BM_drv_maybe_verify_deps(__bm_v_opts_1)))) {
+    if ((!(__bm_fn_bitmunk_BM_driver_verify_BM_drv_maybe_verify_deps(__bm_v_opts_1)))) {
     return ((int64_t)1LL);
     }
     if (bm_str_eq((__bm_v_opts_1.cmd), bm_str_lit("report"))) {
@@ -20338,7 +20483,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_BM_drv_main(BmList* _p_args) {
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_build_BM_db_to_zero_args(BmList* _p_xs) {
-    __bm_cov_hit(42ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(37ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmList* __bm_v_out_2 = __bm_lst_1;
     int64_t __bm_v_i_3 = ((int64_t)1LL);
@@ -20352,7 +20497,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_build_BM_db_to_zero_args(BmList* _p_xs)
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_exec_bin(BmStr _p_bin_path, BmList* _p_fwd_args) {
-    __bm_cov_hit(43ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(38ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_rc_1 = ((int64_t)1LL);
     int64_t __bm_pxrc_2 = 0; BmStr __bm_pxe_3 = {0};
     bool __bm_pxrc_2_ok = bm_proc_exec_inherit(_p_bin_path, __bm_fn_bitmunk_BM_driver_build_BM_db_to_zero_args(_p_fwd_args), &__bm_pxrc_2, &__bm_pxe_3);
@@ -20376,7 +20521,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_exec_bin(BmStr _p_bin_path
 }
 
 static BmUnit __bm_fn_bitmunk_BM_driver_build_BM_db_emit_err(BmStr _p_code, BmStr _p_msg, BmStr _p_file, bool _p_json) {
-    __bm_cov_hit(44ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(39ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_sema_BM_Diag));
     bitmunk_BM_sema_BM_Diag __bm_el_2 = __bm_fn_bitmunk_BM_sema_BM_sema_seed_diag(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_ds_3 = __bm_lst_1;
@@ -20399,7 +20544,7 @@ static BmUnit __bm_fn_bitmunk_BM_driver_build_BM_db_emit_err(BmStr _p_code, BmSt
 }
 
 static BmUnit __bm_fn_bitmunk_BM_driver_build_BM_db_print_diags(BmList* _p_diags, bool _p_json) {
-    __bm_cov_hit(45ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(40ULL, 1ULL, __bm_cov_counters);
     if (_p_json) {
     bm_io_println(__bm_fn_bitmunk_BM_sema_BM_sema_diags_to_json(_p_diags));
     return BM_UNIT;
@@ -20432,7 +20577,7 @@ static BmUnit __bm_fn_bitmunk_BM_driver_build_BM_db_print_diags(BmList* _p_diags
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_default_out_bin(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts, bitmunk_BM_driver_opts_BM_LoadRes _p_loaded) {
-    __bm_cov_hit(46ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(41ULL, 1ULL, __bm_cov_counters);
     if (__bm_str_neq((_p_opts.out_path), bm_str_lit(""))) {
     return (_p_opts.out_path);
     }
@@ -20449,7 +20594,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_default_out_bin(bitmunk_BM_dr
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_find_musl_unwind_dir(void) {
-    __bm_cov_hit(47ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(42ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit("--print"); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_args_3 = __bm_lst_1;
@@ -20482,7 +20627,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_find_musl_unwind_dir(void) {
 }
 
 static bool __bm_fn_bitmunk_BM_driver_build_BM_db_needs_full_rt(BmList* _p_caps, bool _p_uses_ai, BmStr _p_c_src) {
-    __bm_cov_hit(48ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(43ULL, 1ULL, __bm_cov_counters);
     if (_p_uses_ai) {
     return true;
     }
@@ -20502,7 +20647,7 @@ static bool __bm_fn_bitmunk_BM_driver_build_BM_db_needs_full_rt(BmList* _p_caps,
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_compile_c(BmStr _p_c_path, BmStr _p_bin_path, bool _p_release, bool _p_uses_ai, bool _p_needs_full_rt, bool _p_static_musl, BmStr _p_home) {
-    __bm_cov_hit(49ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(44ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_parent_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_dirname(_p_bin_path);
     if (((__bm_str_neq(__bm_v_parent_1, bm_str_lit(""))) && (__bm_str_neq(__bm_v_parent_1, bm_str_lit("."))))) {
     BmStr __bm_fop_2 = {0};
@@ -20628,7 +20773,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_compile_c(BmStr _p_c_path, Bm
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_emit_ir_or_asm(BmStr _p_c_path, BmStr _p_dest, bool _p_release, BmStr _p_home, bool _p_is_llvm) {
-    __bm_cov_hit(50ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(45ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_parent_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_dirname(_p_dest);
     if (((__bm_str_neq(__bm_v_parent_1, bm_str_lit(""))) && (__bm_str_neq(__bm_v_parent_1, bm_str_lit("."))))) {
     BmStr __bm_fop_2 = {0};
@@ -20676,7 +20821,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_emit_ir_or_asm(BmStr _p_c_pat
 }
 
 static bool __bm_fn_bitmunk_BM_driver_build_BM_db_has_tests(BmList* _p_mods) {
-    __bm_cov_hit(51ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(46ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_mods)))))) break;
@@ -20690,7 +20835,7 @@ static bool __bm_fn_bitmunk_BM_driver_build_BM_db_has_tests(BmList* _p_mods) {
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_build_BM_db_collect_caps(BmList* _p_mods) {
-    __bm_cov_hit(52ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(47ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_caps_3 = __bm_lst_1;
@@ -20716,7 +20861,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_build_BM_db_collect_caps(BmList* _p_mod
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_extract_root_merkle(BmStr _p_smap) {
-    __bm_cov_hit(53ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(48ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_pat_1 = bm_str_lit("\"root_merkle_sha256\":\"");
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     int64_t __bm_v_plen_3 = ((int64_t)bm_str_len(__bm_v_pat_1));
@@ -20737,7 +20882,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_extract_root_merkle(BmStr _p_
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_locate_or_build_bmdock(BmStr _p_home, BmStr _p_exe_path) {
-    __bm_cov_hit(54ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(49ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_env_b_1 = bm_str_lit("");
     BmStr __bm_ev_2 = {0};
     bool __bm_ev_2_ok = bm_env_get(bm_str_lit("BMDOCK_BIN"), &__bm_ev_2);
@@ -20785,7 +20930,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_locate_or_build_bmdock(BmStr 
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_db_run_bmdock(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts, bitmunk_BM_driver_opts_BM_LoadRes _p_loaded, bitmunk_BM_sema_BM_SemaProjRes _p_sr, BmStr _p_static_bin, BmStr _p_pkg, BmStr _p_caps_csv, BmStr _p_home) {
-    __bm_cov_hit(55ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(50ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_bmdock_bin_1 = __bm_fn_bitmunk_BM_driver_build_BM_db_locate_or_build_bmdock(_p_home, (_p_opts.exe_path));
     bool __bm_scr_2 = __bm_str_neq((_p_opts.out_path), bm_str_lit(""));
     BmStr __bm_mres_4 = ((BmStr){0});
@@ -20855,7 +21000,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_db_run_bmdock(bitmunk_BM_drive
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_effective_ai_profile(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts, BmStr _p_manifest_prof) {
-    __bm_cov_hit(56ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(51ULL, 1ULL, __bm_cov_counters);
     if (__bm_str_neq((_p_opts.ai_profile), bm_str_lit(""))) {
     return (_p_opts.ai_profile);
     }
@@ -20863,7 +21008,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_effective_ai_profile(bitmunk_
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_compiled_ai_profile(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts, BmStr _p_manifest_prof) {
-    __bm_cov_hit(57ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(52ULL, 1ULL, __bm_cov_counters);
     if (__bm_str_neq((_p_opts.ai_profile), bm_str_lit(""))) {
     return (_p_opts.ai_profile);
     }
@@ -20874,7 +21019,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_build_BM_db_compiled_ai_profile(bitmunk_B
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_db_run_tests_inner(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts, bitmunk_BM_driver_opts_BM_LoadRes _p_loaded, bitmunk_BM_sema_BM_SemaProjRes _p_sr, BmStr _p_home, bool _p_quiet_on_pass, BmList* _p_proved_checks) {
-    __bm_cov_hit(58ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(53ULL, 1ULL, __bm_cov_counters);
     bool __bm_scr_1 = __bm_str_neq(((_p_loaded.manifest).name), bm_str_lit(""));
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1 == true)) {
@@ -20948,7 +21093,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_db_run_tests_inner(bitmunk_BM_
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_check(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts) {
-    __bm_cov_hit(59ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(54ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_LoadRes __bm_v_loaded_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project((_p_opts.input_path));
     if ((!((__bm_v_loaded_1.ok)))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_loaded_1.diags), (_p_opts.json)));
@@ -20967,7 +21112,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_check(bitmunk_BM_driver_op
     }
     __bm_v_uses_ai_2 = (__bm_v_sm_3.uses_ai);
     } else {
-    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_4 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_opts((__bm_v_loaded_1.proj_dir), (__bm_v_loaded_1.root_mods), (__bm_v_loaded_1.dep_mods), (__bm_v_loaded_1.dep_names), (__bm_v_loaded_1.manifest), (_p_opts.allow_untested), (__bm_v_loaded_1.is_lib), (_p_opts.allow_holes));
+    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_4 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_full((__bm_v_loaded_1.proj_dir), (__bm_v_loaded_1.root_mods), (__bm_v_loaded_1.dep_mods), (__bm_v_loaded_1.dep_names), (__bm_v_loaded_1.dep_via_chains), (__bm_v_loaded_1.manifest), (_p_opts.allow_untested), (__bm_v_loaded_1.is_lib), (_p_opts.allow_holes));
     if ((!((__bm_v_sr_4.ok)))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_sr_4.diags), (_p_opts.json)));
     return ((int64_t)1LL);
@@ -21006,7 +21151,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_check(bitmunk_BM_driver_op
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_report(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts) {
-    __bm_cov_hit(60ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(55ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_LoadRes __bm_v_loaded_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project((_p_opts.input_path));
     if ((!((__bm_v_loaded_1.ok)))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_loaded_1.diags), (_p_opts.json)));
@@ -21016,7 +21161,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_report(bitmunk_BM_driver_o
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_loaded_1.mono_untested), (_p_opts.json)));
     return ((int64_t)1LL);
     }
-    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_2 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_opts((__bm_v_loaded_1.proj_dir), (__bm_v_loaded_1.root_mods), (__bm_v_loaded_1.dep_mods), (__bm_v_loaded_1.dep_names), (__bm_v_loaded_1.manifest), (_p_opts.allow_untested), (__bm_v_loaded_1.is_lib), (_p_opts.allow_holes));
+    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_2 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_full((__bm_v_loaded_1.proj_dir), (__bm_v_loaded_1.root_mods), (__bm_v_loaded_1.dep_mods), (__bm_v_loaded_1.dep_names), (__bm_v_loaded_1.dep_via_chains), (__bm_v_loaded_1.manifest), (_p_opts.allow_untested), (__bm_v_loaded_1.is_lib), (_p_opts.allow_holes));
     if ((!((__bm_v_sr_2.ok)))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_sr_2.diags), (_p_opts.json)));
     return ((int64_t)1LL);
@@ -21046,7 +21191,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_report(bitmunk_BM_driver_o
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_test(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts) {
-    __bm_cov_hit(61ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(56ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_LoadRes __bm_v_loaded_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project((_p_opts.input_path));
     if ((!((__bm_v_loaded_1.ok)))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_loaded_1.diags), (_p_opts.json)));
@@ -21056,7 +21201,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_test(bitmunk_BM_driver_opt
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_loaded_1.mono_untested), (_p_opts.json)));
     return ((int64_t)1LL);
     }
-    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_2 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_opts((__bm_v_loaded_1.proj_dir), (__bm_v_loaded_1.root_mods), (__bm_v_loaded_1.dep_mods), (__bm_v_loaded_1.dep_names), (__bm_v_loaded_1.manifest), (_p_opts.allow_untested), (__bm_v_loaded_1.is_lib), (_p_opts.allow_holes));
+    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_2 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_full((__bm_v_loaded_1.proj_dir), (__bm_v_loaded_1.root_mods), (__bm_v_loaded_1.dep_mods), (__bm_v_loaded_1.dep_names), (__bm_v_loaded_1.dep_via_chains), (__bm_v_loaded_1.manifest), (_p_opts.allow_untested), (__bm_v_loaded_1.is_lib), (_p_opts.allow_holes));
     if ((!((__bm_v_sr_2.ok)))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_sr_2.diags), (_p_opts.json)));
     return ((int64_t)1LL);
@@ -21074,7 +21219,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_test(bitmunk_BM_driver_opt
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_build(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts, bool _p_quiet) {
-    __bm_cov_hit(62ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(57ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_LoadRes __bm_v_loaded_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project((_p_opts.input_path));
     if ((!((__bm_v_loaded_1.ok)))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_loaded_1.diags), (_p_opts.json)));
@@ -21084,7 +21229,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_build(bitmunk_BM_driver_op
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_loaded_1.mono_untested), (_p_opts.json)));
     return ((int64_t)1LL);
     }
-    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_2 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_opts((__bm_v_loaded_1.proj_dir), (__bm_v_loaded_1.root_mods), (__bm_v_loaded_1.dep_mods), (__bm_v_loaded_1.dep_names), (__bm_v_loaded_1.manifest), (_p_opts.allow_untested), (__bm_v_loaded_1.is_lib), (_p_opts.allow_holes));
+    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_2 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_full((__bm_v_loaded_1.proj_dir), (__bm_v_loaded_1.root_mods), (__bm_v_loaded_1.dep_mods), (__bm_v_loaded_1.dep_names), (__bm_v_loaded_1.dep_via_chains), (__bm_v_loaded_1.manifest), (_p_opts.allow_untested), (__bm_v_loaded_1.is_lib), (_p_opts.allow_holes));
     if ((!((__bm_v_sr_2.ok)))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_sr_2.diags), (_p_opts.json)));
     return ((int64_t)1LL);
@@ -21256,7 +21401,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_build(bitmunk_BM_driver_op
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_run(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts) {
-    __bm_cov_hit(63ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(58ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_LoadRes __bm_v_loaded_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project((_p_opts.input_path));
     if ((!((__bm_v_loaded_1.ok)))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_loaded_1.diags), false));
@@ -21270,19 +21415,19 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_run(bitmunk_BM_driver_opts
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_map(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts) {
-    __bm_cov_hit(64ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(59ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_LoadRes __bm_v_loaded_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project((_p_opts.input_path));
     if ((!((__bm_v_loaded_1.ok)))) {
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_loaded_1.diags), (_p_opts.json)));
     return ((int64_t)1LL);
     }
-    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_2 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project((__bm_v_loaded_1.proj_dir), (__bm_v_loaded_1.root_mods), (__bm_v_loaded_1.dep_mods), (__bm_v_loaded_1.dep_names), (__bm_v_loaded_1.manifest), true, (__bm_v_loaded_1.is_lib));
+    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_2 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_full((__bm_v_loaded_1.proj_dir), (__bm_v_loaded_1.root_mods), (__bm_v_loaded_1.dep_mods), (__bm_v_loaded_1.dep_names), (__bm_v_loaded_1.dep_via_chains), (__bm_v_loaded_1.manifest), true, (__bm_v_loaded_1.is_lib), false);
     bm_io_println((__bm_v_sr_2.symbol_map_json));
     return ((int64_t)0LL);
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_db_liveness_count(BmStr _p_raw, BmStr _p_label, BmStr _p_field) {
-    __bm_cov_hit(65ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(60ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_pos_1 = bm_checked_sub_i64((int64_t)(((int64_t)0LL)), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
@@ -21334,7 +21479,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_db_liveness_count(BmStr _p_raw
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_deadcode(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts) {
-    __bm_cov_hit(66ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(61ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_proj_dir_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir((_p_opts.input_path));
     BmStr __bm_v_liv_path_2 = bm_str_concat(__bm_v_proj_dir_1, bm_str_lit("/.bitmunk/liveness.json"));
     if ((_p_opts.reset)) {
@@ -21381,7 +21526,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_deadcode(bitmunk_BM_driver
     (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags((__bm_v_loaded_13.diags), (_p_opts.json)));
     return ((int64_t)1LL);
     }
-    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_14 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project((__bm_v_loaded_13.proj_dir), (__bm_v_loaded_13.root_mods), (__bm_v_loaded_13.dep_mods), (__bm_v_loaded_13.dep_names), (__bm_v_loaded_13.manifest), true, (__bm_v_loaded_13.is_lib));
+    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_14 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_full((__bm_v_loaded_13.proj_dir), (__bm_v_loaded_13.root_mods), (__bm_v_loaded_13.dep_mods), (__bm_v_loaded_13.dep_names), (__bm_v_loaded_13.dep_via_chains), (__bm_v_loaded_13.manifest), true, (__bm_v_loaded_13.is_lib), false);
     BmStr __bm_v_raw_15 = bm_str_lit("");
     bool __bm_v_present_16 = false;
     BmStr __bm_fs_s_17={0}; BmStr __bm_fs_e_18={0};
@@ -21461,14 +21606,15 @@ static int64_t __bm_fn_bitmunk_BM_driver_build_BM_drv_deadcode(bitmunk_BM_driver
 }
 
 static bitmunk_BM_manifest_BM_AcornDep __bm_fn_bitmunk_BM_driver_load_BM_drv_find_dep(bitmunk_BM_manifest_BM_AcornManifest _p_m, BmStr _p_name) {
-    __bm_cov_hit(67ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(62ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_m.deps))))))) break;
     bitmunk_BM_manifest_BM_AcornDep __bm_idx_2 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_i_1), &__bm_idx_2);
-    if (bm_str_eq((__bm_idx_2.name), _p_name)) {
     bitmunk_BM_manifest_BM_AcornDep __bm_idx_3 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_i_1), &__bm_idx_3);
-    return __bm_idx_3;
+    if (((bm_str_eq(__bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_idx_2), _p_name)) || (bm_str_eq((__bm_idx_3.name), _p_name)))) {
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_4 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_i_1), &__bm_idx_4);
+    return __bm_idx_4;
     }
     __bm_v_i_1 = bm_checked_add_i64((int64_t)(__bm_v_i_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
@@ -21476,7 +21622,7 @@ static bitmunk_BM_manifest_BM_AcornDep __bm_fn_bitmunk_BM_driver_load_BM_drv_fin
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_load_BM_drv_find_lock_idx(BmList* _p_entries, BmStr _p_dep_name) {
-    __bm_cov_hit(68ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(63ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_entries)))))) break;
@@ -21490,7 +21636,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_load_BM_drv_find_lock_idx(BmList* _p_en
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_load_BM_drv_store_root(void) {
-    __bm_cov_hit(69ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(64ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_sdir_1 = bm_str_lit("");
     BmStr __bm_ev_2 = {0};
     bool __bm_ev_2_ok = bm_env_get(bm_str_lit("ACORN_STORE_DIR"), &__bm_ev_2);
@@ -21523,11 +21669,11 @@ static BmStr __bm_fn_bitmunk_BM_driver_load_BM_drv_store_root(void) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_load_BM_drv_resolve_dep_root(BmStr _p_proj_dir, bitmunk_BM_manifest_BM_AcornDep _p_dep, BmList* _p_lock) {
-    __bm_cov_hit(70ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(65ULL, 1ULL, __bm_cov_counters);
     if (__bm_str_neq((_p_dep.path), bm_str_lit(""))) {
     return __bm_fn_bitmunk_BM_manifest_BM_manifest_resolve_dep_dir(_p_proj_dir, (_p_dep.path));
     }
-    int64_t __bm_v_lidx_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_find_lock_idx(_p_lock, (_p_dep.name));
+    int64_t __bm_v_lidx_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_find_lock_idx(_p_lock, __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(_p_dep));
     if (((__bm_v_lidx_1) < (((int64_t)1LL)))) {
     return bm_str_lit("");
     }
@@ -21548,7 +21694,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_load_BM_drv_resolve_dep_root(BmStr _p_pro
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_load_BM_drv_read_lock(BmStr _p_proj_dir) {
-    __bm_cov_hit(71ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(66ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_lock_path_1 = bm_str_concat(_p_proj_dir, bm_str_lit("/acorn.lock.json"));
     if ((!(bm_fs_exists(__bm_v_lock_path_1)))) {
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_manifest_BM_AcornLockEntry));
@@ -21577,7 +21723,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_load_BM_drv_read_lock(BmStr _p_proj_dir
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_load_BM_drv_sort_strs(BmList* _p_xs) {
-    __bm_cov_hit(72ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(67ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -21594,8 +21740,26 @@ static BmList* __bm_fn_bitmunk_BM_driver_load_BM_drv_sort_strs(BmList* _p_xs) {
     return __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs(__bm_v_out_3);
 }
 
+static BmStr __bm_fn_bitmunk_BM_driver_load_BM_drv_dep_direct_csv(bitmunk_BM_manifest_BM_AcornManifest _p_m) {
+    __bm_cov_hit(68ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
+    BmList* __bm_v_ks_3 = __bm_lst_1;
+    int64_t __bm_v_i_4 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_4) < (((int64_t)bm_list_len((_p_m.deps))))))) break;
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_5 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_i_4), &__bm_idx_5);
+    BmStr __bm_v_dk_6 = __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_idx_5);
+    if (__bm_str_neq(__bm_v_dk_6, bm_str_lit(""))) {
+    BmStr __bm_lp_7 = __bm_v_dk_6; bm_list_push(&(__bm_v_ks_3), &__bm_lp_7);
+    }
+    __bm_v_i_4 = bm_checked_add_i64((int64_t)(__bm_v_i_4), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    return __bm_fn_bitmunk_BM_manifest_scan_BM_man_join_strs(__bm_v_ks_3, bm_str_lit(","));
+}
+
 static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_check_nested_src(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_dir) {
-    __bm_cov_hit(73ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(69ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_LoadRes __bm_v_st_1 = _p_st_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -21647,8 +21811,8 @@ static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_c
     return __bm_v_st_1;
 }
 
-static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_file(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_file_path, BmStr _p_cur_dep) {
-    __bm_cov_hit(74ULL, 1ULL, __bm_cov_counters);
+static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_file(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_file_path, BmStr _p_cur_dep, BmStr _p_direct_csv, BmStr _p_via_chain) {
+    __bm_cov_hit(70ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_canon_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_canon(_p_file_path);
     BmStr __bm_ifres_2 = ((BmStr){0});
     if (bm_str_eq(__bm_v_canon_1, bm_str_lit(""))) {
@@ -21656,56 +21820,63 @@ static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_l
     } else {
     __bm_ifres_2 = __bm_v_canon_1;
     }
-    BmStr __bm_v_key_3 = __bm_ifres_2;
-    if (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((_p_st_in.loaded), __bm_v_key_3)) {
+    uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
+    bm_strbuf_push_str(__bm_scat_3_sb, _p_cur_dep);
+    bm_strbuf_push_str(__bm_scat_3_sb, bm_str_lit(":"));
+    bm_strbuf_push_str(__bm_scat_3_sb, __bm_ifres_2);
+    BmStr __bm_scat_3 = bm_strbuf_finish(__bm_scat_3_sb); bm_strbuf_drop_stack(__bm_scat_3_sb);
+    BmStr __bm_v_key_4 = __bm_scat_3;
+    if (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((_p_st_in.loaded), __bm_v_key_4)) {
     return _p_st_in;
     }
-    bitmunk_BM_driver_opts_BM_LoadRes __bm_v_st_4 = _p_st_in;
-    BmStr __bm_lp_5 = __bm_v_key_3; bm_list_push(&((__bm_v_st_4.loaded)), &__bm_lp_5);
-    BmStr __bm_v_src_6 = bm_str_lit("");
-    bool __bm_v_read_ok_7 = false;
-    BmStr __bm_v_read_err_8 = bm_str_lit("");
-    BmStr __bm_fs_s_9={0}; BmStr __bm_fs_e_10={0};
-    bool __bm_fs_s_9_ok = bm_fs_read_to_str(_p_file_path, &__bm_fs_s_9, &__bm_fs_e_10);
-    BmResult_Result_Str_Str __bm_scr_11 = (__bm_fs_s_9_ok ? __bm_ok_Result_Str_Str(__bm_fs_s_9) : __bm_err_Result_Str_Str(__bm_fs_e_10));
-    if (__bm_scr_11.is_ok) {
-    BmStr _b_content_11 = __bm_scr_11.data.ok;
-    __bm_v_src_6 = _b_content_11;
-    __bm_v_read_ok_7 = true;
+    bitmunk_BM_driver_opts_BM_LoadRes __bm_v_st_5 = _p_st_in;
+    BmStr __bm_lp_6 = __bm_v_key_4; bm_list_push(&((__bm_v_st_5.loaded)), &__bm_lp_6);
+    BmStr __bm_v_src_7 = bm_str_lit("");
+    bool __bm_v_read_ok_8 = false;
+    BmStr __bm_v_read_err_9 = bm_str_lit("");
+    BmStr __bm_fs_s_10={0}; BmStr __bm_fs_e_11={0};
+    bool __bm_fs_s_10_ok = bm_fs_read_to_str(_p_file_path, &__bm_fs_s_10, &__bm_fs_e_11);
+    BmResult_Result_Str_Str __bm_scr_12 = (__bm_fs_s_10_ok ? __bm_ok_Result_Str_Str(__bm_fs_s_10) : __bm_err_Result_Str_Str(__bm_fs_e_11));
+    if (__bm_scr_12.is_ok) {
+    BmStr _b_content_12 = __bm_scr_12.data.ok;
+    __bm_v_src_7 = _b_content_12;
+    __bm_v_read_ok_8 = true;
     }
-    else if (!__bm_scr_11.is_ok) {
-    BmStr _b_e_11 = __bm_scr_11.data.err;
-    __bm_v_read_err_8 = _b_e_11;
+    else if (!__bm_scr_12.is_ok) {
+    BmStr _b_e_12 = __bm_scr_12.data.err;
+    __bm_v_read_err_9 = _b_e_12;
     }
-    if ((!(__bm_v_read_ok_7))) {
-    uint8_t __bm_scat_13_sbuf[256]; BmStrBuf __bm_scat_13_sbv = { __bm_scat_13_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_13_sb = &__bm_scat_13_sbv;
-    bm_strbuf_push_str(__bm_scat_13_sb, bm_str_lit("failed to read "));
-    bm_strbuf_push_str(__bm_scat_13_sb, _p_file_path);
-    bm_strbuf_push_str(__bm_scat_13_sb, bm_str_lit(": "));
-    bm_strbuf_push_str(__bm_scat_13_sb, __bm_v_read_err_8);
-    BmStr __bm_scat_13 = bm_strbuf_finish(__bm_scat_13_sb); bm_strbuf_drop_stack(__bm_scat_13_sb);
-    bitmunk_BM_sema_BM_Diag __bm_lp_14 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_IO_ERROR"), __bm_scat_13, _p_file_path, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&((__bm_v_st_4.diags)), &__bm_lp_14);
-    __bm_v_st_4.ok = false;
-    return __bm_v_st_4;
+    if ((!(__bm_v_read_ok_8))) {
+    uint8_t __bm_scat_14_sbuf[256]; BmStrBuf __bm_scat_14_sbv = { __bm_scat_14_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_14_sb = &__bm_scat_14_sbv;
+    bm_strbuf_push_str(__bm_scat_14_sb, bm_str_lit("failed to read "));
+    bm_strbuf_push_str(__bm_scat_14_sb, _p_file_path);
+    bm_strbuf_push_str(__bm_scat_14_sb, bm_str_lit(": "));
+    bm_strbuf_push_str(__bm_scat_14_sb, __bm_v_read_err_9);
+    BmStr __bm_scat_14 = bm_strbuf_finish(__bm_scat_14_sb); bm_strbuf_drop_stack(__bm_scat_14_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_15 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_IO_ERROR"), __bm_scat_14, _p_file_path, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&((__bm_v_st_5.diags)), &__bm_lp_15);
+    __bm_v_st_5.ok = false;
+    return __bm_v_st_5;
     }
-    bitmunk_BM_parser_items_BM_ParseModResult __bm_v_pr_15 = __bm_fn_bitmunk_BM_parser_items_BM_parse_source(__bm_v_src_6, _p_file_path);
-    if ((!((__bm_v_pr_15.ok)))) {
-    bitmunk_BM_sema_BM_Diag __bm_lp_16 = __bm_fn_bitmunk_BM_sema_BM_sema_err((__bm_v_pr_15.err_code), (__bm_v_pr_15.err_msg), _p_file_path, (__bm_v_pr_15.err_line), (__bm_v_pr_15.err_col)); bm_list_push(&((__bm_v_st_4.diags)), &__bm_lp_16);
-    __bm_v_st_4.ok = false;
-    return __bm_v_st_4;
+    bitmunk_BM_parser_items_BM_ParseModResult __bm_v_pr_16 = __bm_fn_bitmunk_BM_parser_items_BM_parse_source(__bm_v_src_7, _p_file_path);
+    if ((!((__bm_v_pr_16.ok)))) {
+    bitmunk_BM_sema_BM_Diag __bm_lp_17 = __bm_fn_bitmunk_BM_sema_BM_sema_err((__bm_v_pr_16.err_code), (__bm_v_pr_16.err_msg), _p_file_path, (__bm_v_pr_16.err_line), (__bm_v_pr_16.err_col)); bm_list_push(&((__bm_v_st_5.diags)), &__bm_lp_17);
+    __bm_v_st_5.ok = false;
+    return __bm_v_st_5;
     }
-    bitmunk_BM_ast_BM_BmModule __bm_lp_17 = (__bm_v_pr_15.mod_val); bm_list_push(&((__bm_v_st_4.all_mods)), &__bm_lp_17);
+    bitmunk_BM_ast_BM_BmModule __bm_lp_18 = (__bm_v_pr_16.mod_val); bm_list_push(&((__bm_v_st_5.all_mods)), &__bm_lp_18);
     if (bm_str_eq(_p_cur_dep, bm_str_lit(""))) {
-    bitmunk_BM_ast_BM_BmModule __bm_lp_18 = (__bm_v_pr_15.mod_val); bm_list_push(&((__bm_v_st_4.root_mods)), &__bm_lp_18);
+    bitmunk_BM_ast_BM_BmModule __bm_lp_19 = (__bm_v_pr_16.mod_val); bm_list_push(&((__bm_v_st_5.root_mods)), &__bm_lp_19);
     } else {
-    bitmunk_BM_ast_BM_BmModule __bm_lp_19 = (__bm_v_pr_15.mod_val); bm_list_push(&((__bm_v_st_4.dep_mods)), &__bm_lp_19);
-    BmStr __bm_lp_20 = _p_cur_dep; bm_list_push(&((__bm_v_st_4.dep_names)), &__bm_lp_20);
+    bitmunk_BM_ast_BM_BmModule __bm_lp_20 = (__bm_v_pr_16.mod_val); bm_list_push(&((__bm_v_st_5.dep_mods)), &__bm_lp_20);
+    BmStr __bm_lp_21 = _p_cur_dep; bm_list_push(&((__bm_v_st_5.dep_names)), &__bm_lp_21);
+    BmStr __bm_lp_22 = _p_direct_csv; bm_list_push(&((__bm_v_st_5.dep_direct_csvs)), &__bm_lp_22);
+    BmStr __bm_lp_23 = _p_via_chain; bm_list_push(&((__bm_v_st_5.dep_via_chains)), &__bm_lp_23);
     }
-    return __bm_v_st_4;
+    return __bm_v_st_5;
 }
 
-static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_src_dir(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_src_dir, BmStr _p_cur_dep) {
-    __bm_cov_hit(75ULL, 1ULL, __bm_cov_counters);
+static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_src_dir(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_src_dir, BmStr _p_cur_dep, BmStr _p_direct_csv, BmStr _p_via_chain) {
+    __bm_cov_hit(71ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_LoadRes __bm_v_st_1 = _p_st_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -21758,14 +21929,14 @@ static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_l
     while (1) {
     if (!(((__bm_v_fi_22) < (((int64_t)bm_list_len(__bm_v_sorted_21)))))) break;
     BmStr __bm_idx_23 = ((BmStr){0}); bm_list_get(__bm_v_sorted_21, (uint64_t)(__bm_v_fi_22), &__bm_idx_23);
-    __bm_v_st_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_file(__bm_v_st_1, __bm_idx_23, _p_cur_dep);
+    __bm_v_st_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_file(__bm_v_st_1, __bm_idx_23, _p_cur_dep, _p_direct_csv, _p_via_chain);
     __bm_v_fi_22 = bm_checked_add_i64((int64_t)(__bm_v_fi_22), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
     return __bm_v_st_1;
 }
 
-static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_pkg_deps(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_pkg_dir, bitmunk_BM_manifest_BM_AcornManifest _p_man, BmList* _p_lock, bool _p_is_root, BmList* _p_visited_in) {
-    __bm_cov_hit(76ULL, 1ULL, __bm_cov_counters);
+static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_pkg_deps(bitmunk_BM_driver_opts_BM_LoadRes _p_st_in, BmStr _p_pkg_dir, bitmunk_BM_manifest_BM_AcornManifest _p_man, BmList* _p_lock, bool _p_is_root, BmStr _p_via_prefix, BmList* _p_visited_in) {
+    __bm_cov_hit(72ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_LoadRes __bm_v_st_1 = _p_st_in;
     BmList* __bm_v_visited_2 = bm_list_retain(_p_visited_in);
     int64_t __bm_v_di_3 = ((int64_t)1LL);
@@ -21773,32 +21944,52 @@ static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_l
     if (!(((__bm_v_di_3) < (((int64_t)bm_list_len((_p_man.deps))))))) break;
     bitmunk_BM_manifest_BM_AcornDep __bm_idx_4 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_man.deps), (uint64_t)(__bm_v_di_3), &__bm_idx_4);
     bitmunk_BM_manifest_BM_AcornDep __bm_v_dep_5 = __bm_idx_4;
-    if (((_p_is_root) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((__bm_v_st_1.direct_dep_names), (__bm_v_dep_5.name))))))) {
-    BmStr __bm_lp_6 = (__bm_v_dep_5.name); bm_list_push(&((__bm_v_st_1.direct_dep_names)), &__bm_lp_6);
+    BmStr __bm_v_dkey_6 = __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_v_dep_5);
+    if (((_p_is_root) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((__bm_v_st_1.direct_dep_names), __bm_v_dkey_6)))))) {
+    BmStr __bm_lp_7 = __bm_v_dkey_6; bm_list_push(&((__bm_v_st_1.direct_dep_names)), &__bm_lp_7);
     }
-    BmStr __bm_v_dep_root_7 = __bm_fn_bitmunk_BM_driver_load_BM_drv_resolve_dep_root(_p_pkg_dir, __bm_v_dep_5, _p_lock);
-    if (((__bm_str_neq(__bm_v_dep_root_7, bm_str_lit(""))) && (bm_fs_is_dir(__bm_v_dep_root_7)))) {
-    BmStr __bm_v_canon_8 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_canon(__bm_v_dep_root_7);
     BmStr __bm_ifres_9 = ((BmStr){0});
-    if (bm_str_eq(__bm_v_canon_8, bm_str_lit(""))) {
-    __bm_ifres_9 = __bm_v_dep_root_7;
+    if (bm_str_eq(_p_via_prefix, bm_str_lit(""))) {
+    __bm_ifres_9 = __bm_v_dkey_6;
     } else {
-    __bm_ifres_9 = __bm_v_canon_8;
+    uint8_t __bm_scat_8_sbuf[256]; BmStrBuf __bm_scat_8_sbv = { __bm_scat_8_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_8_sb = &__bm_scat_8_sbv;
+    bm_strbuf_push_str(__bm_scat_8_sb, _p_via_prefix);
+    bm_strbuf_push_str(__bm_scat_8_sb, bm_str_lit("->"));
+    bm_strbuf_push_str(__bm_scat_8_sb, __bm_v_dkey_6);
+    BmStr __bm_scat_8 = bm_strbuf_finish(__bm_scat_8_sb); bm_strbuf_drop_stack(__bm_scat_8_sb);
+    __bm_ifres_9 = __bm_scat_8;
     }
-    uint8_t __bm_scat_10_sbuf[256]; BmStrBuf __bm_scat_10_sbv = { __bm_scat_10_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_10_sb = &__bm_scat_10_sbv;
-    bm_strbuf_push_str(__bm_scat_10_sb, bm_str_lit("pkg:"));
-    bm_strbuf_push_str(__bm_scat_10_sb, (__bm_v_dep_5.name));
-    bm_strbuf_push_str(__bm_scat_10_sb, bm_str_lit(":"));
-    bm_strbuf_push_str(__bm_scat_10_sb, __bm_ifres_9);
-    BmStr __bm_scat_10 = bm_strbuf_finish(__bm_scat_10_sb); bm_strbuf_drop_stack(__bm_scat_10_sb);
-    BmStr __bm_v_pkey_11 = __bm_scat_10;
-    if ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_visited_2, __bm_v_pkey_11)))) {
-    BmStr __bm_lp_12 = __bm_v_pkey_11; bm_list_push(&(__bm_v_visited_2), &__bm_lp_12);
-    __bm_v_st_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_src_dir(__bm_v_st_1, bm_str_concat(__bm_v_dep_root_7, bm_str_lit("/src")), (__bm_v_dep_5.name));
-    bitmunk_BM_manifest_BM_AcornManifest __bm_v_dman_13 = __bm_fn_bitmunk_BM_manifest_BM_manifest_load(__bm_v_dep_root_7);
-    BmList* __bm_v_dlock_14 = __bm_fn_bitmunk_BM_driver_load_BM_drv_read_lock(__bm_v_dep_root_7);
-    if ((((__bm_v_dman_13.found)) && (((((int64_t)bm_list_len((__bm_v_dman_13.deps)))) > (((int64_t)1LL)))))) {
-    __bm_v_st_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_pkg_deps(__bm_v_st_1, __bm_v_dep_root_7, __bm_v_dman_13, __bm_v_dlock_14, false, __bm_v_visited_2);
+    BmStr __bm_v_via_chain_10 = __bm_ifres_9;
+    BmStr __bm_v_dep_root_11 = __bm_fn_bitmunk_BM_driver_load_BM_drv_resolve_dep_root(_p_pkg_dir, __bm_v_dep_5, _p_lock);
+    if (((__bm_str_neq(__bm_v_dep_root_11, bm_str_lit(""))) && (bm_fs_is_dir(__bm_v_dep_root_11)))) {
+    BmStr __bm_v_canon_12 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_canon(__bm_v_dep_root_11);
+    BmStr __bm_ifres_13 = ((BmStr){0});
+    if (bm_str_eq(__bm_v_canon_12, bm_str_lit(""))) {
+    __bm_ifres_13 = __bm_v_dep_root_11;
+    } else {
+    __bm_ifres_13 = __bm_v_canon_12;
+    }
+    uint8_t __bm_scat_14_sbuf[256]; BmStrBuf __bm_scat_14_sbv = { __bm_scat_14_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_14_sb = &__bm_scat_14_sbv;
+    bm_strbuf_push_str(__bm_scat_14_sb, bm_str_lit("pkg:"));
+    bm_strbuf_push_str(__bm_scat_14_sb, __bm_v_dkey_6);
+    bm_strbuf_push_str(__bm_scat_14_sb, bm_str_lit(":"));
+    bm_strbuf_push_str(__bm_scat_14_sb, __bm_ifres_13);
+    BmStr __bm_scat_14 = bm_strbuf_finish(__bm_scat_14_sb); bm_strbuf_drop_stack(__bm_scat_14_sb);
+    BmStr __bm_v_pkey_15 = __bm_scat_14;
+    if ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_visited_2, __bm_v_pkey_15)))) {
+    BmStr __bm_lp_16 = __bm_v_pkey_15; bm_list_push(&(__bm_v_visited_2), &__bm_lp_16);
+    bitmunk_BM_manifest_BM_AcornManifest __bm_v_dman_17 = __bm_fn_bitmunk_BM_manifest_BM_manifest_load(__bm_v_dep_root_11);
+    BmList* __bm_v_dlock_18 = __bm_fn_bitmunk_BM_driver_load_BM_drv_read_lock(__bm_v_dep_root_11);
+    BmStr __bm_ifres_19 = ((BmStr){0});
+    if ((__bm_v_dman_17.found)) {
+    __bm_ifres_19 = __bm_fn_bitmunk_BM_driver_load_BM_drv_dep_direct_csv(__bm_v_dman_17);
+    } else {
+    __bm_ifres_19 = bm_str_lit("");
+    }
+    BmStr __bm_v_dcsv_20 = __bm_ifres_19;
+    __bm_v_st_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_src_dir(__bm_v_st_1, bm_str_concat(__bm_v_dep_root_11, bm_str_lit("/src")), __bm_v_dkey_6, __bm_v_dcsv_20, __bm_v_via_chain_10);
+    if ((((__bm_v_dman_17.found)) && (((((int64_t)bm_list_len((__bm_v_dman_17.deps)))) > (((int64_t)1LL)))))) {
+    __bm_v_st_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_pkg_deps(__bm_v_st_1, __bm_v_dep_root_11, __bm_v_dman_17, __bm_v_dlock_18, false, __bm_v_via_chain_10, __bm_v_visited_2);
     }
     }
     }
@@ -21808,7 +21999,7 @@ static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_l
 }
 
 static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project(BmStr _p_input_path) {
-    __bm_cov_hit(77ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(73ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_clean_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_strip_slash(_p_input_path);
     BmStr __bm_v_proj_dir_2 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir(__bm_v_clean_1);
     bitmunk_BM_manifest_BM_AcornManifest __bm_v_man_3 = __bm_fn_bitmunk_BM_manifest_BM_manifest_load(__bm_v_proj_dir_2);
@@ -21829,95 +22020,101 @@ static bitmunk_BM_driver_opts_BM_LoadRes __bm_fn_bitmunk_BM_driver_load_BM_drv_l
     __bm_st_6.dep_names = __bm_lst_13;
     BmList* __bm_lst_15 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_16 = bm_str_lit(""); bm_list_push(&__bm_lst_15, &__bm_el_16);
-    __bm_st_6.direct_dep_names = __bm_lst_15;
+    __bm_st_6.dep_direct_csvs = __bm_lst_15;
     BmList* __bm_lst_17 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_18 = bm_str_lit(""); bm_list_push(&__bm_lst_17, &__bm_el_18);
-    __bm_st_6.loaded = __bm_lst_17;
-    BmList* __bm_lst_19 = bm_list_new(sizeof(bitmunk_BM_sema_BM_Diag));
-    bitmunk_BM_sema_BM_Diag __bm_el_20 = __bm_fn_bitmunk_BM_sema_BM_sema_seed_diag(); bm_list_push(&__bm_lst_19, &__bm_el_20);
-    __bm_st_6.diags = __bm_lst_19;
-    BmList* __bm_lst_21 = bm_list_new(sizeof(bitmunk_BM_sema_BM_Diag));
-    bitmunk_BM_sema_BM_Diag __bm_el_22 = __bm_fn_bitmunk_BM_sema_BM_sema_seed_diag(); bm_list_push(&__bm_lst_21, &__bm_el_22);
-    __bm_st_6.mono_untested = __bm_lst_21;
+    __bm_st_6.dep_via_chains = __bm_lst_17;
+    BmList* __bm_lst_19 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_20 = bm_str_lit(""); bm_list_push(&__bm_lst_19, &__bm_el_20);
+    __bm_st_6.direct_dep_names = __bm_lst_19;
+    BmList* __bm_lst_21 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_22 = bm_str_lit(""); bm_list_push(&__bm_lst_21, &__bm_el_22);
+    __bm_st_6.loaded = __bm_lst_21;
+    BmList* __bm_lst_23 = bm_list_new(sizeof(bitmunk_BM_sema_BM_Diag));
+    bitmunk_BM_sema_BM_Diag __bm_el_24 = __bm_fn_bitmunk_BM_sema_BM_sema_seed_diag(); bm_list_push(&__bm_lst_23, &__bm_el_24);
+    __bm_st_6.diags = __bm_lst_23;
+    BmList* __bm_lst_25 = bm_list_new(sizeof(bitmunk_BM_sema_BM_Diag));
+    bitmunk_BM_sema_BM_Diag __bm_el_26 = __bm_fn_bitmunk_BM_sema_BM_sema_seed_diag(); bm_list_push(&__bm_lst_25, &__bm_el_26);
+    __bm_st_6.mono_untested = __bm_lst_25;
     __bm_st_6.ok = true;
     __bm_st_6.proj_dir = __bm_v_proj_dir_2;
     __bm_st_6.is_lib = __bm_v_is_lib_5;
     __bm_st_6.manifest = __bm_v_man_3;
     __bm_st_6.lock = bm_list_retain(__bm_v_lock_4);
-    bitmunk_BM_driver_opts_BM_LoadRes __bm_v_init_23 = __bm_st_6;
+    bitmunk_BM_driver_opts_BM_LoadRes __bm_v_init_27 = __bm_st_6;
     if (bm_str_ends_with(__bm_v_clean_1, bm_str_lit(".bm"))) {
-    __bm_v_init_23 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_file(__bm_v_init_23, __bm_v_clean_1, bm_str_lit(""));
+    __bm_v_init_27 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_file(__bm_v_init_27, __bm_v_clean_1, bm_str_lit(""), bm_str_lit(""), bm_str_lit(""));
     } else {
-    BmStr __bm_v_src_dir_24 = bm_str_concat(__bm_v_clean_1, bm_str_lit("/src"));
-    if ((!(bm_fs_exists(bm_str_concat(__bm_v_src_dir_24, bm_str_lit("/main.bm")))))) {
-    __bm_v_init_23.is_lib = true;
+    BmStr __bm_v_src_dir_28 = bm_str_concat(__bm_v_clean_1, bm_str_lit("/src"));
+    if ((!(bm_fs_exists(bm_str_concat(__bm_v_src_dir_28, bm_str_lit("/main.bm")))))) {
+    __bm_v_init_27.is_lib = true;
     } else {
-    __bm_v_init_23.is_lib = __bm_fn_bitmunk_BM_manifest_BM_manifest_is_lib(__bm_v_proj_dir_2);
+    __bm_v_init_27.is_lib = __bm_fn_bitmunk_BM_manifest_BM_manifest_is_lib(__bm_v_proj_dir_2);
     }
-    __bm_v_init_23 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_src_dir(__bm_v_init_23, __bm_v_src_dir_24, bm_str_lit(""));
+    __bm_v_init_27 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_src_dir(__bm_v_init_27, __bm_v_src_dir_28, bm_str_lit(""), bm_str_lit(""), bm_str_lit(""));
     }
     if ((((__bm_v_man_3.found)) && (((((int64_t)bm_list_len((__bm_v_man_3.deps)))) > (((int64_t)1LL)))))) {
-    BmList* __bm_lst_25 = bm_list_new(sizeof(BmStr));
-    BmStr __bm_el_26 = bm_str_lit(""); bm_list_push(&__bm_lst_25, &__bm_el_26);
-    __bm_v_init_23 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_pkg_deps(__bm_v_init_23, __bm_v_proj_dir_2, __bm_v_man_3, __bm_v_lock_4, true, __bm_lst_25);
+    BmList* __bm_lst_29 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_30 = bm_str_lit(""); bm_list_push(&__bm_lst_29, &__bm_el_30);
+    __bm_v_init_27 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_pkg_deps(__bm_v_init_27, __bm_v_proj_dir_2, __bm_v_man_3, __bm_v_lock_4, true, bm_str_lit(""), __bm_lst_29);
     }
-    if ((!((__bm_v_init_23.ok)))) {
-    return __bm_v_init_23;
+    if ((!((__bm_v_init_27.ok)))) {
+    return __bm_v_init_27;
     }
-    bitmunk_BM_sema_resolve_BM_SrProjRes __bm_v_sres_27 = __bm_fn_bitmunk_BM_sema_resolve_BM_sema_resolve_project(__bm_v_proj_dir_2, (__bm_v_init_23.root_mods), (__bm_v_init_23.dep_mods), (__bm_v_init_23.dep_names), (__bm_v_init_23.direct_dep_names), __bm_v_man_3, (__bm_v_init_23.is_lib));
-    if ((!((__bm_v_sres_27.ok)))) {
-    int64_t __bm_v_si_28 = ((int64_t)1LL);
+    bitmunk_BM_sema_resolve_BM_SrProjRes __bm_v_sres_31 = __bm_fn_bitmunk_BM_sema_resolve_BM_sema_resolve_project(__bm_v_proj_dir_2, (__bm_v_init_27.root_mods), (__bm_v_init_27.dep_mods), (__bm_v_init_27.dep_names), (__bm_v_init_27.dep_direct_csvs), (__bm_v_init_27.direct_dep_names), __bm_v_man_3, (__bm_v_init_27.is_lib));
+    if ((!((__bm_v_sres_31.ok)))) {
+    int64_t __bm_v_si_32 = ((int64_t)1LL);
     while (1) {
-    if (!(((__bm_v_si_28) < (((int64_t)bm_list_len((__bm_v_sres_27.issues))))))) break;
-    bitmunk_BM_sema_types_BM_SemaIssue __bm_idx_29 = ((bitmunk_BM_sema_types_BM_SemaIssue){0}); bm_list_get((__bm_v_sres_27.issues), (uint64_t)(__bm_v_si_28), &__bm_idx_29);
-    bitmunk_BM_sema_types_BM_SemaIssue __bm_v_it_30 = __bm_idx_29;
-    bitmunk_BM_sema_BM_Diag __bm_lp_31 = __bm_fn_bitmunk_BM_sema_BM_sema_err((__bm_v_it_30.code), (__bm_v_it_30.msg), (__bm_v_it_30.file), (__bm_v_it_30.line), ((int64_t)1LL)); bm_list_push(&((__bm_v_init_23.diags)), &__bm_lp_31);
-    __bm_v_si_28 = bm_checked_add_i64((int64_t)(__bm_v_si_28), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    if (!(((__bm_v_si_32) < (((int64_t)bm_list_len((__bm_v_sres_31.issues))))))) break;
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_idx_33 = ((bitmunk_BM_sema_types_BM_SemaIssue){0}); bm_list_get((__bm_v_sres_31.issues), (uint64_t)(__bm_v_si_32), &__bm_idx_33);
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_v_it_34 = __bm_idx_33;
+    bitmunk_BM_sema_BM_Diag __bm_lp_35 = __bm_fn_bitmunk_BM_sema_BM_sema_err((__bm_v_it_34.code), (__bm_v_it_34.msg), (__bm_v_it_34.file), (__bm_v_it_34.line), ((int64_t)1LL)); bm_list_push(&((__bm_v_init_27.diags)), &__bm_lp_35);
+    __bm_v_si_32 = bm_checked_add_i64((int64_t)(__bm_v_si_32), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    __bm_v_init_23.ok = false;
-    return __bm_v_init_23;
+    __bm_v_init_27.ok = false;
+    return __bm_v_init_27;
     }
-    __bm_v_init_23.root_mods = bm_list_retain((__bm_v_sres_27.root_mods));
-    __bm_v_init_23.dep_mods = bm_list_retain((__bm_v_sres_27.dep_mods));
-    __bm_v_init_23.all_mods = bm_list_retain((__bm_v_sres_27.all_mods));
-    BmList* __bm_lst_32 = bm_list_new(sizeof(BmStr));
-    BmStr __bm_el_33 = bm_str_lit(""); bm_list_push(&__bm_lst_32, &__bm_el_33);
-    BmList* __bm_v_rfiles_34 = __bm_lst_32;
-    int64_t __bm_v_ri_35 = ((int64_t)1LL);
+    __bm_v_init_27.root_mods = bm_list_retain((__bm_v_sres_31.root_mods));
+    __bm_v_init_27.dep_mods = bm_list_retain((__bm_v_sres_31.dep_mods));
+    __bm_v_init_27.all_mods = bm_list_retain((__bm_v_sres_31.all_mods));
+    BmList* __bm_lst_36 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_37 = bm_str_lit(""); bm_list_push(&__bm_lst_36, &__bm_el_37);
+    BmList* __bm_v_rfiles_38 = __bm_lst_36;
+    int64_t __bm_v_ri_39 = ((int64_t)1LL);
     while (1) {
-    if (!(((__bm_v_ri_35) < (((int64_t)bm_list_len((__bm_v_init_23.root_mods))))))) break;
-    bitmunk_BM_ast_BM_BmModule __bm_idx_36 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get((__bm_v_init_23.root_mods), (uint64_t)(__bm_v_ri_35), &__bm_idx_36);
-    BmStr __bm_lp_37 = (__bm_idx_36.file); bm_list_push(&(__bm_v_rfiles_34), &__bm_lp_37);
-    __bm_v_ri_35 = bm_checked_add_i64((int64_t)(__bm_v_ri_35), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    if (!(((__bm_v_ri_39) < (((int64_t)bm_list_len((__bm_v_init_27.root_mods))))))) break;
+    bitmunk_BM_ast_BM_BmModule __bm_idx_40 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get((__bm_v_init_27.root_mods), (uint64_t)(__bm_v_ri_39), &__bm_idx_40);
+    BmStr __bm_lp_41 = (__bm_idx_40.file); bm_list_push(&(__bm_v_rfiles_38), &__bm_lp_41);
+    __bm_v_ri_39 = bm_checked_add_i64((int64_t)(__bm_v_ri_39), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    bitmunk_BM_sema_mono_BM_MonoModsRes __bm_v_mr_38 = __bm_fn_bitmunk_BM_sema_mono_BM_mono_specialize_mods((__bm_v_init_23.all_mods), __bm_v_rfiles_34);
-    __bm_v_init_23.all_mods = bm_list_retain((__bm_v_mr_38.mods));
-    __bm_v_init_23.root_mods = __bm_fn_bitmunk_BM_sema_mono_BM_mono_remap_subset((__bm_v_init_23.root_mods), (__bm_v_mr_38.mods));
-    __bm_v_init_23.dep_mods = __bm_fn_bitmunk_BM_sema_mono_BM_mono_remap_subset((__bm_v_init_23.dep_mods), (__bm_v_mr_38.mods));
-    int64_t __bm_v_ui_39 = ((int64_t)1LL);
+    bitmunk_BM_sema_mono_BM_MonoModsRes __bm_v_mr_42 = __bm_fn_bitmunk_BM_sema_mono_BM_mono_specialize_mods((__bm_v_init_27.all_mods), __bm_v_rfiles_38);
+    __bm_v_init_27.all_mods = bm_list_retain((__bm_v_mr_42.mods));
+    __bm_v_init_27.root_mods = __bm_fn_bitmunk_BM_sema_mono_BM_mono_remap_subset((__bm_v_init_27.root_mods), (__bm_v_mr_42.mods));
+    __bm_v_init_27.dep_mods = __bm_fn_bitmunk_BM_sema_mono_BM_mono_remap_subset((__bm_v_init_27.dep_mods), (__bm_v_mr_42.mods));
+    int64_t __bm_v_ui_43 = ((int64_t)1LL);
     while (1) {
-    if (!(((__bm_v_ui_39) < (((int64_t)bm_list_len((__bm_v_mr_38.uninst_fns))))))) break;
-    BmStr __bm_idx_40 = ((BmStr){0}); bm_list_get((__bm_v_mr_38.uninst_fns), (uint64_t)(__bm_v_ui_39), &__bm_idx_40);
-    uint8_t __bm_scat_41_sbuf[256]; BmStrBuf __bm_scat_41_sbv = { __bm_scat_41_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_41_sb = &__bm_scat_41_sbv;
-    bm_strbuf_push_str(__bm_scat_41_sb, bm_str_lit("fn `"));
-    bm_strbuf_push_str(__bm_scat_41_sb, __bm_idx_40);
-    bm_strbuf_push_str(__bm_scat_41_sb, bm_str_lit("` is not called by any test"));
-    BmStr __bm_scat_41 = bm_strbuf_finish(__bm_scat_41_sb); bm_strbuf_drop_stack(__bm_scat_41_sb);
-    BmStr __bm_idx_42 = ((BmStr){0}); bm_list_get((__bm_v_mr_38.uninst_files), (uint64_t)(__bm_v_ui_39), &__bm_idx_42);
-    int64_t __bm_idx_43 = 0; bm_list_get((__bm_v_mr_38.uninst_lines), (uint64_t)(__bm_v_ui_39), &__bm_idx_43);
-    bitmunk_BM_sema_BM_Diag __bm_lp_44 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_UNTESTED_FUNCTION"), __bm_scat_41, __bm_idx_42, __bm_idx_43, ((int64_t)1LL)); bm_list_push(&((__bm_v_init_23.mono_untested)), &__bm_lp_44);
-    __bm_v_ui_39 = bm_checked_add_i64((int64_t)(__bm_v_ui_39), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    if (!(((__bm_v_ui_43) < (((int64_t)bm_list_len((__bm_v_mr_42.uninst_fns))))))) break;
+    BmStr __bm_idx_44 = ((BmStr){0}); bm_list_get((__bm_v_mr_42.uninst_fns), (uint64_t)(__bm_v_ui_43), &__bm_idx_44);
+    uint8_t __bm_scat_45_sbuf[256]; BmStrBuf __bm_scat_45_sbv = { __bm_scat_45_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_45_sb = &__bm_scat_45_sbv;
+    bm_strbuf_push_str(__bm_scat_45_sb, bm_str_lit("fn `"));
+    bm_strbuf_push_str(__bm_scat_45_sb, __bm_idx_44);
+    bm_strbuf_push_str(__bm_scat_45_sb, bm_str_lit("` is not called by any test"));
+    BmStr __bm_scat_45 = bm_strbuf_finish(__bm_scat_45_sb); bm_strbuf_drop_stack(__bm_scat_45_sb);
+    BmStr __bm_idx_46 = ((BmStr){0}); bm_list_get((__bm_v_mr_42.uninst_files), (uint64_t)(__bm_v_ui_43), &__bm_idx_46);
+    int64_t __bm_idx_47 = 0; bm_list_get((__bm_v_mr_42.uninst_lines), (uint64_t)(__bm_v_ui_43), &__bm_idx_47);
+    bitmunk_BM_sema_BM_Diag __bm_lp_48 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_UNTESTED_FUNCTION"), __bm_scat_45, __bm_idx_46, __bm_idx_47, ((int64_t)1LL)); bm_list_push(&((__bm_v_init_27.mono_untested)), &__bm_lp_48);
+    __bm_v_ui_43 = bm_checked_add_i64((int64_t)(__bm_v_ui_43), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    return __bm_v_init_23;
+    return __bm_v_init_27;
 }
 
 static bool __bm_fn_bitmunk_BM_driver_opts_BM_drv_is_cmd(BmStr _p_tok) {
-    __bm_cov_hit(78ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(74ULL, 1ULL, __bm_cov_counters);
     return ((((((((((((((((((((((((((((bm_str_eq(_p_tok, bm_str_lit("build"))) || (bm_str_eq(_p_tok, bm_str_lit("check"))))) || (bm_str_eq(_p_tok, bm_str_lit("test"))))) || (bm_str_eq(_p_tok, bm_str_lit("run"))))) || (bm_str_eq(_p_tok, bm_str_lit("verify"))))) || (bm_str_eq(_p_tok, bm_str_lit("report"))))) || (bm_str_eq(_p_tok, bm_str_lit("deadcode"))))) || (bm_str_eq(_p_tok, bm_str_lit("map"))))) || (bm_str_eq(_p_tok, bm_str_lit("rewrite"))))) || (bm_str_eq(_p_tok, bm_str_lit("version"))))) || (bm_str_eq(_p_tok, bm_str_lit("--version"))))) || (bm_str_eq(_p_tok, bm_str_lit("-V"))))) || (bm_str_eq(_p_tok, bm_str_lit("help"))))) || (bm_str_eq(_p_tok, bm_str_lit("--help"))))) || (bm_str_eq(_p_tok, bm_str_lit("-h"))));
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_opts_BM_drv_parse_pos_int(BmStr _p_s) {
-    __bm_cov_hit(79ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(75ULL, 1ULL, __bm_cov_counters);
     if (((((((int64_t)bm_str_len(_p_s))) == (((int64_t)0LL)))) || (((((int64_t)bm_str_len(_p_s))) > (((int64_t)9LL)))))) {
     return bm_checked_sub_i64((int64_t)(((int64_t)0LL)), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
@@ -21945,7 +22142,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_opts_BM_drv_parse_pos_int(BmStr _p_s) {
 }
 
 static bitmunk_BM_driver_opts_BM_BuildOpts __bm_fn_bitmunk_BM_driver_opts_BM_drv_default_opts(BmStr _p_exe_path) {
-    __bm_cov_hit(80ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(76ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_opts_BM_BuildOpts __bm_st_1 = {0};
     __bm_st_1.cmd = bm_str_lit("build");
     __bm_st_1.exe_path = _p_exe_path;
@@ -21988,7 +22185,7 @@ static bitmunk_BM_driver_opts_BM_BuildOpts __bm_fn_bitmunk_BM_driver_opts_BM_drv
 }
 
 static bitmunk_BM_driver_opts_BM_BuildOpts __bm_fn_bitmunk_BM_driver_opts_BM_drv_parse_args(BmList* _p_args) {
-    __bm_cov_hit(81ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(77ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_exe_path_1 = bm_str_lit("");
     if (((((int64_t)bm_list_len(_p_args))) > (((int64_t)0LL)))) {
     BmStr __bm_idx_2 = ((BmStr){0}); bm_list_get(_p_args, (uint64_t)(((int64_t)0LL)), &__bm_idx_2);
@@ -22266,7 +22463,7 @@ static bitmunk_BM_driver_opts_BM_BuildOpts __bm_fn_bitmunk_BM_driver_opts_BM_drv
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_dirname(BmStr _p_path) {
-    __bm_cov_hit(82ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(78ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_str_len(_p_path))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
     if (!(((__bm_v_i_1) >= (((int64_t)0LL))))) break;
@@ -22282,7 +22479,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_dirname(BmStr _p_path) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_strip_slash(BmStr _p_path) {
-    __bm_cov_hit(83ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(79ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_s_1 = _p_path;
     while (1) {
     if (!(((((((int64_t)bm_str_len(__bm_v_s_1))) > (((int64_t)1LL)))) && (bm_str_ends_with(__bm_v_s_1, bm_str_lit("/")))))) break;
@@ -22292,7 +22489,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_strip_slash(BmStr _p_path) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir(BmStr _p_input_path) {
-    __bm_cov_hit(84ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(80ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_clean_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_strip_slash(_p_input_path);
     if (bm_str_ends_with(__bm_v_clean_1, bm_str_lit(".bm"))) {
     return __bm_fn_bitmunk_BM_driver_opts_BM_drv_dirname(__bm_v_clean_1);
@@ -22301,7 +22498,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir(BmStr _p_inp
 }
 
 static bool __bm_fn_bitmunk_BM_driver_opts_BM_drv_is_home(BmStr _p_dir) {
-    __bm_cov_hit(85ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(81ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_dir, bm_str_lit(""))) {
     return false;
     }
@@ -22312,7 +22509,7 @@ static bool __bm_fn_bitmunk_BM_driver_opts_BM_drv_is_home(BmStr _p_dir) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_walk_home(BmStr _p_start) {
-    __bm_cov_hit(86ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(82ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_cur_1 = _p_start;
     int64_t __bm_v_depth_2 = ((int64_t)0LL);
     while (1) {
@@ -22332,7 +22529,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_walk_home(BmStr _p_start) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_canon(BmStr _p_path) {
-    __bm_cov_hit(87ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(83ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_path, bm_str_lit(""))) {
     return bm_str_lit("");
     }
@@ -22352,7 +22549,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_canon(BmStr _p_path) 
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_find_home(BmStr _p_exe_path) {
-    __bm_cov_hit(88ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(84ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_env_home_1 = bm_str_lit("");
     BmStr __bm_ev_2 = {0};
     bool __bm_ev_2_ok = bm_env_get(bm_str_lit("BITMUNK_HOME"), &__bm_ev_2);
@@ -22422,7 +22619,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_find_home(BmStr _p_exe_path) 
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_find_include_dir(BmStr _p_home) {
-    __bm_cov_hit(89ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(85ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_home, bm_str_lit("."))) {
     if (bm_fs_exists(bm_str_lit("include/bitmunk_core.h"))) {
     return bm_str_lit("include");
@@ -22437,7 +22634,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_find_include_dir(BmStr _p_hom
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_find_lib(BmStr _p_home, BmStr _p_name, bool _p_static_musl) {
-    __bm_cov_hit(90ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(86ULL, 1ULL, __bm_cov_counters);
     if (_p_static_musl) {
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_home);
@@ -22499,7 +22696,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_opts_BM_drv_find_lib(BmStr _p_home, BmStr
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_locals_stmts(BmList* _p_ss, BmList* _p_acc_in) {
-    __bm_cov_hit(91ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(87ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_acc_1 = bm_list_retain(_p_acc_in);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -22563,7 +22760,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_locals_stmts(BmList* _p_s
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_locals_expr(bitmunk_BM_ast_BM_BmExpr _p_e, BmList* _p_acc_in) {
-    __bm_cov_hit(92ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(88ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_acc_1 = bm_list_retain(_p_acc_in);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EClosure)) {
@@ -22671,7 +22868,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_locals_expr(bitmunk_BM_as
 }
 
 static bitmunk_BM_driver_rewrite_BM_RwModInfo __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_build_info(BmStr _p_pkg_root, bitmunk_BM_ast_BM_BmModule _p_m, bool _p_is_root) {
-    __bm_cov_hit(93ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(89ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_decls_3 = __bm_lst_1;
@@ -22745,7 +22942,7 @@ static bitmunk_BM_driver_rewrite_BM_RwModInfo __bm_fn_bitmunk_BM_driver_rewrite_
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_list_src_bm(BmStr _p_src_dir) {
-    __bm_cov_hit(94ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(90ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_files_3 = __bm_lst_1;
@@ -22783,7 +22980,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_list_src_bm(BmStr _p_src_
 }
 
 static bool __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_imp_matches(BmStr _p_imp, bitmunk_BM_driver_rewrite_BM_RwModInfo _p_ent) {
-    __bm_cov_hit(95ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(91ULL, 1ULL, __bm_cov_counters);
     if ((_p_ent.is_root)) {
     BmList* __bm_v_segs_1 = __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_split_dots(_p_imp);
     BmStr __bm_idx_2 = ((BmStr){0}); bm_list_get(__bm_v_segs_1, (uint64_t)(bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(__bm_v_segs_1))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)), &__bm_idx_2);
@@ -22801,7 +22998,7 @@ static bool __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_imp_matches(BmStr _p_imp, bi
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_load_infos(BmStr _p_proj_dir, bitmunk_BM_manifest_BM_AcornManifest _p_man, BmList* _p_lock) {
-    __bm_cov_hit(96ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(92ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_driver_rewrite_BM_RwModInfo __bm_st_2 = {0};
     __bm_st_2.pkg_root = bm_str_lit("");
     __bm_st_2.mod_stem = bm_str_lit("");
@@ -22893,7 +23090,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_load_infos(BmStr _p_proj_
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_build_extern_map(bitmunk_BM_driver_rewrite_BM_RwModInfo _p_cur, BmList* _p_infos) {
-    __bm_cov_hit(97ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(93ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -22967,7 +23164,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_build_extern_map(bitmunk_
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_split_keys(BmList* _p_kvs) {
-    __bm_cov_hit(98ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(94ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -22988,7 +23185,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_split_keys(BmList* _p_kvs
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_split_vals(BmList* _p_kvs) {
-    __bm_cov_hit(99ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(95ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -23009,7 +23206,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_split_vals(BmList* _p_kvs
 }
 
 static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_collect_pub_refs(BmList* _p_infos, BmStr _p_target_stem) {
-    __bm_cov_hit(100ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(96ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_refs_3 = __bm_lst_1;
@@ -23053,7 +23250,7 @@ static BmList* __bm_fn_bitmunk_BM_driver_rewrite_BM_rw_collect_pub_refs(BmList* 
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_rewrite_BM_drv_rewrite(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts) {
-    __bm_cov_hit(101ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(97ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_proj_dir_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir((_p_opts.input_path));
     if ((!(bm_fs_is_dir(bm_str_concat(__bm_v_proj_dir_1, bm_str_lit("/src")))))) {
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
@@ -23176,17 +23373,17 @@ static int64_t __bm_fn_bitmunk_BM_driver_rewrite_BM_drv_rewrite(bitmunk_BM_drive
 }
 
 static bool __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_is_ident_ch(BmStr _p_ch) {
-    __bm_cov_hit(102ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(98ULL, 1ULL, __bm_cov_counters);
     return bm_str_contains(bm_str_lit("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"), _p_ch);
 }
 
 static bool __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_is_ident_start(BmStr _p_ch) {
-    __bm_cov_hit(103ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(99ULL, 1ULL, __bm_cov_counters);
     return bm_str_contains(bm_str_lit("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"), _p_ch);
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_lookup_kv(BmList* _p_keys, BmList* _p_vals, BmStr _p_key) {
-    __bm_cov_hit(104ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(100ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_keys)))))) break;
@@ -23201,12 +23398,12 @@ static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_lookup_kv(BmList* _p_k
 }
 
 static bool __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_is_decl_kw(BmStr _p_tok) {
-    __bm_cov_hit(105ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(101ULL, 1ULL, __bm_cov_counters);
     return ((((((((((((((bm_str_eq(_p_tok, bm_str_lit("fn"))) || (bm_str_eq(_p_tok, bm_str_lit("struct"))))) || (bm_str_eq(_p_tok, bm_str_lit("enum"))))) || (bm_str_eq(_p_tok, bm_str_lit("type"))))) || (bm_str_eq(_p_tok, bm_str_lit("let"))))) || (bm_str_eq(_p_tok, bm_str_lit("var"))))) || (bm_str_eq(_p_tok, bm_str_lit("for"))))) || (bm_str_eq(_p_tok, bm_str_lit("module"))));
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_skip_ws(BmStr _p_s, int64_t _p_idx_in) {
-    __bm_cov_hit(106ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(102ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_idx_1 = _p_idx_in;
     while (1) {
     if (!(((((__bm_v_idx_1) < (((int64_t)bm_str_len(_p_s))))) && (((bm_str_eq(bm_str_slice(_p_s, (uint64_t)(__bm_v_idx_1), (uint64_t)(bm_checked_add_i64((int64_t)(__bm_v_idx_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__))), bm_str_lit(" "))) || (bm_str_eq(bm_str_slice(_p_s, (uint64_t)(__bm_v_idx_1), (uint64_t)(bm_checked_add_i64((int64_t)(__bm_v_idx_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__))), bm_str_lit("\t")))))))) break;
@@ -23216,7 +23413,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_skip_ws(BmStr _p_s, 
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_peek_nonws(BmStr _p_s, int64_t _p_idx_in) {
-    __bm_cov_hit(107ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(103ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_idx_1 = __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_skip_ws(_p_s, _p_idx_in);
     if (((__bm_v_idx_1) >= (((int64_t)bm_str_len(_p_s))))) {
     return bm_str_lit("");
@@ -23225,7 +23422,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_peek_nonws(BmStr _p_s,
 }
 
 static bool __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_is_field_or_param_key(BmStr _p_s, int64_t _p_end_pos, BmStr _p_prev_tok) {
-    __bm_cov_hit(108ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(104ULL, 1ULL, __bm_cov_counters);
     if (__bm_str_neq(__bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_peek_nonws(_p_s, _p_end_pos), bm_str_lit(":"))) {
     return false;
     }
@@ -23238,7 +23435,7 @@ static bool __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_is_field_or_param_key(B
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_line_decl_kind(BmStr _p_trimmed, BmList* _p_pub_fns, BmList* _p_pub_types) {
-    __bm_cov_hit(109ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(105ULL, 1ULL, __bm_cov_counters);
     if (bm_str_starts_with(_p_trimmed, bm_str_lit("pub "))) {
     return bm_str_lit("");
     }
@@ -23284,7 +23481,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_line_decl_kind(BmStr _
 }
 
 static bitmunk_BM_driver_rewrite_scan_BM_RwTextRes __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_strip_imports_and_fix_header(BmStr _p_src, BmStr _p_stem, BmList* _p_pub_fns, BmList* _p_pub_types) {
-    __bm_cov_hit(110ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(106ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_out_1 = bm_strbuf_new();
     int64_t __bm_v_removed_2 = ((int64_t)0LL);
     int64_t __bm_v_pubs_3 = ((int64_t)0LL);
@@ -23380,7 +23577,7 @@ static bitmunk_BM_driver_rewrite_scan_BM_RwTextRes __bm_fn_bitmunk_BM_driver_rew
 }
 
 static int64_t __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_brace_delta(BmStr _p_line, int64_t _p_depth_in) {
-    __bm_cov_hit(111ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(107ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_d_1 = _p_depth_in;
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     bool __bm_v_in_str_3 = false;
@@ -23414,7 +23611,7 @@ static int64_t __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_brace_delta(BmStr _p
 }
 
 static bitmunk_BM_driver_rewrite_scan_BM_RwTextRes __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_promote_struct_fields_line(BmStr _p_line, int64_t _p_depth_before) {
-    __bm_cov_hit(112ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(108ULL, 1ULL, __bm_cov_counters);
     if (((((_p_depth_before) == (((int64_t)0LL)))) && ((!(bm_str_contains(_p_line, bm_str_lit("{"))))))) {
     bitmunk_BM_driver_rewrite_scan_BM_RwTextRes __bm_st_1 = {0};
     __bm_st_1.text = _p_line;
@@ -23506,7 +23703,7 @@ static bitmunk_BM_driver_rewrite_scan_BM_RwTextRes __bm_fn_bitmunk_BM_driver_rew
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_rewrite_mod_line(BmStr _p_line, BmStr _p_stem) {
-    __bm_cov_hit(113ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(109ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_trimmed_1 = bm_str_trim(_p_line);
     if ((!(bm_str_starts_with(__bm_v_trimmed_1, bm_str_lit("module "))))) {
     return _p_line;
@@ -23543,7 +23740,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_rewrite_mod_line(BmStr
 }
 
 static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_should_qual(BmStr _p_src, int64_t _p_start, int64_t _p_end, BmStr _p_prev_tok, BmStr _p_prev_ch, BmList* _p_keys, BmList* _p_vals, BmList* _p_locals) {
-    __bm_cov_hit(114ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(110ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_tok_1 = bm_str_slice(_p_src, (uint64_t)(_p_start), (uint64_t)(_p_end));
     if (((((bm_str_eq(_p_prev_ch, bm_str_lit("."))) || (__bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_is_decl_kw(_p_prev_tok)))) || (__bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_is_field_or_param_key(_p_src, _p_end, _p_prev_tok)))) {
     return bm_str_lit("");
@@ -23561,7 +23758,7 @@ static BmStr __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_should_qual(BmStr _p_s
 }
 
 static bitmunk_BM_driver_rewrite_scan_BM_RwTextRes __bm_fn_bitmunk_BM_driver_rewrite_scan_BM_rw_qualify_tokens(BmStr _p_src, BmList* _p_keys, BmList* _p_vals, BmList* _p_locals) {
-    __bm_cov_hit(115ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(111ULL, 1ULL, __bm_cov_counters);
     BmByteBuf* __bm_v_out_1 = bm_bytebuf_new();
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     int64_t __bm_v_n_3 = ((int64_t)bm_str_len(_p_src));
@@ -23720,8 +23917,433 @@ static bitmunk_BM_driver_rewrite_scan_BM_RwTextRes __bm_fn_bitmunk_BM_driver_rew
     return __bm_st_39;
 }
 
-static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_cov(BmStrBuf* _p_sb, int64_t _p_fn_idx, int64_t _p_total_sites) {
+static bool __bm_fn_bitmunk_BM_driver_verify_BM_dv_is_external_source(bitmunk_BM_manifest_BM_AcornDep _p_dep, BmList* _p_lock) {
+    __bm_cov_hit(112ULL, 1ULL, __bm_cov_counters);
+    if (bm_str_eq((_p_dep.path), bm_str_lit(""))) {
+    return true;
+    }
+    int64_t __bm_v_lidx_1 = __bm_fn_bitmunk_BM_driver_load_BM_drv_find_lock_idx(_p_lock, __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(_p_dep));
+    if (((__bm_v_lidx_1) < (((int64_t)1LL)))) {
+    return false;
+    }
+    bitmunk_BM_manifest_BM_AcornLockEntry __bm_idx_2 = ((bitmunk_BM_manifest_BM_AcornLockEntry){0}); bm_list_get(_p_lock, (uint64_t)(__bm_v_lidx_1), &__bm_idx_2);
+    BmStr __bm_v_src_3 = (__bm_idx_2.source);
+    return ((((bm_str_starts_with(__bm_v_src_3, bm_str_lit("store:"))) || (bm_str_starts_with(__bm_v_src_3, bm_str_lit("registry:"))))) || (bm_str_starts_with(__bm_v_src_3, bm_str_lit("http"))));
+}
+
+static BmList* __bm_fn_bitmunk_BM_driver_verify_BM_dv_verify_lock_diags(BmStr _p_proj_dir, bitmunk_BM_manifest_BM_AcornManifest _p_m) {
+    __bm_cov_hit(113ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_sema_BM_Diag));
+    bitmunk_BM_sema_BM_Diag __bm_el_2 = __bm_fn_bitmunk_BM_sema_BM_sema_seed_diag(); bm_list_push(&__bm_lst_1, &__bm_el_2);
+    BmList* __bm_v_diags_3 = __bm_lst_1;
+    BmStr __bm_v_lock_path_4 = bm_str_concat(_p_proj_dir, bm_str_lit("/acorn.lock.json"));
+    if ((!((_p_m.found)))) {
+    uint8_t __bm_scat_5_sbuf[256]; BmStrBuf __bm_scat_5_sbv = { __bm_scat_5_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_5_sb = &__bm_scat_5_sbv;
+    bm_strbuf_push_str(__bm_scat_5_sb, bm_str_lit("no acorn.bm found in `"));
+    bm_strbuf_push_str(__bm_scat_5_sb, _p_proj_dir);
+    bm_strbuf_push_str(__bm_scat_5_sb, bm_str_lit("`"));
+    BmStr __bm_scat_5 = bm_strbuf_finish(__bm_scat_5_sb); bm_strbuf_drop_stack(__bm_scat_5_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_6 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_MANIFEST_ERROR"), __bm_scat_5, bm_str_concat(_p_proj_dir, bm_str_lit("/acorn.bm")), ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_6);
+    return __bm_v_diags_3;
+    }
+    if (((((((int64_t)bm_list_len((_p_m.deps)))) <= (((int64_t)1LL)))) && (((((int64_t)bm_list_len((_p_m.grants)))) <= (((int64_t)1LL)))))) {
+    return __bm_v_diags_3;
+    }
+    if ((!(bm_fs_exists(__bm_v_lock_path_4)))) {
+    uint8_t __bm_scat_7_sbuf[256]; BmStrBuf __bm_scat_7_sbv = { __bm_scat_7_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_7_sb = &__bm_scat_7_sbv;
+    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("missing acorn.lock.json for package `"));
+    bm_strbuf_push_str(__bm_scat_7_sb, (_p_m.name));
+    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("`"));
+    BmStr __bm_scat_7 = bm_strbuf_finish(__bm_scat_7_sb); bm_strbuf_drop_stack(__bm_scat_7_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_8 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_7, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_8);
+    return __bm_v_diags_3;
+    }
+    BmStr __bm_v_lock_raw_9 = bm_str_lit("");
+    BmStr __bm_fs_s_10={0}; BmStr __bm_fs_e_11={0};
+    bool __bm_fs_s_10_ok = bm_fs_read_to_str(__bm_v_lock_path_4, &__bm_fs_s_10, &__bm_fs_e_11);
+    BmResult_Result_Str_Str __bm_scr_12 = (__bm_fs_s_10_ok ? __bm_ok_Result_Str_Str(__bm_fs_s_10) : __bm_err_Result_Str_Str(__bm_fs_e_11));
+    if (__bm_scr_12.is_ok) {
+    BmStr _b_s_12 = __bm_scr_12.data.ok;
+    __bm_v_lock_raw_9 = _b_s_12;
+    }
+    else if (!__bm_scr_12.is_ok) {
+    BmStr _b_e_12 = __bm_scr_12.data.err;
+    int64_t __bm_v__d_13 = ((int64_t)bm_str_len(_b_e_12));
+    }
+    BmList* __bm_v_lock_15 = __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_lock_json(__bm_v_lock_raw_9);
+    BmList* __bm_v_lock_grants_16 = __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_lock_grants(__bm_v_lock_raw_9);
+    if ((!(__bm_fn_bitmunk_BM_manifest_grant_BM_grant_lists_eq((_p_m.grants), __bm_v_lock_grants_16)))) {
+    bitmunk_BM_sema_BM_Diag __bm_lp_17 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), bm_str_lit("grants mismatch between acorn.bm and acorn.lock.json; run `acorn lock`"), __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_17);
+    }
+    int64_t __bm_v_i_18 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_18) < (((int64_t)bm_list_len((_p_m.deps))))))) break;
+    uint64_t __bm_jmk_19 = bm_json_scope_mark();
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_20 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_i_18), &__bm_idx_20);
+    bitmunk_BM_manifest_BM_AcornDep __bm_v_d_21 = __bm_idx_20;
+    BmStr __bm_v_dk_22 = __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_v_d_21);
+    int64_t __bm_v_lidx_23 = __bm_fn_bitmunk_BM_driver_load_BM_drv_find_lock_idx(__bm_v_lock_15, __bm_v_dk_22);
+    if (((__bm_v_lidx_23) < (((int64_t)1LL)))) {
+    uint8_t __bm_scat_24_sbuf[256]; BmStrBuf __bm_scat_24_sbv = { __bm_scat_24_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_24_sb = &__bm_scat_24_sbv;
+    bm_strbuf_push_str(__bm_scat_24_sb, bm_str_lit("dependency `"));
+    bm_strbuf_push_str(__bm_scat_24_sb, __bm_v_dk_22);
+    bm_strbuf_push_str(__bm_scat_24_sb, bm_str_lit("` declared in acorn.bm is missing from acorn.lock.json"));
+    BmStr __bm_scat_24 = bm_strbuf_finish(__bm_scat_24_sb); bm_strbuf_drop_stack(__bm_scat_24_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_25 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_24, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_25);
+    } else {
+    bitmunk_BM_manifest_BM_AcornLockEntry __bm_idx_26 = ((bitmunk_BM_manifest_BM_AcornLockEntry){0}); bm_list_get(__bm_v_lock_15, (uint64_t)(__bm_v_lidx_23), &__bm_idx_26);
+    bitmunk_BM_manifest_BM_AcornLockEntry __bm_v_entry_27 = __bm_idx_26;
+    if ((!(__bm_fn_bitmunk_BM_manifest_grant_BM_grant_str_lists_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_d_21.allow_uses)), __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_entry_27.allow_uses)))))) {
+    uint8_t __bm_scat_28_sbuf[256]; BmStrBuf __bm_scat_28_sbv = { __bm_scat_28_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_28_sb = &__bm_scat_28_sbv;
+    bm_strbuf_push_str(__bm_scat_28_sb, bm_str_lit("dependency `"));
+    bm_strbuf_push_str(__bm_scat_28_sb, __bm_v_dk_22);
+    bm_strbuf_push_str(__bm_scat_28_sb, bm_str_lit("` allow_uses mismatch between acorn.bm and acorn.lock.json"));
+    BmStr __bm_scat_28 = bm_strbuf_finish(__bm_scat_28_sb); bm_strbuf_drop_stack(__bm_scat_28_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_29 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_28, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_29);
+    }
+    if ((!(((__bm_v_d_21.allow_ffi)) == ((__bm_v_entry_27.allow_ffi))))) {
+    uint8_t __bm_scat_30_sbuf[256]; BmStrBuf __bm_scat_30_sbv = { __bm_scat_30_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_30_sb = &__bm_scat_30_sbv;
+    bm_strbuf_push_str(__bm_scat_30_sb, bm_str_lit("dependency `"));
+    bm_strbuf_push_str(__bm_scat_30_sb, __bm_v_dk_22);
+    bm_strbuf_push_str(__bm_scat_30_sb, bm_str_lit("` allow_ffi mismatch between acorn.bm and acorn.lock.json"));
+    BmStr __bm_scat_30 = bm_strbuf_finish(__bm_scat_30_sb); bm_strbuf_drop_stack(__bm_scat_30_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_31 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_30, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_31);
+    }
+    BmStr __bm_v_resolved_32 = __bm_fn_bitmunk_BM_driver_load_BM_drv_resolve_dep_root(_p_proj_dir, __bm_v_d_21, __bm_v_lock_15);
+    if (((bm_str_eq(__bm_v_resolved_32, bm_str_lit(""))) || ((!(bm_fs_is_dir(__bm_v_resolved_32)))))) {
+    uint8_t __bm_scat_33_sbuf[256]; BmStrBuf __bm_scat_33_sbv = { __bm_scat_33_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_33_sb = &__bm_scat_33_sbv;
+    bm_strbuf_push_str(__bm_scat_33_sb, bm_str_lit("dependency `"));
+    bm_strbuf_push_str(__bm_scat_33_sb, __bm_v_dk_22);
+    bm_strbuf_push_str(__bm_scat_33_sb, bm_str_lit("` directory `"));
+    bm_strbuf_push_str(__bm_scat_33_sb, __bm_v_resolved_32);
+    bm_strbuf_push_str(__bm_scat_33_sb, bm_str_lit("` is missing (run `acorn install`)"));
+    BmStr __bm_scat_33 = bm_strbuf_finish(__bm_scat_33_sb); bm_strbuf_drop_stack(__bm_scat_33_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_34 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_33, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_34);
+    } else {
+    if (__bm_str_neq(__bm_fn_bitmunk_BM_manifest_BM_manifest_dir_merkle_sha256(__bm_v_resolved_32), (__bm_v_entry_27.merkle_sha256))) {
+    uint8_t __bm_scat_35_sbuf[256]; BmStrBuf __bm_scat_35_sbv = { __bm_scat_35_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_35_sb = &__bm_scat_35_sbv;
+    bm_strbuf_push_str(__bm_scat_35_sb, bm_str_lit("dependency `"));
+    bm_strbuf_push_str(__bm_scat_35_sb, __bm_v_dk_22);
+    bm_strbuf_push_str(__bm_scat_35_sb, bm_str_lit("` Merkle hash mismatch for `"));
+    bm_strbuf_push_str(__bm_scat_35_sb, __bm_v_resolved_32);
+    bm_strbuf_push_str(__bm_scat_35_sb, bm_str_lit("`"));
+    BmStr __bm_scat_35 = bm_strbuf_finish(__bm_scat_35_sb); bm_strbuf_drop_stack(__bm_scat_35_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_36 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_LOCKFILE_MISMATCH"), __bm_scat_35, __bm_v_lock_path_4, ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_3), &__bm_lp_36);
+    }
+    }
+    }
+    __bm_v_i_18 = bm_checked_add_i64((int64_t)(__bm_v_i_18), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    bm_json_scope_release(__bm_jmk_19);
+    }
+    return __bm_v_diags_3;
+}
+
+static bool __bm_fn_bitmunk_BM_driver_verify_BM_dv_ancestors_allow(BmList* _p_anc_dirs, BmList* _p_via_hops, BmStr _p_cap, bool _p_is_ffi) {
+    __bm_cov_hit(114ULL, 1ULL, __bm_cov_counters);
+    int64_t __bm_v_j_1 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_j_1) < (((int64_t)bm_list_len(_p_anc_dirs)))))) break;
+    uint64_t __bm_jmk_2 = bm_json_scope_mark();
+    BmStr __bm_idx_3 = ((BmStr){0}); bm_list_get(_p_anc_dirs, (uint64_t)(__bm_v_j_1), &__bm_idx_3);
+    bitmunk_BM_manifest_BM_AcornManifest __bm_v_pm_4 = __bm_fn_bitmunk_BM_manifest_BM_manifest_load(__bm_idx_3);
+    BmStr __bm_idx_5 = ((BmStr){0}); bm_list_get(_p_anc_dirs, (uint64_t)(__bm_v_j_1), &__bm_idx_5);
+    BmList* __bm_v_pl_6 = __bm_fn_bitmunk_BM_driver_load_BM_drv_read_lock(__bm_idx_5);
+    if ((!((__bm_v_pm_4.found)))) {
+    bool __bm_ret_7 = false;
+    bm_json_scope_release(__bm_jmk_2);
+    return __bm_ret_7;
+    }
+    int64_t __bm_v_rem_8 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_anc_dirs))), (int64_t)(__bm_v_j_1), __FILE__, __LINE__);
+    if (((__bm_v_rem_8) == (((int64_t)1LL)))) {
+    BmStr __bm_idx_9 = ((BmStr){0}); bm_list_get(_p_via_hops, (uint64_t)(bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_via_hops))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)), &__bm_idx_9);
+    BmStr __bm_v_child_10 = __bm_idx_9;
+    bitmunk_BM_manifest_BM_AcornDep __bm_v_dep_11 = __bm_fn_bitmunk_BM_driver_load_BM_drv_find_dep(__bm_v_pm_4, __bm_v_child_10);
+    if (bm_str_eq((__bm_v_dep_11.name), bm_str_lit(""))) {
+    bool __bm_ret_12 = false;
+    bm_json_scope_release(__bm_jmk_2);
+    return __bm_ret_12;
+    }
+    if (_p_is_ffi) {
+    if (((__bm_fn_bitmunk_BM_driver_verify_BM_dv_is_external_source(__bm_v_dep_11, __bm_v_pl_6)) || ((!((__bm_v_dep_11.allow_ffi)))))) {
+    bool __bm_ret_13 = false;
+    bm_json_scope_release(__bm_jmk_2);
+    return __bm_ret_13;
+    }
+    } else {
+    if ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((__bm_v_dep_11.allow_uses), _p_cap)))) {
+    bool __bm_ret_14 = false;
+    bm_json_scope_release(__bm_jmk_2);
+    return __bm_ret_14;
+    }
+    }
+    } else {
+    BmList* __bm_lst_15 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_16 = bm_str_lit(""); bm_list_push(&__bm_lst_15, &__bm_el_16);
+    BmList* __bm_v_tail_hops_17 = __bm_lst_15;
+    int64_t __bm_v_tk_18 = bm_checked_add_i64((int64_t)(__bm_v_j_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    while (1) {
+    if (!(((__bm_v_tk_18) < (((int64_t)bm_list_len(_p_via_hops)))))) break;
+    BmStr __bm_idx_19 = ((BmStr){0}); bm_list_get(_p_via_hops, (uint64_t)(__bm_v_tk_18), &__bm_idx_19);
+    BmStr __bm_lp_20 = __bm_idx_19; bm_list_push(&(__bm_v_tail_hops_17), &__bm_lp_20);
+    __bm_v_tk_18 = bm_checked_add_i64((int64_t)(__bm_v_tk_18), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    BmStr __bm_v_tail_key_21 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_via_key(__bm_v_tail_hops_17);
+    if (_p_is_ffi) {
+    if ((!(__bm_fn_bitmunk_BM_manifest_grant_BM_grant_allows_ffi((__bm_v_pm_4.grants), __bm_v_tail_key_21)))) {
+    bool __bm_ret_22 = false;
+    bm_json_scope_release(__bm_jmk_2);
+    return __bm_ret_22;
+    }
+    } else {
+    if ((!(__bm_fn_bitmunk_BM_manifest_grant_BM_grant_allows_cap((__bm_v_pm_4.grants), __bm_v_tail_key_21, _p_cap)))) {
+    bool __bm_ret_23 = false;
+    bm_json_scope_release(__bm_jmk_2);
+    return __bm_ret_23;
+    }
+    }
+    }
+    __bm_v_j_1 = bm_checked_add_i64((int64_t)(__bm_v_j_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    bm_json_scope_release(__bm_jmk_2);
+    }
+    return true;
+}
+
+static BmList* __bm_fn_bitmunk_BM_driver_verify_BM_dv_audit_dag(bitmunk_BM_manifest_BM_AcornManifest _p_root_man, BmStr _p_cur_dir, bitmunk_BM_manifest_BM_AcornManifest _p_cur_man, BmList* _p_cur_lock, BmList* _p_via_hops, BmList* _p_anc_dirs, bool _p_ext_in_path, BmList* _p_diags_in) {
+    __bm_cov_hit(115ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_v_diags_1 = bm_list_retain(_p_diags_in);
+    int64_t __bm_v_di_2 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_di_2) < (((int64_t)bm_list_len((_p_cur_man.deps))))))) break;
+    uint64_t __bm_jmk_3 = bm_json_scope_mark();
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_4 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_cur_man.deps), (uint64_t)(__bm_v_di_2), &__bm_idx_4);
+    bitmunk_BM_manifest_BM_AcornDep __bm_v_dep_5 = __bm_idx_4;
+    BmStr __bm_v_dk_6 = __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_v_dep_5);
+    BmList* __bm_v_next_hops_7 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_copy_str_list(_p_via_hops);
+    BmStr __bm_lp_8 = __bm_v_dk_6; bm_list_push(&(__bm_v_next_hops_7), &__bm_lp_8);
+    BmStr __bm_v_via_key_9 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_via_key(__bm_v_next_hops_7);
+    bool __bm_v_dep_ext_10 = ((_p_ext_in_path) || (__bm_fn_bitmunk_BM_driver_verify_BM_dv_is_external_source(__bm_v_dep_5, _p_cur_lock)));
+    BmStr __bm_v_dep_dir_11 = __bm_fn_bitmunk_BM_driver_load_BM_drv_resolve_dep_root(_p_cur_dir, __bm_v_dep_5, _p_cur_lock);
+    if (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((__bm_v_dep_5.allow_uses), bm_str_lit("ffi"))) {
+    uint8_t __bm_scat_12_sbuf[256]; BmStrBuf __bm_scat_12_sbv = { __bm_scat_12_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_12_sb = &__bm_scat_12_sbv;
+    bm_strbuf_push_str(__bm_scat_12_sb, bm_str_lit("dependency `"));
+    bm_strbuf_push_str(__bm_scat_12_sb, __bm_v_via_key_9);
+    bm_strbuf_push_str(__bm_scat_12_sb, bm_str_lit("` must use `allow_ffi: true` instead of `\"ffi\"` in `allow_uses`"));
+    BmStr __bm_scat_12 = bm_strbuf_finish(__bm_scat_12_sb); bm_strbuf_drop_stack(__bm_scat_12_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_13 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_FFI_FORBIDDEN_IN_DEP"), __bm_scat_12, bm_str_concat(_p_cur_dir, bm_str_lit("/acorn.bm")), ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_1), &__bm_lp_13);
+    }
+    if (((__bm_str_neq(__bm_v_dep_dir_11, bm_str_lit(""))) && (bm_fs_is_dir(__bm_v_dep_dir_11)))) {
+    bitmunk_BM_driver_opts_BM_LoadRes __bm_v_dload_14 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project(__bm_v_dep_dir_11);
+    if ((__bm_v_dload_14.ok)) {
+    int64_t __bm_v_mi_15 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_mi_15) < (((int64_t)bm_list_len((__bm_v_dload_14.root_mods))))))) break;
+    bitmunk_BM_ast_BM_BmModule __bm_idx_16 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get((__bm_v_dload_14.root_mods), (uint64_t)(__bm_v_mi_15), &__bm_idx_16);
+    bitmunk_BM_ast_BM_BmModule __bm_v_dm_17 = __bm_idx_16;
+    int64_t __bm_v_ci_18 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_ci_18) < (((int64_t)bm_list_len((__bm_v_dm_17.uses_caps))))))) break;
+    BmStr __bm_idx_19 = ((BmStr){0}); bm_list_get((__bm_v_dm_17.uses_caps), (uint64_t)(__bm_v_ci_18), &__bm_idx_19);
+    BmStr __bm_v_cap_20 = __bm_idx_19;
+    if (__bm_str_neq(__bm_v_cap_20, bm_str_lit(""))) {
+    bool __bm_v_is_trans_21 = ((((int64_t)bm_list_len(__bm_v_next_hops_7))) > (((int64_t)2LL)));
+    if (bm_str_eq(__bm_v_cap_20, bm_str_lit("ffi"))) {
+    bool __bm_ifres_24 = false;
+    if (__bm_v_is_trans_21) {
+    bool __bm_bval_22 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_allows_ffi((_p_root_man.grants), __bm_v_via_key_9);
+    __bm_ifres_24 = __bm_bval_22;
+    } else {
+    bool __bm_bval_23 = (__bm_v_dep_5.allow_ffi);
+    __bm_ifres_24 = __bm_bval_23;
+    }
+    bool __bm_v_root_ok_25 = __bm_ifres_24;
+    bool __bm_ifres_28 = false;
+    if (__bm_v_is_trans_21) {
+    bool __bm_bval_26 = __bm_fn_bitmunk_BM_driver_verify_BM_dv_ancestors_allow(_p_anc_dirs, __bm_v_next_hops_7, __bm_v_cap_20, true);
+    __bm_ifres_28 = __bm_bval_26;
+    } else {
+    bool __bm_bval_27 = true;
+    __bm_ifres_28 = __bm_bval_27;
+    }
+    bool __bm_v_anc_ok_29 = __bm_ifres_28;
+    if (((((__bm_v_dep_ext_10) || ((!(__bm_v_root_ok_25))))) || ((!(__bm_v_anc_ok_29))))) {
+    uint8_t __bm_scat_30_sbuf[256]; BmStrBuf __bm_scat_30_sbv = { __bm_scat_30_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_30_sb = &__bm_scat_30_sbv;
+    bm_strbuf_push_str(__bm_scat_30_sb, bm_str_lit("dependency `"));
+    bm_strbuf_push_str(__bm_scat_30_sb, __bm_v_via_key_9);
+    bm_strbuf_push_str(__bm_scat_30_sb, bm_str_lit("` module `"));
+    bm_strbuf_push_str(__bm_scat_30_sb, (__bm_v_dm_17.name));
+    bm_strbuf_push_str(__bm_scat_30_sb, bm_str_lit("` uses forbidden `ffi`"));
+    BmStr __bm_scat_30 = bm_strbuf_finish(__bm_scat_30_sb); bm_strbuf_drop_stack(__bm_scat_30_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_31 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_FFI_FORBIDDEN_IN_DEP"), __bm_scat_30, (__bm_v_dm_17.file), ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_1), &__bm_lp_31);
+    }
+    } else {
+    if (__bm_v_is_trans_21) {
+    bool __bm_v_root_ok_32 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_allows_cap((_p_root_man.grants), __bm_v_via_key_9, __bm_v_cap_20);
+    bool __bm_v_anc_ok_33 = __bm_fn_bitmunk_BM_driver_verify_BM_dv_ancestors_allow(_p_anc_dirs, __bm_v_next_hops_7, __bm_v_cap_20, false);
+    if ((((!(__bm_v_root_ok_32))) || ((!(__bm_v_anc_ok_33))))) {
+    BmStr __bm_ifres_38 = ((BmStr){0});
+    if ((!(__bm_v_root_ok_32))) {
+    uint8_t __bm_scat_34_sbuf[256]; BmStrBuf __bm_scat_34_sbv = { __bm_scat_34_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_34_sb = &__bm_scat_34_sbv;
+    bm_strbuf_push_str(__bm_scat_34_sb, bm_str_lit("add "));
+    bm_strbuf_push_str(__bm_scat_34_sb, __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_fix_snippet(__bm_v_via_key_9, __bm_v_cap_20));
+    bm_strbuf_push_str(__bm_scat_34_sb, bm_str_lit(" to root acorn.bm"));
+    BmStr __bm_scat_34 = bm_strbuf_finish(__bm_scat_34_sb); bm_strbuf_drop_stack(__bm_scat_34_sb);
+    BmStr __bm_bval_35 = __bm_scat_34;
+    __bm_ifres_38 = __bm_bval_35;
+    } else {
+    uint8_t __bm_scat_36_sbuf[256]; BmStrBuf __bm_scat_36_sbv = { __bm_scat_36_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_36_sb = &__bm_scat_36_sbv;
+    bm_strbuf_push_str(__bm_scat_36_sb, bm_str_lit("intermediate dependency must authorize `"));
+    bm_strbuf_push_str(__bm_scat_36_sb, __bm_v_cap_20);
+    bm_strbuf_push_str(__bm_scat_36_sb, bm_str_lit("` for `"));
+    bm_strbuf_push_str(__bm_scat_36_sb, __bm_v_dk_6);
+    bm_strbuf_push_str(__bm_scat_36_sb, bm_str_lit("`"));
+    BmStr __bm_scat_36 = bm_strbuf_finish(__bm_scat_36_sb); bm_strbuf_drop_stack(__bm_scat_36_sb);
+    BmStr __bm_bval_37 = __bm_scat_36;
+    __bm_ifres_38 = __bm_bval_37;
+    }
+    BmStr __bm_v_why_39 = __bm_ifres_38;
+    uint8_t __bm_scat_40_sbuf[256]; BmStrBuf __bm_scat_40_sbv = { __bm_scat_40_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_40_sb = &__bm_scat_40_sbv;
+    bm_strbuf_push_str(__bm_scat_40_sb, bm_str_lit("transitive dependency `"));
+    bm_strbuf_push_str(__bm_scat_40_sb, __bm_v_via_key_9);
+    bm_strbuf_push_str(__bm_scat_40_sb, bm_str_lit("` uses disallowed cap `"));
+    bm_strbuf_push_str(__bm_scat_40_sb, __bm_v_cap_20);
+    bm_strbuf_push_str(__bm_scat_40_sb, bm_str_lit("`; "));
+    bm_strbuf_push_str(__bm_scat_40_sb, __bm_v_why_39);
+    BmStr __bm_scat_40 = bm_strbuf_finish(__bm_scat_40_sb); bm_strbuf_drop_stack(__bm_scat_40_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_41 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_DEP_CAPABILITY_VIOLATION"), __bm_scat_40, (__bm_v_dm_17.file), ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_1), &__bm_lp_41);
+    }
+    } else {
+    if ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((__bm_v_dep_5.allow_uses), __bm_v_cap_20)))) {
+    uint8_t __bm_scat_42_sbuf[256]; BmStrBuf __bm_scat_42_sbv = { __bm_scat_42_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_42_sb = &__bm_scat_42_sbv;
+    bm_strbuf_push_str(__bm_scat_42_sb, bm_str_lit("dependency `"));
+    bm_strbuf_push_str(__bm_scat_42_sb, __bm_v_dk_6);
+    bm_strbuf_push_str(__bm_scat_42_sb, bm_str_lit("` module `"));
+    bm_strbuf_push_str(__bm_scat_42_sb, (__bm_v_dm_17.name));
+    bm_strbuf_push_str(__bm_scat_42_sb, bm_str_lit("` uses disallowed capability `"));
+    bm_strbuf_push_str(__bm_scat_42_sb, __bm_v_cap_20);
+    bm_strbuf_push_str(__bm_scat_42_sb, bm_str_lit("`"));
+    BmStr __bm_scat_42 = bm_strbuf_finish(__bm_scat_42_sb); bm_strbuf_drop_stack(__bm_scat_42_sb);
+    bitmunk_BM_sema_BM_Diag __bm_lp_43 = __bm_fn_bitmunk_BM_sema_BM_sema_err(bm_str_lit("E_DEP_CAPABILITY_VIOLATION"), __bm_scat_42, (__bm_v_dm_17.file), ((int64_t)1LL), ((int64_t)1LL)); bm_list_push(&(__bm_v_diags_1), &__bm_lp_43);
+    }
+    }
+    }
+    }
+    __bm_v_ci_18 = bm_checked_add_i64((int64_t)(__bm_v_ci_18), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    __bm_v_mi_15 = bm_checked_add_i64((int64_t)(__bm_v_mi_15), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    }
+    bitmunk_BM_manifest_BM_AcornManifest __bm_v_dman_44 = __bm_fn_bitmunk_BM_manifest_BM_manifest_load(__bm_v_dep_dir_11);
+    if ((((((__bm_v_dman_44.found)) && (((((int64_t)bm_list_len((__bm_v_dman_44.deps)))) > (((int64_t)1LL)))))) && (((((int64_t)bm_list_len(__bm_v_next_hops_7))) < (((int64_t)9LL)))))) {
+    BmList* __bm_v_next_anc_45 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_copy_str_list(_p_anc_dirs);
+    BmStr __bm_lp_46 = __bm_v_dep_dir_11; bm_list_push(&(__bm_v_next_anc_45), &__bm_lp_46);
+    __bm_v_diags_1 = __bm_fn_bitmunk_BM_driver_verify_BM_dv_audit_dag(_p_root_man, __bm_v_dep_dir_11, __bm_v_dman_44, __bm_fn_bitmunk_BM_driver_load_BM_drv_read_lock(__bm_v_dep_dir_11), __bm_v_next_hops_7, __bm_v_next_anc_45, __bm_v_dep_ext_10, __bm_v_diags_1);
+    }
+    }
+    __bm_v_di_2 = bm_checked_add_i64((int64_t)(__bm_v_di_2), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    bm_json_scope_release(__bm_jmk_3);
+    }
+    return __bm_v_diags_1;
+}
+
+static BmList* __bm_fn_bitmunk_BM_driver_verify_BM_drv_verify_diags(BmStr _p_input_path) {
     __bm_cov_hit(116ULL, 1ULL, __bm_cov_counters);
+    BmStr __bm_v_proj_dir_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir(_p_input_path);
+    bitmunk_BM_manifest_BM_AcornManifest __bm_v_m_2 = __bm_fn_bitmunk_BM_manifest_BM_manifest_load(__bm_v_proj_dir_1);
+    BmList* __bm_v_diags_3 = __bm_fn_bitmunk_BM_driver_verify_BM_dv_verify_lock_diags(__bm_v_proj_dir_1, __bm_v_m_2);
+    if (((((int64_t)bm_list_len((__bm_v_m_2.deps)))) <= (((int64_t)1LL)))) {
+    return __bm_v_diags_3;
+    }
+    BmList* __bm_v_lock_4 = __bm_fn_bitmunk_BM_driver_load_BM_drv_read_lock(__bm_v_proj_dir_1);
+    bitmunk_BM_driver_opts_BM_LoadRes __bm_v_loaded_5 = __bm_fn_bitmunk_BM_driver_load_BM_drv_load_project(__bm_v_proj_dir_1);
+    if ((__bm_v_loaded_5.ok)) {
+    bitmunk_BM_sema_BM_SemaProjRes __bm_v_sr_6 = __bm_fn_bitmunk_BM_sema_BM_sema_check_project_full((__bm_v_loaded_5.proj_dir), (__bm_v_loaded_5.root_mods), (__bm_v_loaded_5.dep_mods), (__bm_v_loaded_5.dep_names), (__bm_v_loaded_5.dep_via_chains), (__bm_v_loaded_5.manifest), true, (__bm_v_loaded_5.is_lib), false);
+    int64_t __bm_v_j_7 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_j_7) < (((int64_t)bm_list_len((__bm_v_sr_6.diags))))))) break;
+    bitmunk_BM_sema_BM_Diag __bm_idx_8 = ((bitmunk_BM_sema_BM_Diag){0}); bm_list_get((__bm_v_sr_6.diags), (uint64_t)(__bm_v_j_7), &__bm_idx_8);
+    BmStr __bm_v_code_9 = (__bm_idx_8.code);
+    if (((bm_str_eq(__bm_v_code_9, bm_str_lit("E_DEP_CAPABILITY_VIOLATION"))) || (bm_str_eq(__bm_v_code_9, bm_str_lit("E_FFI_FORBIDDEN_IN_DEP"))))) {
+    bitmunk_BM_sema_BM_Diag __bm_idx_10 = ((bitmunk_BM_sema_BM_Diag){0}); bm_list_get((__bm_v_sr_6.diags), (uint64_t)(__bm_v_j_7), &__bm_idx_10);
+    bitmunk_BM_sema_BM_Diag __bm_lp_11 = __bm_idx_10; bm_list_push(&(__bm_v_diags_3), &__bm_lp_11);
+    }
+    __bm_v_j_7 = bm_checked_add_i64((int64_t)(__bm_v_j_7), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    }
+    BmList* __bm_lst_12 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_13 = bm_str_lit(""); bm_list_push(&__bm_lst_12, &__bm_el_13);
+    BmList* __bm_lst_14 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_15 = bm_str_lit(""); bm_list_push(&__bm_lst_14, &__bm_el_15);
+    return __bm_fn_bitmunk_BM_driver_verify_BM_dv_audit_dag(__bm_v_m_2, __bm_v_proj_dir_1, __bm_v_m_2, __bm_v_lock_4, __bm_lst_12, __bm_lst_14, false, __bm_v_diags_3);
+}
+
+static int64_t __bm_fn_bitmunk_BM_driver_verify_BM_drv_cmd_verify(BmStr _p_input_path, bool _p_json) {
+    __bm_cov_hit(117ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_v_diags_1 = __bm_fn_bitmunk_BM_driver_verify_BM_drv_verify_diags(_p_input_path);
+    if (((((int64_t)bm_list_len(__bm_v_diags_1))) > (((int64_t)1LL)))) {
+    (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags(__bm_v_diags_1, _p_json));
+    return ((int64_t)1LL);
+    }
+    if (_p_json) {
+    uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
+    bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("{\"ok\":true,\"path\":\""));
+    bm_strbuf_push_str(__bm_scat_2_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(__bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir(_p_input_path)));
+    bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("\",\"diagnostics\":[]}"));
+    BmStr __bm_scat_2 = bm_strbuf_finish(__bm_scat_2_sb); bm_strbuf_drop_stack(__bm_scat_2_sb);
+    bm_io_println(__bm_scat_2);
+    } else {
+    bm_io_println(bm_str_lit("verified: lockfile Merkle hashes and dependency capabilities ok"));
+    }
+    return ((int64_t)0LL);
+}
+
+static bool __bm_fn_bitmunk_BM_driver_verify_BM_drv_maybe_verify_deps(bitmunk_BM_driver_opts_BM_BuildOpts _p_opts) {
+    __bm_cov_hit(118ULL, 1ULL, __bm_cov_counters);
+    if ((_p_opts.unlocked)) {
+    return true;
+    }
+    BmStr __bm_v_proj_dir_1 = __bm_fn_bitmunk_BM_driver_opts_BM_drv_resolve_proj_dir((_p_opts.input_path));
+    bitmunk_BM_manifest_BM_AcornManifest __bm_v_m_2 = __bm_fn_bitmunk_BM_manifest_BM_manifest_load(__bm_v_proj_dir_1);
+    if ((((!((__bm_v_m_2.found)))) || (((((((int64_t)bm_list_len((__bm_v_m_2.deps)))) <= (((int64_t)1LL)))) && (((((int64_t)bm_list_len((__bm_v_m_2.grants)))) <= (((int64_t)1LL)))))))) {
+    return true;
+    }
+    BmList* __bm_v_diags_3 = __bm_fn_bitmunk_BM_driver_verify_BM_drv_verify_diags((_p_opts.input_path));
+    if (((((int64_t)bm_list_len(__bm_v_diags_3))) > (((int64_t)1LL)))) {
+    (void)(__bm_fn_bitmunk_BM_driver_build_BM_db_print_diags(__bm_v_diags_3, (_p_opts.json)));
+    return false;
+    }
+    return true;
+}
+
+static BmUnit __bm_fn_bitmunk_BM_driver_verify_BM_dv_write_pkg(BmStr _p_dir, BmStr _p_man_txt, BmStr _p_lock_txt, BmStr _p_mod_file, BmStr _p_mod_src) {
+    __bm_cov_hit(119ULL, 1ULL, __bm_cov_counters);
+    BmStr __bm_fop_1 = {0};
+    bool __bm_fop_1_ok = bm_fs_mkdir_all(bm_str_concat(_p_dir, bm_str_lit("/src")), &__bm_fop_1);
+    BmResult_Result_Unit_Str __bm_v___2 = (__bm_fop_1_ok ? __bm_ok_Result_Unit_Str(BM_UNIT) : __bm_err_Result_Unit_Str(__bm_fop_1));
+    (void)__bm_v___2;
+    BmStr __bm_fw_e_3={0};
+    bool __bm_fw_e_3_ok = bm_fs_write_str(bm_str_concat(_p_dir, bm_str_lit("/acorn.bm")), _p_man_txt, &__bm_fw_e_3);
+    BmResult_Result_Unit_Str __bm_v___4 = (__bm_fw_e_3_ok ? __bm_ok_Result_Unit_Str(BM_UNIT) : __bm_err_Result_Unit_Str(__bm_fw_e_3));
+    (void)__bm_v___4;
+    if (__bm_str_neq(_p_lock_txt, bm_str_lit(""))) {
+    BmStr __bm_fw_e_5={0};
+    bool __bm_fw_e_5_ok = bm_fs_write_str(bm_str_concat(_p_dir, bm_str_lit("/acorn.lock.json")), _p_lock_txt, &__bm_fw_e_5);
+    BmResult_Result_Unit_Str __bm_v___6 = (__bm_fw_e_5_ok ? __bm_ok_Result_Unit_Str(BM_UNIT) : __bm_err_Result_Unit_Str(__bm_fw_e_5));
+    (void)__bm_v___6;
+    }
+    uint8_t __bm_scat_7_sbuf[256]; BmStrBuf __bm_scat_7_sbv = { __bm_scat_7_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_7_sb = &__bm_scat_7_sbv;
+    bm_strbuf_push_str(__bm_scat_7_sb, _p_dir);
+    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("/src/"));
+    bm_strbuf_push_str(__bm_scat_7_sb, _p_mod_file);
+    BmStr __bm_scat_7 = bm_strbuf_finish(__bm_scat_7_sb); bm_strbuf_drop_stack(__bm_scat_7_sb);
+    BmStr __bm_fw_e_8={0};
+    bool __bm_fw_e_8_ok = bm_fs_write_str(__bm_scat_7, _p_mod_src, &__bm_fw_e_8);
+    BmResult_Result_Unit_Str __bm_v___9 = (__bm_fw_e_8_ok ? __bm_ok_Result_Unit_Str(BM_UNIT) : __bm_err_Result_Unit_Str(__bm_fw_e_8));
+    (void)__bm_v___9;
+    return BM_UNIT;
+}
+
+static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_cov(BmStrBuf* _p_sb, int64_t _p_fn_idx, int64_t _p_total_sites) {
+    __bm_cov_hit(120ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("    __bm_cov_hit("));
     bm_strbuf_push_str(__bm_scat_1_sb, bm_int_to_str(_p_fn_idx));
@@ -23734,7 +24356,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_cov(BmStrBuf* _p_sb, int64_t 
 }
 
 static int64_t __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_liveness_globals(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmList* _p_cov_sites, bool _p_with_sites) {
-    __bm_cov_hit(117ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(121ULL, 1ULL, __bm_cov_counters);
     if ((!(_p_with_sites))) {
     bm_strbuf_push_str(_p_sb, bm_str_lit("static _Atomic uint64_t __bm_cov_counters[1];\n\n"));
     return ((int64_t)1LL);
@@ -23793,7 +24415,7 @@ static int64_t __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_liveness_globals(BmStrBuf* _
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_fn_proto(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmFnDecl _p_fd) {
-    __bm_cov_hit(118ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(122ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("static "));
     bm_strbuf_push_str(__bm_scat_1_sb, __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type_st(_p_tab, (_p_fd.ret_ty)));
@@ -23827,7 +24449,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_fn_proto(BmStrBuf* _p_sb, bit
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_fn_params(BmStrBuf* _p_sb, bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmFnDecl _p_fd) {
-    __bm_cov_hit(119ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(123ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_1 = _p_ce_in;
     if (((((int64_t)bm_list_len((_p_fd.params)))) <= (((int64_t)1LL)))) {
     bm_strbuf_push_str(_p_sb, bm_str_lit("void"));
@@ -23857,7 +24479,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_fn_pa
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_BM_ec_fn_arg_list(bitmunk_BM_ast_BM_BmFnDecl _p_fd) {
-    __bm_cov_hit(120ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(124ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_asb_1 = bm_strbuf_new();
     int64_t __bm_v_pi_2 = ((int64_t)1LL);
     while (1) {
@@ -23873,7 +24495,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_BM_ec_fn_arg_list(bitmunk_BM_ast_BM_BmFnD
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_contract_clauses(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_ast_BM_BmFnDecl _p_fd, BmList* _p_clauses, bool _p_is_req, BmList* _p_proved_checks) {
-    __bm_cov_hit(121ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(125ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_1 = _p_ce_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -23909,7 +24531,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_contr
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_fn_def(BmStrBuf* _p_sb, BmStrBuf* _p_hoist_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmFnDecl _p_fd, int64_t _p_fn_idx, int64_t _p_total_sites, BmList* _p_proved_checks) {
-    __bm_cov_hit(122ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(126ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_rct_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type_st(_p_tab, (_p_fd.ret_ty));
     BmStr __bm_v_mname_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle((_p_fd.name));
     bool __bm_v_need_ens_3 = __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_has_unchecked_clauses((_p_fd.module_name), (_p_fd.name), (_p_fd.ensures_clauses), false, _p_proved_checks);
@@ -24010,7 +24632,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_fn_def(BmStrBuf* _p_sb, BmStr
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_BM_ec_mock_type_display(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(123ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(127ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_ty);
     BmStr __bm_mres_3 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -24036,7 +24658,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_BM_ec_mock_type_display(bitmunk_BM_emit_c
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_test_mocks(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_mocks) {
-    __bm_cov_hit(124ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(128ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_1 = _p_ce_in;
     bm_strbuf_push_str((__bm_v_ce_1.sb), bm_str_lit("    bm_ai_mock_begin();\n"));
     int64_t __bm_v_ki_2 = ((int64_t)1LL);
@@ -24147,7 +24769,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_test_
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_test_main(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bool _p_uses_ai, BmStr _p_liveness_path, int64_t _p_total_sites, bool _p_live_ai, bool _p_json_test) {
-    __bm_cov_hit(125ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(129ULL, 1ULL, __bm_cov_counters);
     bm_strbuf_push_str(_p_sb, bm_str_lit("int main(void) {\n"));
     if (__bm_str_neq(_p_liveness_path, bm_str_lit(""))) {
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
@@ -24250,7 +24872,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_test_main(BmStrBuf* _p_sb, bi
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_app_main(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bool _p_uses_ai, BmStr _p_ai_profile, BmStr _p_liveness_path, int64_t _p_total_sites) {
-    __bm_cov_hit(126ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(130ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_main_ret_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit();
     bool __bm_v_has_main_2 = false;
     int64_t __bm_v_fi_3 = ((int64_t)1LL);
@@ -24336,7 +24958,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_BM_ec_emit_app_main(BmStrBuf* _p_sb, bit
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_BM_emit_program_c_full_proved(BmList* _p_mods, bool _p_uses_ai, bool _p_is_test, BmStr _p_ai_profile, BmStr _p_liveness_path, BmList* _p_cov_sites, bool _p_live_ai, bool _p_json_test, BmList* _p_proved_checks) {
-    __bm_cov_hit(127ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(131ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_types_BM_SymTab __bm_v_tab_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_build_symtab(_p_mods);
     BmStrBuf* __bm_v_sb_2 = bm_strbuf_new();
     if (bm_str_eq(_p_liveness_path, bm_str_lit(""))) {
@@ -24423,14 +25045,14 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_BM_emit_program_c_full_proved(BmList* _p_
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_BM_emit_program_c_full(BmList* _p_mods, bool _p_uses_ai, bool _p_is_test, BmStr _p_ai_profile, BmStr _p_liveness_path, BmList* _p_cov_sites, bool _p_live_ai, bool _p_json_test) {
-    __bm_cov_hit(128ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(132ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     return __bm_fn_bitmunk_BM_emit_c_BM_emit_program_c_full_proved(_p_mods, _p_uses_ai, _p_is_test, _p_ai_profile, _p_liveness_path, _p_cov_sites, _p_live_ai, _p_json_test, __bm_lst_1);
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_req(BmStr _p_mod_name, BmStr _p_fn_name, BmStr _p_label) {
-    __bm_cov_hit(129ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(133ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -24442,7 +25064,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_req(BmStr _p_mod
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_ens(BmStr _p_mod_name, BmStr _p_fn_name, BmStr _p_label) {
-    __bm_cov_hit(130ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(134ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -24454,7 +25076,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_ens(BmStr _p_mod
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_inv(BmStr _p_mod_name, BmStr _p_fn_name, int64_t _p_line, int64_t _p_idx) {
-    __bm_cov_hit(131ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(135ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -24468,7 +25090,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_inv(BmStr _p_mod
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_where(BmStr _p_mod_name, BmStr _p_fn_name, BmStr _p_ty_name, int64_t _p_line) {
-    __bm_cov_hit(132ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(136ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -24482,7 +25104,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_where(BmStr _p_m
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_arith(BmStr _p_mod_name, BmStr _p_fn_name, BmStr _p_op, int64_t _p_line) {
-    __bm_cov_hit(133ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(137ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -24496,7 +25118,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_arith(BmStr _p_m
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_div(BmStr _p_mod_name, BmStr _p_fn_name, BmStr _p_op, int64_t _p_line) {
-    __bm_cov_hit(134ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(138ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -24510,7 +25132,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_div(BmStr _p_mod
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_bounds(BmStr _p_mod_name, BmStr _p_fn_name, int64_t _p_line) {
-    __bm_cov_hit(135ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(139ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -24522,7 +25144,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_check_id_bounds(BmStr _p_
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_where_ty_name(bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(136ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(140ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     BmStr __bm_mres_3 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyScore)) {
@@ -24547,7 +25169,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_where_ty_name(bitmunk_BM_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_set_line_str(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_line_str) {
-    __bm_cov_hit(137ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(141ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_idx_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_find_var(_p_ce_in, bm_str_lit("__parf::__line__"));
     if (((__bm_v_idx_1) < (((int64_t)1LL)))) {
     return __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_bind_var(_p_ce_in, bm_str_lit("__parf::__line__"), _p_line_str, __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit());
@@ -24584,7 +25206,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_attach_proved(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_mod_name, BmStr _p_fn_name, int64_t _p_start_line, BmList* _p_proved_checks) {
-    __bm_cov_hit(138ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(142ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -24608,12 +25230,12 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_str_in_list(BmList* _p_xs, BmStr _p_s) {
-    __bm_cov_hit(139ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(143ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_types_BM_ec_str_list_has(_p_xs, _p_s);
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_assert_fn(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce) {
-    __bm_cov_hit(140ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(144ULL, 1ULL, __bm_cov_counters);
     bool __bm_scr_1 = (_p_ce.in_test);
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1 == true)) {
@@ -24626,7 +25248,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_assert_fn(bitmunk_BM_emit
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_hole_msg(BmStr _p_name) {
-    __bm_cov_hit(141ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(145ULL, 1ULL, __bm_cov_counters);
     if (__bm_str_neq(_p_name, bm_str_lit(""))) {
     return bm_str_concat(bm_str_lit("reached unsolved hole ?"), _p_name);
     }
@@ -24634,7 +25256,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_hole_msg(BmStr _p_name) {
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_has_unchecked_clauses(BmStr _p_mod_name, BmStr _p_fn_name, BmList* _p_clauses, bool _p_is_req, BmList* _p_proved_checks) {
-    __bm_cov_hit(142ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(146ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_clauses)))))) break;
@@ -24658,7 +25280,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_has_unchecked_clauses(BmSt
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_ty_needs_val_depth(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_depth) {
-    __bm_cov_hit(143ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(147ULL, 1ULL, __bm_cov_counters);
     if (((_p_depth) >= (((int64_t)8LL)))) {
     return false;
     }
@@ -24721,12 +25343,12 @@ static bool __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_ty_needs_val_depth(bitmunk
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_ty_needs_val(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(144ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(148ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_ty_needs_val_depth(_p_tab, _p_ty, ((int64_t)0LL));
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_val_check_with(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_afn, BmStr _p_val_code, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_line, BmStr _p_file) {
-    __bm_cov_hit(145ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(149ULL, 1ULL, __bm_cov_counters);
     if ((!(__bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_ty_needs_val(_p_tab, _p_ty)))) {
     return BM_UNIT;
     }
@@ -24835,19 +25457,19 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_val_check_with(BmSt
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_field_val_checks(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_val_code, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_line, BmStr _p_file) {
-    __bm_cov_hit(146ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(150ULL, 1ULL, __bm_cov_counters);
     (void)(__bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_val_check_with(_p_sb, _p_tab, bm_str_lit("bm_assert"), _p_val_code, _p_ty, _p_line, _p_file));
     return BM_UNIT;
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_val_check_ce(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_val_code, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_line) {
-    __bm_cov_hit(147ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(151ULL, 1ULL, __bm_cov_counters);
     (void)(__bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_val_check_with((_p_ce.sb), (_p_ce.tab), __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_assert_fn(_p_ce), _p_val_code, _p_ty, _p_line, (_p_ce.cur_file)));
     return BM_UNIT;
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_where_check_ce(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_val_code, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_line) {
-    __bm_cov_hit(148ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(152ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_fk_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_cur_fn_key(_p_ce);
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
     bm_strbuf_push_str(__bm_scat_2_sb, __bm_v_fk_1);
@@ -24864,7 +25486,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_where_check_ce(bitm
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_assign_val_checks(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, bitmunk_BM_ast_BM_BmExpr _p_lhs, BmStr _p_lv_code, bitmunk_BM_ast_BM_BmType _p_lty) {
-    __bm_cov_hit(149ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(153ULL, 1ULL, __bm_cov_counters);
     (void)(__bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_where_check_ce(_p_ce, _p_lv_code, _p_lty, ((int64_t)0LL)));
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_lhs;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EField)) {
@@ -24881,7 +25503,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_assign_val_checks(b
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_contract_assert(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_cond_code, BmStr _p_msg, int64_t _p_line) {
-    __bm_cov_hit(150ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(154ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_ifres_1 = ((BmStr){0});
     if (((_p_line) > (((int64_t)0LL)))) {
     __bm_ifres_1 = bm_int_to_str(_p_line);
@@ -24914,7 +25536,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_contract_assert(bit
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_hole_trap(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_name, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(151ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(155ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_ifres_1 = ((bitmunk_BM_ast_BM_BmType){0});
     if ((!(__bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_is_unit(__bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias((_p_ce.tab), _p_exp_ty))))) {
     __bm_ifres_1 = _p_exp_ty;
@@ -24957,7 +25579,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_e
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_param_val_checks(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, bitmunk_BM_ast_BM_BmFnDecl _p_fd) {
-    __bm_cov_hit(152ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(156ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_pi_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_pi_1) < (((int64_t)bm_list_len((_p_fd.params))))))) break;
@@ -24973,7 +25595,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_contracts_BM_ec_emit_param_val_checks(bi
 }
 
 static bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_pfx) {
-    __bm_cov_hit(153ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(157ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_id_1 = bm_checked_add_i64((int64_t)((_p_ce_in.tmp_id)), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_st_2 = {0};
     __bm_st_2.sb = (_p_ce_in.sb);
@@ -25001,7 +25623,7 @@ static bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_with_sb(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStrBuf* _p_new_sb) {
-    __bm_cov_hit(154ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(158ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_st_1 = {0};
     __bm_st_1.sb = _p_new_sb;
     __bm_st_1.hoist_sb = (_p_ce.hoist_sb);
@@ -25018,7 +25640,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_with_s
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_with_tmp_id(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, int64_t _p_tid) {
-    __bm_cov_hit(155ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(159ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_st_1 = {0};
     __bm_st_1.sb = (_p_ce.sb);
     __bm_st_1.hoist_sb = (_p_ce.hoist_sb);
@@ -25035,7 +25657,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_with_t
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_bind_var(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_name, BmStr _p_cname, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(156ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(160ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_ns_1 = bm_list_retain((_p_ce_in.var_names));
     BmList* __bm_v_cs_2 = bm_list_retain((_p_ce_in.var_cnames));
     BmList* __bm_v_ts_3 = bm_list_retain((_p_ce_in.var_types));
@@ -25058,17 +25680,17 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_bind_v
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_push_defer(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_defer_c) {
-    __bm_cov_hit(157ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(161ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_bind_var(_p_ce_in, bm_str_lit("__defer__"), _p_defer_c, __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit());
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_push_loop_mark(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in) {
-    __bm_cov_hit(158ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(162ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_bind_var(_p_ce_in, bm_str_lit("__loop__"), bm_str_lit(""), __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit());
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_has_defers(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce) {
-    __bm_cov_hit(159ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(163ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len((_p_ce.var_names)))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
     if (!(((__bm_v_i_1) >= (((int64_t)1LL))))) break;
@@ -25082,7 +25704,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_has_defers(bitmunk_BM_emit_c_ctx
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_defers_down_to(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, int64_t _p_min_idx) {
-    __bm_cov_hit(160ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(164ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len((_p_ce.var_names)))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
     if (!(((((__bm_v_i_1) >= (_p_min_idx))) && (((__bm_v_i_1) >= (((int64_t)1LL))))))) break;
@@ -25097,7 +25719,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_defers_down_to(bitmunk_BM
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_defers_to_loop(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce) {
-    __bm_cov_hit(161ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(165ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len((_p_ce.var_names)))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
     if (!(((__bm_v_i_1) >= (((int64_t)1LL))))) break;
@@ -25116,7 +25738,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_defers_to_loop(bitmunk_BM
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_bind_par_field(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_sname, BmStr _p_fname, bitmunk_BM_ast_BM_BmType _p_fty) {
-    __bm_cov_hit(162ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(166ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("__parf::"));
     bm_strbuf_push_str(__bm_scat_1_sb, _p_sname);
@@ -25127,7 +25749,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_bind_p
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_restore_scope(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, int64_t _p_saved_len) {
-    __bm_cov_hit(163ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(167ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_ns_3 = __bm_lst_1;
@@ -25167,7 +25789,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_restor
 }
 
 static int64_t __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_find_var(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_name) {
-    __bm_cov_hit(164ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(168ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len((_p_ce.var_names)))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
     if (!(((__bm_v_i_1) >= (((int64_t)1LL))))) break;
@@ -25181,7 +25803,7 @@ static int64_t __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_find_var(bitmunk_BM_emit_c_ct
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_lookup_fn_ret(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_name) {
-    __bm_cov_hit(165ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(169ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.fns))))))) break;
@@ -25196,7 +25818,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_lookup_fn_re
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_lookup_fn_param_ty(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_fn_name, int64_t _p_idx) {
-    __bm_cov_hit(166ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(170ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.fns))))))) break;
@@ -25212,7 +25834,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_lookup_fn_pa
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_enum_has_variant(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_ename, BmStr _p_vname) {
-    __bm_cov_hit(167ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(171ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.enums))))))) break;
@@ -25235,7 +25857,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_enum_has_variant(bitmunk_BM_emit
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_resolve_dot_enum(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_vname, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(168ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(172ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_exp_ty);
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -25269,7 +25891,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_resolve_dot_enum(bitmunk_BM_emi
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_lookup_field_ty(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_sname, BmStr _p_fname) {
-    __bm_cov_hit(169ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(173ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.structs))))))) break;
@@ -25293,7 +25915,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_lookup_field
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_lookup_field_ty_ce(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, bitmunk_BM_ast_BM_BmType _p_obj_ty, BmStr _p_fname) {
-    __bm_cov_hit(170ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(174ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias((_p_ce.tab), _p_obj_ty);
     bitmunk_BM_ast_BM_BmType __bm_mres_8 = ((bitmunk_BM_ast_BM_BmType){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyDecision)) {
@@ -25357,7 +25979,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_lookup_field
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_struct_has_where(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_sname) {
-    __bm_cov_hit(171ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(175ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.structs))))))) break;
@@ -25372,7 +25994,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_struct_has_where(bitmunk_BM_emit
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_variant_field_boxed(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_ename, BmStr _p_vname, int64_t _p_fidx) {
-    __bm_cov_hit(172ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(176ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.enums))))))) break;
@@ -25406,7 +26028,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_variant_field_boxed(bitmunk_BM_e
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_variant_field_ty(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_ename, BmStr _p_vname, int64_t _p_fidx) {
-    __bm_cov_hit(173ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(177ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.enums))))))) break;
@@ -25431,7 +26053,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_variant_fiel
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_is_unit(bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(174ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(178ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyUnit)) {
@@ -25448,7 +26070,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_is_unit(bitmunk_BM_ast_BM_BmType
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_pat_cond(bitmunk_BM_ast_BM_BmPat _p_pat, BmStr _p_scr_name) {
-    __bm_cov_hit(175ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(179ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq((_p_pat.kind), bm_str_lit("str"))) {
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("bm_str_eq("));
@@ -25529,7 +26151,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_pat_cond(bitmunk_BM_ast_BM_BmPa
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_env_get(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_key_code) {
-    __bm_cov_hit(176ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(180ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_t_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("ev"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_t_1.ce);
     uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
@@ -25563,7 +26185,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_en
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_fs_read(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_path_code) {
-    __bm_cov_hit(177ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(181ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_t1_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("fs_s"));
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_t2_2 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp((__bm_v_t1_1.ce), bm_str_lit("fs_e"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_3 = (__bm_v_t2_2.ce);
@@ -25604,7 +26226,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_fs
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_fs_write(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_path_code, BmStr _p_content_code) {
-    __bm_cov_hit(178ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(182ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_t1_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("fw_e"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_t1_1.ce);
     uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
@@ -25640,7 +26262,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_fs
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_proc_run(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_cmd_code, BmStr _p_args_code) {
-    __bm_cov_hit(179ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(183ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_so_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("pso"));
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_se_2 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp((__bm_v_so_1.ce), bm_str_lit("pse"));
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_rc_3 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp((__bm_v_se_2.ce), bm_str_lit("prc"));
@@ -25709,7 +26331,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_pr
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_handler_sym(bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(180ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(184ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -25727,7 +26349,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_handler_sym(bitmunk_BM_ast_BM_B
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_http_serve(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_host_code, BmStr _p_port_code, bitmunk_BM_ast_BM_BmExpr _p_handler_expr) {
-    __bm_cov_hit(181ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(185ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tr_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("hsrv"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_tr_1.ce);
     BmStr __bm_v_hsym_3 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_handler_sym(_p_handler_expr);
@@ -25787,7 +26409,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_emit_ht
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_stmts_has_yield(BmList* _p_stmts) {
-    __bm_cov_hit(182ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(186ULL, 1ULL, __bm_cov_counters);
     bool __bm_v_multi_1 = ((((int64_t)bm_list_len(_p_stmts))) > (((int64_t)2LL)));
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -25880,7 +26502,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_stmts_has_yield(BmList* _p_stmts
 }
 
 static int64_t __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_find_yield_idx(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce) {
-    __bm_cov_hit(183ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(187ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len((_p_ce.var_names)))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
     if (!(((__bm_v_i_1) >= (((int64_t)1LL))))) break;
@@ -25894,7 +26516,7 @@ static int64_t __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_find_yield_idx(bitmunk_BM_emi
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_set_var_ty(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, int64_t _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(184ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(188ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_nt_3 = __bm_lst_1;
@@ -25927,7 +26549,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_set_va
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_call_arg_exp_ty(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_name, int64_t _p_arg_idx, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(185ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(189ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_pexp_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias((_p_ce.tab), _p_exp_ty);
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_v_pexp_1;
     bitmunk_BM_ast_BM_BmType __bm_mres_3 = ((bitmunk_BM_ast_BM_BmType){0});
@@ -25985,12 +26607,12 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_call_arg_exp
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_is_proved(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_cid) {
-    __bm_cov_hit(186ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(190ULL, 1ULL, __bm_cov_counters);
     return ((__bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_find_var(_p_ce, bm_str_concat(bm_str_lit("__parf::__proved__::"), _p_cid))) >= (((int64_t)1LL)));
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_cur_fn_key(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce) {
-    __bm_cov_hit(187ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(191ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_find_var(_p_ce, bm_str_lit("__parf::__fnkey__"));
     BmStr __bm_ifres_3 = ((BmStr){0});
     if (((__bm_v_i_1) >= (((int64_t)1LL)))) {
@@ -26003,7 +26625,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_cur_fn_key(bitmunk_BM_emit_c_ct
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_cur_line_str(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce) {
-    __bm_cov_hit(188ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(192ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_find_var(_p_ce, bm_str_lit("__parf::__line__"));
     BmStr __bm_ifres_3 = ((BmStr){0});
     if (((__bm_v_i_1) >= (((int64_t)1LL)))) {
@@ -26016,7 +26638,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_cur_line_str(bitmunk_BM_emit_c_
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_eq_BM_ec_is_raw_str_ty(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(189ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(193ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -26030,12 +26652,12 @@ static bool __bm_fn_bitmunk_BM_emit_c_eq_BM_ec_is_raw_str_ty(bitmunk_BM_emit_c_t
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_is_prim_name(BmStr _p_n) {
-    __bm_cov_hit(190ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(194ULL, 1ULL, __bm_cov_counters);
     return ((((((((((((((((((((((((bm_str_eq(_p_n, bm_str_lit("Int"))) || (bm_str_eq(_p_n, bm_str_lit("Float"))))) || (bm_str_eq(_p_n, bm_str_lit("Decimal"))))) || (bm_str_eq(_p_n, bm_str_lit("Dec"))))) || (bm_str_eq(_p_n, bm_str_lit("Bool"))))) || (bm_str_eq(_p_n, bm_str_lit("Byte"))))) || (bm_str_eq(_p_n, bm_str_lit("Char"))))) || (bm_str_eq(_p_n, bm_str_lit("Unit"))))) || (bm_str_eq(_p_n, bm_str_lit("Duration"))))) || (bm_str_eq(_p_n, bm_str_lit("Instant"))))) || (bm_str_eq(_p_n, bm_str_lit("Uuid"))))) || (bm_str_eq(_p_n, bm_str_lit("Str"))))) || (bm_str_eq(_p_n, bm_str_lit("Bytes"))));
 }
 
 static int64_t __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_find_struct(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_name) {
-    __bm_cov_hit(191ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(195ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.structs))))))) break;
@@ -26049,7 +26671,7 @@ static int64_t __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_find_struct(bitmunk_BM_emit_c_
 }
 
 static int64_t __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_find_enum(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_name) {
-    __bm_cov_hit(192ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(196ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.enums))))))) break;
@@ -26063,7 +26685,7 @@ static int64_t __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_find_enum(bitmunk_BM_emit_c_ty
 }
 
 static BmList* __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_push_named_children(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_nm, BmList* _p_q_in) {
-    __bm_cov_hit(193ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(197ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_q_1 = bm_list_retain(_p_q_in);
     int64_t __bm_v_si_2 = __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_find_struct(_p_tab, _p_nm);
     if (((__bm_v_si_2) > (((int64_t)0LL)))) {
@@ -26101,7 +26723,7 @@ static BmList* __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_push_named_children(bitmunk_BM
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_can_eq(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p__depth) {
-    __bm_cov_hit(194ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(198ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     bitmunk_BM_ast_BM_BmType __bm_el_3 = _p_ty; bm_list_push(&__bm_lst_1, &__bm_el_3);
@@ -26173,7 +26795,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_can_eq(bitmunk_BM_emit_c_types_BM
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_can_hash(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p__depth) {
-    __bm_cov_hit(195ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(199ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     bitmunk_BM_ast_BM_BmType __bm_el_3 = _p_ty; bm_list_push(&__bm_lst_1, &__bm_el_3);
@@ -26230,7 +26852,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_can_hash(bitmunk_BM_emit_c_types_
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_eq_BM_ec_eq_expr(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty, BmStr _p_a, BmStr _p_b) {
-    __bm_cov_hit(196ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(200ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_p_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_ty);
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_v_p_1;
     BmStr __bm_mres_23 = ((BmStr){0});
@@ -26439,7 +27061,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_eq_BM_ec_eq_expr(bitmunk_BM_emit_c_types_
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_hash_expr(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty, BmStr _p_v) {
-    __bm_cov_hit(197ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(201ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_p_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_ty);
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_v_p_1;
     BmStr __bm_mres_16 = ((BmStr){0});
@@ -26553,7 +27175,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_hash_expr(bitmunk_BM_emit_c_type
 }
 
 static bitmunk_BM_emit_c_eq_BM_EqReg __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_reg_eq(bitmunk_BM_emit_c_eq_BM_EqReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(198ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(202ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_eq_BM_EqReg __bm_v_reg_1 = _p_reg_in;
     bitmunk_BM_ast_BM_BmType __bm_v_p_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_ty);
     bitmunk_BM_ast_BM_BmType __bm_scr_3 = __bm_v_p_2;
@@ -26593,7 +27215,7 @@ static bitmunk_BM_emit_c_eq_BM_EqReg __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_reg_eq(b
 }
 
 static bitmunk_BM_emit_c_eq_BM_EqReg __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_reg_hash(bitmunk_BM_emit_c_eq_BM_EqReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty, bool _p_as_keyops, int64_t _p_depth) {
-    __bm_cov_hit(199ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(203ULL, 1ULL, __bm_cov_counters);
     if (((_p_depth) >= (((int64_t)12LL)))) {
     return _p_reg_in;
     }
@@ -26682,7 +27304,7 @@ static bitmunk_BM_emit_c_eq_BM_EqReg __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_reg_hash
 }
 
 static bitmunk_BM_emit_c_eq_BM_EqReg __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_reg_type(bitmunk_BM_emit_c_eq_BM_EqReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_depth) {
-    __bm_cov_hit(200ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(204ULL, 1ULL, __bm_cov_counters);
     if (((_p_depth) >= (((int64_t)12LL)))) {
     return _p_reg_in;
     }
@@ -26723,7 +27345,7 @@ static bitmunk_BM_emit_c_eq_BM_EqReg __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_reg_type
 }
 
 static bitmunk_BM_emit_c_eq_BM_EqReg __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_scan_expr(bitmunk_BM_emit_c_eq_BM_EqReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(201ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(205ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_eq_BM_EqReg __bm_v_reg_1 = _p_reg_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EMethodGen)) {
@@ -26981,7 +27603,7 @@ static bitmunk_BM_emit_c_eq_BM_EqReg __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_scan_exp
 }
 
 static bitmunk_BM_emit_c_eq_BM_EqReg __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_scan_stmts(bitmunk_BM_emit_c_eq_BM_EqReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmList* _p_ss) {
-    __bm_cov_hit(202ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(206ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_eq_BM_EqReg __bm_v_reg_1 = _p_reg_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -27049,7 +27671,7 @@ static bitmunk_BM_emit_c_eq_BM_EqReg __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_scan_stm
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_emit_eq_def(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_mk, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(203ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(207ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_ct_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type_st(_p_tab, _p_ty);
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
     bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("static bool __bm_eq_"));
@@ -27281,7 +27903,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_emit_eq_def(BmStrBuf* _p_sb, bi
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_emit_hash_def(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_mk, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(204ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(208ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_ct_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type_st(_p_tab, _p_ty);
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
     bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("static uint64_t __bm_hash_"));
@@ -27417,7 +28039,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_eq_BM_eq_emit_hash_def(BmStrBuf* _p_sb, 
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_eq_BM_ec_emit_eq_and_keyops(BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_tab) {
-    __bm_cov_hit(205ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(209ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_eq_BM_EqReg __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -27628,7 +28250,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_eq_BM_ec_emit_eq_and_keyops(BmList* _p_mo
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_eq_BM_ec_inst_map_set(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_emit_c_ctx_BM_EVal _p_recv, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(206ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(210ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_rc_1 = (_p_recv.code);
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias((_p_ce_in.tab), (_p_recv.ty));
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmType_TAG_TyMap)) {
@@ -27998,7 +28620,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_eq_BM_ec
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_eq_BM_ec_cow_retain(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty, bitmunk_BM_ast_BM_BmExpr _p_src, BmStr _p_code) {
-    __bm_cov_hit(207ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(211ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_src;
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -28050,7 +28672,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_eq_BM_ec_cow_retain(bitmunk_BM_emit_c_typ
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_hoist_cl_def(bitmunk_BM_emit_c_hoist_BM_EnvCapRes _p_cap, BmStr _p_pfx, bitmunk_BM_ast_BM_BmType _p_arg_ty, BmList* _p_ps, bool _p_hr, bitmunk_BM_ast_BM_BmType _p_rt, bitmunk_BM_ast_BM_BmExpr _p_body, bitmunk_BM_ast_BM_BmType _p_def_ret) {
-    __bm_cov_hit(208ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(212ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_bce_1 = (_p_cap.task_ce);
     if (((((int64_t)bm_list_len(_p_ps))) > (((int64_t)1LL)))) {
     bitmunk_BM_ast_BM_BmParam __bm_idx_2 = ((bitmunk_BM_ast_BM_BmParam){0}); bm_list_get(_p_ps, (uint64_t)(((int64_t)1LL)), &__bm_idx_2);
@@ -28140,7 +28762,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_hoist_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_hoisted_closure(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_pfx, bitmunk_BM_ast_BM_BmType _p_arg_ty, BmStr _p_arg_code, BmList* _p_ps, bool _p_hr, bitmunk_BM_ast_BM_BmType _p_rt, bitmunk_BM_ast_BM_BmExpr _p_body, bitmunk_BM_ast_BM_BmType _p_def_ret) {
-    __bm_cov_hit(209ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(213ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_hoist_BM_EnvCapRes __bm_v_cap_1 = __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_capture_env(_p_ce_in, _p_pfx);
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_v_rv_2 = __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_hoist_cl_def(__bm_v_cap_1, _p_pfx, _p_arg_ty, _p_ps, _p_hr, _p_rt, _p_body, _p_def_ret);
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_st_3 = {0};
@@ -28159,7 +28781,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_h
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_secret_expose_val(bitmunk_BM_emit_c_ctx_BM_EVal _p_sv, bool _p_has_cb, bitmunk_BM_ast_BM_BmExpr _p_cb_expr) {
-    __bm_cov_hit(210ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(214ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_pty_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(((_p_sv.ce).tab), (_p_sv.ty));
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_v_pty_1;
     bitmunk_BM_ast_BM_BmType __bm_mres_3 = ((bitmunk_BM_ast_BM_BmType){0});
@@ -28242,7 +28864,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_s
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_untrusted_validate_val(bitmunk_BM_emit_c_ctx_BM_EVal _p_uv, bool _p_has_pred, bitmunk_BM_ast_BM_BmExpr _p_pred_expr) {
-    __bm_cov_hit(211ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(215ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_pty_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(((_p_uv.ce).tab), (_p_uv.ty));
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_v_pty_1;
     bitmunk_BM_ast_BM_BmType __bm_mres_3 = ((bitmunk_BM_ast_BM_BmType){0});
@@ -28355,7 +28977,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_u
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_method_gen(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_ast_BM_BmExpr _p_obj, BmStr _p_meth, BmList* _p_targs, BmList* _p_args) {
-    __bm_cov_hit(212ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(216ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_obj;
     BmStr __bm_mres_4 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -28586,7 +29208,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_m
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_struct_lit(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_sname, BmList* _p_flds) {
-    __bm_cov_hit(213ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(217ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tr_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("st"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_tr_1.ce);
     BmStr __bm_v_cn_3 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(_p_sname);
@@ -28628,7 +29250,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_s
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_list_lit_typed(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_es, bool _p_has_hint, bitmunk_BM_ast_BM_BmType _p_hint_ty) {
-    __bm_cov_hit(214ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(218ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tr_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("lst"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_tr_1.ce);
     bool __bm_scr_3 = _p_has_hint;
@@ -28701,7 +29323,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_l
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_if_expr(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_ast_BM_BmExpr _p_cond, BmList* _p_then_s, bool _p_has_else, BmList* _p_else_s, bool _p_want_val, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(215ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(219ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_v_cv_1 = __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_expr(_p_ce_in, _p_cond);
     BmStrBuf* __bm_v_tsb_2 = bm_strbuf_new();
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_v_tv_3 = __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_block_exp(__bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_with_sb((__bm_v_cv_1.ce), __bm_v_tsb_2), _p_then_s, ((_p_has_else) && (_p_want_val)), _p_exp_ty);
@@ -28805,7 +29427,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_i
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_match(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_ast_BM_BmExpr _p_scr, BmList* _p_arms, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(216ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(220ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_v_sv_1 = __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_expr(_p_ce_in, _p_scr);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_stmp_2 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp((__bm_v_sv_1.ce), bm_str_lit("scr"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_3 = (__bm_v_stmp_2.ce);
@@ -28940,7 +29562,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_m
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_par(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_flds, bool _p_has_to, bitmunk_BM_ast_BM_BmExpr _p_to_expr) {
-    __bm_cov_hit(217ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(221ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_hoist_BM_EnvCapRes __bm_v_cap_1 = __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_capture_env(_p_ce_in, bm_str_lit("par"));
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -28979,7 +29601,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_p
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_par_map(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_ast_BM_BmExpr _p_ls_expr, bool _p_hl, bitmunk_BM_ast_BM_BmExpr _p_lm_expr, bool _p_ht, bitmunk_BM_ast_BM_BmExpr _p_to_expr, bitmunk_BM_ast_BM_BmExpr _p_mp_expr) {
-    __bm_cov_hit(218ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(222ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_v_lv_1 = __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_expr(_p_ce_in, _p_ls_expr);
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(((__bm_v_lv_1.ce).tab), (__bm_v_lv_1.ty));
     bitmunk_BM_ast_BM_BmType __bm_mres_3 = ((bitmunk_BM_ast_BM_BmType){0});
@@ -29113,7 +29735,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_p
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_race(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_bs, bool _p_ht, bitmunk_BM_ast_BM_BmExpr _p_to_expr) {
-    __bm_cov_hit(219ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(223ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_hoist_BM_EnvCapRes __bm_v_cap_1 = __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_capture_env(_p_ce_in, bm_str_lit("race"));
     bitmunk_BM_ast_BM_BmType __bm_v_res_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Int"));
     int64_t __bm_v_tid_3 = ((__bm_v_cap_1.ce).tmp_id);
@@ -29147,7 +29769,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_r
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_while_invs(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_invs) {
-    __bm_cov_hit(220ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(224ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_1 = _p_ce_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -29172,7 +29794,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_stmt(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_ast_BM_BmStmt _p_st) {
-    __bm_cov_hit(221ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(225ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmStmt __bm_scr_1 = _p_st;
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_mres_66 = ((bitmunk_BM_emit_c_ctx_BM_CEmit){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmStmt_TAG_SLet)) {
@@ -29491,7 +30113,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_block_exp(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_stmts, bool _p_want_val, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(222ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(226ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_saved_1 = ((int64_t)bm_list_len((_p_ce_in.var_names)));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = _p_ce_in;
     int64_t __bm_v_n_3 = ((int64_t)bm_list_len(_p_stmts));
@@ -29649,12 +30271,12 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_b
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_block(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_stmts, bool _p_want_val) {
-    __bm_cov_hit(223ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(227ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_block_exp(_p_ce_in, _p_stmts, _p_want_val, __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit());
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_fn_body(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_stmts, int64_t _p_start_line) {
-    __bm_cov_hit(224ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(228ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_saved_1 = ((int64_t)bm_list_len((_p_ce_in.var_names)));
     int64_t __bm_ifres_2 = 0;
     if (((((int64_t)bm_list_len(_p_stmts))) > (((int64_t)1LL)))) {
@@ -29707,7 +30329,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_tagged_expr(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_tag, BmList* _p_parts) {
-    __bm_cov_hit(225ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(229ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_1 = _p_ce_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -29752,7 +30374,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_emit_t
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_expr_exp(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_ast_BM_BmExpr _p_e, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(226ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(230ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_mres_145 = ((bitmunk_BM_emit_c_ctx_BM_EVal){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_ELitInt)) {
@@ -30323,12 +30945,12 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_expr_e
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_expr(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(227ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(231ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_expr_BM_ec_expr_exp(_p_ce_in, _p_e, __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit());
 }
 
 static bitmunk_BM_emit_c_hoist_BM_EnvCapRes __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_capture_env(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_pfx) {
-    __bm_cov_hit(228ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(232ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tr_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, _p_pfx);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_tr_1.ce);
     uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
@@ -30474,7 +31096,7 @@ static bitmunk_BM_emit_c_hoist_BM_EnvCapRes __bm_fn_bitmunk_BM_emit_c_hoist_BM_e
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_emit_closure_fn(BmStrBuf* _p_hoist_sb, BmStr _p_fn_name, BmStr _p_env_struct, BmStr _p_arg_ct, BmStr _p_ret_ct, BmStr _p_body_c) {
-    __bm_cov_hit(229ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(233ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("static "));
     bm_strbuf_push_str(__bm_scat_1_sb, _p_ret_ct);
@@ -30493,7 +31115,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_emit_closure_fn(BmStrB
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_emit_task_fn(BmStrBuf* _p_hoist_sb, BmStr _p_task_fn, BmStr _p_env_struct, BmStr _p_out_ct, BmStr _p_body_c, BmStr _p_val_code) {
-    __bm_cov_hit(230ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(234ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("static void "));
     bm_strbuf_push_str(__bm_scat_1_sb, _p_task_fn);
@@ -30514,7 +31136,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_emit_task_fn(BmStrBuf*
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_emit_par_call(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_hid, BmStr _p_env_var, BmList* _p_fnames, BmList* _p_ftys, BmStr _p_dur_code) {
-    __bm_cov_hit(231ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(235ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_res_struct_1 = bm_str_concat(bm_str_lit("__bm_par_res_"), _p_hid);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = _p_ce_in;
     uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
@@ -30647,7 +31269,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_emit_par_map_call(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_env_var, BmStr _p_map_fn, BmStr _p_list_code, bitmunk_BM_ast_BM_BmType _p_in_ty, bitmunk_BM_ast_BM_BmType _p_out_ty, BmStr _p_lim_code, BmStr _p_dur_code) {
-    __bm_cov_hit(232ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(236ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tr_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("pmap"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_tr_1.ce);
     BmStr __bm_v_in_ct_3 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type_st((__bm_v_ce_2.tab), _p_in_ty);
@@ -30756,7 +31378,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_emit_race_call(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_hid, BmStr _p_env_var, int64_t _p_cnt, bitmunk_BM_ast_BM_BmType _p_res_ty, BmStr _p_dur_code) {
-    __bm_cov_hit(233ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(237ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tr_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("race"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_tr_1.ce);
     BmStr __bm_v_rct_3 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type_st((__bm_v_ce_2.tab), _p_res_ty);
@@ -30864,7 +31486,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_is_dot_expr(bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(234ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(238ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EPath)) {
@@ -30886,7 +31508,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_is_dot_expr(bitmunk_BM_ast_BM_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_push_f_arg(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_sb_name, bitmunk_BM_emit_c_ctx_BM_EVal _p_ev) {
-    __bm_cov_hit(235ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(239ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_pty_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias((_p_ce_in.tab), (_p_ev.ty));
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_v_pty_1;
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -30988,7 +31610,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_push
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_emit_f_str(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_lit_parts, BmList* _p_arg_vals) {
-    __bm_cov_hit(236ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(240ULL, 1ULL, __bm_cov_counters);
     if (((((int64_t)bm_list_len(_p_arg_vals))) <= (((int64_t)1LL)))) {
     BmStr __bm_ifres_2 = ((BmStr){0});
     if (((((int64_t)bm_list_len(_p_lit_parts))) > (((int64_t)1LL)))) {
@@ -31059,7 +31681,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_emit_
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_lvalue_ty(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, bitmunk_BM_ast_BM_BmExpr _p_target) {
-    __bm_cov_hit(237ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(241ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_target;
     bitmunk_BM_ast_BM_BmType __bm_mres_5 = ((bitmunk_BM_ast_BM_BmType){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -31087,7 +31709,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_lvalue_ty(
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_call_vals(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_name, BmList* _p_evals, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(238ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(242ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_1 = _p_ce_in;
     if (((bm_str_eq(_p_name, bm_str_lit("println"))) && (((((int64_t)bm_list_len(_p_evals))) > (((int64_t)1LL)))))) {
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_idx_2 = ((bitmunk_BM_emit_c_ctx_BM_EVal){0}); bm_list_get(_p_evals, (uint64_t)(((int64_t)1LL)), &__bm_idx_2);
@@ -31397,7 +32019,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_try_val(bitmunk_BM_emit_c_ctx_BM_EVal _p_iv) {
-    __bm_cov_hit(239ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(243ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tr_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp((_p_iv.ce), bm_str_lit("try"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_tr_1.ce);
     bitmunk_BM_ast_BM_BmType __bm_v_ity_3 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias((__bm_v_ce_2.tab), (_p_iv.ty));
@@ -31494,7 +32116,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_lvalue(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, bitmunk_BM_ast_BM_BmExpr _p_target) {
-    __bm_cov_hit(240ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(244ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_target;
     BmStr __bm_mres_6 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -31527,7 +32149,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_lvalue(bitmunk_BM_emit_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hoist_match_binds(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ace_in, bitmunk_BM_ast_BM_BmPat _p_pat, BmStr _p_scr_name, bitmunk_BM_ast_BM_BmType _p_scr_ty) {
-    __bm_cov_hit(241ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(245ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ace_1 = _p_ace_in;
     if (((bm_str_eq((_p_pat.kind), bm_str_lit("ident"))) && (__bm_str_neq((_p_pat.name), bm_str_lit("_"))))) {
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
@@ -31680,7 +32302,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_hois
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_type_has_json(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_depth) {
-    __bm_cov_hit(242ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(246ULL, 1ULL, __bm_cov_counters);
     if (((_p_depth) >= (((int64_t)8LL)))) {
     return true;
     }
@@ -31786,7 +32408,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_type_has_json(bitmunk_BM_emit_
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_exprs_may_alloc_json(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmList* _p_xs, int64_t _p_d) {
-    __bm_cov_hit(243ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(247ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_xs)))))) break;
@@ -31800,7 +32422,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_exprs_may_alloc_json(bitmunk_B
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_fn_may_alloc_json(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_nm, int64_t _p_d) {
-    __bm_cov_hit(244ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(248ULL, 1ULL, __bm_cov_counters);
     if (((((((((((((bm_str_eq(_p_nm, bm_str_lit("Ok"))) || (bm_str_eq(_p_nm, bm_str_lit("Err"))))) || (bm_str_eq(_p_nm, bm_str_lit("Some"))))) || (bm_str_eq(_p_nm, bm_str_lit("assert"))))) || (bm_str_eq(_p_nm, bm_str_lit("assert_eq"))))) || (bm_str_eq(_p_nm, bm_str_lit("print"))))) || (bm_str_eq(_p_nm, bm_str_lit("println"))))) {
     return false;
     }
@@ -31821,7 +32443,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_fn_may_alloc_json(bitmunk_BM_e
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_expr_may_alloc_json(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmExpr _p_e, int64_t _p_d) {
-    __bm_cov_hit(245ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(249ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_16 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_ECall)) {
@@ -31985,7 +32607,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_expr_may_alloc_json(bitmunk_BM
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_stmts_may_alloc_json(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmList* _p_ss, int64_t _p_d) {
-    __bm_cov_hit(246ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(250ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_ss)))))) break;
@@ -32042,7 +32664,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_stmts_may_alloc_json(bitmunk_B
 }
 
 static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_enter_loop_json_scope(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_body) {
-    __bm_cov_hit(247ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(251ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce0_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_push_loop_mark(_p_ce_in);
     if (((((__bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_find_var(_p_ce_in, bm_str_lit("__yield__"))) >= (((int64_t)1LL)))) || (__bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_type_has_json((_p_ce_in.tab), (_p_ce_in.cur_ret), ((int64_t)0LL))))) {
     return __bm_v_ce0_1;
@@ -32077,7 +32699,7 @@ static bitmunk_BM_emit_c_ctx_BM_CEmit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_ente
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_exit_loop_json_scope(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmList* _p_body) {
-    __bm_cov_hit(248ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(252ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_n_1 = ((int64_t)bm_list_len(_p_body));
     bool __bm_scr_2 = ((__bm_v_n_1) > (((int64_t)1LL)));
     bool __bm_mres_6 = false;
@@ -32113,7 +32735,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_hoist_BM_ec_exit_loop_json_scope(bitmunk
 }
 
 static BmList* __bm_fn_bitmunk_BM_emit_c_json_BM_ec_sort_fields(BmList* _p_fields) {
-    __bm_cov_hit(249ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(253ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmField));
     bitmunk_BM_ast_BM_BmField __bm_el_2 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_field(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -32153,7 +32775,7 @@ static BmList* __bm_fn_bitmunk_BM_emit_c_json_BM_ec_sort_fields(BmList* _p_field
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_write_val(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmStr _p_val_c, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_depth) {
-    __bm_cov_hit(250ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(254ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_pty_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     BmStr __bm_v_ds_2 = bm_int_to_str(_p_depth);
     bitmunk_BM_ast_BM_BmType __bm_scr_3 = __bm_v_pty_1;
@@ -32433,7 +33055,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_write_val(BmStrBuf* _p_s
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_decode_val(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmStr _p_jvar, BmStr _p_dst, bitmunk_BM_ast_BM_BmType _p_ty, BmStr _p_lbl, int64_t _p_depth) {
-    __bm_cov_hit(251ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(255ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     BmStr __bm_mres_4 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -32885,7 +33507,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_decode_val(BmStrBuf* _p_
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_json_BM_ec_ty_can_stream(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty, bool _p_in_opt) {
-    __bm_cov_hit(252ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(256ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -32914,7 +33536,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_json_BM_ec_ty_can_stream(bitmunk_BM_emit_c
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_json_BM_ec_struct_can_stream(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmStructDecl _p_sd) {
-    __bm_cov_hit(253ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(257ULL, 1ULL, __bm_cov_counters);
     if (((((int64_t)bm_list_len((_p_sd.fields)))) > (((int64_t)65LL)))) {
     return false;
     }
@@ -32931,7 +33553,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_json_BM_ec_struct_can_stream(bitmunk_BM_em
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_jscan_emit_val(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmStr _p_dst, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(254ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(258ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_fail_1 = bm_str_lit("{ if (_k.arc) bm_str_release(_k); _r.is_ok = false; _r.data.err = _sc.err; return _r; }");
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -33067,7 +33689,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_jscan_emit_val(BmStrBuf* _p_s
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_jscan_emit_post_val(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmStr _p_dst, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(255ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(259ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     BmStr __bm_mres_4 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -33149,7 +33771,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_jscan_emit_post_val(BmStrBuf*
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_emit_stream_decode_fn(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmStructDecl _p_sd) {
-    __bm_cov_hit(256ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(260ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_cn_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle((_p_sd.name));
     BmStr __bm_v_rty_2 = __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_res_c_name(_p_st, __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed((_p_sd.name)), __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str")));
     uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
@@ -33288,7 +33910,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_emit_stream_decode_fn(Bm
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_emit_decode_fn(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmStr _p_name) {
-    __bm_cov_hit(257ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(261ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_cn_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(_p_name);
     BmStr __bm_v_rty_2 = __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_res_c_name(_p_st, __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(_p_name), __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str")));
     uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
@@ -33326,7 +33948,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_emit_decode_fn(BmStrBuf*
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_emit_struct(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmStructDecl _p_sd, bool _p_need_dec) {
-    __bm_cov_hit(258ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(262ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_cn_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle((_p_sd.name));
     BmList* __bm_v_sfs_2 = __bm_fn_bitmunk_BM_emit_c_json_BM_ec_sort_fields((_p_sd.fields));
     uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
@@ -33446,7 +34068,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_emit_struct(BmStrBuf* _p
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_emit_enum(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmEnumDecl _p_en, bool _p_need_dec) {
-    __bm_cov_hit(259ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(263ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_cn_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle((_p_en.name));
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
     bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("static void __bm_write_json_"));
@@ -33740,7 +34362,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_json_BM_ec_json_emit_enum(BmStrBuf* _p_s
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_json_BM_ec_emit_validators_and_json_codecs(BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_st) {
-    __bm_cov_hit(260ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(264ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     BmList* __bm_v_decodable_2 = __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_emit_and_scan(__bm_v_sb_1, _p_mods, _p_st);
     BmList* __bm_lst_3 = bm_list_new(sizeof(BmStr));
@@ -33866,17 +34488,17 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_json_BM_ec_emit_validators_and_json_codec
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_name(BmStr _p_name) {
-    __bm_cov_hit(261ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(265ULL, 1ULL, __bm_cov_counters);
     return bm_str_concat(bm_str_lit("__bm_validate_"), __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(_p_name));
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_score_name(int64_t _p_lo, int64_t _p_hi) {
-    __bm_cov_hit(262ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(266ULL, 1ULL, __bm_cov_counters);
     return bm_str_concat(bm_str_lit("__bm_validate_"), __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(__bm_fn_bitmunk_BM_ast_BM_ast_type_key(__bm_mk_bitmunk_BM_ast_BM_BmType_TyScore(_p_lo, _p_hi))));
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_is_named(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty, BmStr _p_target) {
-    __bm_cov_hit(263ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(267ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -33890,7 +34512,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_is_named(bitmunk_BM_emi
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_find_field(bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmStr _p_sname, BmStr _p_fname) {
-    __bm_cov_hit(264ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(268ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_si_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_si_1) < (((int64_t)bm_list_len((_p_st.structs))))))) break;
@@ -33915,7 +34537,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_fin
 }
 
 static bitmunk_BM_emit_c_json_val_BM_WVal __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_bin(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmBinOp _p_op, bitmunk_BM_emit_c_json_val_BM_WVal _p_l, bitmunk_BM_emit_c_json_val_BM_WVal _p_r) {
-    __bm_cov_hit(265ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(269ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_bt_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Bool"));
     BmStr __bm_v_sym_2 = __bm_fn_bitmunk_BM_ast_BM_ast_binop_sym(_p_op);
     if (((__bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_is_named(_p_st, (_p_l.ty), bm_str_lit("Str"))) || (__bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_is_named(_p_st, (_p_r.ty), bm_str_lit("Str"))))) {
@@ -34194,7 +34816,7 @@ static bitmunk_BM_emit_c_json_val_BM_WVal __bm_fn_bitmunk_BM_emit_c_json_val_BM_
 }
 
 static bitmunk_BM_emit_c_json_val_BM_WVal __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_meth(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_emit_c_json_val_BM_WVal _p_ov, BmStr _p_meth, BmList* _p_args, BmStr _p_self_c, bitmunk_BM_ast_BM_BmType _p_self_ty, BmStr _p_sname) {
-    __bm_cov_hit(266ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(270ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_ac_3 = __bm_lst_1;
@@ -34408,7 +35030,7 @@ static bitmunk_BM_emit_c_json_val_BM_WVal __bm_fn_bitmunk_BM_emit_c_json_val_BM_
 }
 
 static bitmunk_BM_emit_c_json_val_BM_WVal __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_expr(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmExpr _p_e, BmStr _p_self_c, bitmunk_BM_ast_BM_BmType _p_self_ty, BmStr _p_sname) {
-    __bm_cov_hit(267ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(271ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bitmunk_BM_emit_c_json_val_BM_WVal __bm_mres_60 = ((bitmunk_BM_emit_c_json_val_BM_WVal){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_ELitInt)) {
@@ -34707,7 +35329,7 @@ static bitmunk_BM_emit_c_json_val_BM_WVal __bm_fn_bitmunk_BM_emit_c_json_val_BM_
 }
 
 static bitmunk_BM_emit_c_json_val_BM_ValScan __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_add_dec(bitmunk_BM_emit_c_json_val_BM_ValScan _p_vs_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(268ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(272ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_json_val_BM_ValScan __bm_v_vs_1 = _p_vs_in;
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -34722,7 +35344,7 @@ static bitmunk_BM_emit_c_json_val_BM_ValScan __bm_fn_bitmunk_BM_emit_c_json_val_
 }
 
 static bitmunk_BM_emit_c_json_val_BM_ValScan __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_scan_ty(bitmunk_BM_emit_c_json_val_BM_ValScan _p_vs_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(269ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(273ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_json_val_BM_ValScan __bm_v_vs_1 = _p_vs_in;
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = _p_ty;
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmType_TAG_TyScore)) {
@@ -34790,7 +35412,7 @@ static bitmunk_BM_emit_c_json_val_BM_ValScan __bm_fn_bitmunk_BM_emit_c_json_val_
 }
 
 static bitmunk_BM_emit_c_json_val_BM_ValScan __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_scan_expr(bitmunk_BM_emit_c_json_val_BM_ValScan _p_vs_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(270ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(274ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_json_val_BM_ValScan __bm_v_vs_1 = _p_vs_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EDecide)) {
@@ -34960,7 +35582,7 @@ static bitmunk_BM_emit_c_json_val_BM_ValScan __bm_fn_bitmunk_BM_emit_c_json_val_
 }
 
 static bitmunk_BM_emit_c_json_val_BM_ValScan __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_scan_stmts(bitmunk_BM_emit_c_json_val_BM_ValScan _p_vs_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmList* _p_stmts) {
-    __bm_cov_hit(271ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(275ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_json_val_BM_ValScan __bm_v_vs_1 = _p_vs_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -35026,7 +35648,7 @@ static bitmunk_BM_emit_c_json_val_BM_ValScan __bm_fn_bitmunk_BM_emit_c_json_val_
 }
 
 static bitmunk_BM_emit_c_json_val_BM_ValScan __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_collect(BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_st) {
-    __bm_cov_hit(272ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(276ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_json_val_BM_ValScan __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -35125,7 +35747,7 @@ static bitmunk_BM_emit_c_json_val_BM_ValScan __bm_fn_bitmunk_BM_emit_c_json_val_
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_emit_field_check(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_fty, BmStr _p_ptr_expr) {
-    __bm_cov_hit(273ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(277ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_fty;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyScore)) {
     int64_t _b_lo_2 = __bm_scr_1.data.TyScore.f0;
@@ -35197,7 +35819,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_emit_field_check(BmSt
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_emit_fwd(BmStrBuf* _p_sb, BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_st) {
-    __bm_cov_hit(274ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(278ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_mi_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_mi_1) < (((int64_t)bm_list_len(_p_mods)))))) break;
@@ -35288,7 +35910,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_emit_fwd(BmStrBuf* _p
 }
 
 static BmList* __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_emit_and_scan(BmStrBuf* _p_sb, BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_st) {
-    __bm_cov_hit(275ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(279ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_json_val_BM_ValScan __bm_v_vs_1 = __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_collect(_p_mods, _p_st);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -35422,7 +36044,7 @@ static BmList* __bm_fn_bitmunk_BM_emit_c_json_val_BM_ec_val_emit_and_scan(BmStrB
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_named(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(276ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(280ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_ty);
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -35436,7 +36058,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_named(bitmunk_BM_emit_c_types_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_emit_str_cmp(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_op, BmStr _p_l_code, BmStr _p_r_code) {
-    __bm_cov_hit(277ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(281ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_ta_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("sa"));
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tb_2 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp((__bm_v_ta_1.ce), bm_str_lit("sb"));
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tc_3 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp((__bm_v_tb_2.ce), bm_str_lit("sc"));
@@ -35512,7 +36134,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_emit_s
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_emit_dec_binop(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_op, BmStr _p_l, BmStr _p_r) {
-    __bm_cov_hit(278ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(282ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_dec_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Decimal"));
     bitmunk_BM_ast_BM_BmType __bm_v_bool_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Bool"));
     if (bm_str_eq(_p_op, bm_str_lit("+"))) {
@@ -35630,7 +36252,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_emit_d
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_emit_dur_binop(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_op, BmStr _p_l, BmStr _p_r) {
-    __bm_cov_hit(279ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(283ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_dur_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Duration"));
     bitmunk_BM_ast_BM_BmType __bm_v_bool_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Bool"));
     if (bm_str_eq(_p_op, bm_str_lit("+"))) {
@@ -35678,7 +36300,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_emit_d
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_emit_float_binop(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_op, BmStr _p_l, BmStr _p_r) {
-    __bm_cov_hit(280ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(284ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_flt_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Float"));
     bitmunk_BM_ast_BM_BmType __bm_v_bool_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Bool"));
     if (bm_str_eq(_p_op, bm_str_lit("%"))) {
@@ -35722,7 +36344,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_emit_f
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_emit_binop(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_op, bitmunk_BM_emit_c_ctx_BM_EVal _p_lv, bitmunk_BM_emit_c_ctx_BM_EVal _p_rv) {
-    __bm_cov_hit(281ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(285ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_bool_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Bool"));
     BmStr __bm_v_ln_2 = __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_named((_p_ce.tab), (_p_lv.ty));
     BmStr __bm_v_rn_3 = __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_named((_p_ce.tab), (_p_rv.ty));
@@ -36007,7 +36629,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_emit_bi
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_emit_unaryop(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_op, bitmunk_BM_emit_c_ctx_BM_EVal _p_val) {
-    __bm_cov_hit(282ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(286ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_op, bm_str_lit("!"))) {
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_st_1 = {0};
     __bm_st_1.ce = _p_ce;
@@ -36076,7 +36698,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_emit_un
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_leaf_is_str(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(283ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(287ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_10 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_ELitStr)) {
@@ -36131,7 +36753,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_leaf_is_str(bitmunk_BM_emit_c_c
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_add_has_str(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(284ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(288ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EBinary)) {
@@ -36147,7 +36769,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_add_has_str(bitmunk_BM_emit_c_c
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_is_str_add_chain(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, bitmunk_BM_ast_BM_BmExpr _p_l, bitmunk_BM_ast_BM_BmExpr _p_r) {
-    __bm_cov_hit(285ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(289ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_l;
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EBinary)) {
@@ -36171,7 +36793,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_is_str_add_chain(bitmunk_BM_emit
 }
 
 static BmList* __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_push_add_parts(bitmunk_BM_ast_BM_BmExpr _p_e, BmList* _p_out) {
-    __bm_cov_hit(286ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(290ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_acc_1 = bm_list_retain(_p_out);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EBinary)) {
@@ -36191,7 +36813,7 @@ static BmList* __bm_fn_bitmunk_BM_emit_c_ops_BM_eco_push_add_parts(bitmunk_BM_as
 }
 
 static BmList* __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_collect_add_chain(bitmunk_BM_ast_BM_BmExpr _p_l, bitmunk_BM_ast_BM_BmExpr _p_r) {
-    __bm_cov_hit(287ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(291ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmExpr));
     bitmunk_BM_ast_BM_BmExpr __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmExpr_ENone(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -36201,7 +36823,7 @@ static BmList* __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_collect_add_chain(bitmunk_BM_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_emit_str_concat_vals(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_parts, BmList* _p_evals) {
-    __bm_cov_hit(288ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(292ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_id_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("scat"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_id_1.ce);
     uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
@@ -36267,7 +36889,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_emit_st
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_emit_assert_eq(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, bitmunk_BM_emit_c_ctx_BM_EVal _p_lv, bitmunk_BM_emit_c_ctx_BM_EVal _p_rv, int64_t _p_line) {
-    __bm_cov_hit(289ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(293ULL, 1ULL, __bm_cov_counters);
     bool __bm_scr_1 = (_p_ce.in_test);
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1 == true)) {
@@ -36307,13 +36929,13 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_ops_BM_ec_emit_as
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_json_esc(BmStr _p_s) {
-    __bm_cov_hit(290ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(294ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_q_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_str(_p_s);
     return bm_str_slice(__bm_v_q_1, (uint64_t)(((int64_t)1LL)), (uint64_t)(bm_checked_sub_i64((int64_t)(((int64_t)bm_str_len(__bm_v_q_1))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)));
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_display_name(bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(291ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(295ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     BmStr __bm_mres_11 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -36426,7 +37048,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_display_name(bitmunk_BM_ast_
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_type_schema(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_depth) {
-    __bm_cov_hit(292ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(296ULL, 1ULL, __bm_cov_counters);
     if (((_p_depth) >= (((int64_t)6LL)))) {
     return bm_str_lit("{\"type\":\"object\"}");
     }
@@ -36581,7 +37203,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_type_schema(bitmunk_BM_emit_
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_inject_desc(BmStr _p_base_json, BmStr _p_desc) {
-    __bm_cov_hit(293ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(297ULL, 1ULL, __bm_cov_counters);
     if (((bm_str_eq(_p_desc, bm_str_lit(""))) || (((((int64_t)bm_str_len(_p_base_json))) < (((int64_t)2LL)))))) {
     return _p_base_json;
     }
@@ -36604,7 +37226,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_inject_desc(BmStr _p_base_js
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_struct_schema(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmStructDecl _p_sd, int64_t _p_depth) {
-    __bm_cov_hit(294ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(298ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
     bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("{\"title\":\""));
@@ -36674,7 +37296,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_struct_schema(bitmunk_BM_emi
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_enum_schema(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmEnumDecl _p_en, int64_t _p_depth) {
-    __bm_cov_hit(295ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(299ULL, 1ULL, __bm_cov_counters);
     bool __bm_v_all_unit_1 = true;
     int64_t __bm_v_vi_2 = ((int64_t)1LL);
     while (1) {
@@ -36763,7 +37385,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_enum_schema(bitmunk_BM_emit_
 }
 
 static bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_reg_score_ty(bitmunk_BM_emit_c_schema_BM_ScoreReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(296ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(300ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_v_reg_1 = _p_reg_in;
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmType_TAG_TyScore)) {
@@ -36807,7 +37429,7 @@ static bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_fn_bitmunk_BM_emit_c_schema_BM_
 }
 
 static bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_scan_expr_scores(bitmunk_BM_emit_c_schema_BM_ScoreReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(297ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(301ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_v_reg_1 = _p_reg_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_mres_17 = ((bitmunk_BM_emit_c_schema_BM_ScoreReg){0});
@@ -36930,7 +37552,7 @@ static bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_fn_bitmunk_BM_emit_c_schema_BM_
 }
 
 static bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_scan_stmt_scores(bitmunk_BM_emit_c_schema_BM_ScoreReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmList* _p_ss) {
-    __bm_cov_hit(298ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(302ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_v_reg_1 = _p_reg_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -37001,7 +37623,7 @@ static bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_fn_bitmunk_BM_emit_c_schema_BM_
 }
 
 static bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_collect_scores(BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_st) {
-    __bm_cov_hit(299ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(303ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -37062,7 +37684,7 @@ static bitmunk_BM_emit_c_schema_BM_ScoreReg __bm_fn_bitmunk_BM_emit_c_schema_BM_
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_emit_prim_info(BmStrBuf* _p_sb, BmStr _p_name, BmStr _p_schema) {
-    __bm_cov_hit(300ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(304ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("static const BmTypeInfo __bm_type_"));
     bm_strbuf_push_str(__bm_scat_1_sb, _p_name);
@@ -37077,7 +37699,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_emit_prim_info(BmStrBuf* _p
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_emit_struct_info(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmStructDecl _p_sd) {
-    __bm_cov_hit(301ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(305ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_cn_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle((_p_sd.name));
     int64_t __bm_v_nfields_2 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len((_p_sd.fields)))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     BmStr __bm_v_fptr_3 = bm_str_lit("NULL");
@@ -37150,7 +37772,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_emit_struct_info(BmStrBuf* 
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_emit_enum_info(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmEnumDecl _p_en) {
-    __bm_cov_hit(302ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(306ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_cn_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle((_p_en.name));
     int64_t __bm_v_nvars_2 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len((_p_en.variants)))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     int64_t __bm_v_vi_3 = ((int64_t)1LL);
@@ -37243,7 +37865,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_schema_BM_sc_emit_enum_info(BmStrBuf* _p
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_ec_emit_reflection_tables(BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_st) {
-    __bm_cov_hit(303ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(307ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     (void)(__bm_fn_bitmunk_BM_emit_c_schema_BM_sc_emit_prim_info(__bm_v_sb_1, bm_str_lit("Bool"), bm_str_lit("{\"type\":\"boolean\"}")));
     (void)(__bm_fn_bitmunk_BM_emit_c_schema_BM_sc_emit_prim_info(__bm_v_sb_1, bm_str_lit("Int"), bm_str_lit("{\"type\":\"integer\"}")));
@@ -37314,7 +37936,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_schema_BM_ec_emit_reflection_tables(BmLis
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_BM_ec_static_fs(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(304ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(308ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     bitmunk_BM_ast_BM_BmType __bm_v_unit_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit();
     bitmunk_BM_ast_BM_BmType __bm_v_bool_ty_3 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Bool"));
@@ -37723,7 +38345,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_B
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_BM_ec_emit_http_status_body(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_fn_call_pfx) {
-    __bm_cov_hit(305ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(309ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     BmStr __bm_v_rk_2 = __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_res_key((_p_ce_in.tab), __bm_v_str_ty_1, __bm_v_str_ty_1);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_ts_3 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("hrs"));
@@ -37794,7 +38416,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_B
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_BM_ec_static_proc_http(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_ns, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(306ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(310ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     bitmunk_BM_ast_BM_BmType __bm_v_int_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Int"));
     if (bm_str_eq(_p_ns, bm_str_lit("proc"))) {
@@ -38167,7 +38789,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_B
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_BM_ec_static_data(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_ns, BmStr _p_meth, BmList* _p_targs, BmList* _p_args) {
-    __bm_cov_hit(307ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(311ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     if (bm_str_eq(_p_ns, bm_str_lit("crypto"))) {
     if (((bm_str_eq(_p_meth, bm_str_lit("sha256_hex"))) && (((((int64_t)bm_list_len(_p_args))) >= (((int64_t)2LL)))))) {
@@ -38608,7 +39230,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_B
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_BM_ec_emit_static_call(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_recv_name, BmStr _p_meth, BmList* _p_targs, BmList* _p_args) {
-    __bm_cov_hit(308ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(312ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     bitmunk_BM_ast_BM_BmType __bm_v_bytes_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Bytes"));
     if (((bm_str_eq(_p_recv_name, bm_str_lit("Str"))) && (((((int64_t)bm_list_len(_p_args))) >= (((int64_t)2LL)))))) {
@@ -38965,7 +39587,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_B
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_BM_ec_finish_http_serve_closure(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_hid, BmStr _p_env_struct, BmStr _p_env_var, BmStr _p_fn_name, BmStr _p_host_code, BmStr _p_port_code) {
-    __bm_cov_hit(309ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(313ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tr_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("hsrv"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_tr_1.ce);
     BmStr __bm_v_tramp_3 = bm_str_concat(bm_str_lit("__bm_http_srv_"), _p_hid);
@@ -39046,7 +39668,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_BM_ec_fini
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_BM_ec_static_cache(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(310ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(314ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     bitmunk_BM_ast_BM_BmType __bm_v_int_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Int"));
     bitmunk_BM_ast_BM_BmType __bm_v_bool_ty_3 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Bool"));
@@ -39293,7 +39915,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_B
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_BM_ec_emit_json_get_fused(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_j_code, BmStr _p_k_code, BmStr _p_meth) {
-    __bm_cov_hit(311ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(315ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_meth, bm_str_lit("as_str"))) {
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_t_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("jgs"));
     bitmunk_BM_ast_BM_BmType __bm_v_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
@@ -39419,7 +40041,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_BM_ec_emit
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_seed_eval(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce) {
-    __bm_cov_hit(312ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(316ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_st_1 = {0};
     __bm_st_1.ce = _p_ce;
     __bm_st_1.code = bm_str_lit("");
@@ -39428,7 +40050,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_std_ok(bitmunk_BM_emit_c_ctx_BM_EVal _p_v) {
-    __bm_cov_hit(313ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(317ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_st_1 = {0};
     __bm_st_1.handled = true;
     __bm_st_1.val = _p_v;
@@ -39436,7 +40058,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_e
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_std_none(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce) {
-    __bm_cov_hit(314ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(318ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_st_1 = {0};
     __bm_st_1.handled = false;
     __bm_st_1.val = __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_seed_eval(_p_ce);
@@ -39444,17 +40066,17 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_e
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_res_key(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ok_ty, bitmunk_BM_ast_BM_BmType _p_err_ty) {
-    __bm_cov_hit(315ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(319ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(__bm_fn_bitmunk_BM_ast_BM_ast_type_key(__bm_mk_bitmunk_BM_ast_BM_BmType_TyResult(__bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_ok_ty), __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_err_ty))));
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_opt_key(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_inner) {
-    __bm_cov_hit(316ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(320ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(__bm_fn_bitmunk_BM_ast_BM_ast_type_key(__bm_mk_bitmunk_BM_ast_BM_BmType_TyOption(__bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_inner))));
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_val_to_bm_str(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_emit_c_ctx_BM_EVal _p_ev) {
-    __bm_cov_hit(317ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(321ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_ty_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias((_p_ce_in.tab), (_p_ev.ty));
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_v_ty_1;
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_mres_36 = ((bitmunk_BM_emit_c_ctx_BM_EVal){0});
@@ -39661,7 +40283,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_opt_idx_res(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_call_pfx, BmStr _p_idx_code) {
-    __bm_cov_hit(318ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(322ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_int_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Int"));
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_ti_2 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("bidx"));
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_tr_3 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp((__bm_v_ti_2.ce), bm_str_lit("bres"));
@@ -39702,7 +40324,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_e
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_inst_str(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_rc, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(319ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(323ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     bitmunk_BM_ast_BM_BmType __bm_v_int_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Int"));
     bitmunk_BM_ast_BM_BmType __bm_v_bool_ty_3 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Bool"));
@@ -40041,7 +40663,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_e
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_inst_bytes(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_rc, bool _p_is_buf, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(320ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(324ULL, 1ULL, __bm_cov_counters);
     if (_p_is_buf) {
     if (bm_str_eq(_p_meth, bm_str_lit("len"))) {
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_st_1 = {0};
@@ -40200,7 +40822,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_e
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_inst_strbuf(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, BmStr _p_rc, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(321ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(325ULL, 1ULL, __bm_cov_counters);
     if (((bm_str_eq(_p_meth, bm_str_lit("push"))) && (((((int64_t)bm_list_len(_p_args))) >= (((int64_t)2LL)))))) {
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_idx_1 = ((bitmunk_BM_emit_c_ctx_BM_EVal){0}); bm_list_get(_p_args, (uint64_t)(((int64_t)1LL)), &__bm_idx_1);
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
@@ -40265,7 +40887,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_e
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_inst_json(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_rc, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(322ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(326ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     bitmunk_BM_ast_BM_BmType __bm_v_int_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Int"));
     bitmunk_BM_ast_BM_BmType __bm_v_flt_ty_3 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Float"));
@@ -40469,7 +41091,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_e
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_inst_coll(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_emit_c_ctx_BM_EVal _p_recv, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(323ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(327ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_rc_1 = (_p_recv.code);
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias((_p_ce_in.tab), (_p_recv.ty));
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmType_TAG_TyList)) {
@@ -40817,7 +41439,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_e
 }
 
 static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_emit_instance_method(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce, bitmunk_BM_emit_c_ctx_BM_EVal _p_recv, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(324ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(328ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_rc_1 = (_p_recv.code);
     bitmunk_BM_ast_BM_BmType __bm_v_pty_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias((_p_ce.tab), (_p_recv.ty));
     bitmunk_BM_ast_BM_BmType __bm_scr_3 = __bm_v_pty_2;
@@ -41056,7 +41678,7 @@ static bitmunk_BM_emit_c_stdlib_ext_BM_StdRes __bm_fn_bitmunk_BM_emit_c_stdlib_e
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_ai_build_ctx(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmList* _p_input_vals, BmList* _p_input_names) {
-    __bm_cov_hit(325ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(329ULL, 1ULL, __bm_cov_counters);
     if (((((int64_t)bm_list_len(_p_input_vals))) <= (((int64_t)1LL)))) {
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_st_1 = {0};
     __bm_st_1.ce = _p_ce_in;
@@ -41134,7 +41756,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_emit_decide(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_ast_BM_BmType _p_target_ty, bitmunk_BM_emit_c_ctx_BM_EVal _p_prompt, BmList* _p_input_vals, BmList* _p_input_names) {
-    __bm_cov_hit(326ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(330ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_v_ctx_v_1 = __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_ai_build_ctx(_p_ce_in, _p_input_vals, _p_input_names);
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_v_q_v_2 = __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_val_to_bm_str((__bm_v_ctx_v_1.ce), _p_prompt);
     bitmunk_BM_ast_BM_BmType __bm_v_pty_3 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(((__bm_v_q_v_2.ce).tab), _p_target_ty);
@@ -41330,7 +41952,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_emit_answer(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, bitmunk_BM_ast_BM_BmType _p_target_ty, bitmunk_BM_emit_c_ctx_BM_EVal _p_prompt, BmList* _p_input_vals, BmList* _p_input_names) {
-    __bm_cov_hit(327ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(331ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_v_ctx_v_1 = __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_ai_build_ctx(_p_ce_in, _p_input_vals, _p_input_names);
     bitmunk_BM_emit_c_ctx_BM_EVal __bm_v_p_v_2 = __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_val_to_bm_str((__bm_v_ctx_v_1.ce), _p_prompt);
     bitmunk_BM_ast_BM_BmType __bm_v_pty_3 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(((__bm_v_p_v_2.ce).tab), _p_target_ty);
@@ -41439,7 +42061,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_
 }
 
 static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_emit_tagged_str(bitmunk_BM_emit_c_ctx_BM_CEmit _p_ce_in, BmStr _p_tag, BmList* _p_lit_parts, BmList* _p_arg_vals, BmList* _p_arg_tainted) {
-    __bm_cov_hit(328ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(332ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_ctx_BM_TmpRes __bm_v_id_1 = __bm_fn_bitmunk_BM_emit_c_ctx_BM_ec_fresh_tmp(_p_ce_in, bm_str_lit("interp"));
     bitmunk_BM_emit_c_ctx_BM_CEmit __bm_v_ce_2 = (__bm_v_id_1.ce);
     bool __bm_scr_3 = ((((int64_t)bm_list_len(_p_lit_parts))) > (((int64_t)1LL)));
@@ -41579,7 +42201,7 @@ static bitmunk_BM_emit_c_ctx_BM_EVal __bm_fn_bitmunk_BM_emit_c_stdlib_ext_BM_ec_
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_str_list_has(BmList* _p_xs, BmStr _p_target) {
-    __bm_cov_hit(329ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(333ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     int64_t __bm_v_n_2 = ((int64_t)bm_list_len(_p_xs));
     while (1) {
@@ -41594,7 +42216,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_str_list_has(BmList* _p_xs, Bm
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_str(BmStr _p_s) {
-    __bm_cov_hit(330ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(334ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("\""));
     bm_strbuf_push_str(__bm_scat_1_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(_p_s));
@@ -41604,7 +42226,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_str(BmStr _p_s) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_bm_str(BmStr _p_s) {
-    __bm_cov_hit(331ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(335ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("bm_str_lit("));
     bm_strbuf_push_str(__bm_scat_1_sb, __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_str(_p_s));
@@ -41614,7 +42236,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_bm_str(BmStr _p_s) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_bm_str_const(BmStr _p_s) {
-    __bm_cov_hit(332ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(336ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("{(const uint8_t*)"));
     bm_strbuf_push_str(__bm_scat_1_sb, __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_str(_p_s));
@@ -41626,7 +42248,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_bm_str_const(BmStr _p_s) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(BmStr _p_s) {
-    __bm_cov_hit(333ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(337ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     int64_t __bm_v_n_3 = ((int64_t)bm_str_len(_p_s));
@@ -41644,7 +42266,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(BmStr _p_s) {
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_has_alias(bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmStr _p_name) {
-    __bm_cov_hit(334ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(338ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_st.aliases))))))) break;
@@ -41658,7 +42280,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_has_alias(bitmunk_BM_emit_c_ty
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_types_BM_ec_alias_target(bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmStr _p_name) {
-    __bm_cov_hit(335ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(339ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_st.aliases))))))) break;
@@ -41673,7 +42295,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_types_BM_ec_alias_targ
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias_depth(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_depth) {
-    __bm_cov_hit(336ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(340ULL, 1ULL, __bm_cov_counters);
     if (((_p_depth) >= (((int64_t)16LL)))) {
     return _p_ty;
     }
@@ -41750,12 +42372,12 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(337ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(341ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias_depth(_p_st, _p_ty, ((int64_t)0LL));
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type(bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(338ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(342ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     BmStr __bm_mres_5 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -41868,12 +42490,12 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type(bitmunk_BM_ast_BM_BmTy
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type_st(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(339ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(343ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type(__bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty));
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_zero_val(bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(340ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(344ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     BmStr __bm_mres_6 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -41953,12 +42575,12 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_zero_val(bitmunk_BM_ast_BM_Bm
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_types_BM_ec_zero_val_st(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(341ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(345ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_types_BM_ec_zero_val(__bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty));
 }
 
 static bitmunk_BM_emit_c_types_BM_SymTab __bm_fn_bitmunk_BM_emit_c_types_BM_ec_build_symtab(BmList* _p_mods) {
-    __bm_cov_hit(342ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(346ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_types_BM_SymTab __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmAliasDecl));
     bitmunk_BM_ast_BM_BmAliasDecl __bm_el_3 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_alias(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -42025,7 +42647,7 @@ static bitmunk_BM_emit_c_types_BM_SymTab __bm_fn_bitmunk_BM_emit_c_types_BM_ec_b
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_is_rec_field(bitmunk_BM_ast_BM_BmType _p_ty, BmStr _p_enum_name) {
-    __bm_cov_hit(343ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(347ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -42039,7 +42661,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_is_rec_field(bitmunk_BM_ast_BM
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_is_enum_name(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_name) {
-    __bm_cov_hit(344ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(348ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.enums))))))) break;
@@ -42053,7 +42675,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_is_enum_name(bitmunk_BM_emit_c
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_is_struct_name(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, BmStr _p_name) {
-    __bm_cov_hit(345ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(349ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.structs))))))) break;
@@ -42067,7 +42689,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_is_struct_name(bitmunk_BM_emit
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_types_BM_ec_emit_preamble(BmStrBuf* _p_sb, bool _p_uses_ai, bool _p_is_test) {
-    __bm_cov_hit(346ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(350ULL, 1ULL, __bm_cov_counters);
     bm_strbuf_push_str(_p_sb, bm_str_lit("/* Generated by bitmunk (self-hosted strict C11) */\n"));
     bm_strbuf_push_str(_p_sb, bm_str_lit("#include \"bitmunk_core.h\"\n#include \"bitmunk_os.h\"\n#include \"bitmunk_crypto.h\"\n#include \"bitmunk_net.h\"\n"));
     if (_p_uses_ai) {
@@ -42102,7 +42724,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_types_BM_ec_emit_preamble(BmStrBuf* _p_s
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_types_BM_ec_emit_enum_ctors(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmEnumDecl _p_en, BmStr _p_cname) {
-    __bm_cov_hit(347ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(351ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_vi_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_vi_1) < (((int64_t)bm_list_len((_p_en.variants))))))) break;
@@ -42206,7 +42828,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_types_BM_ec_emit_enum_ctors(BmStrBuf* _p
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_types_BM_ec_emit_one_enum(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmEnumDecl _p_en) {
-    __bm_cov_hit(348ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(352ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_cname_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle((_p_en.name));
     bool __bm_v_has_payload_2 = false;
     int64_t __bm_v_vi_3 = ((int64_t)1LL);
@@ -42340,7 +42962,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_types_BM_ec_emit_one_enum(BmStrBuf* _p_s
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_ty_ready(bitmunk_BM_emit_c_types_BM_SymTab _p_tab, bitmunk_BM_ast_BM_BmType _p_ty, BmList* _p_done, BmStr _p_self_name) {
-    __bm_cov_hit(349ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(353ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_tab, _p_ty);
     bool __bm_mres_5 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -42414,7 +43036,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_types_BM_ec_ty_ready(bitmunk_BM_emit_c_typ
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_types_BM_ec_emit_structs_and_enums(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_tab) {
-    __bm_cov_hit(350ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(354ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_tab.structs))))))) break;
@@ -42561,32 +43183,32 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_types_BM_ec_emit_structs_and_enums(BmStr
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_res_c_name(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ok_ty, bitmunk_BM_ast_BM_BmType _p_err_ty) {
-    __bm_cov_hit(351ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(355ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_po_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ok_ty);
     bitmunk_BM_ast_BM_BmType __bm_v_pe_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_err_ty);
     return bm_str_concat(bm_str_lit("BmResult_"), __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(__bm_fn_bitmunk_BM_ast_BM_ast_type_key(__bm_mk_bitmunk_BM_ast_BM_BmType_TyResult(__bm_v_po_1, __bm_v_pe_2))));
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_decision_c_name(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(352ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(356ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_p_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     return bm_str_concat(bm_str_lit("BmDecision_"), __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(__bm_fn_bitmunk_BM_ast_BM_ast_type_key(__bm_mk_bitmunk_BM_ast_BM_BmType_TyDecision(__bm_v_p_1))));
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_untrusted_c_name(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(353ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(357ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_p_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     return bm_str_concat(bm_str_lit("BmUntrusted_"), __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(__bm_fn_bitmunk_BM_ast_BM_ast_type_key(__bm_mk_bitmunk_BM_ast_BM_BmType_TyUntrusted(__bm_v_p_1))));
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_secret_c_name(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(354ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(358ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_p_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     return bm_str_concat(bm_str_lit("BmSecret_"), __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(__bm_fn_bitmunk_BM_ast_BM_ast_type_key(__bm_mk_bitmunk_BM_ast_BM_BmType_TySecret(__bm_v_p_1))));
 }
 
 static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_new(void) {
-    __bm_cov_hit(355ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(359ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -42604,7 +43226,7 @@ static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_
 }
 
 static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_reg_type(bitmunk_BM_emit_c_wrappers_BM_WrapReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(356ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(360ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_v_reg_1 = _p_reg_in;
     bitmunk_BM_ast_BM_BmType __bm_v_p_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     BmStr __bm_v_key_3 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_mangle(__bm_fn_bitmunk_BM_ast_BM_ast_type_key(__bm_v_p_2));
@@ -42694,7 +43316,7 @@ static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_
 }
 
 static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_scan_exprs(bitmunk_BM_emit_c_wrappers_BM_WrapReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmList* _p_xs) {
-    __bm_cov_hit(357ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(361ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_v_reg_1 = _p_reg_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -42707,7 +43329,7 @@ static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_
 }
 
 static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_scan_stmts(bitmunk_BM_emit_c_wrappers_BM_WrapReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmList* _p_ss) {
-    __bm_cov_hit(358ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(362ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_v_reg_1 = _p_reg_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -42779,7 +43401,7 @@ static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_
 }
 
 static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_scan_expr(bitmunk_BM_emit_c_wrappers_BM_WrapReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(359ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(363ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_v_reg_1 = _p_reg_in;
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     bitmunk_BM_ast_BM_BmExpr __bm_scr_3 = _p_e;
@@ -43063,7 +43685,7 @@ static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_
 }
 
 static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_reg_builtins(bitmunk_BM_emit_c_wrappers_BM_WrapReg _p_reg_in, bitmunk_BM_emit_c_types_BM_SymTab _p_st) {
-    __bm_cov_hit(360ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(364ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_s_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_v_r_2 = __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_reg_type(_p_reg_in, _p_st, __bm_mk_bitmunk_BM_ast_BM_BmType_TyOption(__bm_v_s_1));
     __bm_v_r_2 = __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_reg_type(__bm_v_r_2, _p_st, __bm_mk_bitmunk_BM_ast_BM_BmType_TyOption(__bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Int"))));
@@ -43088,12 +43710,12 @@ static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_
 }
 
 static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_collect_wrap_reg(BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_st) {
-    __bm_cov_hit(361ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(365ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_collect_all(_p_mods, _p_st);
 }
 
 static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_collect_all(BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_st) {
-    __bm_cov_hit(362ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(366ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_v_r_1 = __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_reg_builtins(__bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_new(), _p_st);
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     int64_t __bm_v_mi_3 = ((int64_t)1LL);
@@ -43188,7 +43810,7 @@ static bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_fn_bitmunk_BM_emit_c_wrappers_
 }
 
 static BmUnit __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_emit_one(BmStrBuf* _p_sb, bitmunk_BM_emit_c_types_BM_SymTab _p_st, BmStr _p_kind, BmStr _p_k, bitmunk_BM_ast_BM_BmType _p_ta, bitmunk_BM_ast_BM_BmType _p_tb) {
-    __bm_cov_hit(363ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(367ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_ca_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type_st(_p_st, _p_ta);
     BmStr __bm_v_cb_2 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_c_type_st(_p_st, _p_tb);
     if (bm_str_eq(_p_kind, bm_str_lit("opt"))) {
@@ -43331,7 +43953,7 @@ static BmUnit __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_emit_one(BmStrBuf* _p_sb,
 }
 
 static bool __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_type_uses_user_type(bitmunk_BM_emit_c_types_BM_SymTab _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(364ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(368ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_emit_c_types_BM_ec_peel_alias(_p_st, _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -43379,7 +44001,7 @@ static bool __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_type_uses_user_type(bitmunk
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_emit_wrappers_split(BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_st, bool _p_prim_only) {
-    __bm_cov_hit(365ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(369ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_v_reg_1 = __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_collect_all(_p_mods, _p_st);
     BmStrBuf* __bm_v_sb_2 = bm_strbuf_new();
     int64_t __bm_v_i_3 = ((int64_t)1LL);
@@ -43402,7 +44024,7 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_emit_wrappers_split(BmList
 }
 
 static BmStr __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_collect_and_emit_wrappers(BmList* _p_mods, bitmunk_BM_emit_c_types_BM_SymTab _p_st) {
-    __bm_cov_hit(366ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(370ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_emit_c_wrappers_BM_WrapReg __bm_v_reg_1 = __bm_fn_bitmunk_BM_emit_c_wrappers_BM_wr_collect_all(_p_mods, _p_st);
     BmStrBuf* __bm_v_sb_2 = bm_strbuf_new();
     int64_t __bm_v_i_3 = ((int64_t)1LL);
@@ -43420,12 +44042,12 @@ static BmStr __bm_fn_bitmunk_BM_emit_c_wrappers_BM_ec_collect_and_emit_wrappers(
 }
 
 static bool __bm_fn_bitmunk_BM_lexer_BM_lex_is_digit(BmStr _p_ch) {
-    __bm_cov_hit(367ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(371ULL, 1ULL, __bm_cov_counters);
     return ((((((((((((((((((bm_str_eq(_p_ch, bm_str_lit("0"))) || (bm_str_eq(_p_ch, bm_str_lit("1"))))) || (bm_str_eq(_p_ch, bm_str_lit("2"))))) || (bm_str_eq(_p_ch, bm_str_lit("3"))))) || (bm_str_eq(_p_ch, bm_str_lit("4"))))) || (bm_str_eq(_p_ch, bm_str_lit("5"))))) || (bm_str_eq(_p_ch, bm_str_lit("6"))))) || (bm_str_eq(_p_ch, bm_str_lit("7"))))) || (bm_str_eq(_p_ch, bm_str_lit("8"))))) || (bm_str_eq(_p_ch, bm_str_lit("9"))));
 }
 
 static int64_t __bm_fn_bitmunk_BM_lexer_BM_lex_digit_val(BmStr _p_ch) {
-    __bm_cov_hit(368ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(372ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_scr_1 = _p_ch;
     int64_t __bm_mres_2 = 0;
     if (bm_str_eq(__bm_scr_1, bm_str_lit("0"))) {
@@ -43465,7 +44087,7 @@ static int64_t __bm_fn_bitmunk_BM_lexer_BM_lex_digit_val(BmStr _p_ch) {
 }
 
 static bool __bm_fn_bitmunk_BM_lexer_BM_lex_is_alpha(BmStr _p_ch) {
-    __bm_cov_hit(369ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(373ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_ch, bm_str_lit("_"))) {
     return true;
     }
@@ -43475,12 +44097,12 @@ static bool __bm_fn_bitmunk_BM_lexer_BM_lex_is_alpha(BmStr _p_ch) {
 }
 
 static bool __bm_fn_bitmunk_BM_lexer_BM_lex_is_alnum(BmStr _p_ch) {
-    __bm_cov_hit(370ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(374ULL, 1ULL, __bm_cov_counters);
     return ((__bm_fn_bitmunk_BM_lexer_BM_lex_is_alpha(_p_ch)) || (__bm_fn_bitmunk_BM_lexer_BM_lex_is_digit(_p_ch)));
 }
 
 static int64_t __bm_fn_bitmunk_BM_lexer_BM_lex_parse_int(BmStr _p_s) {
-    __bm_cov_hit(371ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(375ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_acc_1 = ((int64_t)0LL);
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     int64_t __bm_v_n_3 = ((int64_t)bm_str_len(_p_s));
@@ -43496,7 +44118,7 @@ static int64_t __bm_fn_bitmunk_BM_lexer_BM_lex_parse_int(BmStr _p_s) {
 }
 
 static bitmunk_BM_lexer_BM_LexResult __bm_fn_bitmunk_BM_lexer_BM_lex_err(BmStr _p_code, BmStr _p_msg, int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(372ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(376ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_token_BM_Token));
     bitmunk_BM_token_BM_Token __bm_el_2 = __bm_fn_bitmunk_BM_token_BM_tok_eof(_p_line, _p_col); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_seed_3 = __bm_lst_1;
@@ -43511,7 +44133,7 @@ static bitmunk_BM_lexer_BM_LexResult __bm_fn_bitmunk_BM_lexer_BM_lex_err(BmStr _
 }
 
 static BmStr __bm_fn_bitmunk_BM_lexer_BM_sc_peek(bitmunk_BM_lexer_BM_Scanner _p_sc) {
-    __bm_cov_hit(373ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(377ULL, 1ULL, __bm_cov_counters);
     if ((((_p_sc.pos)) >= ((_p_sc.len)))) {
     return bm_str_lit("");
     }
@@ -43519,7 +44141,7 @@ static BmStr __bm_fn_bitmunk_BM_lexer_BM_sc_peek(bitmunk_BM_lexer_BM_Scanner _p_
 }
 
 static BmStr __bm_fn_bitmunk_BM_lexer_BM_sc_peek2(bitmunk_BM_lexer_BM_Scanner _p_sc) {
-    __bm_cov_hit(374ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(378ULL, 1ULL, __bm_cov_counters);
     if (((bm_checked_add_i64((int64_t)((_p_sc.pos)), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)) >= ((_p_sc.len)))) {
     return bm_str_lit("");
     }
@@ -43527,7 +44149,7 @@ static BmStr __bm_fn_bitmunk_BM_lexer_BM_sc_peek2(bitmunk_BM_lexer_BM_Scanner _p
 }
 
 static bitmunk_BM_lexer_BM_Scanner __bm_fn_bitmunk_BM_lexer_BM_sc_bump(bitmunk_BM_lexer_BM_Scanner _p_sc) {
-    __bm_cov_hit(375ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(379ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(__bm_fn_bitmunk_BM_lexer_BM_sc_peek(_p_sc), bm_str_lit("\n"))) {
     bitmunk_BM_lexer_BM_Scanner __bm_st_1 = {0};
     __bm_st_1.src = (_p_sc.src);
@@ -43547,7 +44169,7 @@ static bitmunk_BM_lexer_BM_Scanner __bm_fn_bitmunk_BM_lexer_BM_sc_bump(bitmunk_B
 }
 
 static bitmunk_BM_lexer_BM_Scanner __bm_fn_bitmunk_BM_lexer_BM_sc_skip_ws(bitmunk_BM_lexer_BM_Scanner _p_sc_in) {
-    __bm_cov_hit(376ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(380ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_lexer_BM_Scanner __bm_v_sc_1 = _p_sc_in;
     while (1) {
     if (!((((__bm_v_sc_1.pos)) < ((__bm_v_sc_1.len))))) break;
@@ -43562,7 +44184,7 @@ static bitmunk_BM_lexer_BM_Scanner __bm_fn_bitmunk_BM_lexer_BM_sc_skip_ws(bitmun
 }
 
 static int64_t __bm_fn_bitmunk_BM_lexer_BM_lex_hex_val(BmStr _p_ch) {
-    __bm_cov_hit(377ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(381ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_scr_1 = _p_ch;
     int64_t __bm_mres_2 = 0;
     if (bm_str_eq(__bm_scr_1, bm_str_lit("0"))) {
@@ -43638,7 +44260,7 @@ static int64_t __bm_fn_bitmunk_BM_lexer_BM_lex_hex_val(BmStr _p_ch) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_lexer_BM_lex_unicode_char(int64_t _p_cp) {
-    __bm_cov_hit(378ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(382ULL, 1ULL, __bm_cov_counters);
     if (((_p_cp) == (((int64_t)0LL)))) {
     return bm_str_lit("");
     }
@@ -43646,7 +44268,7 @@ static BmStr __bm_fn_bitmunk_BM_lexer_BM_lex_unicode_char(int64_t _p_cp) {
 }
 
 static bitmunk_BM_lexer_BM_ScanEscRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_escape(bitmunk_BM_lexer_BM_Scanner _p_sc_in) {
-    __bm_cov_hit(379ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(383ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_lexer_BM_Scanner __bm_v_sc_1 = _p_sc_in;
     BmStr __bm_v_esc_2 = __bm_fn_bitmunk_BM_lexer_BM_sc_peek(__bm_v_sc_1);
     if (bm_str_eq(__bm_v_esc_2, bm_str_lit(""))) {
@@ -43750,7 +44372,7 @@ static bitmunk_BM_lexer_BM_ScanEscRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_escape
 }
 
 static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_string(bitmunk_BM_lexer_BM_Scanner _p_sc_in, int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(380ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(384ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_lexer_BM_Scanner __bm_v_sc_1 = __bm_fn_bitmunk_BM_lexer_BM_sc_bump(_p_sc_in);
     BmStrBuf* __bm_v_sb_2 = bm_strbuf_new();
     int64_t __bm_v_seg_start_3 = (__bm_v_sc_1.pos);
@@ -43797,7 +44419,7 @@ static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_string
 }
 
 static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_char(bitmunk_BM_lexer_BM_Scanner _p_sc_in, int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(381ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(385ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_lexer_BM_Scanner __bm_v_sc_1 = __bm_fn_bitmunk_BM_lexer_BM_sc_bump(_p_sc_in);
     if ((((((__bm_v_sc_1.pos)) >= ((__bm_v_sc_1.len)))) || (bm_str_eq(__bm_fn_bitmunk_BM_lexer_BM_sc_peek(__bm_v_sc_1), bm_str_lit("'"))))) {
     bitmunk_BM_lexer_BM_ScanStrRes __bm_st_2 = {0};
@@ -43867,7 +44489,7 @@ static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_char(b
 }
 
 static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_tagged_string(bitmunk_BM_lexer_BM_Scanner _p_sc_in, BmStr _p_tag, int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(382ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(386ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_lexer_BM_Scanner __bm_v_sc_1 = __bm_fn_bitmunk_BM_lexer_BM_sc_bump(_p_sc_in);
     int64_t __bm_v_body_start_2 = (__bm_v_sc_1.pos);
     int64_t __bm_v_depth_3 = ((int64_t)0LL);
@@ -43972,7 +44594,7 @@ static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_tagged
 }
 
 static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_ident(bitmunk_BM_lexer_BM_Scanner _p_sc_in, int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(383ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(387ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_lexer_BM_Scanner __bm_v_sc_1 = _p_sc_in;
     int64_t __bm_v_start_2 = (__bm_v_sc_1.pos);
     while (1) {
@@ -43993,7 +44615,7 @@ static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_ident(
 }
 
 static int64_t __bm_fn_bitmunk_BM_lexer_BM_lex_dur_mult(BmStr _p_suf) {
-    __bm_cov_hit(384ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(388ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_scr_1 = _p_suf;
     int64_t __bm_mres_2 = 0;
     if (bm_str_eq(__bm_scr_1, bm_str_lit("ns"))) {
@@ -44021,7 +44643,7 @@ static int64_t __bm_fn_bitmunk_BM_lexer_BM_lex_dur_mult(BmStr _p_suf) {
 }
 
 static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_number(bitmunk_BM_lexer_BM_Scanner _p_sc_in, int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(385ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(389ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_lexer_BM_Scanner __bm_v_sc_1 = _p_sc_in;
     BmStrBuf* __bm_v_nb_2 = bm_strbuf_new();
     bool __bm_v_is_float_3 = false;
@@ -44130,7 +44752,7 @@ static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_number
 }
 
 static bitmunk_BM_token_BM_TokKind __bm_fn_bitmunk_BM_lexer_BM_lex_two_char_op(BmStr _p_a, BmStr _p_b) {
-    __bm_cov_hit(386ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(390ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_scr_1 = bm_str_concat(_p_a, _p_b);
     bitmunk_BM_token_BM_TokKind __bm_mres_2 = ((bitmunk_BM_token_BM_TokKind){0});
     if (bm_str_eq(__bm_scr_1, bm_str_lit("->"))) {
@@ -44167,7 +44789,7 @@ static bitmunk_BM_token_BM_TokKind __bm_fn_bitmunk_BM_lexer_BM_lex_two_char_op(B
 }
 
 static bitmunk_BM_token_BM_TokKind __bm_fn_bitmunk_BM_lexer_BM_lex_one_char_op(BmStr _p_ch) {
-    __bm_cov_hit(387ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(391ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_scr_1 = _p_ch;
     bitmunk_BM_token_BM_TokKind __bm_mres_2 = ((bitmunk_BM_token_BM_TokKind){0});
     if (bm_str_eq(__bm_scr_1, bm_str_lit("?"))) {
@@ -44246,7 +44868,7 @@ static bitmunk_BM_token_BM_TokKind __bm_fn_bitmunk_BM_lexer_BM_lex_one_char_op(B
 }
 
 static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_punct(bitmunk_BM_lexer_BM_Scanner _p_sc_in, int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(388ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(392ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_ch_1 = __bm_fn_bitmunk_BM_lexer_BM_sc_peek(_p_sc_in);
     BmStr __bm_v_ch2_2 = __bm_fn_bitmunk_BM_lexer_BM_sc_peek2(_p_sc_in);
     bitmunk_BM_token_BM_TokKind __bm_v_two_3 = __bm_fn_bitmunk_BM_lexer_BM_lex_two_char_op(__bm_v_ch_1, __bm_v_ch2_2);
@@ -44276,7 +44898,7 @@ static bitmunk_BM_lexer_BM_ScanStrRes __bm_fn_bitmunk_BM_lexer_BM_sc_scan_punct(
 }
 
 static bitmunk_BM_lexer_BM_LexResult __bm_fn_bitmunk_BM_lexer_BM_lex_source(BmStr _p_src) {
-    __bm_cov_hit(389ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(393ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_lexer_BM_Scanner __bm_st_1 = {0};
     __bm_st_1.src = _p_src;
     __bm_st_1.len = ((int64_t)bm_str_len(_p_src));
@@ -44345,7 +44967,7 @@ static bitmunk_BM_lexer_BM_LexResult __bm_fn_bitmunk_BM_lexer_BM_lex_source(BmSt
 }
 
 static int64_t __bm_fn_main(void) {
-    __bm_cov_hit(390ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(394ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_args_1 = bm_cli_args();
     if (((((int64_t)bm_list_len(__bm_v_args_1))) <= (((int64_t)1LL)))) {
     return __bm_fn_bitmunk_BM_driver_BM_drv_usage();
@@ -44353,8 +44975,19 @@ static int64_t __bm_fn_main(void) {
     return __bm_fn_bitmunk_BM_driver_BM_drv_main(__bm_v_args_1);
 }
 
+static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(bitmunk_BM_manifest_BM_AcornDep _p_d) {
+    __bm_cov_hit(395ULL, 1ULL, __bm_cov_counters);
+    BmStr __bm_ifres_1 = ((BmStr){0});
+    if (__bm_str_neq((_p_d.alias), bm_str_lit(""))) {
+    __bm_ifres_1 = (_p_d.alias);
+    } else {
+    __bm_ifres_1 = (_p_d.name);
+    }
+    return __bm_ifres_1;
+}
+
 static bitmunk_BM_manifest_BM_AcornArch __bm_fn_bitmunk_BM_manifest_BM_manifest_default_arch(void) {
-    __bm_cov_hit(391ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(396ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_BM_AcornArch __bm_st_1 = {0};
     __bm_st_1.max_file_lines = ((int64_t)500LL);
     __bm_st_1.max_fn_lines = ((int64_t)100LL);
@@ -44364,21 +44997,23 @@ static bitmunk_BM_manifest_BM_AcornArch __bm_fn_bitmunk_BM_manifest_BM_manifest_
 }
 
 static bitmunk_BM_manifest_BM_AcornDep __bm_fn_bitmunk_BM_manifest_BM_manifest_seed_dep(void) {
-    __bm_cov_hit(392ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(397ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_empty_3 = __bm_lst_1;
     bitmunk_BM_manifest_BM_AcornDep __bm_st_4 = {0};
     __bm_st_4.name = bm_str_lit("");
+    __bm_st_4.alias = bm_str_lit("");
     __bm_st_4.version = bm_str_lit("");
     __bm_st_4.path = bm_str_lit("");
     __bm_st_4.git = bm_str_lit("");
     __bm_st_4.allow_uses = bm_list_retain(__bm_v_empty_3);
+    __bm_st_4.allow_ffi = false;
     return __bm_st_4;
 }
 
 static bitmunk_BM_manifest_BM_AcornLockEntry __bm_fn_bitmunk_BM_manifest_BM_manifest_seed_lock(void) {
-    __bm_cov_hit(393ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(398ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_empty_3 = __bm_lst_1;
@@ -44388,26 +45023,31 @@ static bitmunk_BM_manifest_BM_AcornLockEntry __bm_fn_bitmunk_BM_manifest_BM_mani
     __bm_st_4.source = bm_str_lit("");
     __bm_st_4.merkle_sha256 = bm_str_lit("");
     __bm_st_4.allow_uses = bm_list_retain(__bm_v_empty_3);
+    __bm_st_4.allow_ffi = false;
     return __bm_st_4;
 }
 
 static bitmunk_BM_manifest_BM_AcornManifest __bm_fn_bitmunk_BM_manifest_BM_manifest_default(BmStr _p_name) {
-    __bm_cov_hit(394ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(399ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_manifest_BM_AcornDep));
     bitmunk_BM_manifest_BM_AcornDep __bm_el_2 = __bm_fn_bitmunk_BM_manifest_BM_manifest_seed_dep(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_deps_3 = __bm_lst_1;
-    bitmunk_BM_manifest_BM_AcornManifest __bm_st_4 = {0};
-    __bm_st_4.name = _p_name;
-    __bm_st_4.version = bm_str_lit("0.1.0");
-    __bm_st_4.ai_profile = bm_str_lit("none");
-    __bm_st_4.arch = __bm_fn_bitmunk_BM_manifest_BM_manifest_default_arch();
-    __bm_st_4.deps = bm_list_retain(__bm_v_deps_3);
-    __bm_st_4.found = false;
-    return __bm_st_4;
+    BmList* __bm_lst_4 = bm_list_new(sizeof(bitmunk_BM_manifest_grant_BM_AcornGrant));
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_el_5 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_seed(); bm_list_push(&__bm_lst_4, &__bm_el_5);
+    BmList* __bm_v_grants_6 = __bm_lst_4;
+    bitmunk_BM_manifest_BM_AcornManifest __bm_st_7 = {0};
+    __bm_st_7.name = _p_name;
+    __bm_st_7.version = bm_str_lit("0.1.0");
+    __bm_st_7.ai_profile = bm_str_lit("none");
+    __bm_st_7.arch = __bm_fn_bitmunk_BM_manifest_BM_manifest_default_arch();
+    __bm_st_7.deps = bm_list_retain(__bm_v_deps_3);
+    __bm_st_7.grants = bm_list_retain(__bm_v_grants_6);
+    __bm_st_7.found = false;
+    return __bm_st_7;
 }
 
 static BmList* __bm_fn_bitmunk_BM_manifest_BM_man_sort_deps(BmList* _p_deps) {
-    __bm_cov_hit(395ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(400ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_manifest_BM_AcornDep));
     bitmunk_BM_manifest_BM_AcornDep __bm_el_2 = __bm_fn_bitmunk_BM_manifest_BM_manifest_seed_dep(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -44425,9 +45065,10 @@ static BmList* __bm_fn_bitmunk_BM_manifest_BM_man_sort_deps(BmList* _p_deps) {
     if (!(((__bm_v_i_11) < (__bm_v_n_7)))) break;
     bitmunk_BM_manifest_BM_AcornDep __bm_idx_12 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get(_p_deps, (uint64_t)(__bm_v_i_11), &__bm_idx_12);
     bitmunk_BM_manifest_BM_AcornDep __bm_v_d_13 = __bm_idx_12;
-    if (((__bm_str_neq((__bm_v_d_13.name), bm_str_lit(""))) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_picked_6, (__bm_v_d_13.name))))))) {
-    bitmunk_BM_manifest_BM_AcornDep __bm_idx_14 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get(_p_deps, (uint64_t)(__bm_v_best_idx_10), &__bm_idx_14);
-    if ((((!(__bm_v_found_9))) || (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_lt((__bm_v_d_13.name), (__bm_idx_14.name))))) {
+    BmStr __bm_v_dk_14 = __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_v_d_13);
+    if (((__bm_str_neq((__bm_v_d_13.name), bm_str_lit(""))) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_picked_6, __bm_v_dk_14)))))) {
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_15 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get(_p_deps, (uint64_t)(__bm_v_best_idx_10), &__bm_idx_15);
+    if ((((!(__bm_v_found_9))) || (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_lt(__bm_v_dk_14, __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_idx_15))))) {
     __bm_v_best_idx_10 = __bm_v_i_11;
     __bm_v_found_9 = true;
     }
@@ -44437,17 +45078,17 @@ static BmList* __bm_fn_bitmunk_BM_manifest_BM_man_sort_deps(BmList* _p_deps) {
     if ((!(__bm_v_found_9))) {
     break;
     }
-    bitmunk_BM_manifest_BM_AcornDep __bm_idx_15 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get(_p_deps, (uint64_t)(__bm_v_best_idx_10), &__bm_idx_15);
-    BmStr __bm_lp_16 = (__bm_idx_15.name); bm_list_push(&(__bm_v_picked_6), &__bm_lp_16);
-    bitmunk_BM_manifest_BM_AcornDep __bm_idx_17 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get(_p_deps, (uint64_t)(__bm_v_best_idx_10), &__bm_idx_17);
-    bitmunk_BM_manifest_BM_AcornDep __bm_lp_18 = __bm_idx_17; bm_list_push(&(__bm_v_out_3), &__bm_lp_18);
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_16 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get(_p_deps, (uint64_t)(__bm_v_best_idx_10), &__bm_idx_16);
+    BmStr __bm_lp_17 = __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_idx_16); bm_list_push(&(__bm_v_picked_6), &__bm_lp_17);
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_18 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get(_p_deps, (uint64_t)(__bm_v_best_idx_10), &__bm_idx_18);
+    bitmunk_BM_manifest_BM_AcornDep __bm_lp_19 = __bm_idx_18; bm_list_push(&(__bm_v_out_3), &__bm_lp_19);
     __bm_v_step_8 = bm_checked_add_i64((int64_t)(__bm_v_step_8), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
     return __bm_v_out_3;
 }
 
 static BmStr __bm_fn_bitmunk_BM_manifest_BM_man_infer_pkg_name(BmStr _p_dir_in) {
-    __bm_cov_hit(396ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(401ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_dir_1 = bm_str_trim(_p_dir_in);
     if (((bm_str_eq(__bm_v_dir_1, bm_str_lit(""))) || (bm_str_eq(__bm_v_dir_1, bm_str_lit("."))))) {
     __bm_v_dir_1 = bm_env_cwd();
@@ -44465,37 +45106,38 @@ static BmStr __bm_fn_bitmunk_BM_manifest_BM_man_infer_pkg_name(BmStr _p_dir_in) 
     }
     __bm_v_i_3 = bm_checked_add_i64((int64_t)(__bm_v_i_3), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    bool __bm_scr_4 = ((__bm_v_last_slash_2) >= (((int64_t)0LL)));
-    BmStr __bm_mres_5 = ((BmStr){0});
-    if ((__bm_scr_4 == true)) {
-    __bm_mres_5 = bm_str_slice(__bm_v_dir_1, (uint64_t)(bm_checked_add_i64((int64_t)(__bm_v_last_slash_2), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)), (uint64_t)(((int64_t)bm_str_len(__bm_v_dir_1))));
-    }
-    else if ((__bm_scr_4 == false)) {
-    __bm_mres_5 = __bm_v_dir_1;
-    }
-    BmStr __bm_v_raw_6 = __bm_mres_5;
-    BmStr __bm_v_allowed_7 = bm_str_lit("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_");
-    BmStrBuf* __bm_v_sb_8 = bm_strbuf_new();
-    int64_t __bm_v_j_9 = ((int64_t)0LL);
-    while (1) {
-    if (!(((__bm_v_j_9) < (((int64_t)bm_str_len(__bm_v_raw_6)))))) break;
-    BmStr __bm_v_ch_10 = bm_str_slice(__bm_v_raw_6, (uint64_t)(__bm_v_j_9), (uint64_t)(bm_checked_add_i64((int64_t)(__bm_v_j_9), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)));
-    if (bm_str_contains(__bm_v_allowed_7, __bm_v_ch_10)) {
-    bm_strbuf_push_str(__bm_v_sb_8, __bm_v_ch_10);
+    BmStr __bm_ifres_4 = ((BmStr){0});
+    if (((__bm_v_last_slash_2) >= (((int64_t)0LL)))) {
+    __bm_ifres_4 = bm_str_slice(__bm_v_dir_1, (uint64_t)(bm_checked_add_i64((int64_t)(__bm_v_last_slash_2), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)), (uint64_t)(((int64_t)bm_str_len(__bm_v_dir_1))));
     } else {
-    bm_strbuf_push_str(__bm_v_sb_8, bm_str_lit("_"));
+    __bm_ifres_4 = __bm_v_dir_1;
     }
-    __bm_v_j_9 = bm_checked_add_i64((int64_t)(__bm_v_j_9), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    BmStr __bm_v_raw_5 = __bm_ifres_4;
+    BmStr __bm_v_allowed_6 = bm_str_lit("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_");
+    BmStrBuf* __bm_v_sb_7 = bm_strbuf_new();
+    int64_t __bm_v_j_8 = ((int64_t)0LL);
+    while (1) {
+    if (!(((__bm_v_j_8) < (((int64_t)bm_str_len(__bm_v_raw_5)))))) break;
+    BmStr __bm_v_ch_9 = bm_str_slice(__bm_v_raw_5, (uint64_t)(__bm_v_j_8), (uint64_t)(bm_checked_add_i64((int64_t)(__bm_v_j_8), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)));
+    if (bm_str_contains(__bm_v_allowed_6, __bm_v_ch_9)) {
+    bm_strbuf_push_str(__bm_v_sb_7, __bm_v_ch_9);
+    } else {
+    bm_strbuf_push_str(__bm_v_sb_7, bm_str_lit("_"));
     }
-    BmStr __bm_v_clean_11 = bm_strbuf_finish(__bm_v_sb_8);
-    if (bm_str_eq(__bm_v_clean_11, bm_str_lit(""))) {
-    return bm_str_lit("app");
+    __bm_v_j_8 = bm_checked_add_i64((int64_t)(__bm_v_j_8), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    return __bm_v_clean_11;
+    BmStr __bm_v_clean_10 = bm_strbuf_finish(__bm_v_sb_7);
+    BmStr __bm_ifres_11 = ((BmStr){0});
+    if (bm_str_eq(__bm_v_clean_10, bm_str_lit(""))) {
+    __bm_ifres_11 = bm_str_lit("app");
+    } else {
+    __bm_ifres_11 = __bm_v_clean_10;
+    }
+    return __bm_ifres_11;
 }
 
 static bitmunk_BM_manifest_BM_ManArchRes __bm_fn_bitmunk_BM_manifest_BM_mc_parse_arch(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
-    __bm_cov_hit(397ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(402ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_enter_brace(_p_c_in);
     bitmunk_BM_manifest_BM_AcornArch __bm_v_arch_2 = __bm_fn_bitmunk_BM_manifest_BM_manifest_default_arch();
     while (1) {
@@ -44553,7 +45195,7 @@ static bitmunk_BM_manifest_BM_ManArchRes __bm_fn_bitmunk_BM_manifest_BM_mc_parse
 }
 
 static bitmunk_BM_manifest_BM_ManDepRes __bm_fn_bitmunk_BM_manifest_BM_mc_parse_dep(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
-    __bm_cov_hit(398ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(403ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_enter_brace(_p_c_in);
     bitmunk_BM_manifest_BM_AcornDep __bm_v_dep_2 = __bm_fn_bitmunk_BM_manifest_BM_manifest_seed_dep();
     while (1) {
@@ -44579,39 +45221,39 @@ static bitmunk_BM_manifest_BM_ManDepRes __bm_fn_bitmunk_BM_manifest_BM_mc_parse_
     __bm_v_c_1 = (__bm_v_sr_7.cur);
     __bm_v_dep_2.name = (__bm_v_sr_7.val);
     } else {
-    if (bm_str_eq((__bm_v_kr_6.val), bm_str_lit("version"))) {
-    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("\""))) {
+    if (((bm_str_eq((__bm_v_kr_6.val), bm_str_lit("as"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("\""))))) {
     bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_sr_8 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(__bm_v_c_1);
     __bm_v_c_1 = (__bm_v_sr_8.cur);
-    __bm_v_dep_2.version = (__bm_v_sr_8.val);
+    __bm_v_dep_2.alias = (__bm_v_sr_8.val);
     } else {
-    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_1);
-    }
-    } else {
-    if (bm_str_eq((__bm_v_kr_6.val), bm_str_lit("path"))) {
-    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("\""))) {
+    if (((bm_str_eq((__bm_v_kr_6.val), bm_str_lit("version"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("\""))))) {
     bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_sr_9 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(__bm_v_c_1);
     __bm_v_c_1 = (__bm_v_sr_9.cur);
-    __bm_v_dep_2.path = (__bm_v_sr_9.val);
+    __bm_v_dep_2.version = (__bm_v_sr_9.val);
     } else {
-    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_1);
-    }
-    } else {
-    if (bm_str_eq((__bm_v_kr_6.val), bm_str_lit("git"))) {
-    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("\""))) {
+    if (((bm_str_eq((__bm_v_kr_6.val), bm_str_lit("path"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("\""))))) {
     bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_sr_10 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(__bm_v_c_1);
     __bm_v_c_1 = (__bm_v_sr_10.cur);
-    __bm_v_dep_2.git = (__bm_v_sr_10.val);
+    __bm_v_dep_2.path = (__bm_v_sr_10.val);
+    } else {
+    if (((bm_str_eq((__bm_v_kr_6.val), bm_str_lit("git"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("\""))))) {
+    bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_sr_11 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(__bm_v_c_1);
+    __bm_v_c_1 = (__bm_v_sr_11.cur);
+    __bm_v_dep_2.git = (__bm_v_sr_11.val);
+    } else {
+    if (bm_str_eq((__bm_v_kr_6.val), bm_str_lit("allow_uses"))) {
+    bitmunk_BM_manifest_scan_BM_ManListRes __bm_v_lr_12 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str_list(__bm_v_c_1);
+    __bm_v_c_1 = (__bm_v_lr_12.cur);
+    __bm_v_dep_2.allow_uses = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_lr_12.items));
+    } else {
+    if (bm_str_eq((__bm_v_kr_6.val), bm_str_lit("allow_ffi"))) {
+    bitmunk_BM_manifest_scan_BM_ManBoolRes __bm_v_br_13 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_bool(__bm_v_c_1);
+    __bm_v_c_1 = (__bm_v_br_13.cur);
+    __bm_v_dep_2.allow_ffi = (__bm_v_br_13.val);
     } else {
     __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_1);
     }
-    } else {
-    if (bm_str_eq((__bm_v_kr_6.val), bm_str_lit("allow_uses"))) {
-    bitmunk_BM_manifest_scan_BM_ManListRes __bm_v_lr_11 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str_list(__bm_v_c_1);
-    __bm_v_c_1 = (__bm_v_lr_11.cur);
-    __bm_v_dep_2.allow_uses = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_lr_11.items));
-    } else {
-    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_1);
+    }
     }
     }
     }
@@ -44623,14 +45265,14 @@ static bitmunk_BM_manifest_BM_ManDepRes __bm_fn_bitmunk_BM_manifest_BM_mc_parse_
     }
     bm_json_scope_release(__bm_jmk_3);
     }
-    bitmunk_BM_manifest_BM_ManDepRes __bm_st_12 = {0};
-    __bm_st_12.cur = __bm_v_c_1;
-    __bm_st_12.dep = __bm_v_dep_2;
-    return __bm_st_12;
+    bitmunk_BM_manifest_BM_ManDepRes __bm_st_14 = {0};
+    __bm_st_14.cur = __bm_v_c_1;
+    __bm_st_14.dep = __bm_v_dep_2;
+    return __bm_st_14;
 }
 
 static bitmunk_BM_manifest_BM_AcornManifest __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_text(BmStr _p_raw, BmStr _p_fallback_name, bool _p_found) {
-    __bm_cov_hit(399ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(404ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_BM_AcornManifest __bm_v_m_1 = __bm_fn_bitmunk_BM_manifest_BM_manifest_default(_p_fallback_name);
     __bm_v_m_1.found = _p_found;
     bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_enter_brace(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_new(_p_raw));
@@ -44662,47 +45304,45 @@ static bitmunk_BM_manifest_BM_AcornManifest __bm_fn_bitmunk_BM_manifest_BM_manif
     __bm_v_m_1.version = (__bm_v_sr_6.val);
     }
     } else {
-    if (bm_str_eq((__bm_v_kr_4.val), bm_str_lit("ai_profile"))) {
-    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_2), bm_str_lit("\""))) {
+    if (((bm_str_eq((__bm_v_kr_4.val), bm_str_lit("ai_profile"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_2), bm_str_lit("\""))))) {
     bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_sr_7 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(__bm_v_c_2);
     __bm_v_c_2 = (__bm_v_sr_7.cur);
     __bm_v_m_1.ai_profile = (__bm_v_sr_7.val);
-    } else {
-    __bm_v_c_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_2);
-    }
     } else {
     if (bm_str_eq((__bm_v_kr_4.val), bm_str_lit("arch"))) {
     bitmunk_BM_manifest_BM_ManArchRes __bm_v_ar_8 = __bm_fn_bitmunk_BM_manifest_BM_mc_parse_arch(__bm_v_c_2);
     __bm_v_c_2 = (__bm_v_ar_8.cur);
     __bm_v_m_1.arch = (__bm_v_ar_8.arch);
     } else {
-    if (bm_str_eq((__bm_v_kr_4.val), bm_str_lit("deps"))) {
-    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_2), bm_str_lit("["))) {
+    if (bm_str_eq((__bm_v_kr_4.val), bm_str_lit("grants"))) {
+    bitmunk_BM_manifest_grant_BM_GrantListRes __bm_v_gr_9 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_parse_list(__bm_v_c_2);
+    __bm_v_c_2 = (__bm_v_gr_9.cur);
+    __bm_v_m_1.grants = bm_list_retain((__bm_v_gr_9.grants));
+    } else {
+    if (((bm_str_eq((__bm_v_kr_4.val), bm_str_lit("deps"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_2), bm_str_lit("["))))) {
     __bm_v_c_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_2);
     while (1) {
     if (!((((__bm_v_c_2.pos)) < ((__bm_v_c_2.len))))) break;
-    uint64_t __bm_jmk_9 = bm_json_scope_mark();
+    uint64_t __bm_jmk_10 = bm_json_scope_mark();
     __bm_v_c_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_2);
     if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_2), bm_str_lit("]"))) {
     __bm_v_c_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_2);
-    bm_json_scope_release(__bm_jmk_9);
+    bm_json_scope_release(__bm_jmk_10);
     break;
     }
-    bitmunk_BM_manifest_BM_ManDepRes __bm_v_dr_10 = __bm_fn_bitmunk_BM_manifest_BM_mc_parse_dep(__bm_v_c_2);
-    __bm_v_c_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws((__bm_v_dr_10.cur));
-    if (__bm_str_neq(((__bm_v_dr_10.dep).name), bm_str_lit(""))) {
-    bitmunk_BM_manifest_BM_AcornDep __bm_lp_11 = (__bm_v_dr_10.dep); bm_list_push(&((__bm_v_m_1.deps)), &__bm_lp_11);
+    bitmunk_BM_manifest_BM_ManDepRes __bm_v_dr_11 = __bm_fn_bitmunk_BM_manifest_BM_mc_parse_dep(__bm_v_c_2);
+    __bm_v_c_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws((__bm_v_dr_11.cur));
+    if (__bm_str_neq(((__bm_v_dr_11.dep).name), bm_str_lit(""))) {
+    bitmunk_BM_manifest_BM_AcornDep __bm_lp_12 = (__bm_v_dr_11.dep); bm_list_push(&((__bm_v_m_1.deps)), &__bm_lp_12);
     }
     if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_2), bm_str_lit(","))) {
     __bm_v_c_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_2);
     }
-    bm_json_scope_release(__bm_jmk_9);
+    bm_json_scope_release(__bm_jmk_10);
     }
     } else {
     __bm_v_c_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_2);
     }
-    } else {
-    __bm_v_c_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_2);
     }
     }
     }
@@ -44718,7 +45358,7 @@ static bitmunk_BM_manifest_BM_AcornManifest __bm_fn_bitmunk_BM_manifest_BM_manif
 }
 
 static bitmunk_BM_manifest_BM_AcornManifest __bm_fn_bitmunk_BM_manifest_BM_manifest_load(BmStr _p_proj_dir) {
-    __bm_cov_hit(400ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(405ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_pkg_1 = __bm_fn_bitmunk_BM_manifest_BM_man_infer_pkg_name(_p_proj_dir);
     BmStr __bm_v_bm_path_2 = bm_str_concat(_p_proj_dir, bm_str_lit("/acorn.bm"));
     if (bm_fs_exists(__bm_v_bm_path_2)) {
@@ -44741,138 +45381,132 @@ static bitmunk_BM_manifest_BM_AcornManifest __bm_fn_bitmunk_BM_manifest_BM_manif
 }
 
 static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_format_bm(bitmunk_BM_manifest_BM_AcornManifest _p_m) {
-    __bm_cov_hit(401ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(406ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
-    bool __bm_scr_2 = bm_str_eq((_p_m.ai_profile), bm_str_lit(""));
-    BmStr __bm_mres_3 = ((BmStr){0});
-    if ((__bm_scr_2 == true)) {
-    __bm_mres_3 = bm_str_lit("none");
+    BmStr __bm_ifres_2 = ((BmStr){0});
+    if (bm_str_eq((_p_m.ai_profile), bm_str_lit(""))) {
+    __bm_ifres_2 = bm_str_lit("none");
+    } else {
+    __bm_ifres_2 = (_p_m.ai_profile);
     }
-    else if ((__bm_scr_2 == false)) {
-    __bm_mres_3 = (_p_m.ai_profile);
-    }
-    BmStr __bm_v_prof_4 = __bm_mres_3;
+    BmStr __bm_v_prof_3 = __bm_ifres_2;
+    uint8_t __bm_scat_4_sbuf[256]; BmStrBuf __bm_scat_4_sbv = { __bm_scat_4_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_4_sb = &__bm_scat_4_sbv;
+    bm_strbuf_push_str(__bm_scat_4_sb, bm_str_lit("Package {\n    name: \""));
+    bm_strbuf_push_str(__bm_scat_4_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((_p_m.name)));
+    bm_strbuf_push_str(__bm_scat_4_sb, bm_str_lit("\",\n"));
+    BmStr __bm_scat_4 = bm_strbuf_finish(__bm_scat_4_sb); bm_strbuf_drop_stack(__bm_scat_4_sb);
+    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_4);
     uint8_t __bm_scat_5_sbuf[256]; BmStrBuf __bm_scat_5_sbv = { __bm_scat_5_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_5_sb = &__bm_scat_5_sbv;
-    bm_strbuf_push_str(__bm_scat_5_sb, bm_str_lit("Package {\n    name: \""));
-    bm_strbuf_push_str(__bm_scat_5_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((_p_m.name)));
+    bm_strbuf_push_str(__bm_scat_5_sb, bm_str_lit("    version: \""));
+    bm_strbuf_push_str(__bm_scat_5_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((_p_m.version)));
     bm_strbuf_push_str(__bm_scat_5_sb, bm_str_lit("\",\n"));
     BmStr __bm_scat_5 = bm_strbuf_finish(__bm_scat_5_sb); bm_strbuf_drop_stack(__bm_scat_5_sb);
     bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_5);
     uint8_t __bm_scat_6_sbuf[256]; BmStrBuf __bm_scat_6_sbv = { __bm_scat_6_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_6_sb = &__bm_scat_6_sbv;
-    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit("    version: \""));
-    bm_strbuf_push_str(__bm_scat_6_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((_p_m.version)));
-    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit("\",\n"));
+    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit("    ai_profile: \""));
+    bm_strbuf_push_str(__bm_scat_6_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(__bm_v_prof_3));
+    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit("\",\n    arch: Arch {\n"));
     BmStr __bm_scat_6 = bm_strbuf_finish(__bm_scat_6_sb); bm_strbuf_drop_stack(__bm_scat_6_sb);
     bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_6);
     uint8_t __bm_scat_7_sbuf[256]; BmStrBuf __bm_scat_7_sbv = { __bm_scat_7_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_7_sb = &__bm_scat_7_sbv;
-    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("    ai_profile: \""));
-    bm_strbuf_push_str(__bm_scat_7_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(__bm_v_prof_4));
-    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("\",\n    arch: Arch {\n"));
+    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("        max_file_lines: "));
+    bm_strbuf_push_str(__bm_scat_7_sb, bm_int_to_str(((_p_m.arch).max_file_lines)));
+    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit(",\n"));
     BmStr __bm_scat_7 = bm_strbuf_finish(__bm_scat_7_sb); bm_strbuf_drop_stack(__bm_scat_7_sb);
     bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_7);
+    if ((!((((_p_m.arch).max_file_ast_nodes)) == (((int64_t)3500LL))))) {
     uint8_t __bm_scat_8_sbuf[256]; BmStrBuf __bm_scat_8_sbv = { __bm_scat_8_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_8_sb = &__bm_scat_8_sbv;
-    bm_strbuf_push_str(__bm_scat_8_sb, bm_str_lit("        max_file_lines: "));
-    bm_strbuf_push_str(__bm_scat_8_sb, bm_int_to_str(((_p_m.arch).max_file_lines)));
+    bm_strbuf_push_str(__bm_scat_8_sb, bm_str_lit("        max_file_ast_nodes: "));
+    bm_strbuf_push_str(__bm_scat_8_sb, bm_int_to_str(((_p_m.arch).max_file_ast_nodes)));
     bm_strbuf_push_str(__bm_scat_8_sb, bm_str_lit(",\n"));
     BmStr __bm_scat_8 = bm_strbuf_finish(__bm_scat_8_sb); bm_strbuf_drop_stack(__bm_scat_8_sb);
     bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_8);
-    if ((!((((_p_m.arch).max_file_ast_nodes)) == (((int64_t)3500LL))))) {
-    uint8_t __bm_scat_9_sbuf[256]; BmStrBuf __bm_scat_9_sbv = { __bm_scat_9_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_9_sb = &__bm_scat_9_sbv;
-    bm_strbuf_push_str(__bm_scat_9_sb, bm_str_lit("        max_file_ast_nodes: "));
-    bm_strbuf_push_str(__bm_scat_9_sb, bm_int_to_str(((_p_m.arch).max_file_ast_nodes)));
-    bm_strbuf_push_str(__bm_scat_9_sb, bm_str_lit(",\n"));
-    BmStr __bm_scat_9 = bm_strbuf_finish(__bm_scat_9_sb); bm_strbuf_drop_stack(__bm_scat_9_sb);
-    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_9);
     }
     bm_strbuf_push_str(__bm_v_sb_1, bm_str_concat(bm_str_lit("        max_fn_lines: "), bm_int_to_str(((_p_m.arch).max_fn_lines))));
     if ((!((((_p_m.arch).max_clone_stmts)) == (((int64_t)8LL))))) {
-    uint8_t __bm_scat_10_sbuf[256]; BmStrBuf __bm_scat_10_sbv = { __bm_scat_10_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_10_sb = &__bm_scat_10_sbv;
-    bm_strbuf_push_str(__bm_scat_10_sb, bm_str_lit(",\n        max_clone_stmts: "));
-    bm_strbuf_push_str(__bm_scat_10_sb, bm_int_to_str(((_p_m.arch).max_clone_stmts)));
-    bm_strbuf_push_str(__bm_scat_10_sb, bm_str_lit("\n"));
-    BmStr __bm_scat_10 = bm_strbuf_finish(__bm_scat_10_sb); bm_strbuf_drop_stack(__bm_scat_10_sb);
-    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_10);
+    uint8_t __bm_scat_9_sbuf[256]; BmStrBuf __bm_scat_9_sbv = { __bm_scat_9_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_9_sb = &__bm_scat_9_sbv;
+    bm_strbuf_push_str(__bm_scat_9_sb, bm_str_lit(",\n        max_clone_stmts: "));
+    bm_strbuf_push_str(__bm_scat_9_sb, bm_int_to_str(((_p_m.arch).max_clone_stmts)));
+    bm_strbuf_push_str(__bm_scat_9_sb, bm_str_lit("\n"));
+    BmStr __bm_scat_9 = bm_strbuf_finish(__bm_scat_9_sb); bm_strbuf_drop_stack(__bm_scat_9_sb);
+    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_9);
     } else {
     bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("\n"));
     }
     bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("    },\n"));
     if (((((int64_t)bm_list_len((_p_m.deps)))) <= (((int64_t)1LL)))) {
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("    deps: []\n"));
+    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("    deps: []"));
     } else {
     bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("    deps: [\n"));
-    int64_t __bm_v_i_11 = ((int64_t)1LL);
+    int64_t __bm_v_i_10 = ((int64_t)1LL);
     while (1) {
-    if (!(((__bm_v_i_11) < (((int64_t)bm_list_len((_p_m.deps))))))) break;
-    bitmunk_BM_manifest_BM_AcornDep __bm_idx_12 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_i_11), &__bm_idx_12);
-    bitmunk_BM_manifest_BM_AcornDep __bm_v_d_13 = __bm_idx_12;
+    if (!(((__bm_v_i_10) < (((int64_t)bm_list_len((_p_m.deps))))))) break;
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_11 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_i_10), &__bm_idx_11);
+    bitmunk_BM_manifest_BM_AcornDep __bm_v_d_12 = __bm_idx_11;
+    uint8_t __bm_scat_13_sbuf[256]; BmStrBuf __bm_scat_13_sbv = { __bm_scat_13_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_13_sb = &__bm_scat_13_sbv;
+    bm_strbuf_push_str(__bm_scat_13_sb, bm_str_lit("        Dep {\n            name: \""));
+    bm_strbuf_push_str(__bm_scat_13_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_d_12.name)));
+    bm_strbuf_push_str(__bm_scat_13_sb, bm_str_lit("\""));
+    BmStr __bm_scat_13 = bm_strbuf_finish(__bm_scat_13_sb); bm_strbuf_drop_stack(__bm_scat_13_sb);
+    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_13);
+    if (__bm_str_neq((__bm_v_d_12.alias), bm_str_lit(""))) {
     uint8_t __bm_scat_14_sbuf[256]; BmStrBuf __bm_scat_14_sbv = { __bm_scat_14_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_14_sb = &__bm_scat_14_sbv;
-    bm_strbuf_push_str(__bm_scat_14_sb, bm_str_lit("        Dep {\n            name: \""));
-    bm_strbuf_push_str(__bm_scat_14_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_d_13.name)));
+    bm_strbuf_push_str(__bm_scat_14_sb, bm_str_lit(",\n            as: \""));
+    bm_strbuf_push_str(__bm_scat_14_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_d_12.alias)));
     bm_strbuf_push_str(__bm_scat_14_sb, bm_str_lit("\""));
     BmStr __bm_scat_14 = bm_strbuf_finish(__bm_scat_14_sb); bm_strbuf_drop_stack(__bm_scat_14_sb);
     bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_14);
-    if (__bm_str_neq((__bm_v_d_13.version), bm_str_lit(""))) {
+    }
+    if (__bm_str_neq((__bm_v_d_12.version), bm_str_lit(""))) {
     uint8_t __bm_scat_15_sbuf[256]; BmStrBuf __bm_scat_15_sbv = { __bm_scat_15_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_15_sb = &__bm_scat_15_sbv;
     bm_strbuf_push_str(__bm_scat_15_sb, bm_str_lit(",\n            version: \""));
-    bm_strbuf_push_str(__bm_scat_15_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_d_13.version)));
+    bm_strbuf_push_str(__bm_scat_15_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_d_12.version)));
     bm_strbuf_push_str(__bm_scat_15_sb, bm_str_lit("\""));
     BmStr __bm_scat_15 = bm_strbuf_finish(__bm_scat_15_sb); bm_strbuf_drop_stack(__bm_scat_15_sb);
     bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_15);
     }
-    if (__bm_str_neq((__bm_v_d_13.path), bm_str_lit(""))) {
+    if (__bm_str_neq((__bm_v_d_12.path), bm_str_lit(""))) {
     uint8_t __bm_scat_16_sbuf[256]; BmStrBuf __bm_scat_16_sbv = { __bm_scat_16_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_16_sb = &__bm_scat_16_sbv;
     bm_strbuf_push_str(__bm_scat_16_sb, bm_str_lit(",\n            path: \""));
-    bm_strbuf_push_str(__bm_scat_16_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_d_13.path)));
+    bm_strbuf_push_str(__bm_scat_16_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_d_12.path)));
     bm_strbuf_push_str(__bm_scat_16_sb, bm_str_lit("\""));
     BmStr __bm_scat_16 = bm_strbuf_finish(__bm_scat_16_sb); bm_strbuf_drop_stack(__bm_scat_16_sb);
     bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_16);
     }
-    if (__bm_str_neq((__bm_v_d_13.git), bm_str_lit(""))) {
+    if (__bm_str_neq((__bm_v_d_12.git), bm_str_lit(""))) {
     uint8_t __bm_scat_17_sbuf[256]; BmStrBuf __bm_scat_17_sbv = { __bm_scat_17_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_17_sb = &__bm_scat_17_sbv;
     bm_strbuf_push_str(__bm_scat_17_sb, bm_str_lit(",\n            git: \""));
-    bm_strbuf_push_str(__bm_scat_17_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_d_13.git)));
+    bm_strbuf_push_str(__bm_scat_17_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_d_12.git)));
     bm_strbuf_push_str(__bm_scat_17_sb, bm_str_lit("\""));
     BmStr __bm_scat_17 = bm_strbuf_finish(__bm_scat_17_sb); bm_strbuf_drop_stack(__bm_scat_17_sb);
     bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_17);
     }
-    BmList* __bm_v_caps_18 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_d_13.allow_uses));
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit(",\n            allow_uses: ["));
-    int64_t __bm_v_ci_19 = ((int64_t)1LL);
-    while (1) {
-    if (!(((__bm_v_ci_19) < (((int64_t)bm_list_len(__bm_v_caps_18)))))) break;
-    if (((__bm_v_ci_19) > (((int64_t)1LL)))) {
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit(", "));
+    bm_strbuf_push_str(__bm_v_sb_1, bm_str_concat(bm_str_lit(",\n            allow_uses: "), __bm_fn_bitmunk_BM_manifest_grant_BM_grant_json_str_arr(__bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_d_12.allow_uses)))));
+    if ((__bm_v_d_12.allow_ffi)) {
+    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit(",\n            allow_ffi: true"));
     }
-    BmStr __bm_idx_20 = ((BmStr){0}); bm_list_get(__bm_v_caps_18, (uint64_t)(__bm_v_ci_19), &__bm_idx_20);
-    uint8_t __bm_scat_21_sbuf[256]; BmStrBuf __bm_scat_21_sbv = { __bm_scat_21_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_21_sb = &__bm_scat_21_sbv;
-    bm_strbuf_push_str(__bm_scat_21_sb, bm_str_lit("\""));
-    bm_strbuf_push_str(__bm_scat_21_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(__bm_idx_20));
-    bm_strbuf_push_str(__bm_scat_21_sb, bm_str_lit("\""));
-    BmStr __bm_scat_21 = bm_strbuf_finish(__bm_scat_21_sb); bm_strbuf_drop_stack(__bm_scat_21_sb);
-    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_21);
-    __bm_v_ci_19 = bm_checked_add_i64((int64_t)(__bm_v_ci_19), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
-    }
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("]\n        }"));
-    if (((bm_checked_add_i64((int64_t)(__bm_v_i_11), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)) < (((int64_t)bm_list_len((_p_m.deps)))))) {
+    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("\n        }"));
+    if (((bm_checked_add_i64((int64_t)(__bm_v_i_10), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)) < (((int64_t)bm_list_len((_p_m.deps)))))) {
     bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit(",\n"));
     } else {
     bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("\n"));
     }
-    __bm_v_i_11 = bm_checked_add_i64((int64_t)(__bm_v_i_11), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    __bm_v_i_10 = bm_checked_add_i64((int64_t)(__bm_v_i_10), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("    ]\n"));
+    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("    ]"));
     }
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("}\n"));
+    bm_strbuf_push_str(__bm_v_sb_1, __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_bm((_p_m.grants)));
+    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("\n}\n"));
     return bm_strbuf_finish(__bm_v_sb_1);
 }
 
 static bool __bm_fn_bitmunk_BM_manifest_BM_manifest_is_lib(BmStr _p_proj_dir) {
-    __bm_cov_hit(402ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(407ULL, 1ULL, __bm_cov_counters);
     return (((!(bm_fs_exists(bm_str_concat(_p_proj_dir, bm_str_lit("/src/main.bm")))))) && (bm_fs_exists(bm_str_concat(_p_proj_dir, bm_str_lit("/src/lib.bm")))));
 }
 
 static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_resolve_dep_dir(BmStr _p_proj_dir, BmStr _p_dep_path) {
-    __bm_cov_hit(403ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(408ULL, 1ULL, __bm_cov_counters);
     if (bm_str_starts_with(_p_dep_path, bm_str_lit("/"))) {
     return _p_dep_path;
     }
@@ -44890,116 +45524,110 @@ static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_resolve_dep_dir(BmStr _p_pr
 }
 
 static BmList* __bm_fn_bitmunk_BM_manifest_BM_man_collect_rel_files(BmStr _p_root, BmStr _p_rel_prefix, BmList* _p_acc_in) {
-    __bm_cov_hit(404ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(409ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_acc_1 = bm_list_retain(_p_acc_in);
-    bool __bm_scr_2 = bm_str_eq(_p_rel_prefix, bm_str_lit(""));
-    BmStr __bm_mres_4 = ((BmStr){0});
-    if ((__bm_scr_2 == true)) {
-    __bm_mres_4 = _p_root;
+    BmStr __bm_ifres_3 = ((BmStr){0});
+    if (bm_str_eq(_p_rel_prefix, bm_str_lit(""))) {
+    __bm_ifres_3 = _p_root;
+    } else {
+    uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
+    bm_strbuf_push_str(__bm_scat_2_sb, _p_root);
+    bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("/"));
+    bm_strbuf_push_str(__bm_scat_2_sb, _p_rel_prefix);
+    BmStr __bm_scat_2 = bm_strbuf_finish(__bm_scat_2_sb); bm_strbuf_drop_stack(__bm_scat_2_sb);
+    __bm_ifres_3 = __bm_scat_2;
     }
-    else if ((__bm_scr_2 == false)) {
-    uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
-    bm_strbuf_push_str(__bm_scat_3_sb, _p_root);
-    bm_strbuf_push_str(__bm_scat_3_sb, bm_str_lit("/"));
-    bm_strbuf_push_str(__bm_scat_3_sb, _p_rel_prefix);
-    BmStr __bm_scat_3 = bm_strbuf_finish(__bm_scat_3_sb); bm_strbuf_drop_stack(__bm_scat_3_sb);
-    __bm_mres_4 = __bm_scat_3;
-    }
-    BmStr __bm_v_cur_5 = __bm_mres_4;
-    BmList* __bm_frd_6 = NULL; BmStr __bm_frde_7 = {0};
-    bool __bm_frd_6_ok = bm_fs_read_dir(__bm_v_cur_5, &__bm_frd_6, &__bm_frde_7);
-    BmResult_Result_List_Str_Str __bm_scr_8 = (__bm_frd_6_ok ? __bm_ok_Result_List_Str_Str(__bm_frd_6) : __bm_err_Result_List_Str_Str(__bm_frde_7));
-    if (__bm_scr_8.is_ok) {
-    BmList* _b_entries_8 = __bm_scr_8.data.ok;
-    int64_t __bm_v_i_9 = ((int64_t)0LL);
+    BmStr __bm_v_cur_4 = __bm_ifres_3;
+    BmList* __bm_frd_5 = NULL; BmStr __bm_frde_6 = {0};
+    bool __bm_frd_5_ok = bm_fs_read_dir(__bm_v_cur_4, &__bm_frd_5, &__bm_frde_6);
+    BmResult_Result_List_Str_Str __bm_scr_7 = (__bm_frd_5_ok ? __bm_ok_Result_List_Str_Str(__bm_frd_5) : __bm_err_Result_List_Str_Str(__bm_frde_6));
+    if (__bm_scr_7.is_ok) {
+    BmList* _b_entries_7 = __bm_scr_7.data.ok;
+    int64_t __bm_v_i_8 = ((int64_t)0LL);
     while (1) {
-    if (!(((__bm_v_i_9) < (((int64_t)bm_list_len(_b_entries_8)))))) break;
-    uint64_t __bm_jmk_10 = bm_json_scope_mark();
-    BmStr __bm_idx_11 = ((BmStr){0}); bm_list_get(_b_entries_8, (uint64_t)(__bm_v_i_9), &__bm_idx_11);
-    BmStr __bm_v_name_12 = __bm_idx_11;
-    if (((((__bm_str_neq(__bm_v_name_12, bm_str_lit(".git"))) && (__bm_str_neq(__bm_v_name_12, bm_str_lit("target"))))) && (__bm_str_neq(__bm_v_name_12, bm_str_lit(".bitmunk"))))) {
-    bool __bm_scr_13 = bm_str_eq(_p_rel_prefix, bm_str_lit(""));
-    BmStr __bm_mres_15 = ((BmStr){0});
-    if ((__bm_scr_13 == true)) {
-    __bm_mres_15 = __bm_v_name_12;
+    if (!(((__bm_v_i_8) < (((int64_t)bm_list_len(_b_entries_7)))))) break;
+    uint64_t __bm_jmk_9 = bm_json_scope_mark();
+    BmStr __bm_idx_10 = ((BmStr){0}); bm_list_get(_b_entries_7, (uint64_t)(__bm_v_i_8), &__bm_idx_10);
+    BmStr __bm_v_name_11 = __bm_idx_10;
+    if (((((__bm_str_neq(__bm_v_name_11, bm_str_lit(".git"))) && (__bm_str_neq(__bm_v_name_11, bm_str_lit("target"))))) && (__bm_str_neq(__bm_v_name_11, bm_str_lit(".bitmunk"))))) {
+    BmStr __bm_ifres_15 = ((BmStr){0});
+    if (bm_str_eq(_p_rel_prefix, bm_str_lit(""))) {
+    BmStr __bm_bval_12 = __bm_v_name_11;
+    __bm_ifres_15 = __bm_bval_12;
+    } else {
+    uint8_t __bm_scat_13_sbuf[256]; BmStrBuf __bm_scat_13_sbv = { __bm_scat_13_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_13_sb = &__bm_scat_13_sbv;
+    bm_strbuf_push_str(__bm_scat_13_sb, _p_rel_prefix);
+    bm_strbuf_push_str(__bm_scat_13_sb, bm_str_lit("/"));
+    bm_strbuf_push_str(__bm_scat_13_sb, __bm_v_name_11);
+    BmStr __bm_scat_13 = bm_strbuf_finish(__bm_scat_13_sb); bm_strbuf_drop_stack(__bm_scat_13_sb);
+    BmStr __bm_bval_14 = __bm_scat_13;
+    __bm_ifres_15 = __bm_bval_14;
     }
-    else if ((__bm_scr_13 == false)) {
-    uint8_t __bm_scat_14_sbuf[256]; BmStrBuf __bm_scat_14_sbv = { __bm_scat_14_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_14_sb = &__bm_scat_14_sbv;
-    bm_strbuf_push_str(__bm_scat_14_sb, _p_rel_prefix);
-    bm_strbuf_push_str(__bm_scat_14_sb, bm_str_lit("/"));
-    bm_strbuf_push_str(__bm_scat_14_sb, __bm_v_name_12);
-    BmStr __bm_scat_14 = bm_strbuf_finish(__bm_scat_14_sb); bm_strbuf_drop_stack(__bm_scat_14_sb);
-    __bm_mres_15 = __bm_scat_14;
-    }
-    BmStr __bm_v_rel_16 = __bm_mres_15;
+    BmStr __bm_v_rel_16 = __bm_ifres_15;
     uint8_t __bm_scat_17_sbuf[256]; BmStrBuf __bm_scat_17_sbv = { __bm_scat_17_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_17_sb = &__bm_scat_17_sbv;
     bm_strbuf_push_str(__bm_scat_17_sb, _p_root);
     bm_strbuf_push_str(__bm_scat_17_sb, bm_str_lit("/"));
     bm_strbuf_push_str(__bm_scat_17_sb, __bm_v_rel_16);
     BmStr __bm_scat_17 = bm_strbuf_finish(__bm_scat_17_sb); bm_strbuf_drop_stack(__bm_scat_17_sb);
-    BmStr __bm_v_full_18 = __bm_scat_17;
-    if (bm_fs_is_dir(__bm_v_full_18)) {
+    if (bm_fs_is_dir(__bm_scat_17)) {
     __bm_v_acc_1 = __bm_fn_bitmunk_BM_manifest_BM_man_collect_rel_files(_p_root, __bm_v_rel_16, __bm_v_acc_1);
     } else {
-    BmStr __bm_lp_19 = __bm_v_rel_16; bm_list_push(&(__bm_v_acc_1), &__bm_lp_19);
+    BmStr __bm_lp_18 = __bm_v_rel_16; bm_list_push(&(__bm_v_acc_1), &__bm_lp_18);
     }
     }
-    __bm_v_i_9 = bm_checked_add_i64((int64_t)(__bm_v_i_9), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
-    bm_json_scope_release(__bm_jmk_10);
+    __bm_v_i_8 = bm_checked_add_i64((int64_t)(__bm_v_i_8), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    bm_json_scope_release(__bm_jmk_9);
     }
     }
-    else if (!__bm_scr_8.is_ok) {
+    else if (!__bm_scr_7.is_ok) {
     __bm_v_acc_1 = bm_list_retain(__bm_v_acc_1);
     }
     return __bm_v_acc_1;
 }
 
 static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_dir_merkle_sha256(BmStr _p_dir) {
-    __bm_cov_hit(405ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(410ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
-    BmList* __bm_v_raw_files_3 = __bm_lst_1;
-    BmList* __bm_v_sorted_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs(__bm_fn_bitmunk_BM_manifest_BM_man_collect_rel_files(_p_dir, bm_str_lit(""), __bm_v_raw_files_3));
-    BmStrBuf* __bm_v_sb_5 = bm_strbuf_new();
-    int64_t __bm_v_i_6 = ((int64_t)1LL);
+    BmList* __bm_v_sorted_3 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs(__bm_fn_bitmunk_BM_manifest_BM_man_collect_rel_files(_p_dir, bm_str_lit(""), __bm_lst_1));
+    BmStrBuf* __bm_v_sb_4 = bm_strbuf_new();
+    int64_t __bm_v_i_5 = ((int64_t)1LL);
     while (1) {
-    if (!(((__bm_v_i_6) < (((int64_t)bm_list_len(__bm_v_sorted_4)))))) break;
-    BmStr __bm_idx_7 = ((BmStr){0}); bm_list_get(__bm_v_sorted_4, (uint64_t)(__bm_v_i_6), &__bm_idx_7);
-    BmStr __bm_v_rel_8 = __bm_idx_7;
+    if (!(((__bm_v_i_5) < (((int64_t)bm_list_len(__bm_v_sorted_3)))))) break;
+    BmStr __bm_idx_6 = ((BmStr){0}); bm_list_get(__bm_v_sorted_3, (uint64_t)(__bm_v_i_5), &__bm_idx_6);
+    BmStr __bm_v_rel_7 = __bm_idx_6;
+    BmStr __bm_v_content_8 = bm_str_lit("");
     uint8_t __bm_scat_9_sbuf[256]; BmStrBuf __bm_scat_9_sbv = { __bm_scat_9_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_9_sb = &__bm_scat_9_sbv;
     bm_strbuf_push_str(__bm_scat_9_sb, _p_dir);
     bm_strbuf_push_str(__bm_scat_9_sb, bm_str_lit("/"));
-    bm_strbuf_push_str(__bm_scat_9_sb, __bm_v_rel_8);
+    bm_strbuf_push_str(__bm_scat_9_sb, __bm_v_rel_7);
     BmStr __bm_scat_9 = bm_strbuf_finish(__bm_scat_9_sb); bm_strbuf_drop_stack(__bm_scat_9_sb);
-    BmStr __bm_v_full_10 = __bm_scat_9;
-    BmStr __bm_v_content_11 = bm_str_lit("");
-    BmStr __bm_fs_s_12={0}; BmStr __bm_fs_e_13={0};
-    bool __bm_fs_s_12_ok = bm_fs_read_to_str(__bm_v_full_10, &__bm_fs_s_12, &__bm_fs_e_13);
-    BmResult_Result_Str_Str __bm_scr_14 = (__bm_fs_s_12_ok ? __bm_ok_Result_Str_Str(__bm_fs_s_12) : __bm_err_Result_Str_Str(__bm_fs_e_13));
-    if (__bm_scr_14.is_ok) {
-    BmStr _b_s_14 = __bm_scr_14.data.ok;
-    __bm_v_content_11 = _b_s_14;
+    BmStr __bm_fs_s_10={0}; BmStr __bm_fs_e_11={0};
+    bool __bm_fs_s_10_ok = bm_fs_read_to_str(__bm_scat_9, &__bm_fs_s_10, &__bm_fs_e_11);
+    BmResult_Result_Str_Str __bm_scr_12 = (__bm_fs_s_10_ok ? __bm_ok_Result_Str_Str(__bm_fs_s_10) : __bm_err_Result_Str_Str(__bm_fs_e_11));
+    if (__bm_scr_12.is_ok) {
+    BmStr _b_s_12 = __bm_scr_12.data.ok;
+    __bm_v_content_8 = _b_s_12;
     }
-    else if (!__bm_scr_14.is_ok) {
-    __bm_v_content_11 = bm_str_lit("");
+    else if (!__bm_scr_12.is_ok) {
+    __bm_v_content_8 = bm_str_lit("");
     }
-    BmStr __bm_shas_16 = __bm_v_content_11;
-    BmStr __bm_v_digest_17 = bm_crypto_sha256_hex((BmBytes){ .ptr = __bm_shas_16.ptr, .len = __bm_shas_16.len, .arc = NULL });
-    uint8_t __bm_scat_18_sbuf[256]; BmStrBuf __bm_scat_18_sbv = { __bm_scat_18_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_18_sb = &__bm_scat_18_sbv;
-    bm_strbuf_push_str(__bm_scat_18_sb, __bm_v_rel_8);
-    bm_strbuf_push_str(__bm_scat_18_sb, bm_str_lit(":"));
-    bm_strbuf_push_str(__bm_scat_18_sb, __bm_v_digest_17);
-    bm_strbuf_push_str(__bm_scat_18_sb, bm_str_lit("\n"));
-    BmStr __bm_scat_18 = bm_strbuf_finish(__bm_scat_18_sb); bm_strbuf_drop_stack(__bm_scat_18_sb);
-    bm_strbuf_push_str(__bm_v_sb_5, __bm_scat_18);
-    __bm_v_i_6 = bm_checked_add_i64((int64_t)(__bm_v_i_6), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    BmStr __bm_shas_14 = __bm_v_content_8;
+    uint8_t __bm_scat_15_sbuf[256]; BmStrBuf __bm_scat_15_sbv = { __bm_scat_15_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_15_sb = &__bm_scat_15_sbv;
+    bm_strbuf_push_str(__bm_scat_15_sb, __bm_v_rel_7);
+    bm_strbuf_push_str(__bm_scat_15_sb, bm_str_lit(":"));
+    bm_strbuf_push_str(__bm_scat_15_sb, bm_crypto_sha256_hex((BmBytes){ .ptr = __bm_shas_14.ptr, .len = __bm_shas_14.len, .arc = NULL }));
+    bm_strbuf_push_str(__bm_scat_15_sb, bm_str_lit("\n"));
+    BmStr __bm_scat_15 = bm_strbuf_finish(__bm_scat_15_sb); bm_strbuf_drop_stack(__bm_scat_15_sb);
+    bm_strbuf_push_str(__bm_v_sb_4, __bm_scat_15);
+    __bm_v_i_5 = bm_checked_add_i64((int64_t)(__bm_v_i_5), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    BmStr __bm_shas_19 = bm_strbuf_finish(__bm_v_sb_5);
-    return bm_crypto_sha256_hex((BmBytes){ .ptr = __bm_shas_19.ptr, .len = __bm_shas_19.len, .arc = NULL });
+    BmStr __bm_shas_16 = bm_strbuf_finish(__bm_v_sb_4);
+    return bm_crypto_sha256_hex((BmBytes){ .ptr = __bm_shas_16.ptr, .len = __bm_shas_16.len, .arc = NULL });
 }
 
 static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_build_lock(BmStr _p_proj_dir, bitmunk_BM_manifest_BM_AcornManifest _p_m) {
-    __bm_cov_hit(406ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(411ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_manifest_BM_AcornLockEntry));
     bitmunk_BM_manifest_BM_AcornLockEntry __bm_el_2 = __bm_fn_bitmunk_BM_manifest_BM_manifest_seed_lock(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -45015,108 +45643,110 @@ static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_build_lock(BmStr _p_proj_
     BmStr __bm_v_src_11 = (__bm_v_d_8.path);
     if (__bm_str_neq((__bm_v_d_8.path), bm_str_lit(""))) {
     BmStr __bm_v_resolved_12 = __bm_fn_bitmunk_BM_manifest_BM_manifest_resolve_dep_dir(_p_proj_dir, (__bm_v_d_8.path));
+    BmStr __bm_ifres_16 = ((BmStr){0});
     if (bm_fs_is_dir(__bm_v_resolved_12)) {
-    __bm_v_sha_10 = __bm_fn_bitmunk_BM_manifest_BM_manifest_dir_merkle_sha256(__bm_v_resolved_12);
+    BmStr __bm_bval_13 = __bm_fn_bitmunk_BM_manifest_BM_manifest_dir_merkle_sha256(__bm_v_resolved_12);
+    __bm_ifres_16 = __bm_bval_13;
     } else {
-    BmStr __bm_shas_13 = bm_str_lit("missing");
-    __bm_v_sha_10 = bm_crypto_sha256_hex((BmBytes){ .ptr = __bm_shas_13.ptr, .len = __bm_shas_13.len, .arc = NULL });
+    BmStr __bm_shas_14 = bm_str_lit("missing");
+    BmStr __bm_bval_15 = bm_crypto_sha256_hex((BmBytes){ .ptr = __bm_shas_14.ptr, .len = __bm_shas_14.len, .arc = NULL });
+    __bm_ifres_16 = __bm_bval_15;
     }
+    __bm_v_sha_10 = __bm_ifres_16;
     } else {
     __bm_v_src_11 = (__bm_v_d_8.git);
-    BmStr __bm_shas_14 = (__bm_v_d_8.git);
-    __bm_v_sha_10 = bm_crypto_sha256_hex((BmBytes){ .ptr = __bm_shas_14.ptr, .len = __bm_shas_14.len, .arc = NULL });
+    BmStr __bm_shas_17 = (__bm_v_d_8.git);
+    __bm_v_sha_10 = bm_crypto_sha256_hex((BmBytes){ .ptr = __bm_shas_17.ptr, .len = __bm_shas_17.len, .arc = NULL });
     }
-    bitmunk_BM_manifest_BM_AcornLockEntry __bm_st_15 = {0};
-    __bm_st_15.name = (__bm_v_d_8.name);
-    __bm_st_15.version = (__bm_v_d_8.version);
-    __bm_st_15.source = __bm_v_src_11;
-    __bm_st_15.merkle_sha256 = __bm_v_sha_10;
-    __bm_st_15.allow_uses = bm_list_retain(__bm_v_caps_9);
-    bitmunk_BM_manifest_BM_AcornLockEntry __bm_lp_16 = __bm_st_15; bm_list_push(&(__bm_v_out_3), &__bm_lp_16);
+    bitmunk_BM_manifest_BM_AcornLockEntry __bm_st_18 = {0};
+    __bm_st_18.name = __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_v_d_8);
+    __bm_st_18.version = (__bm_v_d_8.version);
+    __bm_st_18.source = __bm_v_src_11;
+    __bm_st_18.merkle_sha256 = __bm_v_sha_10;
+    __bm_st_18.allow_uses = bm_list_retain(__bm_v_caps_9);
+    __bm_st_18.allow_ffi = (__bm_v_d_8.allow_ffi);
+    bitmunk_BM_manifest_BM_AcornLockEntry __bm_lp_19 = __bm_st_18; bm_list_push(&(__bm_v_out_3), &__bm_lp_19);
     __bm_v_i_5 = bm_checked_add_i64((int64_t)(__bm_v_i_5), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     bm_json_scope_release(__bm_jmk_6);
     }
     return __bm_v_out_3;
 }
 
-static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_format_lock_json(BmList* _p_entries) {
-    __bm_cov_hit(407ULL, 1ULL, __bm_cov_counters);
-    if (((((int64_t)bm_list_len(_p_entries))) <= (((int64_t)1LL)))) {
+static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_format_lock_full(BmList* _p_entries, BmList* _p_grants) {
+    __bm_cov_hit(412ULL, 1ULL, __bm_cov_counters);
+    BmStr __bm_v_g_txt_1 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_lock_json(_p_grants);
+    if (((((((int64_t)bm_list_len(_p_entries))) <= (((int64_t)1LL)))) && (bm_str_eq(__bm_v_g_txt_1, bm_str_lit(""))))) {
     return bm_str_lit("{}\n");
     }
-    BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("{\n"));
-    int64_t __bm_v_i_2 = ((int64_t)1LL);
+    BmStrBuf* __bm_v_sb_2 = bm_strbuf_new();
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("{\n"));
+    int64_t __bm_v_i_3 = ((int64_t)1LL);
     while (1) {
-    if (!(((__bm_v_i_2) < (((int64_t)bm_list_len(_p_entries)))))) break;
-    bitmunk_BM_manifest_BM_AcornLockEntry __bm_idx_3 = ((bitmunk_BM_manifest_BM_AcornLockEntry){0}); bm_list_get(_p_entries, (uint64_t)(__bm_v_i_2), &__bm_idx_3);
-    bitmunk_BM_manifest_BM_AcornLockEntry __bm_v_e_4 = __bm_idx_3;
-    uint8_t __bm_scat_5_sbuf[256]; BmStrBuf __bm_scat_5_sbv = { __bm_scat_5_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_5_sb = &__bm_scat_5_sbv;
-    bm_strbuf_push_str(__bm_scat_5_sb, bm_str_lit("  \""));
-    bm_strbuf_push_str(__bm_scat_5_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_e_4.name)));
-    bm_strbuf_push_str(__bm_scat_5_sb, bm_str_lit("\": {\n"));
-    BmStr __bm_scat_5 = bm_strbuf_finish(__bm_scat_5_sb); bm_strbuf_drop_stack(__bm_scat_5_sb);
-    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_5);
-    if (__bm_str_neq((__bm_v_e_4.version), bm_str_lit(""))) {
+    if (!(((__bm_v_i_3) < (((int64_t)bm_list_len(_p_entries)))))) break;
+    bitmunk_BM_manifest_BM_AcornLockEntry __bm_idx_4 = ((bitmunk_BM_manifest_BM_AcornLockEntry){0}); bm_list_get(_p_entries, (uint64_t)(__bm_v_i_3), &__bm_idx_4);
+    bitmunk_BM_manifest_BM_AcornLockEntry __bm_v_e_5 = __bm_idx_4;
     uint8_t __bm_scat_6_sbuf[256]; BmStrBuf __bm_scat_6_sbv = { __bm_scat_6_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_6_sb = &__bm_scat_6_sbv;
-    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit("    \"version\": \""));
-    bm_strbuf_push_str(__bm_scat_6_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_e_4.version)));
-    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit("\",\n"));
+    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit("  \""));
+    bm_strbuf_push_str(__bm_scat_6_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_e_5.name)));
+    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit("\": {\n"));
     BmStr __bm_scat_6 = bm_strbuf_finish(__bm_scat_6_sb); bm_strbuf_drop_stack(__bm_scat_6_sb);
-    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_6);
-    }
-    if (__bm_str_neq((__bm_v_e_4.source), bm_str_lit(""))) {
+    bm_strbuf_push_str(__bm_v_sb_2, __bm_scat_6);
+    if (__bm_str_neq((__bm_v_e_5.version), bm_str_lit(""))) {
     uint8_t __bm_scat_7_sbuf[256]; BmStrBuf __bm_scat_7_sbv = { __bm_scat_7_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_7_sb = &__bm_scat_7_sbv;
-    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("    \"path\": \""));
-    bm_strbuf_push_str(__bm_scat_7_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_e_4.source)));
+    bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("    \"version\": \""));
+    bm_strbuf_push_str(__bm_scat_7_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_e_5.version)));
     bm_strbuf_push_str(__bm_scat_7_sb, bm_str_lit("\",\n"));
     BmStr __bm_scat_7 = bm_strbuf_finish(__bm_scat_7_sb); bm_strbuf_drop_stack(__bm_scat_7_sb);
-    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_7);
+    bm_strbuf_push_str(__bm_v_sb_2, __bm_scat_7);
     }
+    if (__bm_str_neq((__bm_v_e_5.source), bm_str_lit(""))) {
     uint8_t __bm_scat_8_sbuf[256]; BmStrBuf __bm_scat_8_sbv = { __bm_scat_8_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_8_sb = &__bm_scat_8_sbv;
-    bm_strbuf_push_str(__bm_scat_8_sb, bm_str_lit("    \"sha256_merkle\": \""));
-    bm_strbuf_push_str(__bm_scat_8_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_e_4.merkle_sha256)));
+    bm_strbuf_push_str(__bm_scat_8_sb, bm_str_lit("    \"path\": \""));
+    bm_strbuf_push_str(__bm_scat_8_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_e_5.source)));
     bm_strbuf_push_str(__bm_scat_8_sb, bm_str_lit("\",\n"));
     BmStr __bm_scat_8 = bm_strbuf_finish(__bm_scat_8_sb); bm_strbuf_drop_stack(__bm_scat_8_sb);
-    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_8);
-    BmList* __bm_v_caps_9 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_e_4.allow_uses));
-    if (((((int64_t)bm_list_len(__bm_v_caps_9))) <= (((int64_t)1LL)))) {
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("    \"allow_uses\": []\n"));
+    bm_strbuf_push_str(__bm_v_sb_2, __bm_scat_8);
+    }
+    uint8_t __bm_scat_9_sbuf[256]; BmStrBuf __bm_scat_9_sbv = { __bm_scat_9_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_9_sb = &__bm_scat_9_sbv;
+    bm_strbuf_push_str(__bm_scat_9_sb, bm_str_lit("    \"sha256_merkle\": \""));
+    bm_strbuf_push_str(__bm_scat_9_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str((__bm_v_e_5.merkle_sha256)));
+    bm_strbuf_push_str(__bm_scat_9_sb, bm_str_lit("\",\n"));
+    BmStr __bm_scat_9 = bm_strbuf_finish(__bm_scat_9_sb); bm_strbuf_drop_stack(__bm_scat_9_sb);
+    bm_strbuf_push_str(__bm_v_sb_2, __bm_scat_9);
+    BmList* __bm_v_caps_10 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_e_5.allow_uses));
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_concat(bm_str_lit("    \"allow_uses\": "), __bm_fn_bitmunk_BM_manifest_grant_BM_grant_json_str_arr(__bm_v_caps_10)));
+    if ((__bm_v_e_5.allow_ffi)) {
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit(",\n    \"allow_ffi\": true"));
+    }
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("\n  }"));
+    if (((((bm_checked_add_i64((int64_t)(__bm_v_i_3), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)) < (((int64_t)bm_list_len(_p_entries))))) || (__bm_str_neq(__bm_v_g_txt_1, bm_str_lit(""))))) {
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit(",\n"));
     } else {
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("    \"allow_uses\": [\n"));
-    int64_t __bm_v_ci_10 = ((int64_t)1LL);
-    while (1) {
-    if (!(((__bm_v_ci_10) < (((int64_t)bm_list_len(__bm_v_caps_9)))))) break;
-    BmStr __bm_idx_11 = ((BmStr){0}); bm_list_get(__bm_v_caps_9, (uint64_t)(__bm_v_ci_10), &__bm_idx_11);
-    uint8_t __bm_scat_12_sbuf[256]; BmStrBuf __bm_scat_12_sbv = { __bm_scat_12_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_12_sb = &__bm_scat_12_sbv;
-    bm_strbuf_push_str(__bm_scat_12_sb, bm_str_lit("      \""));
-    bm_strbuf_push_str(__bm_scat_12_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(__bm_idx_11));
-    bm_strbuf_push_str(__bm_scat_12_sb, bm_str_lit("\""));
-    BmStr __bm_scat_12 = bm_strbuf_finish(__bm_scat_12_sb); bm_strbuf_drop_stack(__bm_scat_12_sb);
-    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_12);
-    if (((bm_checked_add_i64((int64_t)(__bm_v_ci_10), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)) < (((int64_t)bm_list_len(__bm_v_caps_9))))) {
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit(",\n"));
-    } else {
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("\n"));
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("\n"));
     }
-    __bm_v_ci_10 = bm_checked_add_i64((int64_t)(__bm_v_ci_10), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    __bm_v_i_3 = bm_checked_add_i64((int64_t)(__bm_v_i_3), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("    ]\n"));
+    if (__bm_str_neq(__bm_v_g_txt_1, bm_str_lit(""))) {
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_concat(__bm_v_g_txt_1, bm_str_lit("\n")));
     }
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("  }"));
-    if (((bm_checked_add_i64((int64_t)(__bm_v_i_2), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)) < (((int64_t)bm_list_len(_p_entries))))) {
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit(",\n"));
-    } else {
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("\n"));
-    }
-    __bm_v_i_2 = bm_checked_add_i64((int64_t)(__bm_v_i_2), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
-    }
-    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("}\n"));
-    return bm_strbuf_finish(__bm_v_sb_1);
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("}\n"));
+    return bm_strbuf_finish(__bm_v_sb_2);
+}
+
+static BmStr __bm_fn_bitmunk_BM_manifest_BM_manifest_format_lock_json(BmList* _p_entries) {
+    __bm_cov_hit(413ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_manifest_grant_BM_AcornGrant));
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_el_2 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_seed(); bm_list_push(&__bm_lst_1, &__bm_el_2);
+    return __bm_fn_bitmunk_BM_manifest_BM_manifest_format_lock_full(_p_entries, __bm_lst_1);
+}
+
+static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_lock_grants(BmStr _p_raw) {
+    __bm_cov_hit(414ULL, 1ULL, __bm_cov_counters);
+    return __bm_fn_bitmunk_BM_manifest_grant_BM_grant_parse_lock_json(_p_raw);
 }
 
 static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_lock_json(BmStr _p_raw) {
-    __bm_cov_hit(408ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(415ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_manifest_BM_AcornLockEntry));
     bitmunk_BM_manifest_BM_AcornLockEntry __bm_el_2 = __bm_fn_bitmunk_BM_manifest_BM_manifest_seed_lock(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -45143,6 +45773,9 @@ static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_lock_json(BmStr _p_
     __bm_v_c_4 = __bm_v_sub_7;
     }
     } else {
+    if (bm_str_eq((__bm_v_kr_6.val), bm_str_lit("grants"))) {
+    __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_4);
+    } else {
     if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_4), bm_str_lit("{"))) {
     __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_4);
     BmStr __bm_v_ver_8 = bm_str_lit("");
@@ -45151,42 +45784,49 @@ static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_lock_json(BmStr _p_
     BmList* __bm_lst_11 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_12 = bm_str_lit(""); bm_list_push(&__bm_lst_11, &__bm_el_12);
     BmList* __bm_v_caps_13 = __bm_lst_11;
+    bool __bm_v_ffi_14 = false;
     while (1) {
     if (!((((__bm_v_c_4.pos)) < ((__bm_v_c_4.len))))) break;
-    uint64_t __bm_jmk_14 = bm_json_scope_mark();
+    uint64_t __bm_jmk_15 = bm_json_scope_mark();
     __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_4);
     if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_4), bm_str_lit("}"))) {
     __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_4);
-    bm_json_scope_release(__bm_jmk_14);
+    bm_json_scope_release(__bm_jmk_15);
     break;
     }
-    bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_fk_15 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_key(__bm_v_c_4);
-    __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws((__bm_v_fk_15.cur));
+    bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_fk_16 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_key(__bm_v_c_4);
+    __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws((__bm_v_fk_16.cur));
     if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_4), bm_str_lit(":"))) {
     __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_4);
     }
     __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_4);
-    if (((bm_str_eq((__bm_v_fk_15.val), bm_str_lit("version"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_4), bm_str_lit("\""))))) {
-    bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_sr_16 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(__bm_v_c_4);
-    __bm_v_c_4 = (__bm_v_sr_16.cur);
-    __bm_v_ver_8 = (__bm_v_sr_16.val);
-    } else {
-    if (((bm_str_eq((__bm_v_fk_15.val), bm_str_lit("path"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_4), bm_str_lit("\""))))) {
+    if (((bm_str_eq((__bm_v_fk_16.val), bm_str_lit("version"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_4), bm_str_lit("\""))))) {
     bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_sr_17 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(__bm_v_c_4);
     __bm_v_c_4 = (__bm_v_sr_17.cur);
-    __bm_v_src_9 = (__bm_v_sr_17.val);
+    __bm_v_ver_8 = (__bm_v_sr_17.val);
     } else {
-    if (((bm_str_eq((__bm_v_fk_15.val), bm_str_lit("sha256_merkle"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_4), bm_str_lit("\""))))) {
+    if (((bm_str_eq((__bm_v_fk_16.val), bm_str_lit("path"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_4), bm_str_lit("\""))))) {
     bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_sr_18 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(__bm_v_c_4);
     __bm_v_c_4 = (__bm_v_sr_18.cur);
-    __bm_v_sha_10 = (__bm_v_sr_18.val);
+    __bm_v_src_9 = (__bm_v_sr_18.val);
     } else {
-    if (bm_str_eq((__bm_v_fk_15.val), bm_str_lit("allow_uses"))) {
-    bitmunk_BM_manifest_scan_BM_ManListRes __bm_v_lr_19 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str_list(__bm_v_c_4);
-    __bm_v_c_4 = (__bm_v_lr_19.cur);
-    __bm_v_caps_13 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_lr_19.items));
+    if (((bm_str_eq((__bm_v_fk_16.val), bm_str_lit("sha256_merkle"))) && (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_4), bm_str_lit("\""))))) {
+    bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_sr_19 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(__bm_v_c_4);
+    __bm_v_c_4 = (__bm_v_sr_19.cur);
+    __bm_v_sha_10 = (__bm_v_sr_19.val);
+    } else {
+    if (bm_str_eq((__bm_v_fk_16.val), bm_str_lit("allow_uses"))) {
+    bitmunk_BM_manifest_scan_BM_ManListRes __bm_v_lr_20 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str_list(__bm_v_c_4);
+    __bm_v_c_4 = (__bm_v_lr_20.cur);
+    __bm_v_caps_13 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_lr_20.items));
+    } else {
+    if (bm_str_eq((__bm_v_fk_16.val), bm_str_lit("allow_ffi"))) {
+    bitmunk_BM_manifest_scan_BM_ManBoolRes __bm_v_br_21 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_bool(__bm_v_c_4);
+    __bm_v_c_4 = (__bm_v_br_21.cur);
+    __bm_v_ffi_14 = (__bm_v_br_21.val);
     } else {
     __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_4);
+    }
     }
     }
     }
@@ -45195,19 +45835,21 @@ static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_lock_json(BmStr _p_
     if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_4), bm_str_lit(","))) {
     __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_4);
     }
-    bm_json_scope_release(__bm_jmk_14);
+    bm_json_scope_release(__bm_jmk_15);
     }
     if (__bm_str_neq((__bm_v_kr_6.val), bm_str_lit(""))) {
-    bitmunk_BM_manifest_BM_AcornLockEntry __bm_st_20 = {0};
-    __bm_st_20.name = (__bm_v_kr_6.val);
-    __bm_st_20.version = __bm_v_ver_8;
-    __bm_st_20.source = __bm_v_src_9;
-    __bm_st_20.merkle_sha256 = __bm_v_sha_10;
-    __bm_st_20.allow_uses = bm_list_retain(__bm_v_caps_13);
-    bitmunk_BM_manifest_BM_AcornLockEntry __bm_lp_21 = __bm_st_20; bm_list_push(&(__bm_v_out_3), &__bm_lp_21);
+    bitmunk_BM_manifest_BM_AcornLockEntry __bm_st_22 = {0};
+    __bm_st_22.name = (__bm_v_kr_6.val);
+    __bm_st_22.version = __bm_v_ver_8;
+    __bm_st_22.source = __bm_v_src_9;
+    __bm_st_22.merkle_sha256 = __bm_v_sha_10;
+    __bm_st_22.allow_uses = bm_list_retain(__bm_v_caps_13);
+    __bm_st_22.allow_ffi = __bm_v_ffi_14;
+    bitmunk_BM_manifest_BM_AcornLockEntry __bm_lp_23 = __bm_st_22; bm_list_push(&(__bm_v_out_3), &__bm_lp_23);
     }
     } else {
     __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_4);
+    }
     }
     }
     __bm_v_c_4 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_4);
@@ -45219,8 +45861,431 @@ static BmList* __bm_fn_bitmunk_BM_manifest_BM_manifest_parse_lock_json(BmStr _p_
     return __bm_v_out_3;
 }
 
+static bitmunk_BM_manifest_grant_BM_AcornGrant __bm_fn_bitmunk_BM_manifest_grant_BM_grant_seed(void) {
+    __bm_cov_hit(416ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
+    BmList* __bm_v_e1_3 = __bm_lst_1;
+    BmList* __bm_lst_4 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_5 = bm_str_lit(""); bm_list_push(&__bm_lst_4, &__bm_el_5);
+    BmList* __bm_v_e2_6 = __bm_lst_4;
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_st_7 = {0};
+    __bm_st_7.via = bm_list_retain(__bm_v_e1_3);
+    __bm_st_7.allow_uses = bm_list_retain(__bm_v_e2_6);
+    __bm_st_7.allow_ffi = false;
+    return __bm_st_7;
+}
+
+static BmStr __bm_fn_bitmunk_BM_manifest_grant_BM_grant_json_str_arr(BmList* _p_xs) {
+    __bm_cov_hit(417ULL, 1ULL, __bm_cov_counters);
+    BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
+    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("["));
+    int64_t __bm_v_i_2 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_2) < (((int64_t)bm_list_len(_p_xs)))))) break;
+    if (((__bm_v_i_2) > (((int64_t)1LL)))) {
+    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit(", "));
+    }
+    BmStr __bm_idx_3 = ((BmStr){0}); bm_list_get(_p_xs, (uint64_t)(__bm_v_i_2), &__bm_idx_3);
+    uint8_t __bm_scat_4_sbuf[256]; BmStrBuf __bm_scat_4_sbv = { __bm_scat_4_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_4_sb = &__bm_scat_4_sbv;
+    bm_strbuf_push_str(__bm_scat_4_sb, bm_str_lit("\""));
+    bm_strbuf_push_str(__bm_scat_4_sb, __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(__bm_idx_3));
+    bm_strbuf_push_str(__bm_scat_4_sb, bm_str_lit("\""));
+    BmStr __bm_scat_4 = bm_strbuf_finish(__bm_scat_4_sb); bm_strbuf_drop_stack(__bm_scat_4_sb);
+    bm_strbuf_push_str(__bm_v_sb_1, __bm_scat_4);
+    __bm_v_i_2 = bm_checked_add_i64((int64_t)(__bm_v_i_2), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("]"));
+    return bm_strbuf_finish(__bm_v_sb_1);
+}
+
+static BmStr __bm_fn_bitmunk_BM_manifest_grant_BM_grant_via_key(BmList* _p_via) {
+    __bm_cov_hit(418ULL, 1ULL, __bm_cov_counters);
+    return __bm_fn_bitmunk_BM_manifest_scan_BM_man_join_strs(_p_via, bm_str_lit("->"));
+}
+
+static BmList* __bm_fn_bitmunk_BM_manifest_grant_BM_grant_split_via(BmStr _p_via_chain) {
+    __bm_cov_hit(419ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
+    BmList* __bm_v_out_3 = __bm_lst_1;
+    int64_t __bm_v_start_4 = ((int64_t)0LL);
+    int64_t __bm_v_i_5 = ((int64_t)0LL);
+    int64_t __bm_v_n_6 = ((int64_t)bm_str_len(_p_via_chain));
+    while (1) {
+    if (!(((bm_checked_add_i64((int64_t)(__bm_v_i_5), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)) < (__bm_v_n_6)))) break;
+    if (bm_str_eq(bm_str_slice(_p_via_chain, (uint64_t)(__bm_v_i_5), (uint64_t)(bm_checked_add_i64((int64_t)(__bm_v_i_5), (int64_t)(((int64_t)2LL)), __FILE__, __LINE__))), bm_str_lit("->"))) {
+    BmStr __bm_v_part_7 = bm_str_slice(_p_via_chain, (uint64_t)(__bm_v_start_4), (uint64_t)(__bm_v_i_5));
+    if (__bm_str_neq(__bm_v_part_7, bm_str_lit(""))) {
+    BmStr __bm_lp_8 = __bm_v_part_7; bm_list_push(&(__bm_v_out_3), &__bm_lp_8);
+    }
+    __bm_v_start_4 = bm_checked_add_i64((int64_t)(__bm_v_i_5), (int64_t)(((int64_t)2LL)), __FILE__, __LINE__);
+    __bm_v_i_5 = bm_checked_add_i64((int64_t)(__bm_v_i_5), (int64_t)(((int64_t)2LL)), __FILE__, __LINE__);
+    } else {
+    __bm_v_i_5 = bm_checked_add_i64((int64_t)(__bm_v_i_5), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    }
+    if (((__bm_v_start_4) < (__bm_v_n_6))) {
+    BmStr __bm_v_tail_9 = bm_str_slice(_p_via_chain, (uint64_t)(__bm_v_start_4), (uint64_t)(__bm_v_n_6));
+    if (__bm_str_neq(__bm_v_tail_9, bm_str_lit(""))) {
+    BmStr __bm_lp_10 = __bm_v_tail_9; bm_list_push(&(__bm_v_out_3), &__bm_lp_10);
+    }
+    }
+    return __bm_v_out_3;
+}
+
+static BmStr __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_fix_snippet(BmStr _p_via_chain, BmStr _p_cap) {
+    __bm_cov_hit(420ULL, 1ULL, __bm_cov_counters);
+    BmStr __bm_v_via_arr_1 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_json_str_arr(__bm_fn_bitmunk_BM_manifest_grant_BM_grant_split_via(_p_via_chain));
+    if (bm_str_eq(_p_cap, bm_str_lit("ffi"))) {
+    uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
+    bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("Grant { via: "));
+    bm_strbuf_push_str(__bm_scat_2_sb, __bm_v_via_arr_1);
+    bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit(", allow_ffi: true }"));
+    BmStr __bm_scat_2 = bm_strbuf_finish(__bm_scat_2_sb); bm_strbuf_drop_stack(__bm_scat_2_sb);
+    return __bm_scat_2;
+    }
+    uint8_t __bm_scat_3_sbuf[256]; BmStrBuf __bm_scat_3_sbv = { __bm_scat_3_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_3_sb = &__bm_scat_3_sbv;
+    bm_strbuf_push_str(__bm_scat_3_sb, bm_str_lit("Grant { via: "));
+    bm_strbuf_push_str(__bm_scat_3_sb, __bm_v_via_arr_1);
+    bm_strbuf_push_str(__bm_scat_3_sb, bm_str_lit(", allow_uses: [\""));
+    bm_strbuf_push_str(__bm_scat_3_sb, _p_cap);
+    bm_strbuf_push_str(__bm_scat_3_sb, bm_str_lit("\"] }"));
+    BmStr __bm_scat_3 = bm_strbuf_finish(__bm_scat_3_sb); bm_strbuf_drop_stack(__bm_scat_3_sb);
+    return __bm_scat_3;
+}
+
+static bool __bm_fn_bitmunk_BM_manifest_grant_BM_grant_allows_cap(BmList* _p_grants, BmStr _p_via_chain, BmStr _p_cap) {
+    __bm_cov_hit(421ULL, 1ULL, __bm_cov_counters);
+    if (bm_str_eq(_p_cap, bm_str_lit("ffi"))) {
+    return false;
+    }
+    int64_t __bm_v_i_1 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_grants)))))) break;
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_2 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(_p_grants, (uint64_t)(__bm_v_i_1), &__bm_idx_2);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_v_g_3 = __bm_idx_2;
+    if (((bm_str_eq(__bm_fn_bitmunk_BM_manifest_grant_BM_grant_via_key((__bm_v_g_3.via)), _p_via_chain)) && (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((__bm_v_g_3.allow_uses), _p_cap)))) {
+    return true;
+    }
+    __bm_v_i_1 = bm_checked_add_i64((int64_t)(__bm_v_i_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    return false;
+}
+
+static bool __bm_fn_bitmunk_BM_manifest_grant_BM_grant_allows_ffi(BmList* _p_grants, BmStr _p_via_chain) {
+    __bm_cov_hit(422ULL, 1ULL, __bm_cov_counters);
+    int64_t __bm_v_i_1 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_grants)))))) break;
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_2 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(_p_grants, (uint64_t)(__bm_v_i_1), &__bm_idx_2);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_v_g_3 = __bm_idx_2;
+    if (((bm_str_eq(__bm_fn_bitmunk_BM_manifest_grant_BM_grant_via_key((__bm_v_g_3.via)), _p_via_chain)) && ((__bm_v_g_3.allow_ffi)))) {
+    return true;
+    }
+    __bm_v_i_1 = bm_checked_add_i64((int64_t)(__bm_v_i_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    return false;
+}
+
+static bool __bm_fn_bitmunk_BM_manifest_grant_BM_grant_str_lists_eq(BmList* _p_a, BmList* _p_b) {
+    __bm_cov_hit(423ULL, 1ULL, __bm_cov_counters);
+    if ((!((((int64_t)bm_list_len(_p_a))) == (((int64_t)bm_list_len(_p_b)))))) {
+    return false;
+    }
+    int64_t __bm_v_i_1 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_a)))))) break;
+    BmStr __bm_idx_2 = ((BmStr){0}); bm_list_get(_p_a, (uint64_t)(__bm_v_i_1), &__bm_idx_2);
+    BmStr __bm_idx_3 = ((BmStr){0}); bm_list_get(_p_b, (uint64_t)(__bm_v_i_1), &__bm_idx_3);
+    if (__bm_str_neq(__bm_idx_2, __bm_idx_3)) {
+    return false;
+    }
+    __bm_v_i_1 = bm_checked_add_i64((int64_t)(__bm_v_i_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    return true;
+}
+
+static bitmunk_BM_manifest_grant_BM_AcornGrant __bm_fn_bitmunk_BM_manifest_grant_BM_grant_norm_one(bitmunk_BM_manifest_grant_BM_AcornGrant _p_g) {
+    __bm_cov_hit(424ULL, 1ULL, __bm_cov_counters);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_st_1 = {0};
+    __bm_st_1.via = bm_list_retain((_p_g.via));
+    __bm_st_1.allow_uses = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((_p_g.allow_uses));
+    __bm_st_1.allow_ffi = (_p_g.allow_ffi);
+    return __bm_st_1;
+}
+
+static BmList* __bm_fn_bitmunk_BM_manifest_grant_BM_grant_sort_list(BmList* _p_grants) {
+    __bm_cov_hit(425ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_manifest_grant_BM_AcornGrant));
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_el_2 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_seed(); bm_list_push(&__bm_lst_1, &__bm_el_2);
+    BmList* __bm_v_out_3 = __bm_lst_1;
+    BmList* __bm_lst_4 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_5 = bm_str_lit(""); bm_list_push(&__bm_lst_4, &__bm_el_5);
+    BmList* __bm_v_picked_6 = __bm_lst_4;
+    int64_t __bm_v_n_7 = ((int64_t)bm_list_len(_p_grants));
+    int64_t __bm_v_step_8 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_step_8) < (__bm_v_n_7)))) break;
+    bool __bm_v_found_9 = false;
+    int64_t __bm_v_best_idx_10 = ((int64_t)0LL);
+    BmStr __bm_v_best_key_11 = bm_str_lit("");
+    int64_t __bm_v_i_12 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_12) < (__bm_v_n_7)))) break;
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_13 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(_p_grants, (uint64_t)(__bm_v_i_12), &__bm_idx_13);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_v_g_14 = __bm_idx_13;
+    BmStr __bm_v_k_15 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_via_key((__bm_v_g_14.via));
+    if (((__bm_str_neq(__bm_v_k_15, bm_str_lit(""))) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_picked_6, __bm_v_k_15)))))) {
+    if ((((!(__bm_v_found_9))) || (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_lt(__bm_v_k_15, __bm_v_best_key_11)))) {
+    __bm_v_best_idx_10 = __bm_v_i_12;
+    __bm_v_best_key_11 = __bm_v_k_15;
+    __bm_v_found_9 = true;
+    }
+    }
+    __bm_v_i_12 = bm_checked_add_i64((int64_t)(__bm_v_i_12), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    if ((!(__bm_v_found_9))) {
+    break;
+    }
+    BmStr __bm_lp_16 = __bm_v_best_key_11; bm_list_push(&(__bm_v_picked_6), &__bm_lp_16);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_17 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(_p_grants, (uint64_t)(__bm_v_best_idx_10), &__bm_idx_17);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_lp_18 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_norm_one(__bm_idx_17); bm_list_push(&(__bm_v_out_3), &__bm_lp_18);
+    __bm_v_step_8 = bm_checked_add_i64((int64_t)(__bm_v_step_8), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    return __bm_v_out_3;
+}
+
+static bool __bm_fn_bitmunk_BM_manifest_grant_BM_grant_lists_eq(BmList* _p_a_in, BmList* _p_b_in) {
+    __bm_cov_hit(426ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_v_a_1 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_sort_list(_p_a_in);
+    BmList* __bm_v_b_2 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_sort_list(_p_b_in);
+    if ((!((((int64_t)bm_list_len(__bm_v_a_1))) == (((int64_t)bm_list_len(__bm_v_b_2)))))) {
+    return false;
+    }
+    int64_t __bm_v_i_3 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_3) < (((int64_t)bm_list_len(__bm_v_a_1)))))) break;
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_4 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(__bm_v_a_1, (uint64_t)(__bm_v_i_3), &__bm_idx_4);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_5 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(__bm_v_b_2, (uint64_t)(__bm_v_i_3), &__bm_idx_5);
+    if (__bm_str_neq(__bm_fn_bitmunk_BM_manifest_grant_BM_grant_via_key((__bm_idx_4.via)), __bm_fn_bitmunk_BM_manifest_grant_BM_grant_via_key((__bm_idx_5.via)))) {
+    return false;
+    }
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_6 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(__bm_v_a_1, (uint64_t)(__bm_v_i_3), &__bm_idx_6);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_7 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(__bm_v_b_2, (uint64_t)(__bm_v_i_3), &__bm_idx_7);
+    if ((!(((__bm_idx_6.allow_ffi)) == ((__bm_idx_7.allow_ffi))))) {
+    return false;
+    }
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_8 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(__bm_v_a_1, (uint64_t)(__bm_v_i_3), &__bm_idx_8);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_9 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(__bm_v_b_2, (uint64_t)(__bm_v_i_3), &__bm_idx_9);
+    if ((!(__bm_fn_bitmunk_BM_manifest_grant_BM_grant_str_lists_eq((__bm_idx_8.allow_uses), (__bm_idx_9.allow_uses))))) {
+    return false;
+    }
+    __bm_v_i_3 = bm_checked_add_i64((int64_t)(__bm_v_i_3), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    return true;
+}
+
+static bitmunk_BM_manifest_grant_BM_GrantRes __bm_fn_bitmunk_BM_manifest_grant_BM_grant_parse_bm(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
+    __bm_cov_hit(427ULL, 1ULL, __bm_cov_counters);
+    bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_enter_brace(_p_c_in);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_v_g_2 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_seed();
+    while (1) {
+    if (!((((__bm_v_c_1.pos)) < ((__bm_v_c_1.len))))) break;
+    uint64_t __bm_jmk_3 = bm_json_scope_mark();
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_1);
+    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("}"))) {
+    bitmunk_BM_manifest_grant_BM_GrantRes __bm_st_4 = {0};
+    __bm_st_4.cur = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_1);
+    __bm_st_4.grant = __bm_v_g_2;
+    bitmunk_BM_manifest_grant_BM_GrantRes __bm_ret_5 = __bm_st_4;
+    bm_json_scope_release(__bm_jmk_3);
+    return __bm_ret_5;
+    }
+    bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_kr_6 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_key(__bm_v_c_1);
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws((__bm_v_kr_6.cur));
+    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit(":"))) {
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_1);
+    }
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_1);
+    if (bm_str_eq((__bm_v_kr_6.val), bm_str_lit("via"))) {
+    bitmunk_BM_manifest_scan_BM_ManListRes __bm_v_lr_7 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str_list(__bm_v_c_1);
+    __bm_v_c_1 = (__bm_v_lr_7.cur);
+    __bm_v_g_2.via = bm_list_retain((__bm_v_lr_7.items));
+    } else {
+    if (bm_str_eq((__bm_v_kr_6.val), bm_str_lit("allow_uses"))) {
+    bitmunk_BM_manifest_scan_BM_ManListRes __bm_v_lr_8 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str_list(__bm_v_c_1);
+    __bm_v_c_1 = (__bm_v_lr_8.cur);
+    __bm_v_g_2.allow_uses = __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs((__bm_v_lr_8.items));
+    } else {
+    if (bm_str_eq((__bm_v_kr_6.val), bm_str_lit("allow_ffi"))) {
+    bitmunk_BM_manifest_scan_BM_ManBoolRes __bm_v_br_9 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_bool(__bm_v_c_1);
+    __bm_v_c_1 = (__bm_v_br_9.cur);
+    __bm_v_g_2.allow_ffi = (__bm_v_br_9.val);
+    } else {
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_1);
+    }
+    }
+    }
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_1);
+    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit(","))) {
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_1);
+    }
+    bm_json_scope_release(__bm_jmk_3);
+    }
+    bitmunk_BM_manifest_grant_BM_GrantRes __bm_st_10 = {0};
+    __bm_st_10.cur = __bm_v_c_1;
+    __bm_st_10.grant = __bm_v_g_2;
+    return __bm_st_10;
+}
+
+static bitmunk_BM_manifest_grant_BM_GrantListRes __bm_fn_bitmunk_BM_manifest_grant_BM_grant_parse_list(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
+    __bm_cov_hit(428ULL, 1ULL, __bm_cov_counters);
+    bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(_p_c_in);
+    BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_manifest_grant_BM_AcornGrant));
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_el_3 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_seed(); bm_list_push(&__bm_lst_2, &__bm_el_3);
+    BmList* __bm_v_out_4 = __bm_lst_2;
+    if (__bm_str_neq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("["))) {
+    bitmunk_BM_manifest_grant_BM_GrantListRes __bm_st_5 = {0};
+    __bm_st_5.cur = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_1);
+    __bm_st_5.grants = bm_list_retain(__bm_v_out_4);
+    return __bm_st_5;
+    }
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_1);
+    while (1) {
+    if (!((((__bm_v_c_1.pos)) < ((__bm_v_c_1.len))))) break;
+    uint64_t __bm_jmk_6 = bm_json_scope_mark();
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_1);
+    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("]"))) {
+    bitmunk_BM_manifest_grant_BM_GrantListRes __bm_st_7 = {0};
+    __bm_st_7.cur = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_1);
+    __bm_st_7.grants = bm_list_retain(__bm_v_out_4);
+    bitmunk_BM_manifest_grant_BM_GrantListRes __bm_ret_8 = __bm_st_7;
+    bm_json_scope_release(__bm_jmk_6);
+    return __bm_ret_8;
+    }
+    bitmunk_BM_manifest_grant_BM_GrantRes __bm_v_gr_9 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_parse_bm(__bm_v_c_1);
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws((__bm_v_gr_9.cur));
+    if (((((int64_t)bm_list_len(((__bm_v_gr_9.grant).via)))) > (((int64_t)1LL)))) {
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_lp_10 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_norm_one((__bm_v_gr_9.grant)); bm_list_push(&(__bm_v_out_4), &__bm_lp_10);
+    }
+    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit(","))) {
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_1);
+    }
+    bm_json_scope_release(__bm_jmk_6);
+    }
+    bitmunk_BM_manifest_grant_BM_GrantListRes __bm_st_11 = {0};
+    __bm_st_11.cur = __bm_v_c_1;
+    __bm_st_11.grants = bm_list_retain(__bm_v_out_4);
+    return __bm_st_11;
+}
+
+static BmStr __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_bm(BmList* _p_grants_in) {
+    __bm_cov_hit(429ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_v_grants_1 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_sort_list(_p_grants_in);
+    if (((((int64_t)bm_list_len(__bm_v_grants_1))) <= (((int64_t)1LL)))) {
+    return bm_str_lit("");
+    }
+    BmStrBuf* __bm_v_sb_2 = bm_strbuf_new();
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit(",\n    grants: [\n"));
+    int64_t __bm_v_i_3 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_3) < (((int64_t)bm_list_len(__bm_v_grants_1)))))) break;
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_4 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(__bm_v_grants_1, (uint64_t)(__bm_v_i_3), &__bm_idx_4);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_v_g_5 = __bm_idx_4;
+    uint8_t __bm_scat_6_sbuf[256]; BmStrBuf __bm_scat_6_sbv = { __bm_scat_6_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_6_sb = &__bm_scat_6_sbv;
+    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit("        Grant {\n            via: "));
+    bm_strbuf_push_str(__bm_scat_6_sb, __bm_fn_bitmunk_BM_manifest_grant_BM_grant_json_str_arr((__bm_v_g_5.via)));
+    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit(",\n            allow_uses: "));
+    bm_strbuf_push_str(__bm_scat_6_sb, __bm_fn_bitmunk_BM_manifest_grant_BM_grant_json_str_arr((__bm_v_g_5.allow_uses)));
+    BmStr __bm_scat_6 = bm_strbuf_finish(__bm_scat_6_sb); bm_strbuf_drop_stack(__bm_scat_6_sb);
+    bm_strbuf_push_str(__bm_v_sb_2, __bm_scat_6);
+    if ((__bm_v_g_5.allow_ffi)) {
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit(",\n            allow_ffi: true"));
+    }
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("\n        }"));
+    if (((bm_checked_add_i64((int64_t)(__bm_v_i_3), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)) < (((int64_t)bm_list_len(__bm_v_grants_1))))) {
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit(",\n"));
+    } else {
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("\n"));
+    }
+    __bm_v_i_3 = bm_checked_add_i64((int64_t)(__bm_v_i_3), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("    ]"));
+    return bm_strbuf_finish(__bm_v_sb_2);
+}
+
+static BmStr __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_lock_json(BmList* _p_grants_in) {
+    __bm_cov_hit(430ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_v_grants_1 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_sort_list(_p_grants_in);
+    if (((((int64_t)bm_list_len(__bm_v_grants_1))) <= (((int64_t)1LL)))) {
+    return bm_str_lit("");
+    }
+    BmStrBuf* __bm_v_sb_2 = bm_strbuf_new();
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("  \"grants\": [\n"));
+    int64_t __bm_v_i_3 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_3) < (((int64_t)bm_list_len(__bm_v_grants_1)))))) break;
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_idx_4 = ((bitmunk_BM_manifest_grant_BM_AcornGrant){0}); bm_list_get(__bm_v_grants_1, (uint64_t)(__bm_v_i_3), &__bm_idx_4);
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_v_g_5 = __bm_idx_4;
+    uint8_t __bm_scat_6_sbuf[256]; BmStrBuf __bm_scat_6_sbv = { __bm_scat_6_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_6_sb = &__bm_scat_6_sbv;
+    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit("    {\n      \"via\": "));
+    bm_strbuf_push_str(__bm_scat_6_sb, __bm_fn_bitmunk_BM_manifest_grant_BM_grant_json_str_arr((__bm_v_g_5.via)));
+    bm_strbuf_push_str(__bm_scat_6_sb, bm_str_lit(",\n      \"allow_uses\": "));
+    bm_strbuf_push_str(__bm_scat_6_sb, __bm_fn_bitmunk_BM_manifest_grant_BM_grant_json_str_arr((__bm_v_g_5.allow_uses)));
+    BmStr __bm_scat_6 = bm_strbuf_finish(__bm_scat_6_sb); bm_strbuf_drop_stack(__bm_scat_6_sb);
+    bm_strbuf_push_str(__bm_v_sb_2, __bm_scat_6);
+    if ((__bm_v_g_5.allow_ffi)) {
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit(",\n      \"allow_ffi\": true"));
+    }
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("\n    }"));
+    if (((bm_checked_add_i64((int64_t)(__bm_v_i_3), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__)) < (((int64_t)bm_list_len(__bm_v_grants_1))))) {
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit(",\n"));
+    } else {
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("\n"));
+    }
+    __bm_v_i_3 = bm_checked_add_i64((int64_t)(__bm_v_i_3), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    bm_strbuf_push_str(__bm_v_sb_2, bm_str_lit("  ]"));
+    return bm_strbuf_finish(__bm_v_sb_2);
+}
+
+static BmList* __bm_fn_bitmunk_BM_manifest_grant_BM_grant_parse_lock_json(BmStr _p_raw) {
+    __bm_cov_hit(431ULL, 1ULL, __bm_cov_counters);
+    bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_enter_brace(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_new(_p_raw));
+    while (1) {
+    if (!((((__bm_v_c_1.pos)) < ((__bm_v_c_1.len))))) break;
+    uint64_t __bm_jmk_2 = bm_json_scope_mark();
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_1);
+    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("}"))) {
+    bm_json_scope_release(__bm_jmk_2);
+    break;
+    }
+    bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_kr_3 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_key(__bm_v_c_1);
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws((__bm_v_kr_3.cur));
+    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit(":"))) {
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_1);
+    }
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_1);
+    if (bm_str_eq((__bm_v_kr_3.val), bm_str_lit("grants"))) {
+    BmList* __bm_ret_4 = (__bm_fn_bitmunk_BM_manifest_grant_BM_grant_parse_list(__bm_v_c_1).grants);
+    bm_json_scope_release(__bm_jmk_2);
+    return __bm_ret_4;
+    }
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_1);
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(__bm_v_c_1);
+    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit(","))) {
+    __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(__bm_v_c_1);
+    }
+    bm_json_scope_release(__bm_jmk_2);
+    }
+    BmList* __bm_lst_5 = bm_list_new(sizeof(bitmunk_BM_manifest_grant_BM_AcornGrant));
+    bitmunk_BM_manifest_grant_BM_AcornGrant __bm_el_6 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_seed(); bm_list_push(&__bm_lst_5, &__bm_el_6);
+    return __bm_lst_5;
+}
+
 static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc_new(BmStr _p_raw) {
-    __bm_cov_hit(409ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(432ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_scan_BM_ManCur __bm_st_1 = {0};
     __bm_st_1.src = _p_raw;
     __bm_st_1.len = ((int64_t)bm_str_len(_p_raw));
@@ -45229,7 +46294,7 @@ static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc
 }
 
 static BmStr __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(BmStr _p_s) {
-    __bm_cov_hit(410ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(433ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     int64_t __bm_v_seg_3 = ((int64_t)0LL);
@@ -45274,7 +46339,7 @@ static BmStr __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(BmStr _p_s) {
 }
 
 static bool __bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(BmList* _p_xs, BmStr _p_target) {
-    __bm_cov_hit(411ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(434ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     int64_t __bm_v_n_2 = ((int64_t)bm_list_len(_p_xs));
     while (1) {
@@ -45289,7 +46354,7 @@ static bool __bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(BmList* _p_xs, 
 }
 
 static int64_t __bm_fn_bitmunk_BM_manifest_scan_BM_man_char_ord(BmStr _p_ch) {
-    __bm_cov_hit(412ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(435ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_table_1 = bm_str_lit(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~");
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     int64_t __bm_v_n_3 = ((int64_t)bm_str_len(__bm_v_table_1));
@@ -45304,7 +46369,7 @@ static int64_t __bm_fn_bitmunk_BM_manifest_scan_BM_man_char_ord(BmStr _p_ch) {
 }
 
 static bool __bm_fn_bitmunk_BM_manifest_scan_BM_man_str_lt(BmStr _p_a, BmStr _p_b) {
-    __bm_cov_hit(413ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(436ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_na_1 = ((int64_t)bm_str_len(_p_a));
     int64_t __bm_v_nb_2 = ((int64_t)bm_str_len(_p_b));
     int64_t __bm_v_lim_3 = __bm_v_na_1;
@@ -45325,7 +46390,7 @@ static bool __bm_fn_bitmunk_BM_manifest_scan_BM_man_str_lt(BmStr _p_a, BmStr _p_
 }
 
 static BmList* __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs(BmList* _p_xs) {
-    __bm_cov_hit(414ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(437ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -45358,7 +46423,7 @@ static BmList* __bm_fn_bitmunk_BM_manifest_scan_BM_man_sort_dedup_strs(BmList* _
 }
 
 static BmStr __bm_fn_bitmunk_BM_manifest_scan_BM_man_join_strs(BmList* _p_xs, BmStr _p_sep) {
-    __bm_cov_hit(415ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(438ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     int64_t __bm_v_n_3 = ((int64_t)bm_list_len(_p_xs));
@@ -45375,7 +46440,7 @@ static BmStr __bm_fn_bitmunk_BM_manifest_scan_BM_man_join_strs(BmList* _p_xs, Bm
 }
 
 static BmList* __bm_fn_bitmunk_BM_manifest_scan_BM_man_copy_str_list(BmList* _p_xs) {
-    __bm_cov_hit(416ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(439ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -45390,7 +46455,7 @@ static BmList* __bm_fn_bitmunk_BM_manifest_scan_BM_man_copy_str_list(BmList* _p_
 }
 
 static BmList* __bm_fn_bitmunk_BM_manifest_scan_BM_man_split_csv(BmStr _p_raw, BmList* _p_acc_in) {
-    __bm_cov_hit(417ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(440ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_acc_1 = bm_list_retain(_p_acc_in);
     int64_t __bm_v_start_2 = ((int64_t)0LL);
     int64_t __bm_v_i_3 = ((int64_t)0LL);
@@ -45420,7 +46485,7 @@ static BmList* __bm_fn_bitmunk_BM_manifest_scan_BM_man_split_csv(BmStr _p_raw, B
 }
 
 static BmStr __bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(bitmunk_BM_manifest_scan_BM_ManCur _p_c) {
-    __bm_cov_hit(418ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(441ULL, 1ULL, __bm_cov_counters);
     if ((((_p_c.pos)) >= ((_p_c.len)))) {
     return bm_str_lit("");
     }
@@ -45428,7 +46493,7 @@ static BmStr __bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(bitmunk_BM_manifest_sca
 }
 
 static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc_bump(bitmunk_BM_manifest_scan_BM_ManCur _p_c) {
-    __bm_cov_hit(419ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(442ULL, 1ULL, __bm_cov_counters);
     if ((((_p_c.pos)) >= ((_p_c.len)))) {
     return _p_c;
     }
@@ -45440,7 +46505,7 @@ static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc
 }
 
 static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
-    __bm_cov_hit(420ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(443ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = _p_c_in;
     while (1) {
     if (!((((__bm_v_c_1.pos)) < ((__bm_v_c_1.len))))) break;
@@ -45455,7 +46520,7 @@ static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc
 }
 
 static bitmunk_BM_manifest_scan_BM_ManStrRes __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
-    __bm_cov_hit(421ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(444ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(_p_c_in);
     if (__bm_str_neq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("\""))) {
     bitmunk_BM_manifest_scan_BM_ManStrRes __bm_st_2 = {0};
@@ -45522,7 +46587,7 @@ static bitmunk_BM_manifest_scan_BM_ManStrRes __bm_fn_bitmunk_BM_manifest_scan_BM
 }
 
 static bitmunk_BM_manifest_scan_BM_ManStrRes __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_key(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
-    __bm_cov_hit(422ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(445ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(_p_c_in);
     if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("\""))) {
     return __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str(__bm_v_c_1);
@@ -45541,7 +46606,7 @@ static bitmunk_BM_manifest_scan_BM_ManStrRes __bm_fn_bitmunk_BM_manifest_scan_BM
 }
 
 static bitmunk_BM_manifest_scan_BM_ManIntRes __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_int(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
-    __bm_cov_hit(423ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(446ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(_p_c_in);
     BmStr __bm_v_digits_2 = bm_str_lit("0123456789");
     int64_t __bm_v_acc_3 = ((int64_t)0LL);
@@ -45599,7 +46664,7 @@ static bitmunk_BM_manifest_scan_BM_ManIntRes __bm_fn_bitmunk_BM_manifest_scan_BM
 }
 
 static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
-    __bm_cov_hit(424ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(447ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(_p_c_in);
     BmStr __bm_v_ch_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1);
     if (bm_str_eq(__bm_v_ch_2, bm_str_lit("\""))) {
@@ -45645,7 +46710,7 @@ static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc
 }
 
 static bitmunk_BM_manifest_scan_BM_ManListRes __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_str_list(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
-    __bm_cov_hit(425ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(448ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(_p_c_in);
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -45690,8 +46755,30 @@ static bitmunk_BM_manifest_scan_BM_ManListRes __bm_fn_bitmunk_BM_manifest_scan_B
     return __bm_st_10;
 }
 
+static bitmunk_BM_manifest_scan_BM_ManBoolRes __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_bool(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
+    __bm_cov_hit(449ULL, 1ULL, __bm_cov_counters);
+    bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(_p_c_in);
+    bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_kr_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_key(__bm_v_c_1);
+    if (bm_str_eq((__bm_v_kr_2.val), bm_str_lit("true"))) {
+    bitmunk_BM_manifest_scan_BM_ManBoolRes __bm_st_3 = {0};
+    __bm_st_3.cur = (__bm_v_kr_2.cur);
+    __bm_st_3.val = true;
+    return __bm_st_3;
+    }
+    if (bm_str_eq((__bm_v_kr_2.val), bm_str_lit("false"))) {
+    bitmunk_BM_manifest_scan_BM_ManBoolRes __bm_st_4 = {0};
+    __bm_st_4.cur = (__bm_v_kr_2.cur);
+    __bm_st_4.val = false;
+    return __bm_st_4;
+    }
+    bitmunk_BM_manifest_scan_BM_ManBoolRes __bm_st_5 = {0};
+    __bm_st_5.cur = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_val(__bm_v_c_1);
+    __bm_st_5.val = false;
+    return __bm_st_5;
+}
+
 static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc_enter_brace(bitmunk_BM_manifest_scan_BM_ManCur _p_c_in) {
-    __bm_cov_hit(426ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(450ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_manifest_scan_BM_ManCur __bm_v_c_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_skip_ws(_p_c_in);
     if (__bm_str_neq(__bm_fn_bitmunk_BM_manifest_scan_BM_mc_peek(__bm_v_c_1), bm_str_lit("{"))) {
     bitmunk_BM_manifest_scan_BM_ManStrRes __bm_v_kr_2 = __bm_fn_bitmunk_BM_manifest_scan_BM_mc_read_key(__bm_v_c_1);
@@ -45704,7 +46791,7 @@ static bitmunk_BM_manifest_scan_BM_ManCur __bm_fn_bitmunk_BM_manifest_scan_BM_mc
 }
 
 static bitmunk_BM_mir_BM_MirCheck __bm_fn_bitmunk_BM_mir_BM_mir_seed_check(void) {
-    __bm_cov_hit(427ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(451ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_BM_MirCheck __bm_st_1 = {0};
     __bm_st_1.check_id = bm_str_lit("");
     __bm_st_1.kind = __bm_mk_bitmunk_BM_mir_BM_MirCheckKind_ChkReq();
@@ -45715,12 +46802,12 @@ static bitmunk_BM_mir_BM_MirCheck __bm_fn_bitmunk_BM_mir_BM_mir_seed_check(void)
 }
 
 static bitmunk_BM_mir_BM_MirInst __bm_fn_bitmunk_BM_mir_BM_mir_seed_inst(void) {
-    __bm_cov_hit(428ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(452ULL, 1ULL, __bm_cov_counters);
     return __bm_mk_bitmunk_BM_mir_BM_MirInst_MDrop(bm_str_lit(""), __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit());
 }
 
 static bitmunk_BM_mir_BM_MirBlock __bm_fn_bitmunk_BM_mir_BM_mir_seed_block(void) {
-    __bm_cov_hit(429ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(453ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_BM_MirBlock __bm_st_1 = {0};
     __bm_st_1.id = ((int64_t)0LL);
     __bm_st_1.label = bm_str_lit("");
@@ -45732,7 +46819,7 @@ static bitmunk_BM_mir_BM_MirBlock __bm_fn_bitmunk_BM_mir_BM_mir_seed_block(void)
 }
 
 static bitmunk_BM_mir_BM_MirFn __bm_fn_bitmunk_BM_mir_BM_mir_seed_fn(void) {
-    __bm_cov_hit(430ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(454ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_BM_MirFn __bm_st_1 = {0};
     __bm_st_1.key = bm_str_lit("");
     __bm_st_1.module_name = bm_str_lit("");
@@ -45763,7 +46850,7 @@ static bitmunk_BM_mir_BM_MirFn __bm_fn_bitmunk_BM_mir_BM_mir_seed_fn(void) {
 }
 
 static bitmunk_BM_mir_BM_MirModule __bm_fn_bitmunk_BM_mir_BM_mir_seed_module(void) {
-    __bm_cov_hit(431ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(455ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_BM_MirModule __bm_st_1 = {0};
     __bm_st_1.name = bm_str_lit("");
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_mir_BM_MirFn));
@@ -45773,7 +46860,7 @@ static bitmunk_BM_mir_BM_MirModule __bm_fn_bitmunk_BM_mir_BM_mir_seed_module(voi
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_fn_key(BmStr _p_mod_name, BmStr _p_fn_name) {
-    __bm_cov_hit(432ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(456ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -45783,7 +46870,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_fn_key(BmStr _p_mod_name, BmStr _p_fn
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_req(BmStr _p_mod_name, BmStr _p_fn_name, BmStr _p_label) {
-    __bm_cov_hit(433ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(457ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -45795,7 +46882,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_req(BmStr _p_mod_name, BmStr
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_ens(BmStr _p_mod_name, BmStr _p_fn_name, BmStr _p_label) {
-    __bm_cov_hit(434ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(458ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -45807,7 +46894,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_ens(BmStr _p_mod_name, BmStr
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_inv(BmStr _p_mod_name, BmStr _p_fn_name, int64_t _p_line, int64_t _p_idx) {
-    __bm_cov_hit(435ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(459ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -45821,7 +46908,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_inv(BmStr _p_mod_name, BmStr
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_where(BmStr _p_mod_name, BmStr _p_fn_name, BmStr _p_ty_name, int64_t _p_line) {
-    __bm_cov_hit(436ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(460ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -45835,7 +46922,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_where(BmStr _p_mod_name, BmS
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_arith(BmStr _p_mod_name, BmStr _p_fn_name, BmStr _p_op, int64_t _p_line) {
-    __bm_cov_hit(437ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(461ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -45849,7 +46936,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_arith(BmStr _p_mod_name, BmS
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_div(BmStr _p_mod_name, BmStr _p_fn_name, BmStr _p_op, int64_t _p_line) {
-    __bm_cov_hit(438ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(462ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -45863,7 +46950,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_div(BmStr _p_mod_name, BmStr
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_bounds(BmStr _p_mod_name, BmStr _p_fn_name, int64_t _p_line) {
-    __bm_cov_hit(439ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(463ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_mod_name);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("::"));
@@ -45875,7 +46962,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_id_bounds(BmStr _p_mod_name, Bm
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_kind_tag(bitmunk_BM_mir_BM_MirCheckKind _p_k) {
-    __bm_cov_hit(440ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(464ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_BM_MirCheckKind __bm_scr_1 = _p_k;
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_mir_BM_MirCheckKind_TAG_ChkReq)) {
@@ -45904,7 +46991,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_check_kind_tag(bitmunk_BM_mir_BM_MirC
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_world_tag(bitmunk_BM_mir_BM_MirWorldKind _p_k) {
-    __bm_cov_hit(441ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(465ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_BM_MirWorldKind __bm_scr_1 = _p_k;
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_mir_BM_MirWorldKind_TAG_WorldAI)) {
@@ -45922,7 +47009,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_BM_mir_world_tag(bitmunk_BM_mir_BM_MirWorldK
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_new_blk(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, BmStr _p_label) {
-    __bm_cov_hit(442ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(466ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_id_2 = (__bm_v_ctx_1.next_blk);
     __bm_v_ctx_1.next_blk = bm_checked_add_i64((int64_t)(__bm_v_id_2), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
@@ -45938,7 +47025,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_new_blk(
 }
 
 static BmList* __bm_fn_bitmunk_BM_mir_lower_BM_ml_replace_blk(BmList* _p_blks, int64_t _p_idx, bitmunk_BM_mir_BM_MirBlock _p_nb) {
-    __bm_cov_hit(443ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(467ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_mir_BM_MirBlock));
     bitmunk_BM_mir_BM_MirBlock __bm_el_2 = __bm_fn_bitmunk_BM_mir_BM_mir_seed_block(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -45959,7 +47046,7 @@ static BmList* __bm_fn_bitmunk_BM_mir_lower_BM_ml_replace_blk(BmList* _p_blks, i
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_push_inst(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, bitmunk_BM_mir_BM_MirInst _p_inst) {
-    __bm_cov_hit(444ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(468ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     if ((((((!((__bm_v_ctx_1.cur_open)))) || ((((__bm_v_ctx_1.cur_blk)) <= (((int64_t)0LL)))))) || ((((__bm_v_ctx_1.cur_blk)) >= (((int64_t)bm_list_len((__bm_v_ctx_1.blocks)))))))) {
     return __bm_v_ctx_1;
@@ -45972,7 +47059,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_push_ins
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_set_term(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, bitmunk_BM_mir_BM_MirTerm _p_term) {
-    __bm_cov_hit(445ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(469ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     if ((((((!((__bm_v_ctx_1.cur_open)))) || ((((__bm_v_ctx_1.cur_blk)) <= (((int64_t)0LL)))))) || ((((__bm_v_ctx_1.cur_blk)) >= (((int64_t)bm_list_len((__bm_v_ctx_1.blocks)))))))) {
     return __bm_v_ctx_1;
@@ -45986,7 +47073,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_set_term
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_switch_blk(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, int64_t _p_blk_id) {
-    __bm_cov_hit(446ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(470ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     __bm_v_ctx_1.cur_blk = _p_blk_id;
     __bm_v_ctx_1.cur_open = true;
@@ -45994,14 +47081,14 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_switch_b
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_alloc_tmp(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in) {
-    __bm_cov_hit(447ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(471ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     __bm_v_ctx_1.next_tmp = bm_checked_add_i64((int64_t)((__bm_v_ctx_1.next_tmp)), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     return __bm_v_ctx_1;
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_emit_check(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, BmStr _p_cid, bitmunk_BM_mir_BM_MirCheckKind _p_kind, BmStr _p_label, int64_t _p_line, bitmunk_BM_ast_BM_BmExpr _p_expr) {
-    __bm_cov_hit(448ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(472ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_BM_MirCheck __bm_st_1 = {0};
     __bm_st_1.check_id = _p_cid;
     __bm_st_1.kind = _p_kind;
@@ -46015,7 +47102,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_emit_che
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_emit_world(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, bitmunk_BM_mir_BM_MirWorldKind _p_kind, BmStr _p_detail, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(449ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(473ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = __bm_fn_bitmunk_BM_mir_lower_BM_ml_alloc_tmp(_p_ctx_in);
     int64_t __bm_v_tid_2 = (__bm_v_ctx_1.next_tmp);
     __bm_v_ctx_1 = __bm_fn_bitmunk_BM_mir_lower_BM_ml_push_inst(__bm_v_ctx_1, __bm_mk_bitmunk_BM_mir_BM_MirInst_MWorld(__bm_v_tid_2, _p_kind, _p_detail, _p_ty, (__bm_v_ctx_1.line)));
@@ -46024,7 +47111,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_emit_wor
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_tc_snap(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx) {
-    __bm_cov_hit(450ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(474ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_st_1 = {0};
     __bm_st_1.mod_name = (_p_ctx.mod_name);
     __bm_st_1.file = bm_str_lit("");
@@ -46039,7 +47126,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_tc_
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_pop_binds(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, int64_t _p_saved) {
-    __bm_cov_hit(451ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(475ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_typecheck_expr_BM_TcBind));
     bitmunk_BM_typecheck_expr_BM_TcBind __bm_el_3 = __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_seed_bind(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -46056,7 +47143,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_pop_bind
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_emit_drops(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, int64_t _p_saved) {
-    __bm_cov_hit(452ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(476ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len((__bm_v_ctx_1.binds)))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
@@ -46070,7 +47157,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_emit_dro
 }
 
 static bool __bm_fn_bitmunk_BM_mir_lower_BM_ml_ty_needs_val_d(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p_depth) {
-    __bm_cov_hit(453ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(477ULL, 1ULL, __bm_cov_counters);
     if (((_p_depth) >= (((int64_t)8LL)))) {
     return false;
     }
@@ -46135,12 +47222,12 @@ static bool __bm_fn_bitmunk_BM_mir_lower_BM_ml_ty_needs_val_d(bitmunk_BM_typeche
 }
 
 static bool __bm_fn_bitmunk_BM_mir_lower_BM_ml_ty_needs_val(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(454ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(478ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_mir_lower_BM_ml_ty_needs_val_d(_p_idx, _p_ty, ((int64_t)0LL));
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_lower_BM_ml_where_ty_name(bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(455ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(479ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     BmStr __bm_mres_3 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyScore)) {
@@ -46165,7 +47252,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_lower_BM_ml_where_ty_name(bitmunk_BM_ast_BM_
 }
 
 static bool __bm_fn_bitmunk_BM_mir_lower_BM_ml_is_str_expr(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(456ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(480ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(((_p_ctx.idx).aliases), __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_expr(__bm_fn_bitmunk_BM_mir_lower_BM_ml_tc_snap(_p_ctx), _p_e));
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -46179,7 +47266,7 @@ static bool __bm_fn_bitmunk_BM_mir_lower_BM_ml_is_str_expr(bitmunk_BM_mir_lower_
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_lower_BM_ml_lvalue_name(bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(457ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(481ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     BmStr __bm_mres_3 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -46207,7 +47294,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_lower_BM_ml_lvalue_name(bitmunk_BM_ast_BM_Bm
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_emit_ensures(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in) {
-    __bm_cov_hit(458ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(482ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -46222,7 +47309,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_emit_ens
 }
 
 static BmStr __bm_fn_bitmunk_BM_mir_lower_BM_ml_cap_for_ns(BmStr _p_ns, BmStr _p_meth) {
-    __bm_cov_hit(459ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(483ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_ns, bm_str_lit("io"))) {
     return bm_str_lit("io");
     }
@@ -46257,7 +47344,7 @@ static BmStr __bm_fn_bitmunk_BM_mir_lower_BM_ml_cap_for_ns(BmStr _p_ns, BmStr _p
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_method(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_recv, BmStr _p_meth, BmList* _p_args, bitmunk_BM_ast_BM_BmExpr _p_orig) {
-    __bm_cov_hit(460ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(484ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_expr(_p_ctx_in, _p_recv);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -46309,7 +47396,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_me
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_exprs(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, BmList* _p_es) {
-    __bm_cov_hit(461ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(485ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -46322,7 +47409,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_ex
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_binop(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, bitmunk_BM_ast_BM_BmBinOp _p_op, bitmunk_BM_ast_BM_BmExpr _p_l, bitmunk_BM_ast_BM_BmExpr _p_r, bitmunk_BM_ast_BM_BmExpr _p_orig) {
-    __bm_cov_hit(462ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(486ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_expr(__bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_expr(_p_ctx_in, _p_l), _p_r);
     bitmunk_BM_ast_BM_BmBinOp __bm_scr_2 = _p_op;
     bitmunk_BM_mir_lower_BM_MlCtx __bm_mres_5 = ((bitmunk_BM_mir_lower_BM_MlCtx){0});
@@ -46356,7 +47443,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_bi
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_expr(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(463ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(487ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     bitmunk_BM_mir_lower_BM_MlCtx __bm_mres_35 = ((bitmunk_BM_mir_lower_BM_MlCtx){0});
@@ -46641,7 +47728,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_ex
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_while(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_cond, BmList* _p_invs, BmList* _p_body) {
-    __bm_cov_hit(464ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(488ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_hdr_id_2 = (__bm_v_ctx_1.next_blk);
     __bm_v_ctx_1 = __bm_fn_bitmunk_BM_mir_lower_BM_ml_new_blk(__bm_v_ctx_1, bm_str_lit("while_hdr"));
@@ -46679,7 +47766,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_wh
 }
 
 static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_stmts(bitmunk_BM_mir_lower_BM_MlCtx _p_ctx_in, BmList* _p_ss, bool _p_bump_line) {
-    __bm_cov_hit(465ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(489ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -46829,7 +47916,7 @@ static bitmunk_BM_mir_lower_BM_MlCtx __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_st
 }
 
 static bitmunk_BM_mir_BM_MirFn __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_fn(BmStr _p_mod_name, bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmFnDecl _p_f) {
-    __bm_cov_hit(466ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(490ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_mir_lower_BM_MlCtx __bm_st_1 = {0};
     __bm_st_1.mod_name = _p_mod_name;
     __bm_st_1.fn_name = (_p_f.name);
@@ -46904,7 +47991,7 @@ static bitmunk_BM_mir_BM_MirFn __bm_fn_bitmunk_BM_mir_lower_BM_ml_lower_fn(BmStr
 }
 
 static bitmunk_BM_mir_BM_MirModule __bm_fn_bitmunk_BM_mir_lower_BM_mir_lower_module(bitmunk_BM_ast_BM_BmModule _p_m, BmList* _p_all_mods) {
-    __bm_cov_hit(467ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(491ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcIndex __bm_v_idx_1 = __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_build_index(_p_all_mods);
     bitmunk_BM_mir_BM_MirModule __bm_st_2 = {0};
     __bm_st_2.name = (_p_m.name);
@@ -46923,7 +48010,7 @@ static bitmunk_BM_mir_BM_MirModule __bm_fn_bitmunk_BM_mir_lower_BM_mir_lower_mod
 }
 
 static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_new(BmList* _p_tokens) {
-    __bm_cov_hit(468ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(492ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_st_1 = {0};
     __bm_st_1.tokens = bm_list_retain(_p_tokens);
     __bm_st_1.pos = ((int64_t)1LL);
@@ -46937,7 +48024,7 @@ static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_new(
 }
 
 static bitmunk_BM_token_BM_Token __bm_fn_bitmunk_BM_parser_core_BM_p_peek(bitmunk_BM_parser_core_BM_Parser _p_p) {
-    __bm_cov_hit(469ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(493ULL, 1ULL, __bm_cov_counters);
     if ((((_p_p.pos)) >= ((_p_p.count)))) {
     return __bm_fn_bitmunk_BM_token_BM_tok_eof(((int64_t)0LL), ((int64_t)0LL));
     }
@@ -46946,7 +48033,7 @@ static bitmunk_BM_token_BM_Token __bm_fn_bitmunk_BM_parser_core_BM_p_peek(bitmun
 }
 
 static bitmunk_BM_token_BM_Token __bm_fn_bitmunk_BM_parser_core_BM_p_peek_at(bitmunk_BM_parser_core_BM_Parser _p_p, int64_t _p_off) {
-    __bm_cov_hit(470ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(494ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_idx_1 = bm_checked_add_i64((int64_t)((_p_p.pos)), (int64_t)(_p_off), __FILE__, __LINE__);
     if (((((__bm_v_idx_1) < (((int64_t)1LL)))) || (((__bm_v_idx_1) >= ((_p_p.count)))))) {
     return __bm_fn_bitmunk_BM_token_BM_tok_eof(((int64_t)0LL), ((int64_t)0LL));
@@ -46956,12 +48043,12 @@ static bitmunk_BM_token_BM_Token __bm_fn_bitmunk_BM_parser_core_BM_p_peek_at(bit
 }
 
 static bool __bm_fn_bitmunk_BM_parser_core_BM_p_done(bitmunk_BM_parser_core_BM_Parser _p_p) {
-    __bm_cov_hit(471ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(495ULL, 1ULL, __bm_cov_counters);
     return (((!((_p_p.ok)))) || (__bm_eq_bitmunk_BM_token_BM_TokKind((__bm_fn_bitmunk_BM_parser_core_BM_p_peek(_p_p).kind), __bm_mk_bitmunk_BM_token_BM_TokKind_Eof())));
 }
 
 static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_fail_code(bitmunk_BM_parser_core_BM_Parser _p_p, BmStr _p_code, BmStr _p_msg) {
-    __bm_cov_hit(472ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(496ULL, 1ULL, __bm_cov_counters);
     if ((!((_p_p.ok)))) {
     return _p_p;
     }
@@ -46979,12 +48066,12 @@ static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_fail
 }
 
 static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_fail(bitmunk_BM_parser_core_BM_Parser _p_p, BmStr _p_msg) {
-    __bm_cov_hit(473ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(497ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_parser_core_BM_p_fail_code(_p_p, bm_str_lit("E_PARSE_ERROR"), _p_msg);
 }
 
 static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_bump(bitmunk_BM_parser_core_BM_Parser _p_p) {
-    __bm_cov_hit(474ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(498ULL, 1ULL, __bm_cov_counters);
     if ((((_p_p.pos)) >= ((_p_p.count)))) {
     return _p_p;
     }
@@ -47001,12 +48088,12 @@ static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_bump
 }
 
 static bool __bm_fn_bitmunk_BM_parser_core_BM_p_at(bitmunk_BM_parser_core_BM_Parser _p_p, bitmunk_BM_token_BM_TokKind _p_kind) {
-    __bm_cov_hit(475ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(499ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_token_BM_tok_is(__bm_fn_bitmunk_BM_parser_core_BM_p_peek(_p_p), _p_kind);
 }
 
 static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_eat(bitmunk_BM_parser_core_BM_Parser _p_p, bitmunk_BM_token_BM_TokKind _p_kind) {
-    __bm_cov_hit(476ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(500ULL, 1ULL, __bm_cov_counters);
     if (__bm_fn_bitmunk_BM_parser_core_BM_p_at(_p_p, _p_kind)) {
     return __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p);
     }
@@ -47014,7 +48101,7 @@ static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_eat(
 }
 
 static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_expect(bitmunk_BM_parser_core_BM_Parser _p_p, bitmunk_BM_token_BM_TokKind _p_kind, BmStr _p_label) {
-    __bm_cov_hit(477ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(501ULL, 1ULL, __bm_cov_counters);
     if ((!((_p_p.ok)))) {
     return _p_p;
     }
@@ -47032,7 +48119,7 @@ static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_expe
 }
 
 static bitmunk_BM_parser_core_BM_PStrRes __bm_fn_bitmunk_BM_parser_core_BM_p_expect_name(bitmunk_BM_parser_core_BM_Parser _p_p, BmStr _p_label) {
-    __bm_cov_hit(478ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(502ULL, 1ULL, __bm_cov_counters);
     if ((!((_p_p.ok)))) {
     bitmunk_BM_parser_core_BM_PStrRes __bm_st_1 = {0};
     __bm_st_1.p = _p_p;
@@ -47065,7 +48152,7 @@ static bitmunk_BM_parser_core_BM_PStrRes __bm_fn_bitmunk_BM_parser_core_BM_p_exp
 }
 
 static bitmunk_BM_parser_core_BM_PAttrInfo __bm_fn_bitmunk_BM_parser_core_BM_p_parse_attrs(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(479ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(503ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = _p_p_in;
     BmStr __bm_v_desc_2 = bm_str_lit("");
     bool __bm_v_is_live_ai_3 = false;
@@ -47122,7 +48209,7 @@ static bitmunk_BM_parser_core_BM_PAttrInfo __bm_fn_bitmunk_BM_parser_core_BM_p_p
 }
 
 static bitmunk_BM_parser_core_BM_PStrRes __bm_fn_bitmunk_BM_parser_core_BM_p_skip_attrs(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(480ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(504ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_PAttrInfo __bm_v_ar_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_parse_attrs(_p_p_in);
     bitmunk_BM_parser_core_BM_PStrRes __bm_st_2 = {0};
     __bm_st_2.p = (__bm_v_ar_1.p);
@@ -47131,7 +48218,7 @@ static bitmunk_BM_parser_core_BM_PStrRes __bm_fn_bitmunk_BM_parser_core_BM_p_ski
 }
 
 static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_skip_type_params(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(481ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(505ULL, 1ULL, __bm_cov_counters);
     if ((!(__bm_fn_bitmunk_BM_parser_core_BM_p_at(_p_p_in, __bm_mk_bitmunk_BM_token_BM_TokKind_Lt())))) {
     return _p_p_in;
     }
@@ -47153,7 +48240,7 @@ static bitmunk_BM_parser_core_BM_Parser __bm_fn_bitmunk_BM_parser_core_BM_p_skip
 }
 
 static bitmunk_BM_parser_core_BM_PTpListRes __bm_fn_bitmunk_BM_parser_core_BM_p_parse_type_params(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(482ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(506ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -47183,7 +48270,7 @@ static bitmunk_BM_parser_core_BM_PTpListRes __bm_fn_bitmunk_BM_parser_core_BM_p_
 }
 
 static int64_t __bm_fn_bitmunk_BM_parser_core_BM_p_scan_targs_end(bitmunk_BM_parser_core_BM_Parser _p_p) {
-    __bm_cov_hit(483ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(507ULL, 1ULL, __bm_cov_counters);
     if ((!(__bm_fn_bitmunk_BM_parser_core_BM_p_at(_p_p, __bm_mk_bitmunk_BM_token_BM_TokKind_Lt())))) {
     return bm_checked_sub_i64((int64_t)(((int64_t)0LL)), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
@@ -47221,21 +48308,21 @@ static int64_t __bm_fn_bitmunk_BM_parser_core_BM_p_scan_targs_end(bitmunk_BM_par
 }
 
 static bool __bm_fn_bitmunk_BM_parser_core_BM_p_looks_like_call_targs(bitmunk_BM_parser_core_BM_Parser _p_p) {
-    __bm_cov_hit(484ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(508ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_idx_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_scan_targs_end(_p_p);
     bitmunk_BM_token_BM_Token __bm_idx_2 = ((bitmunk_BM_token_BM_Token){0}); bm_list_get((_p_p.tokens), (uint64_t)(__bm_v_idx_1), &__bm_idx_2);
     return ((((__bm_v_idx_1) >= (((int64_t)0LL)))) && (__bm_eq_bitmunk_BM_token_BM_TokKind((__bm_idx_2.kind), __bm_mk_bitmunk_BM_token_BM_TokKind_LParen())));
 }
 
 static bool __bm_fn_bitmunk_BM_parser_core_BM_p_looks_like_struct_targs(bitmunk_BM_parser_core_BM_Parser _p_p) {
-    __bm_cov_hit(485ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(509ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_idx_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_scan_targs_end(_p_p);
     bitmunk_BM_token_BM_Token __bm_idx_2 = ((bitmunk_BM_token_BM_Token){0}); bm_list_get((_p_p.tokens), (uint64_t)(__bm_v_idx_1), &__bm_idx_2);
     return ((((__bm_v_idx_1) >= (((int64_t)0LL)))) && (__bm_eq_bitmunk_BM_token_BM_TokKind((__bm_idx_2.kind), __bm_mk_bitmunk_BM_token_BM_TokKind_LBrace())));
 }
 
 static bitmunk_BM_parser_core_BM_PTypeListRes __bm_fn_bitmunk_BM_parser_core_BM_p_parse_type_args(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(486ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(510ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect(_p_p_in, __bm_mk_bitmunk_BM_token_BM_TokKind_Lt(), bm_str_lit("`<`"));
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_3 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -47259,7 +48346,7 @@ static bitmunk_BM_parser_core_BM_PTypeListRes __bm_fn_bitmunk_BM_parser_core_BM_
 }
 
 static BmStr __bm_fn_bitmunk_BM_parser_core_BM_p_format_type_args(BmList* _p_ts) {
-    __bm_cov_hit(487ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(511ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -47275,7 +48362,7 @@ static BmStr __bm_fn_bitmunk_BM_parser_core_BM_p_format_type_args(BmList* _p_ts)
 }
 
 static BmStr __bm_fn_bitmunk_BM_parser_core_BM_p_format_type(bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(488ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(512ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     BmStr __bm_mres_13 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -47407,7 +48494,7 @@ static BmStr __bm_fn_bitmunk_BM_parser_core_BM_p_format_type(bitmunk_BM_ast_BM_B
 }
 
 static bitmunk_BM_parser_core_BM_PIntRes __bm_fn_bitmunk_BM_parser_core_BM_p_parse_signed_int(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(489ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(513ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = _p_p_in;
     bool __bm_v_neg_2 = false;
     if (__bm_fn_bitmunk_BM_parser_core_BM_p_at(__bm_v_p_1, __bm_mk_bitmunk_BM_token_BM_TokKind_Minus())) {
@@ -47429,7 +48516,7 @@ static bitmunk_BM_parser_core_BM_PIntRes __bm_fn_bitmunk_BM_parser_core_BM_p_par
 }
 
 static bitmunk_BM_parser_core_BM_PTypeRes __bm_fn_bitmunk_BM_parser_core_BM_p_parse_paren_type(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(490ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(514ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     if (__bm_fn_bitmunk_BM_parser_core_BM_p_at(__bm_v_p_1, __bm_mk_bitmunk_BM_token_BM_TokKind_RParen())) {
     bitmunk_BM_parser_core_BM_PTypeRes __bm_st_2 = {0};
@@ -47453,7 +48540,7 @@ static bitmunk_BM_parser_core_BM_PTypeRes __bm_fn_bitmunk_BM_parser_core_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PTypeRes __bm_fn_bitmunk_BM_parser_core_BM_p_parse_fn_type(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(491ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(515ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect(__bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in), __bm_mk_bitmunk_BM_token_BM_TokKind_LParen(), bm_str_lit("`(`"));
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_3 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -47479,7 +48566,7 @@ static bitmunk_BM_parser_core_BM_PTypeRes __bm_fn_bitmunk_BM_parser_core_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PTypeRes __bm_fn_bitmunk_BM_parser_core_BM_p_parse_type(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(492ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(516ULL, 1ULL, __bm_cov_counters);
     if ((!((_p_p_in.ok)))) {
     bitmunk_BM_parser_core_BM_PTypeRes __bm_st_1 = {0};
     __bm_st_1.p = _p_p_in;
@@ -47641,7 +48728,7 @@ static bitmunk_BM_parser_core_BM_PTypeRes __bm_fn_bitmunk_BM_parser_core_BM_p_pa
 }
 
 static bool __bm_fn_bitmunk_BM_parser_core_BM_p_is_upper_ident(BmStr _p_s) {
-    __bm_cov_hit(493ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(517ULL, 1ULL, __bm_cov_counters);
     if (((((int64_t)bm_str_len(_p_s))) == (((int64_t)0LL)))) {
     return false;
     }
@@ -47651,7 +48738,7 @@ static bool __bm_fn_bitmunk_BM_parser_core_BM_p_is_upper_ident(BmStr _p_s) {
 }
 
 static bitmunk_BM_parser_expr_BM_PExprListRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_expr_seq(bitmunk_BM_parser_core_BM_Parser _p_p_in, bitmunk_BM_token_BM_TokKind _p_end_tok, BmStr _p_end_lbl) {
-    __bm_cov_hit(494ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(518ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = _p_p_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmExpr));
     bitmunk_BM_ast_BM_BmExpr __bm_el_3 = __bm_mk_bitmunk_BM_ast_BM_BmExpr_ENone(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -47675,12 +48762,12 @@ static bitmunk_BM_parser_expr_BM_PExprListRes __bm_fn_bitmunk_BM_parser_expr_BM_
 }
 
 static bitmunk_BM_parser_expr_BM_PExprListRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_arg_list(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(495ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(519ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_expr_seq(__bm_fn_bitmunk_BM_parser_core_BM_p_expect(_p_p_in, __bm_mk_bitmunk_BM_token_BM_TokKind_LParen(), bm_str_lit("`(`")), __bm_mk_bitmunk_BM_token_BM_TokKind_RParen(), bm_str_lit("`)`"));
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_list_lit(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(496ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(520ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_expr_BM_PExprListRes __bm_v_r_1 = __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_expr_seq(__bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in), __bm_mk_bitmunk_BM_token_BM_TokKind_RBracket(), bm_str_lit("`]`"));
     bitmunk_BM_parser_core_BM_PExprRes __bm_st_2 = {0};
     __bm_st_2.p = (__bm_v_r_1.p);
@@ -47689,7 +48776,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_struct_lit(bitmunk_BM_parser_core_BM_Parser _p_p_in, BmStr _p_name) {
-    __bm_cov_hit(497ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(521ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmFieldInit));
     bitmunk_BM_ast_BM_BmFieldInit __bm_el_3 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_field_init(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -47718,7 +48805,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_match(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(498ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(522ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     bitmunk_BM_parser_core_BM_PExprRes __bm_v_scr_2 = __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_expr_no_struct(__bm_v_p_1);
     __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect((__bm_v_scr_2.p), __bm_mk_bitmunk_BM_token_BM_TokKind_LBrace(), bm_str_lit("`{`"));
@@ -47747,7 +48834,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_if(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(499ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(523ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     bitmunk_BM_parser_core_BM_PExprRes __bm_v_cr_2 = __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_expr_no_struct(__bm_v_p_1);
     bitmunk_BM_parser_core_BM_PStmtsRes __bm_v_then_res_3 = __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_block((__bm_v_cr_2.p));
@@ -47777,7 +48864,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_ai_expr(bitmunk_BM_parser_core_BM_Parser _p_p_in, bool _p_is_decide) {
-    __bm_cov_hit(500ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(524ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect(__bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in), __bm_mk_bitmunk_BM_token_BM_TokKind_Lt(), bm_str_lit("`<`"));
     bitmunk_BM_parser_core_BM_PTypeRes __bm_v_tr_2 = __bm_fn_bitmunk_BM_parser_core_BM_p_parse_type(__bm_v_p_1);
     __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect((__bm_v_tr_2.p), __bm_mk_bitmunk_BM_token_BM_TokKind_Gt(), bm_str_lit("`>`"));
@@ -47799,7 +48886,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_tagged_str(bitmunk_BM_parser_core_BM_Parser _p_p_in, BmStr _p_lexeme) {
-    __bm_cov_hit(501ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(525ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_pat_BM_TaggedSplitRes __bm_v_sp_1 = __bm_fn_bitmunk_BM_parser_pat_BM_p_split_tagged_str(_p_lexeme);
     if ((!((__bm_v_sp_1.ok)))) {
     bitmunk_BM_parser_core_BM_PExprRes __bm_st_2 = {0};
@@ -47851,7 +48938,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_closure(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(502ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(526ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect(__bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in), __bm_mk_bitmunk_BM_token_BM_TokKind_LParen(), bm_str_lit("`(`"));
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmParam));
     bitmunk_BM_ast_BM_BmParam __bm_el_3 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_param(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -47899,7 +48986,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_expr_BM_POptExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_opt_timeout(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(503ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(527ULL, 1ULL, __bm_cov_counters);
     if ((!(__bm_fn_bitmunk_BM_parser_core_BM_p_at(_p_p_in, __bm_mk_bitmunk_BM_token_BM_TokKind_KwTimeout())))) {
     bitmunk_BM_parser_expr_BM_POptExprRes __bm_st_1 = {0};
     __bm_st_1.p = _p_p_in;
@@ -47917,7 +49004,7 @@ static bitmunk_BM_parser_expr_BM_POptExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_par(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(504ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(528ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect(__bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in), __bm_mk_bitmunk_BM_token_BM_TokKind_LBrace(), bm_str_lit("`{`"));
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmParField));
     bitmunk_BM_ast_BM_BmParField __bm_el_3 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_par_field(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -47947,7 +49034,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_par_map(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(505ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(529ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect(__bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in), __bm_mk_bitmunk_BM_token_BM_TokKind_LParen(), bm_str_lit("`(`"));
     bitmunk_BM_parser_core_BM_PExprRes __bm_v_lr_2 = __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_expr(__bm_v_p_1);
     __bm_v_p_1 = (__bm_v_lr_2.p);
@@ -47993,7 +49080,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_race(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(506ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(530ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_expr_BM_PExprListRes __bm_v_r_1 = __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_expr_seq(__bm_fn_bitmunk_BM_parser_core_BM_p_expect(__bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in), __bm_mk_bitmunk_BM_token_BM_TokKind_LBrace(), bm_str_lit("`{`")), __bm_mk_bitmunk_BM_token_BM_TokKind_RBrace(), bm_str_lit("`}`"));
     bitmunk_BM_parser_expr_BM_POptExprRes __bm_v_to_2 = __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_opt_timeout((__bm_v_r_1.p));
     bitmunk_BM_parser_core_BM_PExprRes __bm_st_3 = {0};
@@ -48003,7 +49090,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_paren_expr(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(507ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(531ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     if (__bm_fn_bitmunk_BM_parser_core_BM_p_at(__bm_v_p_1, __bm_mk_bitmunk_BM_token_BM_TokKind_RParen())) {
     bitmunk_BM_parser_core_BM_PExprRes __bm_st_2 = {0};
@@ -48026,7 +49113,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static BmStr __bm_fn_bitmunk_BM_parser_expr_BM_p_macro_err(BmStr _p_name) {
-    __bm_cov_hit(508ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(532ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_name, bm_str_lit("format"))) {
     return bm_str_lit("Bitmunk has no 'format!' macro; use f\"... {expr} ...\" interpolation");
     }
@@ -48044,7 +49131,7 @@ static BmStr __bm_fn_bitmunk_BM_parser_expr_BM_p_macro_err(BmStr _p_name) {
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_primary(bitmunk_BM_parser_core_BM_Parser _p_p_in, bool _p_allow_struct) {
-    __bm_cov_hit(509ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(533ULL, 1ULL, __bm_cov_counters);
     if ((!((_p_p_in.ok)))) {
     bitmunk_BM_parser_core_BM_PExprRes __bm_st_1 = {0};
     __bm_st_1.p = _p_p_in;
@@ -48259,7 +49346,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_postfix(bitmunk_BM_parser_core_BM_Parser _p_p_in, bool _p_allow_struct) {
-    __bm_cov_hit(510ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(534ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_token_BM_TokKind __bm_v_t0_1 = (__bm_fn_bitmunk_BM_parser_core_BM_p_peek(_p_p_in).kind);
     bool __bm_v_raw_blk_2 = ((((__bm_eq_bitmunk_BM_token_BM_TokKind(__bm_v_t0_1, __bm_mk_bitmunk_BM_token_BM_TokKind_KwIf())) || (__bm_eq_bitmunk_BM_token_BM_TokKind(__bm_v_t0_1, __bm_mk_bitmunk_BM_token_BM_TokKind_KwMatch())))) || (__bm_eq_bitmunk_BM_token_BM_TokKind(__bm_v_t0_1, __bm_mk_bitmunk_BM_token_BM_TokKind_LBrace())));
     bitmunk_BM_parser_core_BM_PExprRes __bm_v_first_3 = __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_primary(_p_p_in, _p_allow_struct);
@@ -48454,7 +49541,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_unary(bitmunk_BM_parser_core_BM_Parser _p_p_in, bool _p_allow_struct) {
-    __bm_cov_hit(511ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(535ULL, 1ULL, __bm_cov_counters);
     if (__bm_fn_bitmunk_BM_parser_core_BM_p_at(_p_p_in, __bm_mk_bitmunk_BM_token_BM_TokKind_Minus())) {
     bitmunk_BM_parser_core_BM_PExprRes __bm_v_r_1 = __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_unary(__bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in), _p_allow_struct);
     bitmunk_BM_parser_core_BM_PExprRes __bm_st_2 = {0};
@@ -48473,7 +49560,7 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_bin_prec(bitmunk_BM_parser_core_BM_Parser _p_p_in, int64_t _p_min_prec, bool _p_allow_struct) {
-    __bm_cov_hit(512ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(536ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_PExprRes __bm_v_left_res_1 = __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_unary(_p_p_in, _p_allow_struct);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_2 = (__bm_v_left_res_1.p);
     bitmunk_BM_ast_BM_BmExpr __bm_v_lhs_3 = (__bm_v_left_res_1.expr);
@@ -48495,17 +49582,17 @@ static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_expr(bitmunk_BM_parser_core_BM_Parser _p_p) {
-    __bm_cov_hit(513ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(537ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_bin_prec(_p_p, ((int64_t)1LL), true);
 }
 
 static bitmunk_BM_parser_core_BM_PExprRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_expr_no_struct(bitmunk_BM_parser_core_BM_Parser _p_p) {
-    __bm_cov_hit(514ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(538ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_bin_prec(_p_p, ((int64_t)1LL), false);
 }
 
 static bitmunk_BM_parser_expr_BM_PStmtRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_stmt(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(515ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(539ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_token_BM_TokKind __bm_v_k_1 = (__bm_fn_bitmunk_BM_parser_core_BM_p_peek(_p_p_in).kind);
     if (((__bm_eq_bitmunk_BM_token_BM_TokKind(__bm_v_k_1, __bm_mk_bitmunk_BM_token_BM_TokKind_KwLet())) || (__bm_eq_bitmunk_BM_token_BM_TokKind(__bm_v_k_1, __bm_mk_bitmunk_BM_token_BM_TokKind_KwVar())))) {
     bool __bm_v_is_mut_2 = __bm_eq_bitmunk_BM_token_BM_TokKind(__bm_v_k_1, __bm_mk_bitmunk_BM_token_BM_TokKind_KwVar());
@@ -48619,7 +49706,7 @@ static bitmunk_BM_parser_expr_BM_PStmtRes __bm_fn_bitmunk_BM_parser_expr_BM_p_pa
 }
 
 static bitmunk_BM_parser_core_BM_PStmtsRes __bm_fn_bitmunk_BM_parser_expr_BM_p_parse_block(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(516ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(540ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect(_p_p_in, __bm_mk_bitmunk_BM_token_BM_TokKind_LBrace(), bm_str_lit("`{`"));
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmStmt));
     bitmunk_BM_ast_BM_BmStmt __bm_el_3 = __bm_mk_bitmunk_BM_ast_BM_BmStmt_SBreak(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -48637,7 +49724,7 @@ static bitmunk_BM_parser_core_BM_PStmtsRes __bm_fn_bitmunk_BM_parser_expr_BM_p_p
 }
 
 static int64_t __bm_fn_bitmunk_BM_parser_items_BM_parse_count_lines(BmStr _p_src) {
-    __bm_cov_hit(517ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(541ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_lines_1 = ((int64_t)1LL);
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     int64_t __bm_v_n_3 = ((int64_t)bm_str_len(_p_src));
@@ -48652,7 +49739,7 @@ static int64_t __bm_fn_bitmunk_BM_parser_items_BM_parse_count_lines(BmStr _p_src
 }
 
 static bitmunk_BM_parser_core_BM_PStrRes __bm_fn_bitmunk_BM_parser_items_BM_p_parse_mod_path(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(518ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(542ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_PStrRes __bm_v_first_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect_name(_p_p_in, bm_str_lit("module path"));
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_2 = (__bm_v_first_1.p);
     BmStr __bm_v_path_3 = (__bm_v_first_1.val);
@@ -48681,7 +49768,7 @@ static bitmunk_BM_parser_core_BM_PStrRes __bm_fn_bitmunk_BM_parser_items_BM_p_pa
 }
 
 static bitmunk_BM_parser_items_BM_PModRes __bm_fn_bitmunk_BM_parser_items_BM_p_parse_header(bitmunk_BM_parser_core_BM_Parser _p_p_in, bitmunk_BM_ast_BM_BmModule _p_mod_in) {
-    __bm_cov_hit(519ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(543ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     bitmunk_BM_ast_BM_BmModule __bm_v_m_2 = _p_mod_in;
     bitmunk_BM_parser_core_BM_PStrRes __bm_v_pr_3 = __bm_fn_bitmunk_BM_parser_items_BM_p_parse_mod_path(__bm_v_p_1);
@@ -48719,7 +49806,7 @@ static bitmunk_BM_parser_items_BM_PModRes __bm_fn_bitmunk_BM_parser_items_BM_p_p
 }
 
 static bitmunk_BM_parser_items_BM_PStructRes __bm_fn_bitmunk_BM_parser_items_BM_p_parse_struct(bitmunk_BM_parser_core_BM_Parser _p_p_in, BmStr _p_desc, int64_t _p_line) {
-    __bm_cov_hit(520ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(544ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     bitmunk_BM_parser_core_BM_PStrRes __bm_v_nr_2 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect_name(__bm_v_p_1, bm_str_lit("struct name"));
     bitmunk_BM_parser_core_BM_PTpListRes __bm_v_tpr_3 = __bm_fn_bitmunk_BM_parser_core_BM_p_parse_type_params((__bm_v_nr_2.p));
@@ -48780,7 +49867,7 @@ static bitmunk_BM_parser_items_BM_PStructRes __bm_fn_bitmunk_BM_parser_items_BM_
 }
 
 static bitmunk_BM_parser_items_BM_PEnumRes __bm_fn_bitmunk_BM_parser_items_BM_p_parse_enum(bitmunk_BM_parser_core_BM_Parser _p_p_in, BmStr _p_desc, int64_t _p_line) {
-    __bm_cov_hit(521ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(545ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     bitmunk_BM_parser_core_BM_PStrRes __bm_v_nr_2 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect_name(__bm_v_p_1, bm_str_lit("enum name"));
     bitmunk_BM_parser_core_BM_PTpListRes __bm_v_tpr_3 = __bm_fn_bitmunk_BM_parser_core_BM_p_parse_type_params((__bm_v_nr_2.p));
@@ -48828,7 +49915,7 @@ static bitmunk_BM_parser_items_BM_PEnumRes __bm_fn_bitmunk_BM_parser_items_BM_p_
 }
 
 static bitmunk_BM_parser_items_BM_PAliasRes __bm_fn_bitmunk_BM_parser_items_BM_p_parse_alias(bitmunk_BM_parser_core_BM_Parser _p_p_in, int64_t _p_line) {
-    __bm_cov_hit(522ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(546ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     bitmunk_BM_parser_core_BM_PStrRes __bm_v_nr_2 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect_name(__bm_v_p_1, bm_str_lit("alias name"));
     __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_skip_type_params((__bm_v_nr_2.p));
@@ -48857,7 +49944,7 @@ static bitmunk_BM_parser_items_BM_PAliasRes __bm_fn_bitmunk_BM_parser_items_BM_p
 }
 
 static bool __bm_fn_bitmunk_BM_parser_items_BM_p_is_contract_label(bitmunk_BM_parser_core_BM_Parser _p_p) {
-    __bm_cov_hit(523ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(547ULL, 1ULL, __bm_cov_counters);
     if ((((((!(__bm_fn_bitmunk_BM_parser_core_BM_p_at(_p_p, __bm_mk_bitmunk_BM_token_BM_TokKind_LParen())))) || ((!__bm_eq_bitmunk_BM_token_BM_TokKind((__bm_fn_bitmunk_BM_parser_core_BM_p_peek_at(_p_p, ((int64_t)1LL)).kind), __bm_mk_bitmunk_BM_token_BM_TokKind_Ident()))))) || ((!__bm_eq_bitmunk_BM_token_BM_TokKind((__bm_fn_bitmunk_BM_parser_core_BM_p_peek_at(_p_p, ((int64_t)2LL)).kind), __bm_mk_bitmunk_BM_token_BM_TokKind_RParen()))))) {
     return false;
     }
@@ -48881,7 +49968,7 @@ static bool __bm_fn_bitmunk_BM_parser_items_BM_p_is_contract_label(bitmunk_BM_pa
 }
 
 static bitmunk_BM_parser_items_BM_PFnRes __bm_fn_bitmunk_BM_parser_items_BM_p_parse_fn(bitmunk_BM_parser_core_BM_Parser _p_p_in, BmStr _p_mod_name, bool _p_is_pub, bitmunk_BM_parser_core_BM_PAttrInfo _p_attrs, int64_t _p_start_line) {
-    __bm_cov_hit(524ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(548ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     bitmunk_BM_parser_core_BM_PStrRes __bm_v_nr_2 = __bm_fn_bitmunk_BM_parser_core_BM_p_expect_name(__bm_v_p_1, bm_str_lit("function name"));
     bitmunk_BM_parser_core_BM_PTpListRes __bm_v_tpr_3 = __bm_fn_bitmunk_BM_parser_core_BM_p_parse_type_params((__bm_v_nr_2.p));
@@ -48974,7 +50061,7 @@ static bitmunk_BM_parser_items_BM_PFnRes __bm_fn_bitmunk_BM_parser_items_BM_p_pa
 }
 
 static bitmunk_BM_parser_items_BM_PMocksRes __bm_fn_bitmunk_BM_parser_items_BM_p_parse_mock_arms(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(525ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(549ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmMockArm));
     bitmunk_BM_ast_BM_BmMockArm __bm_el_2 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_mock_arm(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_mocks_3 = __bm_lst_1;
@@ -49024,7 +50111,7 @@ static bitmunk_BM_parser_items_BM_PMocksRes __bm_fn_bitmunk_BM_parser_items_BM_p
 }
 
 static bitmunk_BM_parser_items_BM_PTestRes __bm_fn_bitmunk_BM_parser_items_BM_p_parse_test(bitmunk_BM_parser_core_BM_Parser _p_p_in, BmStr _p_mod_name, bool _p_pre_live_ai, int64_t _p_line) {
-    __bm_cov_hit(526ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(550ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_bump(_p_p_in);
     bitmunk_BM_token_BM_Token __bm_v_t_2 = __bm_fn_bitmunk_BM_parser_core_BM_p_peek(__bm_v_p_1);
     BmStr __bm_v_name_3 = (__bm_v_t_2.lexeme);
@@ -49049,7 +50136,7 @@ static bitmunk_BM_parser_items_BM_PTestRes __bm_fn_bitmunk_BM_parser_items_BM_p_
 }
 
 static BmStr __bm_fn_bitmunk_BM_parser_items_BM_p_rust_top_item_err(BmStr _p_word) {
-    __bm_cov_hit(527ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(551ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_word, bm_str_lit("use"))) {
     return bm_str_lit("Bitmunk has no 'use' or 'import'; call sibling modules via 'self.<mod>.<item>' and dependencies via '<dep>.<mod>.<item>'");
     }
@@ -49074,7 +50161,7 @@ static BmStr __bm_fn_bitmunk_BM_parser_items_BM_p_rust_top_item_err(BmStr _p_wor
 }
 
 static bitmunk_BM_parser_items_BM_ParseModResult __bm_fn_bitmunk_BM_parser_items_BM_p_parse_source_mode(BmStr _p_src, BmStr _p_file_label, bool _p_allow_import) {
-    __bm_cov_hit(528ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(552ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_lexer_BM_LexResult __bm_v_lex_1 = __bm_fn_bitmunk_BM_lexer_BM_lex_source(_p_src);
     if ((!((__bm_v_lex_1.ok)))) {
     bitmunk_BM_parser_items_BM_ParseModResult __bm_st_2 = {0};
@@ -49178,17 +50265,17 @@ static bitmunk_BM_parser_items_BM_ParseModResult __bm_fn_bitmunk_BM_parser_items
 }
 
 static bitmunk_BM_parser_items_BM_ParseModResult __bm_fn_bitmunk_BM_parser_items_BM_parse_source_legacy(BmStr _p_src, BmStr _p_file_label) {
-    __bm_cov_hit(529ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(553ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_parser_items_BM_p_parse_source_mode(_p_src, _p_file_label, true);
 }
 
 static bitmunk_BM_parser_items_BM_ParseModResult __bm_fn_bitmunk_BM_parser_items_BM_parse_source(BmStr _p_src, BmStr _p_file_label) {
-    __bm_cov_hit(530ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(554ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_parser_items_BM_p_parse_source_mode(_p_src, _p_file_label, false);
 }
 
 static bitmunk_BM_parser_pat_BM_RawTaggedSeg __bm_fn_bitmunk_BM_parser_pat_BM_p_seed_raw_seg(void) {
-    __bm_cov_hit(531ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(555ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_pat_BM_RawTaggedSeg __bm_st_1 = {0};
     __bm_st_1.is_expr = false;
     __bm_st_1.text = bm_str_lit("");
@@ -49196,7 +50283,7 @@ static bitmunk_BM_parser_pat_BM_RawTaggedSeg __bm_fn_bitmunk_BM_parser_pat_BM_p_
 }
 
 static bitmunk_BM_parser_pat_BM_PStrListRes __bm_fn_bitmunk_BM_parser_pat_BM_p_parse_pat_binds(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(532ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(556ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_parser_core_BM_Parser __bm_v_p_1 = _p_p_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -49223,7 +50310,7 @@ static bitmunk_BM_parser_pat_BM_PStrListRes __bm_fn_bitmunk_BM_parser_pat_BM_p_p
 }
 
 static bitmunk_BM_parser_pat_BM_PPatRes __bm_fn_bitmunk_BM_parser_pat_BM_p_parse_pattern(bitmunk_BM_parser_core_BM_Parser _p_p_in) {
-    __bm_cov_hit(533ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(557ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_token_BM_Token __bm_v_t_1 = __bm_fn_bitmunk_BM_parser_core_BM_p_peek(_p_p_in);
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -49410,7 +50497,7 @@ static bitmunk_BM_parser_pat_BM_PPatRes __bm_fn_bitmunk_BM_parser_pat_BM_p_parse
 }
 
 static int64_t __bm_fn_bitmunk_BM_parser_pat_BM_p_bin_prec(bitmunk_BM_token_BM_TokKind _p_k) {
-    __bm_cov_hit(534ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(558ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_token_BM_TokKind __bm_scr_1 = _p_k;
     int64_t __bm_mres_2 = 0;
     if ((__bm_scr_1.tag == bitmunk_BM_token_BM_TokKind_TAG_OrOr)) {
@@ -49459,7 +50546,7 @@ static int64_t __bm_fn_bitmunk_BM_parser_pat_BM_p_bin_prec(bitmunk_BM_token_BM_T
 }
 
 static bitmunk_BM_ast_BM_BmBinOp __bm_fn_bitmunk_BM_parser_pat_BM_p_bin_op(bitmunk_BM_token_BM_TokKind _p_k) {
-    __bm_cov_hit(535ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(559ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_token_BM_TokKind __bm_scr_1 = _p_k;
     bitmunk_BM_ast_BM_BmBinOp __bm_mres_2 = ((bitmunk_BM_ast_BM_BmBinOp){0});
     if ((__bm_scr_1.tag == bitmunk_BM_token_BM_TokKind_TAG_OrOr)) {
@@ -49505,7 +50592,7 @@ static bitmunk_BM_ast_BM_BmBinOp __bm_fn_bitmunk_BM_parser_pat_BM_p_bin_op(bitmu
 }
 
 static BmStr __bm_fn_bitmunk_BM_parser_pat_BM_p_decode_tagged_esc(BmStr _p_esc) {
-    __bm_cov_hit(536ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(560ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_scr_1 = _p_esc;
     BmStr __bm_mres_2 = ((BmStr){0});
     if (bm_str_eq(__bm_scr_1, bm_str_lit("n"))) {
@@ -49539,7 +50626,7 @@ static BmStr __bm_fn_bitmunk_BM_parser_pat_BM_p_decode_tagged_esc(BmStr _p_esc) 
 }
 
 static int64_t __bm_fn_bitmunk_BM_parser_pat_BM_p_scan_interp_end(BmStr _p_raw, int64_t _p_start) {
-    __bm_cov_hit(537ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(561ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_n_1 = ((int64_t)bm_str_len(_p_raw));
     int64_t __bm_v_i_2 = _p_start;
     int64_t __bm_v_depth_3 = ((int64_t)1LL);
@@ -49601,7 +50688,7 @@ static int64_t __bm_fn_bitmunk_BM_parser_pat_BM_p_scan_interp_end(BmStr _p_raw, 
 }
 
 static bitmunk_BM_parser_pat_BM_TaggedSplitRes __bm_fn_bitmunk_BM_parser_pat_BM_p_split_tagged_str(BmStr _p_lexeme) {
-    __bm_cov_hit(538ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(562ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_n_1 = ((int64_t)bm_str_len(_p_lexeme));
     int64_t __bm_v_sep_2 = ((int64_t)0LL);
     while (1) {
@@ -49727,7 +50814,7 @@ static bitmunk_BM_parser_pat_BM_TaggedSplitRes __bm_fn_bitmunk_BM_parser_pat_BM_
 }
 
 static bitmunk_BM_report_BM_RptPendingStore __bm_fn_bitmunk_BM_report_BM_rpt_seed_store(void) {
-    __bm_cov_hit(539ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(563ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_report_BM_RptPendingStore __bm_st_1 = {0};
     __bm_st_1.fn_key = bm_str_lit("");
     __bm_st_1.iface_sha = bm_str_lit("");
@@ -49743,7 +50830,7 @@ static bitmunk_BM_report_BM_RptPendingStore __bm_fn_bitmunk_BM_report_BM_rpt_see
 }
 
 static bool __bm_fn_bitmunk_BM_report_BM_rpt_has_str(BmList* _p_xs, BmStr _p_t) {
-    __bm_cov_hit(540ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(564ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_xs)))))) break;
@@ -49757,7 +50844,7 @@ static bool __bm_fn_bitmunk_BM_report_BM_rpt_has_str(BmList* _p_xs, BmStr _p_t) 
 }
 
 static int64_t __bm_fn_bitmunk_BM_report_BM_rpt_find_str(BmList* _p_xs, BmStr _p_t) {
-    __bm_cov_hit(541ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(565ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_xs)))))) break;
@@ -49771,7 +50858,7 @@ static int64_t __bm_fn_bitmunk_BM_report_BM_rpt_find_str(BmList* _p_xs, BmStr _p
 }
 
 static BmStr __bm_fn_bitmunk_BM_report_BM_rpt_find_core_bin(BmStr _p_exe_path) {
-    __bm_cov_hit(542ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(566ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_env_h_1 = bm_str_lit("");
     BmStr __bm_ev_2 = {0};
     bool __bm_ev_2_ok = bm_env_get(bm_str_lit("BITMUNK_HOME"), &__bm_ev_2);
@@ -49817,7 +50904,7 @@ static BmStr __bm_fn_bitmunk_BM_report_BM_rpt_find_core_bin(BmStr _p_exe_path) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_report_BM_rpt_base_check_id(BmStr _p_cid) {
-    __bm_cov_hit(543ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(567ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_n_1 = ((int64_t)bm_str_len(_p_cid));
     if (((((bm_str_ends_with(_p_cid, bm_str_lit(":lo"))) || (bm_str_ends_with(_p_cid, bm_str_lit(":hi"))))) || (bm_str_ends_with(_p_cid, bm_str_lit(":nz"))))) {
     return bm_str_slice(_p_cid, (uint64_t)(((int64_t)0LL)), (uint64_t)(bm_checked_sub_i64((int64_t)(__bm_v_n_1), (int64_t)(((int64_t)3LL)), __FILE__, __LINE__)));
@@ -49856,7 +50943,7 @@ static BmStr __bm_fn_bitmunk_BM_report_BM_rpt_base_check_id(BmStr _p_cid) {
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_unique_bases(bitmunk_BM_vc_gen_BM_VcBundle _p_bundle) {
-    __bm_cov_hit(544ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(568ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -49874,7 +50961,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_unique_bases(bitmunk_BM_vc_gen_B
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_collapse_proved_checks(BmList* _p_raw_proved, bitmunk_BM_vc_gen_BM_VcBundle _p_bundle) {
-    __bm_cov_hit(545ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(569ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_bases_1 = __bm_fn_bitmunk_BM_report_BM_rpt_unique_bases(_p_bundle);
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -49923,7 +51010,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_collapse_proved_checks(BmList* _
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_scan_expr_holes(bitmunk_BM_ast_BM_BmExpr _p_e, BmStr _p_file, BmStr _p_fn_name, int64_t _p_line, BmList* _p_diags_in) {
-    __bm_cov_hit(546ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(570ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_ds_1 = bm_list_retain(_p_diags_in);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     BmList* __bm_mres_14 = NULL;
@@ -50059,7 +51146,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_scan_expr_holes(bitmunk_BM_ast_B
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_scan_list_holes(BmList* _p_es, BmStr _p_file, BmStr _p_fn_name, int64_t _p_line, BmList* _p_diags_in) {
-    __bm_cov_hit(547ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(571ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_ds_1 = bm_list_retain(_p_diags_in);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -50072,7 +51159,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_scan_list_holes(BmList* _p_es, B
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_scan_stmts_holes(BmList* _p_ss, BmStr _p_file, BmStr _p_fn_name, int64_t _p_line, BmList* _p_diags_in) {
-    __bm_cov_hit(548ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(572ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_ds_1 = bm_list_retain(_p_diags_in);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -50121,7 +51208,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_scan_stmts_holes(BmList* _p_ss, 
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_collect_holes(BmList* _p_mods) {
-    __bm_cov_hit(549ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(573ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_sema_BM_Diag));
     bitmunk_BM_sema_BM_Diag __bm_el_2 = __bm_fn_bitmunk_BM_sema_BM_sema_seed_diag(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_ds_3 = __bm_lst_1;
@@ -50145,7 +51232,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_collect_holes(BmList* _p_mods) {
 }
 
 static bitmunk_BM_report_BM_RptFnTable __bm_fn_bitmunk_BM_report_BM_rpt_build_fn_table(BmList* _p_all_mods) {
-    __bm_cov_hit(550ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(574ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_keys_3 = __bm_lst_1;
@@ -50190,12 +51277,12 @@ static bitmunk_BM_report_BM_RptFnTable __bm_fn_bitmunk_BM_report_BM_rpt_build_fn
 }
 
 static bool __bm_fn_bitmunk_BM_report_BM_rpt_matches_only(BmStr _p_fn_key, BmStr _p_prefix) {
-    __bm_cov_hit(551ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(575ULL, 1ULL, __bm_cov_counters);
     return ((((((bm_str_eq(_p_prefix, bm_str_lit(""))) || (bm_str_starts_with(_p_fn_key, _p_prefix)))) || (bm_str_starts_with(__bm_fn_bitmunk_BM_ast_BM_ast_short_name(_p_fn_key), _p_prefix)))) || (bm_str_contains(_p_fn_key, _p_prefix)));
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_ffi_axioms(BmList* _p_all_mods) {
-    __bm_cov_hit(552ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(576ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmStr __bm_el_3 = bm_str_lit("libbitmunk_core.a"); bm_list_push(&__bm_lst_1, &__bm_el_3);
@@ -50233,7 +51320,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_ffi_axioms(BmList* _p_all_mods) 
 }
 
 static BmStr __bm_fn_bitmunk_BM_report_BM_rpt_json_str_arr(BmList* _p_xs) {
-    __bm_cov_hit(553ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(577ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("["));
     int64_t __bm_v_i_2 = ((int64_t)1LL);
@@ -50256,7 +51343,7 @@ static BmStr __bm_fn_bitmunk_BM_report_BM_rpt_json_str_arr(BmList* _p_xs) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_report_BM_rpt_build_json(bool _p_ok, bool _p_clean, int64_t _p_cached_certs, int64_t _p_holes, BmStr _p_kernel_sha, bool _p_kernel_present, int64_t _p_fn_total, int64_t _p_fn_ver_static, int64_t _p_fn_hybrid, int64_t _p_chk_total, int64_t _p_chk_proved, int64_t _p_chk_retained, BmList* _p_world_ops, BmList* _p_ffi_axioms, BmList* _p_diags) {
-    __bm_cov_hit(554ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(578ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
     bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("{\"ok\":"));
@@ -50311,7 +51398,7 @@ static BmStr __bm_fn_bitmunk_BM_report_BM_rpt_build_json(bool _p_ok, bool _p_cle
 }
 
 static BmStr __bm_fn_bitmunk_BM_report_BM_rpt_run_core_check(BmStr _p_core_bin, BmStr _p_cert_bundle, BmStr _p_tag) {
-    __bm_cov_hit(555ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(579ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_tag);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit(":"));
@@ -50366,7 +51453,7 @@ static BmStr __bm_fn_bitmunk_BM_report_BM_rpt_run_core_check(BmStr _p_core_bin, 
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_merge_deps(BmList* _p_acc, BmList* _p_add) {
-    __bm_cov_hit(556ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(580ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_out_1 = bm_list_retain(_p_acc);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -50394,7 +51481,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_merge_deps(BmList* _p_acc, BmLis
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_collect_fn_keys(bitmunk_BM_vc_gen_BM_VcBundle _p_bundle) {
-    __bm_cov_hit(557ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(581ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -50412,7 +51499,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_collect_fn_keys(bitmunk_BM_vc_ge
 }
 
 static bool __bm_fn_bitmunk_BM_report_BM_rpt_has_int(BmList* _p_xs, int64_t _p_v) {
-    __bm_cov_hit(558ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(582ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_xs)))))) break;
@@ -50426,7 +51513,7 @@ static bool __bm_fn_bitmunk_BM_report_BM_rpt_has_int(BmList* _p_xs, int64_t _p_v
 }
 
 static bitmunk_BM_report_BM_RptState __bm_fn_bitmunk_BM_report_BM_rpt_process_fn(bitmunk_BM_report_BM_RptState _p_st_in, BmStr _p_proj_dir, bitmunk_BM_vc_gen_BM_VcBundle _p_bundle, bitmunk_BM_report_BM_RptFnTable _p_ftab, bitmunk_BM_driver_opts_BM_BuildOpts _p_opts, bool _p_allow_cache, bool _p_core_present, BmStr _p_kernel_sha, BmStr _p_fk) {
-    __bm_cov_hit(559ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(583ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_report_BM_RptState __bm_v_st_1 = _p_st_in;
     int64_t __bm_v_ti_2 = __bm_fn_bitmunk_BM_report_BM_rpt_find_str((_p_ftab.keys), _p_fk);
     bool __bm_idx_3 = false; bm_list_get((_p_ftab.verified), (uint64_t)(__bm_v_ti_2), &__bm_idx_3);
@@ -50603,7 +51690,7 @@ static bitmunk_BM_report_BM_RptState __bm_fn_bitmunk_BM_report_BM_rpt_process_fn
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_collect_raw_proved(bitmunk_BM_vc_gen_BM_VcBundle _p_bundle, BmList* _p_solved_gidx, bool _p_certified) {
-    __bm_cov_hit(560ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(584ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -50637,7 +51724,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_collect_raw_proved(bitmunk_BM_vc
 }
 
 static bool __bm_fn_bitmunk_BM_report_BM_rpt_fn_needs_vc(bitmunk_BM_mir_BM_MirFn _p_mf, BmList* _p_ckeys, BmStr _p_only_prefix) {
-    __bm_cov_hit(561ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(585ULL, 1ULL, __bm_cov_counters);
     if ((((((_p_mf.is_verified)) || (((((int64_t)bm_list_len((_p_mf.requires_clauses)))) > (((int64_t)1LL)))))) || (((((int64_t)bm_list_len((_p_mf.ensures_clauses)))) > (((int64_t)1LL)))))) {
     return true;
     }
@@ -50686,7 +51773,7 @@ static bool __bm_fn_bitmunk_BM_report_BM_rpt_fn_needs_vc(bitmunk_BM_mir_BM_MirFn
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_filter_mirs(BmList* _p_mirs, BmStr _p_only_prefix) {
-    __bm_cov_hit(562ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(586ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_ckeys_3 = __bm_lst_1;
@@ -50740,7 +51827,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_filter_mirs(BmList* _p_mirs, BmS
 }
 
 static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_collect_world_ops(BmList* _p_mirs) {
-    __bm_cov_hit(563ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(587ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -50784,7 +51871,7 @@ static BmList* __bm_fn_bitmunk_BM_report_BM_rpt_collect_world_ops(BmList* _p_mir
 }
 
 static bitmunk_BM_report_BM_VerifyRunRes __bm_fn_bitmunk_BM_report_BM_rpt_verify_project(BmStr _p_proj_dir, BmList* _p_all_mods, bitmunk_BM_driver_opts_BM_BuildOpts _p_opts, bool _p_allow_cache) {
-    __bm_cov_hit(564ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(588ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_mir_BM_MirModule));
     bitmunk_BM_mir_BM_MirModule __bm_el_2 = __bm_fn_bitmunk_BM_mir_BM_mir_seed_module(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_mirs_3 = __bm_lst_1;
@@ -50920,7 +52007,7 @@ static bitmunk_BM_report_BM_VerifyRunRes __bm_fn_bitmunk_BM_report_BM_rpt_verify
 }
 
 static bitmunk_BM_sema_BM_Diag __bm_fn_bitmunk_BM_sema_BM_sema_seed_diag(void) {
-    __bm_cov_hit(565ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(589ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_BM_Diag __bm_st_1 = {0};
     __bm_st_1.severity = bm_str_lit("");
     __bm_st_1.code = bm_str_lit("");
@@ -50932,7 +52019,7 @@ static bitmunk_BM_sema_BM_Diag __bm_fn_bitmunk_BM_sema_BM_sema_seed_diag(void) {
 }
 
 static bitmunk_BM_sema_BM_Diag __bm_fn_bitmunk_BM_sema_BM_sema_err(BmStr _p_code, BmStr _p_msg, BmStr _p_file, int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(566ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(590ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_BM_Diag __bm_st_1 = {0};
     __bm_st_1.severity = bm_str_lit("error");
     __bm_st_1.code = _p_code;
@@ -50944,7 +52031,7 @@ static bitmunk_BM_sema_BM_Diag __bm_fn_bitmunk_BM_sema_BM_sema_err(BmStr _p_code
 }
 
 static bitmunk_BM_sema_BM_Diag __bm_fn_bitmunk_BM_sema_BM_sema_info(BmStr _p_code, BmStr _p_msg, BmStr _p_file, int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(567ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(591ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_BM_Diag __bm_st_1 = {0};
     __bm_st_1.severity = bm_str_lit("info");
     __bm_st_1.code = _p_code;
@@ -50956,7 +52043,7 @@ static bitmunk_BM_sema_BM_Diag __bm_fn_bitmunk_BM_sema_BM_sema_info(BmStr _p_cod
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_BM_sema_append_issues(BmList* _p_diags_in, BmList* _p_issues) {
-    __bm_cov_hit(568ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(592ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_diags_1 = bm_list_retain(_p_diags_in);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -50970,7 +52057,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_BM_sema_append_issues(BmList* _p_diags_in
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_BM_sema_diags_to_errs(BmList* _p_diags) {
-    __bm_cov_hit(569ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(593ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_errs_3 = __bm_lst_1;
@@ -50996,7 +52083,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_BM_sema_diags_to_errs(BmList* _p_diags) {
 }
 
 static bitmunk_BM_sema_BM_SemaResult __bm_fn_bitmunk_BM_sema_BM_sema_check_modules(BmList* _p_mods_in, int64_t _p_max_file_lines, int64_t _p_max_fn_lines) {
-    __bm_cov_hit(570ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(594ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_mods_3 = bm_list_retain((__bm_fn_bitmunk_BM_sema_mono_BM_mono_specialize_mods(_p_mods_in, __bm_lst_1).mods));
@@ -51050,8 +52137,8 @@ static bitmunk_BM_sema_BM_SemaResult __bm_fn_bitmunk_BM_sema_BM_sema_check_modul
     return __bm_st_20;
 }
 
-static bitmunk_BM_sema_BM_SemaProjRes __bm_fn_bitmunk_BM_sema_BM_sema_check_project_opts(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib, bool _p_allow_holes) {
-    __bm_cov_hit(571ULL, 1ULL, __bm_cov_counters);
+static bitmunk_BM_sema_BM_SemaProjRes __bm_fn_bitmunk_BM_sema_BM_sema_check_project_full(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, BmList* _p_dep_via_chains, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib, bool _p_allow_holes) {
+    __bm_cov_hit(595ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmModule));
     bitmunk_BM_ast_BM_BmModule __bm_el_2 = __bm_fn_bitmunk_BM_ast_BM_ast_empty_module(bm_str_lit(""), bm_str_lit("")); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_all_mods_3 = __bm_lst_1;
@@ -51092,7 +52179,7 @@ static bitmunk_BM_sema_BM_SemaProjRes __bm_fn_bitmunk_BM_sema_BM_sema_check_proj
     bitmunk_BM_mir_BM_MirModule __bm_v__mir_21 = __bm_fn_bitmunk_BM_mir_lower_BM_mir_lower_module(__bm_idx_20, __bm_v_all_mods_3);
     __bm_v_mi_14 = bm_checked_add_i64((int64_t)(__bm_v_mi_14), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    BmList* __bm_v_arch_issues_22 = __bm_fn_bitmunk_BM_sema_arch_BM_sema_check_arch(_p_proj_dir, _p_root_mods, _p_dep_mods, _p_dep_names, _p_m, _p_allow_untested, _p_is_lib);
+    BmList* __bm_v_arch_issues_22 = __bm_fn_bitmunk_BM_sema_arch_BM_sema_check_arch_via(_p_proj_dir, _p_root_mods, _p_dep_mods, _p_dep_names, _p_dep_via_chains, _p_m, _p_allow_untested, _p_is_lib);
     __bm_v_diags_12 = __bm_fn_bitmunk_BM_sema_BM_sema_append_issues(__bm_v_diags_12, __bm_v_arch_issues_22);
     BmList* __bm_v_errs_23 = __bm_fn_bitmunk_BM_sema_BM_sema_diags_to_errs(__bm_v_diags_12);
     BmList* __bm_v_cov_sites_24 = __bm_fn_bitmunk_BM_sema_arch_BM_sema_collect_cov_sites(__bm_v_all_mods_3);
@@ -51108,17 +52195,19 @@ static bitmunk_BM_sema_BM_SemaProjRes __bm_fn_bitmunk_BM_sema_BM_sema_check_proj
 }
 
 static bitmunk_BM_sema_BM_SemaProjRes __bm_fn_bitmunk_BM_sema_BM_sema_check_project(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib) {
-    __bm_cov_hit(572ULL, 1ULL, __bm_cov_counters);
-    return __bm_fn_bitmunk_BM_sema_BM_sema_check_project_opts(_p_proj_dir, _p_root_mods, _p_dep_mods, _p_dep_names, _p_m, _p_allow_untested, _p_is_lib, false);
+    __bm_cov_hit(596ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
+    return __bm_fn_bitmunk_BM_sema_BM_sema_check_project_full(_p_proj_dir, _p_root_mods, _p_dep_mods, _p_dep_names, __bm_lst_1, _p_m, _p_allow_untested, _p_is_lib, false);
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_json_escape(BmStr _p_s) {
-    __bm_cov_hit(573ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(597ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_manifest_scan_BM_man_escape_str(_p_s);
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_diags_to_json(BmList* _p_diags) {
-    __bm_cov_hit(574ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(598ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("["));
     int64_t __bm_v_i_2 = ((int64_t)1LL);
@@ -51149,56 +52238,56 @@ static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_diags_to_json(BmList* _p_diags) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_fix_hint(BmStr _p_code, BmStr _p_msg) {
-    __bm_cov_hit(575ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(599ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_scr_1 = _p_code;
-    BmStr __bm_mres_7 = ((BmStr){0});
+    BmStr __bm_mres_8 = ((BmStr){0});
     if (bm_str_eq(__bm_scr_1, bm_str_lit("E_RUST_SYNTAX"))) {
-    __bm_mres_7 = _p_msg;
+    __bm_mres_8 = _p_msg;
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_NONCANONICAL_TYPE"))) {
-    __bm_mres_7 = _p_msg;
+    __bm_mres_8 = _p_msg;
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_TYPE_MISMATCH"))) {
-    __bm_mres_7 = _p_msg;
+    __bm_mres_8 = _p_msg;
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_PARSE_ERROR"))) {
-    __bm_mres_7 = _p_msg;
+    __bm_mres_8 = _p_msg;
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_IMMUTABLE_BINDING"))) {
-    __bm_mres_7 = bm_str_lit("Declare mutable bindings with 'var' instead of 'let', or bind a new 'let' name.");
+    __bm_mres_8 = bm_str_lit("Declare mutable bindings with 'var' instead of 'let', or bind a new 'let' name.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_MISSING_RETURN"))) {
-    __bm_mres_7 = bm_str_lit("Add an explicit 'return <expr>;' on every path in non-Unit functions and typed closures.");
+    __bm_mres_8 = bm_str_lit("Add an explicit 'return <expr>;' on every path in non-Unit functions and typed closures.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_MISSING_YIELD"))) {
-    __bm_mres_7 = bm_str_lit("End multi-statement value blocks ('if', 'match', '{ ... }') with 'yield <expr>;' (use 'return <expr>;' only to exit the enclosing function).");
+    __bm_mres_8 = bm_str_lit("End multi-statement value blocks ('if', 'match', '{ ... }') with 'yield <expr>;' (use 'return <expr>;' only to exit the enclosing function).");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_YIELD_OUTSIDE_BLOCK"))) {
-    __bm_mres_7 = bm_str_lit("Use 'return <expr>;' to return from a function or closure; 'yield <expr>;' is only valid inside a value-producing 'if', 'match', or '{ ... }' block.");
+    __bm_mres_8 = bm_str_lit("Use 'return <expr>;' to return from a function or closure; 'yield <expr>;' is only valid inside a value-producing 'if', 'match', or '{ ... }' block.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_UNREACHABLE_CODE"))) {
-    __bm_mres_7 = bm_str_lit("Remove unreachable statements after 'return'/'yield', or replace 'return' with 'yield' inside value-producing 'if'/'match' branches.");
+    __bm_mres_8 = bm_str_lit("Remove unreachable statements after 'return'/'yield', or replace 'return' with 'yield' inside value-producing 'if'/'match' branches.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_INVALID_VARIANT_NAME"))) {
-    __bm_mres_7 = bm_str_lit("Rename enum variants to PascalCase starting with an uppercase letter (e.g. 'Pending', not 'pending').");
+    __bm_mres_8 = bm_str_lit("Rename enum variants to PascalCase starting with an uppercase letter (e.g. 'Pending', not 'pending').");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_BARE_VARIANT_PATTERN"))) {
-    __bm_mres_7 = bm_str_lit("Prefix enum variant patterns with '.' or the enum name (e.g. '.Billing' or 'Queue.Billing').");
+    __bm_mres_8 = bm_str_lit("Prefix enum variant patterns with '.' or the enum name (e.g. '.Billing' or 'Queue.Billing').");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_UNKNOWN_VARIANT"))) {
-    __bm_mres_7 = bm_str_lit("Check the variant name spelling or declare it in an enum.");
+    __bm_mres_8 = bm_str_lit("Check the variant name spelling or declare it in an enum.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_AMBIGUOUS_VARIANT"))) {
-    __bm_mres_7 = bm_str_lit("Qualify the variant with its enum name (e.g. 'TokKind.LtEq').");
+    __bm_mres_8 = bm_str_lit("Qualify the variant with its enum name (e.g. 'TokKind.LtEq').");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_PROSE_COMMENT_BANNED"))) {
-    __bm_mres_7 = bm_str_lit("Remove // or /* */ comments and use @intent(\"...\") or @desc(\"...\").");
+    __bm_mres_8 = bm_str_lit("Remove // or /* */ comments and use @intent(\"...\") or @desc(\"...\").");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_STUB_FORBIDDEN"))) {
-    __bm_mres_7 = bm_str_lit("Replace empty bodies, todo(), and unimplemented() with real logic.");
+    __bm_mres_8 = bm_str_lit("Replace empty bodies, todo(), and unimplemented() with real logic.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_SILENT_ERROR_SWALLOW"))) {
-    __bm_mres_7 = bm_str_lit("Return, log, or propagate errors with '?' instead of an empty Err arm.");
+    __bm_mres_8 = bm_str_lit("Return, log, or propagate errors with '?' instead of an empty Err arm.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_MISSING_CAPABILITY"))) {
     BmStr __bm_ifres_2 = ((BmStr){0});
@@ -51207,37 +52296,37 @@ static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_fix_hint(BmStr _p_code, BmStr _p_ms
     } else {
     __bm_ifres_2 = bm_str_lit("Add the required capability to the module header 'uses { ... }'.");
     }
-    __bm_mres_7 = __bm_ifres_2;
+    __bm_mres_8 = __bm_ifres_2;
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_TAINT_VIOLATION"))) {
-    __bm_mres_7 = bm_str_lit("Validate Untrusted<T> via Untrusted.validate(x)? or Json.decode_validated<T>(x)? first.");
+    __bm_mres_8 = bm_str_lit("Validate Untrusted<T> via Untrusted.validate(x)? or Json.decode_validated<T>(x)? first.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_SECRET_LEAK"))) {
-    __bm_mres_7 = bm_str_lit("Redact secrets or unwrap only inside Secret.expose(s, fn(raw: Str) -> R { ... }).");
+    __bm_mres_8 = bm_str_lit("Redact secrets or unwrap only inside Secret.expose(s, fn(raw: Str) -> R { ... }).");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_TAUTOLOGICAL_TEST"))) {
-    __bm_mres_7 = bm_str_lit("Add real assertions comparing computed outputs to expected values.");
+    __bm_mres_8 = bm_str_lit("Add real assertions comparing computed outputs to expected values.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_IMPURE_WHERE"))) {
-    __bm_mres_7 = bm_str_lit("Remove I/O, AI, concurrency, mutation, and non-@spec calls from 'where' clauses.");
+    __bm_mres_8 = bm_str_lit("Remove I/O, AI, concurrency, mutation, and non-@spec calls from 'where' clauses.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_IMPURE_CONTRACT"))) {
-    __bm_mres_7 = bm_str_lit("Keep requires/ensures/invariant/@spec pure: remove I/O, AI, concurrency, mutation, loops, assignments, and non-@spec calls.");
+    __bm_mres_8 = bm_str_lit("Keep requires/ensures/invariant/@spec pure: remove I/O, AI, concurrency, mutation, loops, assignments, and non-@spec calls.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_UNSUPPORTED_CONTRACT_EXPR"))) {
-    __bm_mres_7 = bm_str_lit("Use only supported pure expressions and built-in methods (.len, .is_empty, .is_some, .is_none, .contains, .starts_with, .ends_with, .trim, .slice) in contracts and 'where' clauses.");
+    __bm_mres_8 = bm_str_lit("Use only supported pure expressions and built-in methods (.len, .is_empty, .is_some, .is_none, .contains, .starts_with, .ends_with, .trim, .slice) in contracts and 'where' clauses.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_CYCLIC_SPEC"))) {
-    __bm_mres_7 = bm_str_lit("Break the recursion cycle between @spec functions so every @spec helper forms a DAG.");
+    __bm_mres_8 = bm_str_lit("Break the recursion cycle between @spec functions so every @spec helper forms a DAG.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_UNSOLVED_HOLE"))) {
-    __bm_mres_7 = bm_str_lit("Replace the '?' hole with a concrete expression, or pass '--allow-holes' during development.");
+    __bm_mres_8 = bm_str_lit("Replace the '?' hole with a concrete expression, or pass '--allow-holes' during development.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("I_HOLE"))) {
-    __bm_mres_7 = bm_str_lit("Replace the '?' hole with a concrete expression, or keep '--allow-holes' during development.");
+    __bm_mres_8 = bm_str_lit("Replace the '?' hole with a concrete expression, or keep '--allow-holes' during development.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_VERIFICATION_FAILED"))) {
-    __bm_mres_7 = _p_msg;
+    __bm_mres_8 = _p_msg;
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_VERIFICATION_BUDGET"))) {
     BmStr __bm_ifres_3 = ((BmStr){0});
@@ -51246,19 +52335,19 @@ static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_fix_hint(BmStr _p_code, BmStr _p_ms
     } else {
     __bm_ifres_3 = bm_str_lit("Simplify contracts, factor helper @spec lemmas, or raise '--step-limit <N>'.");
     }
-    __bm_mres_7 = __bm_ifres_3;
+    __bm_mres_8 = __bm_ifres_3;
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_CERT_INVALID"))) {
-    __bm_mres_7 = bm_str_lit("Re-run with '--no-cache' to regenerate certificates; if this persists, report a verifier mismatch.");
+    __bm_mres_8 = bm_str_lit("Re-run with '--no-cache' to regenerate certificates; if this persists, report a verifier mismatch.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_VERIFIER_MISSING"))) {
-    __bm_mres_7 = bm_str_lit("Build bitmunk-core ('bin/bitmunk build core/verifier -o bin/bitmunk-core') or add it to PATH.");
+    __bm_mres_8 = bm_str_lit("Build bitmunk-core ('bin/bitmunk build core/verifier -o bin/bitmunk-core') or add it to PATH.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_UNUSED_MUST_USE"))) {
-    __bm_mres_7 = bm_str_lit("Handle the Result or Decision value, propagate it with '?', or explicitly discard it with 'let _ = ...'.");
+    __bm_mres_8 = bm_str_lit("Handle the Result or Decision value, propagate it with '?', or explicitly discard it with 'let _ = ...'.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_NON_EXHAUSTIVE_MATCH"))) {
-    __bm_mres_7 = bm_str_lit("Add the missing match arms to cover every variant/value, or add a catch-all '_ => ...' arm.");
+    __bm_mres_8 = bm_str_lit("Add the missing match arms to cover every variant/value, or add a catch-all '_ => ...' arm.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_UNKNOWN_FUNCTION"))) {
     BmStr __bm_ifres_4 = ((BmStr){0});
@@ -51267,7 +52356,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_fix_hint(BmStr _p_code, BmStr _p_ms
     } else {
     __bm_ifres_4 = bm_str_lit("Define the function, call it via 'self.<mod>.<fn>(...)' or '<dep>.<mod>.<fn>(...)', or use a supported builtin (println, eprintln, assert, assert_eq, Ok, Err, Some, None).");
     }
-    __bm_mres_7 = __bm_ifres_4;
+    __bm_mres_8 = __bm_ifres_4;
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_UNKNOWN_NAMESPACE"))) {
     BmStr __bm_ifres_5 = ((BmStr){0});
@@ -51276,7 +52365,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_fix_hint(BmStr _p_code, BmStr _p_ms
     } else {
     __bm_ifres_5 = bm_str_lit("Use a supported stdlib namespace (fs, proc, env, crypto, http, Json, Uuid, Decimal, Str, StrBuf, ByteBuf, Bytes, Secret, Untrusted, List, Map, Set, Instant, cache), 'self.<mod>.<item>', or '<dep>.<mod>.<item>'.");
     }
-    __bm_mres_7 = __bm_ifres_5;
+    __bm_mres_8 = __bm_ifres_5;
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_UNKNOWN_METHOD"))) {
     BmStr __bm_ifres_6 = ((BmStr){0});
@@ -51285,61 +52374,70 @@ static BmStr __bm_fn_bitmunk_BM_sema_BM_sema_fix_hint(BmStr _p_code, BmStr _p_ms
     } else {
     __bm_ifres_6 = bm_str_lit("Check the receiver type and method spelling/arity against the Bitmunk stdlib reference.");
     }
-    __bm_mres_7 = __bm_ifres_6;
+    __bm_mres_8 = __bm_ifres_6;
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_IMPORT_BANNED"))) {
-    __bm_mres_7 = bm_str_lit("Remove 'import' and qualify cross-module items as 'self.<mod>.<sym>' or '<dep>.<mod>.<sym>' (or run 'bitmunk rewrite <path>').");
+    __bm_mres_8 = bm_str_lit("Remove 'import' and qualify cross-module items as 'self.<mod>.<sym>' or '<dep>.<mod>.<sym>' (or run 'bitmunk rewrite <path>').");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_NESTED_MODULE_DIR"))) {
-    __bm_mres_7 = bm_str_lit("Move nested .bm files up to flat 1-level 'src/<mod>.bm'.");
+    __bm_mres_8 = bm_str_lit("Move nested .bm files up to flat 1-level 'src/<mod>.bm'.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_MODULE_PATH_MISMATCH"))) {
-    __bm_mres_7 = bm_str_lit("Make the 'module' header's final segment match the file stem in 'src/<stem>.bm'.");
+    __bm_mres_8 = bm_str_lit("Make the 'module' header's final segment match the file stem in 'src/<stem>.bm'.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_INVALID_MODULE_NAME"))) {
-    __bm_mres_7 = bm_str_lit("Use lower_snake_case for module names and src/<mod>.bm file stems.");
+    __bm_mres_8 = bm_str_lit("Use lower_snake_case for module names and src/<mod>.bm file stems.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_INVALID_TYPE_NAME"))) {
-    __bm_mres_7 = bm_str_lit("Rename structs, enums, and type aliases to PascalCase.");
+    __bm_mres_8 = bm_str_lit("Rename structs, enums, and type aliases to PascalCase.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_INVALID_IDENT_CASE"))) {
-    __bm_mres_7 = bm_str_lit("Rename functions, parameters, struct fields, and local bindings to lower_snake_case.");
+    __bm_mres_8 = bm_str_lit("Rename functions, parameters, struct fields, and local bindings to lower_snake_case.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_RESERVED_NAMESPACE"))) {
-    __bm_mres_7 = bm_str_lit("Rename the package or dependency so it does not collide with stdlib namespaces or prelude types.");
+    __bm_mres_8 = bm_str_lit("Rename the package or dependency so it does not collide with stdlib namespaces or prelude types.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_SHADOWS_NAMESPACE"))) {
-    __bm_mres_7 = bm_str_lit("Rename the local binding so it does not shadow a stdlib namespace or declared dependency.");
+    __bm_mres_8 = bm_str_lit("Rename the local binding so it does not shadow a stdlib namespace or declared dependency.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_UNDECLARED_DEPENDENCY"))) {
-    __bm_mres_7 = bm_str_lit("Add Dep { name: \"<dep>\", ... } to acorn.bm before referencing '<dep>.<mod>.<sym>'.");
+    __bm_mres_8 = bm_str_lit("Add Dep { name: \"<dep>\", ... } to acorn.bm before referencing '<dep>.<mod>.<sym>'.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_PRIVATE_SYMBOL"))) {
-    __bm_mres_7 = bm_str_lit("Add 'pub' to the referenced item or struct field in its defining module.");
+    __bm_mres_8 = bm_str_lit("Add 'pub' to the referenced item or struct field in its defining module.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_MODULE_CYCLE"))) {
-    __bm_mres_7 = bm_str_lit("Break the cyclic cross-module reference so modules form a strict DAG.");
+    __bm_mres_8 = bm_str_lit("Break the cyclic cross-module reference so modules form a strict DAG.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_AI_PROFILE_CONFLICT"))) {
-    __bm_mres_7 = bm_str_lit("Set ai_profile to \"cascade\", \"local\", or \"cloud\" in acorn.bm, or pass --ai-profile <profile>.");
+    __bm_mres_8 = bm_str_lit("Set ai_profile to \"cascade\", \"local\", or \"cloud\" in acorn.bm, or pass --ai-profile <profile>.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_DEP_CAPABILITY_VIOLATION"))) {
-    __bm_mres_7 = bm_str_lit("Grant the capability in the dependency's allow_uses list in acorn.bm or remove the capability use from the dependency.");
+    BmStr __bm_ifres_7 = ((BmStr){0});
+    if (bm_str_contains(_p_msg, bm_str_lit("Grant {"))) {
+    __bm_ifres_7 = _p_msg;
+    } else {
+    __bm_ifres_7 = bm_str_lit("Grant the capability in Dep.allow_uses (for direct deps) or grants: [Grant { via: [...], allow_uses: [...] }] (for transitive deps) in acorn.bm.");
+    }
+    __bm_mres_8 = __bm_ifres_7;
+    }
+    else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_FFI_FORBIDDEN_IN_DEP"))) {
+    __bm_mres_8 = bm_str_lit("Set 'allow_ffi: true' on the local path Dep (and matching Grant { via: [...] } for transitive deps) in acorn.bm, or remove 'uses { ffi }'; store/registry dependencies cannot use 'ffi'.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_LOCKFILE_MISMATCH"))) {
-    __bm_mres_7 = bm_str_lit("Run 'acorn lock' (or 'acorn install') to refresh acorn.lock.json after reviewing dependency changes.");
+    __bm_mres_8 = bm_str_lit("Run 'acorn lock' (or 'acorn install') to refresh acorn.lock.json after reviewing dependency changes.");
     }
     else if (bm_str_eq(__bm_scr_1, bm_str_lit("E_SCRATCH_PROC_FORBIDDEN"))) {
-    __bm_mres_7 = bm_str_lit("Remove the 'proc' capability for FROM scratch images, or pass '--allow-proc' if the binary exists in the target environment.");
+    __bm_mres_8 = bm_str_lit("Remove the 'proc' capability for FROM scratch images, or pass '--allow-proc' if the binary exists in the target environment.");
     }
     else if (true) {
-    __bm_mres_7 = bm_str_lit("Run 'bitmunk check --json' after addressing the diagnostic.");
+    __bm_mres_8 = bm_str_lit("Run 'bitmunk check --json' after addressing the diagnostic.");
     }
-    return __bm_mres_7;
+    return __bm_mres_8;
 }
 
 static int64_t __bm_fn_bitmunk_BM_sema_arch_BM_sa_count_stmts(BmList* _p_ss) {
-    __bm_cov_hit(576ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(600ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_tot_1 = ((int64_t)0LL);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -51404,7 +52502,7 @@ static int64_t __bm_fn_bitmunk_BM_sema_arch_BM_sa_count_stmts(BmList* _p_ss) {
 }
 
 static int64_t __bm_fn_bitmunk_BM_sema_arch_BM_sema_count_mod_nodes(bitmunk_BM_ast_BM_BmModule _p_m) {
-    __bm_cov_hit(577ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(601ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_n_1 = bm_checked_add_i64((int64_t)(bm_checked_add_i64((int64_t)(bm_checked_add_i64((int64_t)(((int64_t)1LL)), (int64_t)(((int64_t)bm_list_len((_p_m.aliases)))), __FILE__, __LINE__)), (int64_t)(((int64_t)bm_list_len((_p_m.structs)))), __FILE__, __LINE__)), (int64_t)(((int64_t)bm_list_len((_p_m.enums)))), __FILE__, __LINE__);
     int64_t __bm_v_fi_2 = ((int64_t)1LL);
     while (1) {
@@ -51429,7 +52527,7 @@ static int64_t __bm_fn_bitmunk_BM_sema_arch_BM_sema_count_mod_nodes(bitmunk_BM_a
 }
 
 static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_add_call(bitmunk_BM_sema_arch_BM_CallAcc _p_acc_in, BmStr _p_nm) {
-    __bm_cov_hit(578ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(602ULL, 1ULL, __bm_cov_counters);
     if (((bm_str_eq(_p_nm, bm_str_lit(""))) || (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((_p_acc_in.calls), _p_nm)))) {
     return _p_acc_in;
     }
@@ -51439,7 +52537,7 @@ static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_add_ca
 }
 
 static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_calls_expr(bitmunk_BM_sema_arch_BM_CallAcc _p_acc_in, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(579ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(603ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bitmunk_BM_sema_arch_BM_CallAcc __bm_mres_20 = ((bitmunk_BM_sema_arch_BM_CallAcc){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -51619,7 +52717,7 @@ static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_calls_
 }
 
 static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_calls_exprs(bitmunk_BM_sema_arch_BM_CallAcc _p_acc_in, BmList* _p_xs) {
-    __bm_cov_hit(580ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(604ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_arch_BM_CallAcc __bm_v_a_1 = _p_acc_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -51632,7 +52730,7 @@ static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_calls_
 }
 
 static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_calls_stmts(bitmunk_BM_sema_arch_BM_CallAcc _p_acc_in, BmList* _p_ss) {
-    __bm_cov_hit(581ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(605ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_arch_BM_CallAcc __bm_v_a_1 = _p_acc_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -51698,7 +52796,7 @@ static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_calls_
 }
 
 static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_calls_clauses(bitmunk_BM_sema_arch_BM_CallAcc _p_acc_in, BmList* _p_cs) {
-    __bm_cov_hit(582ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(606ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_arch_BM_CallAcc __bm_v_a_1 = _p_acc_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -51711,7 +52809,7 @@ static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_calls_
 }
 
 static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_calls_fn(BmList* _p_fn_names, bitmunk_BM_ast_BM_BmFnDecl _p_f) {
-    __bm_cov_hit(583ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(607ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_arch_BM_CallAcc __bm_st_1 = {0};
     __bm_st_1.fn_names = bm_list_retain(_p_fn_names);
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
@@ -51723,7 +52821,7 @@ static bitmunk_BM_sema_arch_BM_CallAcc __bm_fn_bitmunk_BM_sema_arch_BM_sa_calls_
 }
 
 static bitmunk_BM_sema_arch_BM_CallGraph __bm_fn_bitmunk_BM_sema_arch_BM_sa_build_graph(BmList* _p_mods, BmList* _p_fn_names) {
-    __bm_cov_hit(584ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(608ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_arch_BM_CallGraph __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -51759,7 +52857,7 @@ static bitmunk_BM_sema_arch_BM_CallGraph __bm_fn_bitmunk_BM_sema_arch_BM_sa_buil
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_graph_list(bitmunk_BM_sema_arch_BM_CallGraph _p_cg, BmStr _p_key, bool _p_by_caller) {
-    __bm_cov_hit(585ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(609ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -51783,7 +52881,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_graph_list(bitmunk_BM_sema_arc
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_bfs_reach(bitmunk_BM_sema_arch_BM_CallGraph _p_cg, BmList* _p_fn_names, BmList* _p_seeds) {
-    __bm_cov_hit(586ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(610ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_reached_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_copy_str_list(_p_seeds);
     int64_t __bm_v_qi_2 = ((int64_t)1LL);
     while (1) {
@@ -51809,7 +52907,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_bfs_reach(bitmunk_BM_sema_arch
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_all_fn_names(BmList* _p_mods) {
-    __bm_cov_hit(587ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(611ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -51830,60 +52928,122 @@ static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_all_fn_names(BmList* _p_mods) 
     return __bm_v_out_3;
 }
 
-static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_dep_caps(BmList* _p_dep_mods, BmList* _p_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_m, BmList* _p_issues_in) {
-    __bm_cov_hit(588ULL, 1ULL, __bm_cov_counters);
+static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_dep_caps(BmList* _p_dep_mods, BmList* _p_dep_names, BmList* _p_dep_via_chains, bitmunk_BM_manifest_BM_AcornManifest _p_m, BmList* _p_issues_in) {
+    __bm_cov_hit(612ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_issues_1 = bm_list_retain(_p_issues_in);
     int64_t __bm_v_di_2 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_di_2) < (((int64_t)bm_list_len(_p_dep_mods)))))) break;
-    bool __bm_scr_3 = ((__bm_v_di_2) < (((int64_t)bm_list_len(_p_dep_names))));
-    BmStr __bm_mres_5 = ((BmStr){0});
-    if ((__bm_scr_3 == true)) {
-    BmStr __bm_idx_4 = ((BmStr){0}); bm_list_get(_p_dep_names, (uint64_t)(__bm_v_di_2), &__bm_idx_4);
-    __bm_mres_5 = __bm_idx_4;
+    BmStr __bm_ifres_4 = ((BmStr){0});
+    if (((__bm_v_di_2) < (((int64_t)bm_list_len(_p_dep_names))))) {
+    BmStr __bm_idx_3 = ((BmStr){0}); bm_list_get(_p_dep_names, (uint64_t)(__bm_v_di_2), &__bm_idx_3);
+    __bm_ifres_4 = __bm_idx_3;
+    } else {
+    __bm_ifres_4 = bm_str_lit("");
     }
-    else if ((__bm_scr_3 == false)) {
-    __bm_mres_5 = bm_str_lit("");
+    BmStr __bm_v_dname_5 = __bm_ifres_4;
+    BmStr __bm_idx_6 = ((BmStr){0}); bm_list_get(_p_dep_via_chains, (uint64_t)(__bm_v_di_2), &__bm_idx_6);
+    BmStr __bm_ifres_8 = ((BmStr){0});
+    if (((((__bm_v_di_2) < (((int64_t)bm_list_len(_p_dep_via_chains))))) && (__bm_str_neq(__bm_idx_6, bm_str_lit(""))))) {
+    BmStr __bm_idx_7 = ((BmStr){0}); bm_list_get(_p_dep_via_chains, (uint64_t)(__bm_v_di_2), &__bm_idx_7);
+    __bm_ifres_8 = __bm_idx_7;
+    } else {
+    __bm_ifres_8 = __bm_v_dname_5;
     }
-    BmStr __bm_v_dname_6 = __bm_mres_5;
-    BmList* __bm_lst_7 = bm_list_new(sizeof(BmStr));
-    BmStr __bm_el_8 = bm_str_lit(""); bm_list_push(&__bm_lst_7, &__bm_el_8);
-    BmList* __bm_v_allowed_9 = __bm_lst_7;
-    int64_t __bm_v_ki_10 = ((int64_t)1LL);
+    BmStr __bm_v_via_chain_9 = __bm_ifres_8;
+    bool __bm_v_is_trans_10 = bm_str_contains(__bm_v_via_chain_9, bm_str_lit("->"));
+    bitmunk_BM_manifest_BM_AcornDep __bm_v_dep_11 = __bm_fn_bitmunk_BM_manifest_BM_manifest_seed_dep();
+    bool __bm_v_found_12 = false;
+    int64_t __bm_v_ki_13 = ((int64_t)1LL);
     while (1) {
-    if (!(((__bm_v_ki_10) < (((int64_t)bm_list_len((_p_m.deps))))))) break;
-    bitmunk_BM_manifest_BM_AcornDep __bm_idx_11 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_ki_10), &__bm_idx_11);
-    if (bm_str_eq((__bm_idx_11.name), __bm_v_dname_6)) {
-    bitmunk_BM_manifest_BM_AcornDep __bm_idx_12 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_ki_10), &__bm_idx_12);
-    __bm_v_allowed_9 = bm_list_retain((__bm_idx_12.allow_uses));
+    if (!((((!(__bm_v_is_trans_10))) && (((__bm_v_ki_13) < (((int64_t)bm_list_len((_p_m.deps))))))))) break;
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_14 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_ki_13), &__bm_idx_14);
+    if (bm_str_eq(__bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_idx_14), __bm_v_dname_5)) {
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_15 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_m.deps), (uint64_t)(__bm_v_ki_13), &__bm_idx_15);
+    __bm_v_dep_11 = __bm_idx_15;
+    __bm_v_found_12 = true;
     break;
     }
-    __bm_v_ki_10 = bm_checked_add_i64((int64_t)(__bm_v_ki_10), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    __bm_v_ki_13 = bm_checked_add_i64((int64_t)(__bm_v_ki_13), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    int64_t __bm_v_ui_13 = ((int64_t)1LL);
+    int64_t __bm_v_ui_16 = ((int64_t)1LL);
     while (1) {
-    bitmunk_BM_ast_BM_BmModule __bm_idx_14 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_di_2), &__bm_idx_14);
-    if (!(((__bm_v_ui_13) < (((int64_t)bm_list_len((__bm_idx_14.uses_caps))))))) break;
-    bitmunk_BM_ast_BM_BmModule __bm_idx_15 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_di_2), &__bm_idx_15);
-    BmStr __bm_idx_16 = ((BmStr){0}); bm_list_get((__bm_idx_15.uses_caps), (uint64_t)(__bm_v_ui_13), &__bm_idx_16);
-    BmStr __bm_v_cap_17 = __bm_idx_16;
-    if (((__bm_str_neq(__bm_v_cap_17, bm_str_lit(""))) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_allowed_9, __bm_v_cap_17)))))) {
-    bitmunk_BM_sema_types_BM_SemaIssue __bm_st_18 = {0};
-    __bm_st_18.code = bm_str_lit("E_DEP_CAPABILITY_VIOLATION");
-    uint8_t __bm_scat_19_sbuf[256]; BmStrBuf __bm_scat_19_sbv = { __bm_scat_19_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_19_sb = &__bm_scat_19_sbv;
-    bm_strbuf_push_str(__bm_scat_19_sb, bm_str_lit("dep `"));
-    bm_strbuf_push_str(__bm_scat_19_sb, __bm_v_dname_6);
-    bm_strbuf_push_str(__bm_scat_19_sb, bm_str_lit("` uses disallowed cap `"));
-    bm_strbuf_push_str(__bm_scat_19_sb, __bm_v_cap_17);
-    bm_strbuf_push_str(__bm_scat_19_sb, bm_str_lit("`"));
-    BmStr __bm_scat_19 = bm_strbuf_finish(__bm_scat_19_sb); bm_strbuf_drop_stack(__bm_scat_19_sb);
-    __bm_st_18.msg = __bm_scat_19;
-    bitmunk_BM_ast_BM_BmModule __bm_idx_20 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_di_2), &__bm_idx_20);
-    __bm_st_18.file = (__bm_idx_20.file);
-    __bm_st_18.line = ((int64_t)1LL);
-    bitmunk_BM_sema_types_BM_SemaIssue __bm_lp_21 = __bm_st_18; bm_list_push(&(__bm_v_issues_1), &__bm_lp_21);
+    bitmunk_BM_ast_BM_BmModule __bm_idx_17 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_di_2), &__bm_idx_17);
+    if (!(((__bm_v_ui_16) < (((int64_t)bm_list_len((__bm_idx_17.uses_caps))))))) break;
+    bitmunk_BM_ast_BM_BmModule __bm_idx_18 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_di_2), &__bm_idx_18);
+    BmStr __bm_idx_19 = ((BmStr){0}); bm_list_get((__bm_idx_18.uses_caps), (uint64_t)(__bm_v_ui_16), &__bm_idx_19);
+    BmStr __bm_v_cap_20 = __bm_idx_19;
+    if (__bm_str_neq(__bm_v_cap_20, bm_str_lit(""))) {
+    if (bm_str_eq(__bm_v_cap_20, bm_str_lit("ffi"))) {
+    bool __bm_ifres_21 = false;
+    if (__bm_v_is_trans_10) {
+    __bm_ifres_21 = __bm_fn_bitmunk_BM_manifest_grant_BM_grant_allows_ffi((_p_m.grants), __bm_v_via_chain_9);
+    } else {
+    __bm_ifres_21 = ((((__bm_v_found_12) && (__bm_str_neq((__bm_v_dep_11.path), bm_str_lit(""))))) && ((__bm_v_dep_11.allow_ffi)));
     }
-    __bm_v_ui_13 = bm_checked_add_i64((int64_t)(__bm_v_ui_13), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    bool __bm_v_ffi_ok_22 = __bm_ifres_21;
+    if ((!(__bm_v_ffi_ok_22))) {
+    BmStr __bm_ifres_23 = ((BmStr){0});
+    if (__bm_v_is_trans_10) {
+    __bm_ifres_23 = bm_str_concat(bm_str_lit("; add "), __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_fix_snippet(__bm_v_via_chain_9, bm_str_lit("ffi")));
+    } else {
+    __bm_ifres_23 = bm_str_lit("; set `allow_ffi: true` on local path Dep");
+    }
+    BmStr __bm_v_snip_24 = __bm_ifres_23;
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_st_25 = {0};
+    __bm_st_25.code = bm_str_lit("E_FFI_FORBIDDEN_IN_DEP");
+    uint8_t __bm_scat_26_sbuf[256]; BmStrBuf __bm_scat_26_sbv = { __bm_scat_26_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_26_sb = &__bm_scat_26_sbv;
+    bm_strbuf_push_str(__bm_scat_26_sb, bm_str_lit("dep `"));
+    bm_strbuf_push_str(__bm_scat_26_sb, __bm_v_via_chain_9);
+    bm_strbuf_push_str(__bm_scat_26_sb, bm_str_lit("` uses forbidden `ffi`"));
+    bm_strbuf_push_str(__bm_scat_26_sb, __bm_v_snip_24);
+    BmStr __bm_scat_26 = bm_strbuf_finish(__bm_scat_26_sb); bm_strbuf_drop_stack(__bm_scat_26_sb);
+    __bm_st_25.msg = __bm_scat_26;
+    bitmunk_BM_ast_BM_BmModule __bm_idx_27 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_di_2), &__bm_idx_27);
+    __bm_st_25.file = (__bm_idx_27.file);
+    __bm_st_25.line = ((int64_t)1LL);
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_lp_28 = __bm_st_25; bm_list_push(&(__bm_v_issues_1), &__bm_lp_28);
+    }
+    } else {
+    if (__bm_v_is_trans_10) {
+    if ((!(__bm_fn_bitmunk_BM_manifest_grant_BM_grant_allows_cap((_p_m.grants), __bm_v_via_chain_9, __bm_v_cap_20)))) {
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_st_29 = {0};
+    __bm_st_29.code = bm_str_lit("E_DEP_CAPABILITY_VIOLATION");
+    uint8_t __bm_scat_30_sbuf[256]; BmStrBuf __bm_scat_30_sbv = { __bm_scat_30_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_30_sb = &__bm_scat_30_sbv;
+    bm_strbuf_push_str(__bm_scat_30_sb, bm_str_lit("transitive dep `"));
+    bm_strbuf_push_str(__bm_scat_30_sb, __bm_v_via_chain_9);
+    bm_strbuf_push_str(__bm_scat_30_sb, bm_str_lit("` uses disallowed cap `"));
+    bm_strbuf_push_str(__bm_scat_30_sb, __bm_v_cap_20);
+    bm_strbuf_push_str(__bm_scat_30_sb, bm_str_lit("`; add "));
+    bm_strbuf_push_str(__bm_scat_30_sb, __bm_fn_bitmunk_BM_manifest_grant_BM_grant_format_fix_snippet(__bm_v_via_chain_9, __bm_v_cap_20));
+    BmStr __bm_scat_30 = bm_strbuf_finish(__bm_scat_30_sb); bm_strbuf_drop_stack(__bm_scat_30_sb);
+    __bm_st_29.msg = __bm_scat_30;
+    bitmunk_BM_ast_BM_BmModule __bm_idx_31 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_di_2), &__bm_idx_31);
+    __bm_st_29.file = (__bm_idx_31.file);
+    __bm_st_29.line = ((int64_t)1LL);
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_lp_32 = __bm_st_29; bm_list_push(&(__bm_v_issues_1), &__bm_lp_32);
+    }
+    } else {
+    if ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((__bm_v_dep_11.allow_uses), __bm_v_cap_20)))) {
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_st_33 = {0};
+    __bm_st_33.code = bm_str_lit("E_DEP_CAPABILITY_VIOLATION");
+    uint8_t __bm_scat_34_sbuf[256]; BmStrBuf __bm_scat_34_sbv = { __bm_scat_34_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_34_sb = &__bm_scat_34_sbv;
+    bm_strbuf_push_str(__bm_scat_34_sb, bm_str_lit("dep `"));
+    bm_strbuf_push_str(__bm_scat_34_sb, __bm_v_dname_5);
+    bm_strbuf_push_str(__bm_scat_34_sb, bm_str_lit("` uses disallowed cap `"));
+    bm_strbuf_push_str(__bm_scat_34_sb, __bm_v_cap_20);
+    bm_strbuf_push_str(__bm_scat_34_sb, bm_str_lit("`"));
+    BmStr __bm_scat_34 = bm_strbuf_finish(__bm_scat_34_sb); bm_strbuf_drop_stack(__bm_scat_34_sb);
+    __bm_st_33.msg = __bm_scat_34;
+    bitmunk_BM_ast_BM_BmModule __bm_idx_35 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_di_2), &__bm_idx_35);
+    __bm_st_33.file = (__bm_idx_35.file);
+    __bm_st_33.line = ((int64_t)1LL);
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_lp_36 = __bm_st_33; bm_list_push(&(__bm_v_issues_1), &__bm_lp_36);
+    }
+    }
+    }
+    }
+    __bm_v_ui_16 = bm_checked_add_i64((int64_t)(__bm_v_ui_16), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
     __bm_v_di_2 = bm_checked_add_i64((int64_t)(__bm_v_di_2), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
@@ -51891,7 +53051,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_dep_caps(BmList* _p_dep_
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_all_spec_names(BmList* _p_mods) {
-    __bm_cov_hit(589ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(613ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -51917,7 +53077,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_all_spec_names(BmList* _p_mods
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_add_where_specs(BmList* _p_mods, BmList* _p_spec_names, BmList* _p_seeds_in) {
-    __bm_cov_hit(590ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(614ULL, 1ULL, __bm_cov_counters);
     if (((((int64_t)bm_list_len(_p_spec_names))) <= (((int64_t)1LL)))) {
     return _p_seeds_in;
     }
@@ -51973,7 +53133,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_add_where_specs(BmList* _p_mod
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_reach(BmList* _p_root_mods, bool _p_allow_untested, bool _p_is_lib, BmList* _p_issues_in) {
-    __bm_cov_hit(591ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(615ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_issues_1 = bm_list_retain(_p_issues_in);
     BmList* __bm_v_fn_names_2 = __bm_fn_bitmunk_BM_sema_arch_BM_sa_all_fn_names(_p_root_mods);
     BmList* __bm_v_spec_names_3 = __bm_fn_bitmunk_BM_sema_arch_BM_sa_all_spec_names(_p_root_mods);
@@ -52081,8 +53241,8 @@ static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_reach(BmList* _p_root_mo
     return __bm_v_issues_1;
 }
 
-static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sema_check_arch(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib) {
-    __bm_cov_hit(592ULL, 1ULL, __bm_cov_counters);
+static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sema_check_arch_via(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, BmList* _p_dep_via_chains, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib) {
+    __bm_cov_hit(616ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v__pd_1 = ((int64_t)bm_str_len(_p_proj_dir));
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_sema_types_BM_SemaIssue));
     bitmunk_BM_sema_types_BM_SemaIssue __bm_el_3 = __bm_fn_bitmunk_BM_sema_types_BM_st_seed_issue(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -52141,12 +53301,19 @@ static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sema_check_arch(BmStr _p_proj_dir
     __bm_v_mi_5 = bm_checked_add_i64((int64_t)(__bm_v_mi_5), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
     __bm_v_issues_4 = __bm_fn_bitmunk_BM_sema_clone_BM_sema_check_clones(_p_root_mods, ((_p_m.arch).max_clone_stmts), __bm_v_issues_4);
-    __bm_v_issues_4 = __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_dep_caps(_p_dep_mods, _p_dep_names, _p_m, __bm_v_issues_4);
+    __bm_v_issues_4 = __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_dep_caps(_p_dep_mods, _p_dep_names, _p_dep_via_chains, _p_m, __bm_v_issues_4);
     return __bm_fn_bitmunk_BM_sema_arch_BM_sa_check_reach(_p_root_mods, _p_allow_untested, _p_is_lib, __bm_v_issues_4);
 }
 
+static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sema_check_arch(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_m, bool _p_allow_untested, bool _p_is_lib) {
+    __bm_cov_hit(617ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
+    return __bm_fn_bitmunk_BM_sema_arch_BM_sema_check_arch_via(_p_proj_dir, _p_root_mods, _p_dep_mods, _p_dep_names, __bm_lst_1, _p_m, _p_allow_untested, _p_is_lib);
+}
+
 static BmStr __bm_fn_bitmunk_BM_sema_arch_BM_sa_json_str_arr(BmList* _p_xs) {
-    __bm_cov_hit(593ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(618ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("["));
     bool __bm_v_first_2 = true;
@@ -52174,7 +53341,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_arch_BM_sa_json_str_arr(BmList* _p_xs) {
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_short_list(BmList* _p_xs) {
-    __bm_cov_hit(594ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(619ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -52192,7 +53359,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sa_short_list(BmList* _p_xs) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_arch_BM_sema_build_symbol_map_json(BmStr _p_proj_dir, BmList* _p_mods, bitmunk_BM_manifest_BM_AcornManifest _p_m) {
-    __bm_cov_hit(595ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(620ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v__pd_1 = bm_checked_add_i64((int64_t)(((int64_t)bm_str_len(_p_proj_dir))), (int64_t)(((int64_t)bm_str_len((_p_m.name)))), __FILE__, __LINE__);
     BmList* __bm_v_fn_names_2 = __bm_fn_bitmunk_BM_sema_arch_BM_sa_all_fn_names(_p_mods);
     bitmunk_BM_sema_arch_BM_CallGraph __bm_v_cg_3 = __bm_fn_bitmunk_BM_sema_arch_BM_sa_build_graph(_p_mods, __bm_v_fn_names_2);
@@ -52386,7 +53553,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_arch_BM_sema_build_symbol_map_json(BmStr _p
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sema_collect_cov_sites(BmList* _p_mods) {
-    __bm_cov_hit(596ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(621ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -52415,7 +53582,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_arch_BM_sema_collect_cov_sites(BmList* _p
 }
 
 static int64_t __bm_fn_bitmunk_BM_sema_clone_BM_sc_count_rec_stmts(BmList* _p_ss) {
-    __bm_cov_hit(597ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(622ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_tot_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_ss))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -52472,7 +53639,7 @@ static int64_t __bm_fn_bitmunk_BM_sema_clone_BM_sc_count_rec_stmts(BmList* _p_ss
 }
 
 static int64_t __bm_fn_bitmunk_BM_sema_clone_BM_sc_var_slot(BmList* _p_vars, BmStr _p_nm) {
-    __bm_cov_hit(598ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(623ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_vars))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
     if (!(((__bm_v_i_1) >= (((int64_t)1LL))))) break;
@@ -52486,7 +53653,7 @@ static int64_t __bm_fn_bitmunk_BM_sema_clone_BM_sc_var_slot(BmList* _p_vars, BmS
 }
 
 static BmUnit __bm_fn_bitmunk_BM_sema_clone_BM_sc_hash_exprs(BmStrBuf* _p_sb, BmList* _p_xs, BmList* _p_vars) {
-    __bm_cov_hit(599ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(624ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("["));
     bm_strbuf_push_str(__bm_scat_1_sb, bm_int_to_str(((int64_t)bm_list_len(_p_xs))));
@@ -52506,7 +53673,7 @@ static BmUnit __bm_fn_bitmunk_BM_sema_clone_BM_sc_hash_exprs(BmStrBuf* _p_sb, Bm
 }
 
 static BmUnit __bm_fn_bitmunk_BM_sema_clone_BM_sc_hash_expr(BmStrBuf* _p_sb, bitmunk_BM_ast_BM_BmExpr _p_e, BmList* _p_vars) {
-    __bm_cov_hit(600ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(625ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_ELitInt)) {
     int64_t _b_v_2 = __bm_scr_1.data.ELitInt.f0;
@@ -52802,7 +53969,7 @@ static BmUnit __bm_fn_bitmunk_BM_sema_clone_BM_sc_hash_expr(BmStrBuf* _p_sb, bit
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_clone_BM_sc_hash_stmts(BmStrBuf* _p_sb, BmList* _p_ss, BmList* _p_vars_in) {
-    __bm_cov_hit(601ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(626ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_vars_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_copy_str_list(_p_vars_in);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -52906,7 +54073,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_clone_BM_sc_hash_stmts(BmStrBuf* _p_sb, B
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_clone_BM_sema_check_clones(BmList* _p_mods, int64_t _p_min_stmts, BmList* _p_issues_in) {
-    __bm_cov_hit(602ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(627ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_issues_1 = bm_list_retain(_p_issues_in);
     if (((_p_min_stmts) < (((int64_t)2LL)))) {
     return __bm_v_issues_1;
@@ -52997,7 +54164,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_clone_BM_sema_check_clones(BmList* _p_mod
 }
 
 static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_sc_err(bitmunk_BM_sema_contracts_BM_ScCtx _p_ctx_in, BmStr _p_code, BmStr _p_msg) {
-    __bm_cov_hit(603ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(628ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_sema_types_BM_SemaIssue __bm_st_2 = {0};
     __bm_st_2.code = _p_code;
@@ -53009,7 +54176,7 @@ static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_s
 }
 
 static bitmunk_BM_sema_contracts_BM_ScIndex __bm_fn_bitmunk_BM_sema_contracts_BM_sc_build_index(BmList* _p_all_mods) {
-    __bm_cov_hit(604ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(629ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScIndex __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmAliasDecl));
     bitmunk_BM_ast_BM_BmAliasDecl __bm_el_3 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_alias(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -53084,7 +54251,7 @@ static bitmunk_BM_sema_contracts_BM_ScIndex __bm_fn_bitmunk_BM_sema_contracts_BM
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_contracts_BM_sc_lookup_ret_ty(bitmunk_BM_sema_contracts_BM_ScIndex _p_idx, BmStr _p_name) {
-    __bm_cov_hit(605ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(630ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_idx.fn_names))))))) break;
@@ -53099,32 +54266,32 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_contracts_BM_sc_lookup_r
 }
 
 static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_is_cap_ns(BmStr _p_ns) {
-    __bm_cov_hit(606ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(631ULL, 1ULL, __bm_cov_counters);
     return ((((((((((((((((((bm_str_eq(_p_ns, bm_str_lit("io"))) || (bm_str_eq(_p_ns, bm_str_lit("fs"))))) || (bm_str_eq(_p_ns, bm_str_lit("net"))))) || (bm_str_eq(_p_ns, bm_str_lit("http"))))) || (bm_str_eq(_p_ns, bm_str_lit("env"))))) || (bm_str_eq(_p_ns, bm_str_lit("proc"))))) || (bm_str_eq(_p_ns, bm_str_lit("crypto"))))) || (bm_str_eq(_p_ns, bm_str_lit("cache"))))) || (bm_str_eq(_p_ns, bm_str_lit("secret"))))) || (bm_str_eq(_p_ns, bm_str_lit("Secret"))));
 }
 
 static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_is_impure_call(BmStr _p_name) {
-    __bm_cov_hit(607ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(632ULL, 1ULL, __bm_cov_counters);
     return ((((((((bm_str_eq(_p_name, bm_str_lit("println"))) || (bm_str_eq(_p_name, bm_str_lit("eprintln"))))) || (bm_str_eq(_p_name, bm_str_lit("print"))))) || (bm_str_eq(_p_name, bm_str_lit("todo"))))) || (bm_str_eq(_p_name, bm_str_lit("unimplemented"))));
 }
 
 static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_is_mut_meth(BmStr _p_meth) {
-    __bm_cov_hit(608ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(633ULL, 1ULL, __bm_cov_counters);
     return ((((((((((((((((((((bm_str_eq(_p_meth, bm_str_lit("push"))) || (bm_str_eq(_p_meth, bm_str_lit("push_html"))))) || (bm_str_eq(_p_meth, bm_str_lit("push_json"))))) || (bm_str_eq(_p_meth, bm_str_lit("insert"))))) || (bm_str_eq(_p_meth, bm_str_lit("set"))))) || (bm_str_eq(_p_meth, bm_str_lit("sort"))))) || (bm_str_eq(_p_meth, bm_str_lit("extend"))))) || (bm_str_eq(_p_meth, bm_str_lit("pop"))))) || (bm_str_eq(_p_meth, bm_str_lit("remove"))))) || (bm_str_eq(_p_meth, bm_str_lit("clear"))))) || (bm_str_eq(_p_meth, bm_str_lit("append"))));
 }
 
 static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_is_pure_meth(BmStr _p_meth) {
-    __bm_cov_hit(609ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(634ULL, 1ULL, __bm_cov_counters);
     return ((((((((((((((((bm_str_eq(_p_meth, bm_str_lit("len"))) || (bm_str_eq(_p_meth, bm_str_lit("is_empty"))))) || (bm_str_eq(_p_meth, bm_str_lit("is_some"))))) || (bm_str_eq(_p_meth, bm_str_lit("is_none"))))) || (bm_str_eq(_p_meth, bm_str_lit("contains"))))) || (bm_str_eq(_p_meth, bm_str_lit("starts_with"))))) || (bm_str_eq(_p_meth, bm_str_lit("ends_with"))))) || (bm_str_eq(_p_meth, bm_str_lit("trim"))))) || (bm_str_eq(_p_meth, bm_str_lit("slice"))));
 }
 
 static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_is_pure_ctor(BmStr _p_name) {
-    __bm_cov_hit(610ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(635ULL, 1ULL, __bm_cov_counters);
     return ((((((bm_str_starts_with(_p_name, bm_str_lit("."))) || (bm_str_eq(_p_name, bm_str_lit("Ok"))))) || (bm_str_eq(_p_name, bm_str_lit("Err"))))) || (bm_str_eq(_p_name, bm_str_lit("Some"))));
 }
 
 static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_sc_check_contract_exprs(bitmunk_BM_sema_contracts_BM_ScCtx _p_ctx_in, BmList* _p_es, bool _p_is_where) {
-    __bm_cov_hit(611ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(636ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -53137,7 +54304,7 @@ static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_s
 }
 
 static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_sc_check_contract_method(bitmunk_BM_sema_contracts_BM_ScCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_recv, BmStr _p_meth, BmList* _p_args, bool _p_is_where, bool _p_is_gen) {
-    __bm_cov_hit(612ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(637ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_v_ctx_1 = _p_ctx_in;
     BmStr __bm_ifres_2 = ((BmStr){0});
     if (_p_is_where) {
@@ -53206,7 +54373,7 @@ static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_s
 }
 
 static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_sc_check_contract_call(bitmunk_BM_sema_contracts_BM_ScCtx _p_ctx_in, BmStr _p_name, BmList* _p_args, bool _p_is_where, bool _p_is_gen) {
-    __bm_cov_hit(613ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(638ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_v_ctx_1 = _p_ctx_in;
     BmStr __bm_ifres_2 = ((BmStr){0});
     if (_p_is_where) {
@@ -53258,7 +54425,7 @@ static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_s
 }
 
 static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_sc_check_contract_expr(bitmunk_BM_sema_contracts_BM_ScCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_e, bool _p_is_where) {
-    __bm_cov_hit(614ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(639ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_v_ctx_1 = _p_ctx_in;
     BmStr __bm_ifres_2 = ((BmStr){0});
     if (_p_is_where) {
@@ -53454,7 +54621,7 @@ static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_s
 }
 
 static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_sc_check_spec_stmts(bitmunk_BM_sema_contracts_BM_ScCtx _p_ctx_in, BmList* _p_ss) {
-    __bm_cov_hit(615ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(640ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -53511,7 +54678,7 @@ static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_s
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_push_uniq_spec(BmList* _p_out_in, BmList* _p_specs, BmStr _p_name) {
-    __bm_cov_hit(616ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(641ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_out_1 = bm_list_retain(_p_out_in);
     if (((__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(_p_specs, _p_name)) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_out_1, _p_name)))))) {
     BmStr __bm_lp_2 = _p_name; bm_list_push(&(__bm_v_out_1), &__bm_lp_2);
@@ -53520,7 +54687,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_push_uniq_spec(BmList* _p
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_calls_in_exprs(BmList* _p_out_in, BmList* _p_specs, BmList* _p_es) {
-    __bm_cov_hit(617ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(642ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_out_1 = bm_list_retain(_p_out_in);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -53533,7 +54700,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_calls_in_exprs(BmList* _p
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_calls_in_expr(BmList* _p_out_in, BmList* _p_specs, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(618ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(643ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_out_1 = bm_list_retain(_p_out_in);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     if ((__bm_scr_2.tag == bitmunk_BM_ast_BM_BmExpr_TAG_ECall)) {
@@ -53624,7 +54791,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_calls_in_expr(BmList* _p_
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_calls_in_stmts(BmList* _p_out_in, BmList* _p_specs, BmList* _p_ss) {
-    __bm_cov_hit(619ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(644ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_out_1 = bm_list_retain(_p_out_in);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -53677,7 +54844,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_calls_in_stmts(BmList* _p
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_copy_push_str(BmList* _p_xs, BmStr _p_item) {
-    __bm_cov_hit(620ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(645ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -53693,7 +54860,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_copy_push_str(BmList* _p_
 }
 
 static int64_t __bm_fn_bitmunk_BM_sema_contracts_BM_sc_spec_idx(BmList* _p_names, BmStr _p_target) {
-    __bm_cov_hit(621ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(646ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_names)))))) break;
@@ -53707,7 +54874,7 @@ static int64_t __bm_fn_bitmunk_BM_sema_contracts_BM_sc_spec_idx(BmList* _p_names
 }
 
 static bitmunk_BM_sema_contracts_BM_ScDfsState __bm_fn_bitmunk_BM_sema_contracts_BM_sc_dfs_spec(bitmunk_BM_sema_contracts_BM_ScDfsState _p_st_in, int64_t _p_idx, BmList* _p_visiting) {
-    __bm_cov_hit(622ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(647ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScDfsState __bm_v_st_1 = _p_st_in;
     BmStr __bm_idx_2 = ((BmStr){0}); bm_list_get(((__bm_v_st_1.idx).spec_names), (uint64_t)(_p_idx), &__bm_idx_2);
     BmStr __bm_v_name_3 = __bm_idx_2;
@@ -53771,7 +54938,7 @@ static bitmunk_BM_sema_contracts_BM_ScDfsState __bm_fn_bitmunk_BM_sema_contracts
 }
 
 static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_is_must_use_ty(BmList* _p_aliases, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(623ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(648ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(_p_aliases, _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyResult)) {
@@ -53787,7 +54954,7 @@ static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_is_must_use_ty(BmList* _p_al
 }
 
 static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_expr_is_must_use(bitmunk_BM_sema_contracts_BM_ScCtx _p_ctx, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(624ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(649ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_14 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EDecide)) {
@@ -53867,7 +55034,7 @@ static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_expr_is_must_use(bitmunk_BM_
 }
 
 static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_is_ctrl_expr(bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(625ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(650ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIf)) {
@@ -53886,7 +55053,7 @@ static bool __bm_fn_bitmunk_BM_sema_contracts_BM_sc_is_ctrl_expr(bitmunk_BM_ast_
 }
 
 static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_sc_walk_body_exprs(bitmunk_BM_sema_contracts_BM_ScCtx _p_ctx_in, BmList* _p_es) {
-    __bm_cov_hit(626ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(651ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -53899,7 +55066,7 @@ static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_s
 }
 
 static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_sc_walk_body_expr(bitmunk_BM_sema_contracts_BM_ScCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(627ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(652ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_mres_14 = ((bitmunk_BM_sema_contracts_BM_ScCtx){0});
@@ -54082,7 +55249,7 @@ static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_s
 }
 
 static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_sc_walk_body_stmts(bitmunk_BM_sema_contracts_BM_ScCtx _p_ctx_in, BmList* _p_ss, bool _p_in_val_pos) {
-    __bm_cov_hit(628ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(653ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -54141,7 +55308,7 @@ static bitmunk_BM_sema_contracts_BM_ScCtx __bm_fn_bitmunk_BM_sema_contracts_BM_s
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_check_module_contracts(bitmunk_BM_ast_BM_BmModule _p_m, BmList* _p_all_mods, bool _p_allow_holes) {
-    __bm_cov_hit(629ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(654ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_contracts_BM_ScIndex __bm_v_idx_1 = __bm_fn_bitmunk_BM_sema_contracts_BM_sc_build_index(_p_all_mods);
     bitmunk_BM_sema_contracts_BM_ScCtx __bm_st_2 = {0};
     __bm_st_2.file = (_p_m.file);
@@ -54245,7 +55412,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_contracts_BM_sc_check_module_contracts(bi
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_contracts_BM_sc_codes(BmList* _p_iss) {
-    __bm_cov_hit(630ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(655ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -54258,7 +55425,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_contracts_BM_sc_codes(BmList* _p_iss) {
 }
 
 static bitmunk_BM_sema_flow_BM_SfBind __bm_fn_bitmunk_BM_sema_flow_BM_sf_seed_bind(void) {
-    __bm_cov_hit(631ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(656ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfBind __bm_st_1 = {0};
     __bm_st_1.name = bm_str_lit("");
     __bm_st_1.is_var = false;
@@ -54268,7 +55435,7 @@ static bitmunk_BM_sema_flow_BM_SfBind __bm_fn_bitmunk_BM_sema_flow_BM_sf_seed_bi
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_err(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, BmStr _p_code, BmStr _p_msg) {
-    __bm_cov_hit(632ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(657ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_sema_types_BM_SemaIssue __bm_st_2 = {0};
     __bm_st_2.code = _p_code;
@@ -54280,7 +55447,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_err(bitm
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_pop_binds(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, int64_t _p_saved) {
-    __bm_cov_hit(633ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(658ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_sema_flow_BM_SfBind));
     bitmunk_BM_sema_flow_BM_SfBind __bm_el_3 = __bm_fn_bitmunk_BM_sema_flow_BM_sf_seed_bind(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -54297,7 +55464,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_pop_bind
 }
 
 static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_is_upper(BmStr _p_s) {
-    __bm_cov_hit(634ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(659ULL, 1ULL, __bm_cov_counters);
     if (((((int64_t)bm_str_len(_p_s))) == (((int64_t)0LL)))) {
     return false;
     }
@@ -54305,7 +55472,7 @@ static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_is_upper(BmStr _p_s) {
 }
 
 static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_is_unit(BmList* _p_aliases, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(635ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(660ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(_p_aliases, _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyUnit)) {
@@ -54322,7 +55489,7 @@ static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_is_unit(BmList* _p_aliases, bitmu
 }
 
 static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_is_buf_ty(BmList* _p_aliases, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(636ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(661ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(_p_aliases, _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyStrBuf)) {
@@ -54342,7 +55509,7 @@ static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_is_buf_ty(BmList* _p_aliases, bit
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_flow_BM_sf_rust_type_repl(BmStr _p_name) {
-    __bm_cov_hit(637ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(662ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_scr_1 = _p_name;
     BmStr __bm_mres_2 = ((BmStr){0});
     if (bm_str_eq(__bm_scr_1, bm_str_lit("i64"))) {
@@ -54424,7 +55591,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_flow_BM_sf_rust_type_repl(BmStr _p_name) {
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_ty(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(638ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(663ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = _p_ty;
     bitmunk_BM_sema_flow_BM_SfCtx __bm_mres_14 = ((bitmunk_BM_sema_flow_BM_SfCtx){0});
@@ -54531,7 +55698,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_ty
 }
 
 static int64_t __bm_fn_bitmunk_BM_sema_flow_BM_sf_find_bind_idx(BmList* _p_binds, BmStr _p_name) {
-    __bm_cov_hit(639ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(664ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_binds))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
     if (!(((__bm_v_i_1) >= (((int64_t)1LL))))) break;
@@ -54545,7 +55712,7 @@ static int64_t __bm_fn_bitmunk_BM_sema_flow_BM_sf_find_bind_idx(BmList* _p_binds
 }
 
 static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_enum_has_var(BmList* _p_mods, BmStr _p_ename, BmStr _p_vname) {
-    __bm_cov_hit(640ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(665ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_mi_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_mi_1) < (((int64_t)bm_list_len(_p_mods)))))) break;
@@ -54575,7 +55742,7 @@ static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_enum_has_var(BmList* _p_mods, BmS
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_flow_BM_sf_enum_var_field_ty(BmList* _p_mods, BmStr _p_ename, BmStr _p_vname, int64_t _p_idx) {
-    __bm_cov_hit(641ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(666ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_ename, bm_str_lit(""))) {
     return __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit();
     }
@@ -54610,7 +55777,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_flow_BM_sf_enum_var_fiel
 }
 
 static int64_t __bm_fn_bitmunk_BM_sema_flow_BM_sf_count_enums_for_var(BmList* _p_mods, BmStr _p_vname) {
-    __bm_cov_hit(642ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(667ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_cnt_1 = ((int64_t)0LL);
     int64_t __bm_v_mi_2 = ((int64_t)1LL);
     while (1) {
@@ -54640,7 +55807,7 @@ static int64_t __bm_fn_bitmunk_BM_sema_flow_BM_sf_count_enums_for_var(BmList* _p
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_flow_BM_sf_resolve_enum_name(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx, BmStr _p_vname, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(643ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(668ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_ctx.aliases), _p_exp_ty);
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -54688,7 +55855,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_flow_BM_sf_resolve_enum_name(bitmunk_BM_sem
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_flow_BM_sf_struct_field_ty(BmList* _p_mods, BmStr _p_sname, BmStr _p_fname) {
-    __bm_cov_hit(644ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(669ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_mi_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_mi_1) < (((int64_t)bm_list_len(_p_mods)))))) break;
@@ -54719,7 +55886,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_flow_BM_sf_struct_field_
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_flow_BM_sf_fn_ret_ty(BmList* _p_mods, BmStr _p_fname) {
-    __bm_cov_hit(645ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(670ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_mi_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_mi_1) < (((int64_t)bm_list_len(_p_mods)))))) break;
@@ -54742,7 +55909,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_flow_BM_sf_fn_ret_ty(BmL
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_flow_BM_sf_fn_param_ty(BmList* _p_mods, BmStr _p_fname, int64_t _p_idx) {
-    __bm_cov_hit(646ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(671ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_mi_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_mi_1) < (((int64_t)bm_list_len(_p_mods)))))) break;
@@ -54765,7 +55932,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_flow_BM_sf_fn_param_ty(B
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_flow_BM_sf_infer_ty(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(647ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(672ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bitmunk_BM_ast_BM_BmType __bm_mres_30 = ((bitmunk_BM_ast_BM_BmType){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -54946,7 +56113,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_flow_BM_sf_infer_ty(bitm
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_flow_BM_sf_lvalue_root(bitmunk_BM_ast_BM_BmExpr _p_lhs) {
-    __bm_cov_hit(648ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(673ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_lhs;
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -54968,7 +56135,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_flow_BM_sf_lvalue_root(bitmunk_BM_ast_BM_Bm
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_dot_variant(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx, BmStr _p_vname, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(649ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(674ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_ctx.aliases), _p_exp_ty);
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -55004,7 +56171,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_do
 }
 
 static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_expr_returns(bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(650ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(675ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_5 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIf)) {
@@ -55044,7 +56211,7 @@ static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_expr_returns(bitmunk_BM_ast_BM_Bm
 }
 
 static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_stmts_return(BmList* _p_ss) {
-    __bm_cov_hit(651ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(676ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_ss)))))) break;
@@ -55071,7 +56238,7 @@ static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_stmts_return(BmList* _p_ss) {
 }
 
 static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_expr_yields_or_exits(bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(652ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(677ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_5 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIf)) {
@@ -55111,7 +56278,7 @@ static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_expr_yields_or_exits(bitmunk_BM_a
 }
 
 static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_stmts_yield_or_exit(BmList* _p_ss) {
-    __bm_cov_hit(653ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(678ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_ss)))))) break;
@@ -55147,12 +56314,12 @@ static bool __bm_fn_bitmunk_BM_sema_flow_BM_sf_stmts_yield_or_exit(BmList* _p_ss
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_val_expr(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx, bitmunk_BM_ast_BM_BmExpr _p_e, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(654ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(679ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_sema_flow_BM_sf_walk_expr(_p_ctx, _p_e, true, _p_exp_ty);
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_walk_exprs(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, BmList* _p_es, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(655ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(680ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -55165,7 +56332,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_walk_exp
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_call(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, BmStr _p_name, BmList* _p_args, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(656ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(681ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     if (bm_str_starts_with(_p_name, bm_str_lit("."))) {
     __bm_v_ctx_1 = __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_dot_variant(__bm_v_ctx_1, bm_str_slice(_p_name, (uint64_t)(((int64_t)1LL)), (uint64_t)(((int64_t)bm_str_len(_p_name)))), _p_exp_ty);
@@ -55264,7 +56431,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_ca
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_walk_val_block(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, BmList* _p_ss, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(657ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(682ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     bool __bm_v_prev_in_2 = (__bm_v_ctx_1.in_val_blk);
     bitmunk_BM_ast_BM_BmType __bm_v_prev_exp_3 = (__bm_v_ctx_1.blk_exp);
@@ -55335,7 +56502,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_walk_val
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_walk_expr(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_e, bool _p_want_val, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(658ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(683ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     bitmunk_BM_sema_flow_BM_SfCtx __bm_mres_30 = ((bitmunk_BM_sema_flow_BM_SfCtx){0});
@@ -55593,7 +56760,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_walk_exp
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_ro_stmts(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, int64_t _p_ol, BmList* _p_sh_in, BmList* _p_ss) {
-    __bm_cov_hit(659ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(684ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_v_sh_2 = bm_list_retain(_p_sh_in);
     int64_t __bm_v_i_3 = ((int64_t)1LL);
@@ -55653,7 +56820,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_ro
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_ro_captures(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, int64_t _p_ol, BmList* _p_sh, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(660ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(685ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     bitmunk_BM_sema_flow_BM_SfCtx __bm_mres_49 = ((bitmunk_BM_sema_flow_BM_SfCtx){0});
@@ -55905,7 +57072,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_ro
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_method(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_recv, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(661ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(686ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_recv;
     BmStr __bm_mres_3 = ((BmStr){0});
@@ -56019,7 +57186,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_me
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_closure(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, BmList* _p_ps, bool _p_hr, bitmunk_BM_ast_BM_BmType _p_rt, bitmunk_BM_ast_BM_BmExpr _p_body) {
-    __bm_cov_hit(662ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(687ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_saved_2 = ((int64_t)bm_list_len((__bm_v_ctx_1.binds)));
     bitmunk_BM_ast_BM_BmType __bm_v_pr_3 = (__bm_v_ctx_1.fn_ret);
@@ -56067,7 +57234,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_cl
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_match(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_sc, BmList* _p_arms, bool _p_want_val, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(663ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(688ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = __bm_fn_bitmunk_BM_sema_flow_BM_sf_val_expr(_p_ctx_in, _p_sc, __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit());
     bitmunk_BM_ast_BM_BmType __bm_v_scr_ty_2 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((__bm_v_ctx_1.aliases), __bm_fn_bitmunk_BM_sema_flow_BM_sf_infer_ty(__bm_v_ctx_1, _p_sc));
     int64_t __bm_v_i_3 = ((int64_t)1LL);
@@ -56171,7 +57338,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_ma
 }
 
 static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_walk_stmts(bitmunk_BM_sema_flow_BM_SfCtx _p_ctx_in, BmList* _p_ss) {
-    __bm_cov_hit(664ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(689ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_flow_BM_SfCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_saved_2 = ((int64_t)bm_list_len((__bm_v_ctx_1.binds)));
     bool __bm_v_exited_3 = false;
@@ -56303,7 +57470,7 @@ static bitmunk_BM_sema_flow_BM_SfCtx __bm_fn_bitmunk_BM_sema_flow_BM_sf_walk_stm
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_module_flow(bitmunk_BM_ast_BM_BmModule _p_m, BmList* _p_all_mods) {
-    __bm_cov_hit(665ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(690ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmAliasDecl));
     bitmunk_BM_ast_BM_BmAliasDecl __bm_el_2 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_alias(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_aliases_3 = __bm_lst_1;
@@ -56469,7 +57636,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_flow_BM_sf_check_module_flow(bitmunk_BM_a
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_mono_BM_mono_inc_count(BmList* _p_xs, int64_t _p_idx) {
-    __bm_cov_hit(666ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(691ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(int64_t));
     int64_t __bm_el_2 = ((int64_t)0LL); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -56491,7 +57658,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_mono_BM_mono_inc_count(BmList* _p_xs, int
 }
 
 static bitmunk_BM_sema_mono_BM_MonoState __bm_fn_bitmunk_BM_sema_mono_BM_mono_init_state(BmList* _p_mods) {
-    __bm_cov_hit(667ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(692ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmStructDecl));
     bitmunk_BM_ast_BM_BmStructDecl __bm_el_2 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_struct(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_gs_3 = __bm_lst_1;
@@ -56591,7 +57758,7 @@ static bitmunk_BM_sema_mono_BM_MonoState __bm_fn_bitmunk_BM_sema_mono_BM_mono_in
 }
 
 static bitmunk_BM_sema_mono_BM_MonoTysRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_resolve_tys(bitmunk_BM_sema_mono_BM_MonoState _p_st_in, BmList* _p_ts) {
-    __bm_cov_hit(668ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(693ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_mono_BM_MonoState __bm_v_st_1 = _p_st_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_3 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -56612,7 +57779,7 @@ static bitmunk_BM_sema_mono_BM_MonoTysRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_r
 }
 
 static bitmunk_BM_sema_mono_BM_MonoTyRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_ensure_type_app(bitmunk_BM_sema_mono_BM_MonoState _p_st_in, BmStr _p_nm, BmList* _p_raw_args) {
-    __bm_cov_hit(669ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(694ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_mono_BM_MonoTysRes __bm_v_ar_1 = __bm_fn_bitmunk_BM_sema_mono_BM_mono_resolve_tys(_p_st_in, _p_raw_args);
     bitmunk_BM_sema_mono_BM_MonoState __bm_v_st_2 = (__bm_v_ar_1.st);
     BmList* __bm_v_rargs_3 = bm_list_retain((__bm_v_ar_1.tys));
@@ -56665,7 +57832,7 @@ static bitmunk_BM_sema_mono_BM_MonoTyRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_en
 }
 
 static bitmunk_BM_sema_mono_BM_MonoTyRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_resolve_ty(bitmunk_BM_sema_mono_BM_MonoState _p_st_in, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(670ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(695ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     bitmunk_BM_sema_mono_BM_MonoTyRes __bm_mres_33 = ((bitmunk_BM_sema_mono_BM_MonoTyRes){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyApp)) {
@@ -56797,7 +57964,7 @@ static bitmunk_BM_sema_mono_BM_MonoTyRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_re
 }
 
 static bitmunk_BM_sema_mono_BM_MonoExprsRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_rewrite_exprs(bitmunk_BM_sema_mono_BM_MonoState _p_st_in, BmList* _p_xs) {
-    __bm_cov_hit(671ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(696ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_mono_BM_MonoState __bm_v_st_1 = _p_st_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmExpr));
     bitmunk_BM_ast_BM_BmExpr __bm_el_3 = __bm_mk_bitmunk_BM_ast_BM_BmExpr_ENone(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -56818,7 +57985,7 @@ static bitmunk_BM_sema_mono_BM_MonoExprsRes __bm_fn_bitmunk_BM_sema_mono_BM_mono
 }
 
 static bitmunk_BM_sema_mono_BM_MonoExprRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_ensure_fn_call(bitmunk_BM_sema_mono_BM_MonoState _p_st_in, BmStr _p_fn_name, BmList* _p_targs, BmList* _p_args) {
-    __bm_cov_hit(672ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(697ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_mono_BM_MonoTysRes __bm_v_tr_1 = __bm_fn_bitmunk_BM_sema_mono_BM_mono_resolve_tys(_p_st_in, _p_targs);
     bitmunk_BM_sema_mono_BM_MonoExprsRes __bm_v_ar_2 = __bm_fn_bitmunk_BM_sema_mono_BM_mono_rewrite_exprs((__bm_v_tr_1.st), _p_args);
     bitmunk_BM_sema_mono_BM_MonoState __bm_v_st_3 = (__bm_v_ar_2.st);
@@ -56859,7 +58026,7 @@ static bitmunk_BM_sema_mono_BM_MonoExprRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_
 }
 
 static bitmunk_BM_sema_mono_BM_MonoExprRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_rewrite_expr(bitmunk_BM_sema_mono_BM_MonoState _p_st_in, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(673ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(698ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bitmunk_BM_sema_mono_BM_MonoExprRes __bm_mres_146 = ((bitmunk_BM_sema_mono_BM_MonoExprRes){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EUnary)) {
@@ -57317,7 +58484,7 @@ static bitmunk_BM_sema_mono_BM_MonoExprRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_
 }
 
 static bitmunk_BM_sema_mono_BM_MonoStmtsRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_rewrite_stmts(bitmunk_BM_sema_mono_BM_MonoState _p_st_in, BmList* _p_ss) {
-    __bm_cov_hit(674ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(699ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_mono_BM_MonoState __bm_v_st_1 = _p_st_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmStmt));
     bitmunk_BM_ast_BM_BmStmt __bm_el_3 = __bm_mk_bitmunk_BM_ast_BM_BmStmt_SBreak(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -57448,7 +58615,7 @@ static bitmunk_BM_sema_mono_BM_MonoStmtsRes __bm_fn_bitmunk_BM_sema_mono_BM_mono
 }
 
 static bitmunk_BM_sema_mono_BM_MonoModRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_rewrite_mod(bitmunk_BM_sema_mono_BM_MonoState _p_st_in, bitmunk_BM_ast_BM_BmModule _p_m) {
-    __bm_cov_hit(675ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(700ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_mono_BM_MonoState __bm_v_st_1 = _p_st_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmAliasDecl));
     bitmunk_BM_ast_BM_BmAliasDecl __bm_el_3 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_alias(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -57703,7 +58870,7 @@ static bitmunk_BM_sema_mono_BM_MonoModRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_r
 }
 
 static bitmunk_BM_ast_BM_BmModule __bm_fn_bitmunk_BM_sema_mono_BM_mono_finalize_mod(bitmunk_BM_ast_BM_BmModule _p_m, int64_t _p_mi, bitmunk_BM_sema_mono_BM_MonoState _p_st, bool _p_strip) {
-    __bm_cov_hit(676ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(701ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_npubs_1 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_copy_str_list((_p_m.pub_decls));
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmStructDecl));
     bitmunk_BM_ast_BM_BmStructDecl __bm_el_3 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_struct(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -57852,7 +59019,7 @@ static bitmunk_BM_ast_BM_BmModule __bm_fn_bitmunk_BM_sema_mono_BM_mono_finalize_
 }
 
 static bitmunk_BM_sema_mono_BM_MonoModsRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_specialize_mods(BmList* _p_all_mods, BmList* _p_root_files) {
-    __bm_cov_hit(677ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(702ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_ufiles_3 = __bm_lst_1;
@@ -57976,7 +59143,7 @@ static bitmunk_BM_sema_mono_BM_MonoModsRes __bm_fn_bitmunk_BM_sema_mono_BM_mono_
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_mono_BM_mono_remap_subset(BmList* _p_orig, BmList* _p_specialized_all) {
-    __bm_cov_hit(678ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(703ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmModule));
     bitmunk_BM_ast_BM_BmModule __bm_el_2 = __bm_fn_bitmunk_BM_ast_BM_ast_empty_module(bm_str_lit(""), bm_str_lit("")); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -58004,7 +59171,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_mono_BM_mono_remap_subset(BmList* _p_orig
 }
 
 static bool __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_has_generics(BmList* _p_mods) {
-    __bm_cov_hit(679ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(704ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_mi_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_mi_1) < (((int64_t)bm_list_len(_p_mods)))))) break;
@@ -58043,7 +59210,7 @@ static bool __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_has_generics(BmList* _p_mod
 }
 
 static int64_t __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_find_tp(BmList* _p_tps, BmStr _p_name) {
-    __bm_cov_hit(680ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(705ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_tps)))))) break;
@@ -58057,7 +59224,7 @@ static int64_t __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_find_tp(BmList* _p_tps, 
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_types(BmList* _p_ts, BmList* _p_tps, BmList* _p_tvs) {
-    __bm_cov_hit(681ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(706ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -58072,7 +59239,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_types(BmList* _p_t
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_ty(bitmunk_BM_ast_BM_BmType _p_ty, BmList* _p_tps, BmList* _p_tvs) {
-    __bm_cov_hit(682ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(707ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     bitmunk_BM_ast_BM_BmType __bm_mres_5 = ((bitmunk_BM_ast_BM_BmType){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -58139,7 +59306,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_t
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_peel_one_wrap(bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(683ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(708ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     bitmunk_BM_ast_BM_BmType __bm_mres_2 = ((bitmunk_BM_ast_BM_BmType){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyResult)) {
@@ -58157,7 +59324,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_peel_on
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_struct_name(BmStr _p_sname, BmList* _p_gstructs, BmList* _p_tps, BmList* _p_tvs, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(684ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(709ULL, 1ULL, __bm_cov_counters);
     if (bm_str_contains(_p_sname, bm_str_lit("<"))) {
     bitmunk_BM_ast_BM_BmType __bm_v_parsed_1 = (__bm_fn_bitmunk_BM_parser_core_BM_p_parse_type(__bm_fn_bitmunk_BM_parser_core_BM_p_new((__bm_fn_bitmunk_BM_lexer_BM_lex_source(_p_sname).tokens))).ty);
     return __bm_fn_bitmunk_BM_parser_core_BM_p_format_type(__bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_ty(__bm_v_parsed_1, _p_tps, _p_tvs));
@@ -58221,7 +59388,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_struct_name(BmStr _p
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_exprs(BmList* _p_xs, BmList* _p_gstructs, BmList* _p_tps, BmList* _p_tvs) {
-    __bm_cov_hit(685ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(710ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmExpr));
     bitmunk_BM_ast_BM_BmExpr __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmExpr_ENone(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -58236,7 +59403,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_exprs(BmList* _p_x
 }
 
 static bitmunk_BM_ast_BM_BmExpr __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_expr(bitmunk_BM_ast_BM_BmExpr _p_e, BmList* _p_gstructs, BmList* _p_tps, BmList* _p_tvs, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(686ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(711ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bitmunk_BM_ast_BM_BmExpr __bm_mres_67 = ((bitmunk_BM_ast_BM_BmExpr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EUnary)) {
@@ -58522,7 +59689,7 @@ static bitmunk_BM_ast_BM_BmExpr __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_e
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_stmts(BmList* _p_ss, BmList* _p_gstructs, BmList* _p_tps, BmList* _p_tvs, bitmunk_BM_ast_BM_BmType _p_ret_ty) {
-    __bm_cov_hit(687ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(712ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmStmt));
     bitmunk_BM_ast_BM_BmStmt __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmStmt_SBreak(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -58617,7 +59784,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_subst_stmts(BmList* _p_s
 }
 
 static bitmunk_BM_ast_BM_BmStructDecl __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_clone_struct(bitmunk_BM_ast_BM_BmStructDecl _p_sd, BmStr _p_mname, BmList* _p_gstructs, BmList* _p_tvs) {
-    __bm_cov_hit(688ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(713ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmField));
     bitmunk_BM_ast_BM_BmField __bm_el_2 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_field(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_flds_3 = __bm_lst_1;
@@ -58655,7 +59822,7 @@ static bitmunk_BM_ast_BM_BmStructDecl __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_c
 }
 
 static bitmunk_BM_ast_BM_BmEnumDecl __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_clone_enum(bitmunk_BM_ast_BM_BmEnumDecl _p_en, BmStr _p_mname, BmList* _p_tvs) {
-    __bm_cov_hit(689ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(714ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmVariant));
     bitmunk_BM_ast_BM_BmVariant __bm_el_2 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_variant(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_vs_3 = __bm_lst_1;
@@ -58683,7 +59850,7 @@ static bitmunk_BM_ast_BM_BmEnumDecl __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_clo
 }
 
 static bitmunk_BM_ast_BM_BmFnDecl __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_clone_fn(bitmunk_BM_ast_BM_BmFnDecl _p_fd, BmStr _p_mname, BmList* _p_gstructs, BmList* _p_tvs, bool _p_is_first) {
-    __bm_cov_hit(690ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(715ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_tps_1 = bm_list_retain((_p_fd.type_params));
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmParam));
     bitmunk_BM_ast_BM_BmParam __bm_el_3 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_param(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -58764,7 +59931,7 @@ static bitmunk_BM_ast_BM_BmFnDecl __bm_fn_bitmunk_BM_sema_mono_sub_BM_mono_clone
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_resolve_BM_sr_pkg_id(BmStr _p_name) {
-    __bm_cov_hit(691ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(716ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_name, bm_str_lit(""))) {
     return bm_str_lit("root");
     }
@@ -58784,7 +59951,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_resolve_BM_sr_pkg_id(BmStr _p_name) {
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_fn_bitmunk_BM_sema_resolve_BM_sr_index_mod(BmStr _p_pkg_id, bitmunk_BM_ast_BM_BmModule _p_m, bool _p_is_root, bool _p_is_direct) {
-    __bm_cov_hit(692ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(717ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_v_ent_1 = __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_seed_mod();
     __bm_v_ent_1.pkg_id = _p_pkg_id;
     __bm_v_ent_1.mod_stem = __bm_fn_bitmunk_BM_ast_BM_ast_mod_stem((_p_m.name), (_p_m.file));
@@ -58836,7 +60003,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_fn_bitmunk_BM_sema_resolve_
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_header(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmModule _p_m) {
-    __bm_cov_hit(693ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(718ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_v_segs_2 = __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_split_dots((_p_m.name));
     int64_t __bm_v_i_3 = ((int64_t)1LL);
@@ -58886,7 +60053,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_BM_sr
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_decl_casing(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmModule _p_m) {
-    __bm_cov_hit(694ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(719ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -58982,7 +60149,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_BM_sr
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_manifest_names(bitmunk_BM_manifest_BM_AcornManifest _p_man, BmStr _p_proj_dir, BmList* _p_issues_in) {
-    __bm_cov_hit(695ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(720ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_issues_1 = bm_list_retain(_p_issues_in);
     BmStr __bm_v_mfile_2 = bm_str_concat(_p_proj_dir, bm_str_lit("/acorn.bm"));
     if (((__bm_str_neq((_p_man.name), bm_str_lit(""))) && (((__bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_reserved_ns((_p_man.name))) || (__bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_prelude_type((_p_man.name))))))) {
@@ -58998,31 +60165,61 @@ static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_manifest_names(bitmun
     __bm_st_3.line = ((int64_t)1LL);
     bitmunk_BM_sema_types_BM_SemaIssue __bm_lp_5 = __bm_st_3; bm_list_push(&(__bm_v_issues_1), &__bm_lp_5);
     }
-    int64_t __bm_v_i_6 = ((int64_t)1LL);
+    BmList* __bm_lst_6 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_7 = bm_str_lit(""); bm_list_push(&__bm_lst_6, &__bm_el_7);
+    BmList* __bm_v_seen_keys_8 = __bm_lst_6;
+    int64_t __bm_v_i_9 = ((int64_t)1LL);
     while (1) {
-    if (!(((__bm_v_i_6) < (((int64_t)bm_list_len((_p_man.deps))))))) break;
-    bitmunk_BM_manifest_BM_AcornDep __bm_idx_7 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_man.deps), (uint64_t)(__bm_v_i_6), &__bm_idx_7);
-    BmStr __bm_v_dn_8 = (__bm_idx_7.name);
-    if (((__bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_reserved_ns(__bm_v_dn_8)) || (__bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_prelude_type(__bm_v_dn_8)))) {
-    bitmunk_BM_sema_types_BM_SemaIssue __bm_st_9 = {0};
-    __bm_st_9.code = bm_str_lit("E_RESERVED_NAMESPACE");
-    uint8_t __bm_scat_10_sbuf[256]; BmStrBuf __bm_scat_10_sbv = { __bm_scat_10_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_10_sb = &__bm_scat_10_sbv;
-    bm_strbuf_push_str(__bm_scat_10_sb, bm_str_lit("dependency name `"));
-    bm_strbuf_push_str(__bm_scat_10_sb, __bm_v_dn_8);
-    bm_strbuf_push_str(__bm_scat_10_sb, bm_str_lit("` collides with a reserved namespace or prelude type"));
-    BmStr __bm_scat_10 = bm_strbuf_finish(__bm_scat_10_sb); bm_strbuf_drop_stack(__bm_scat_10_sb);
-    __bm_st_9.msg = __bm_scat_10;
-    __bm_st_9.file = __bm_v_mfile_2;
-    __bm_st_9.line = ((int64_t)1LL);
-    bitmunk_BM_sema_types_BM_SemaIssue __bm_lp_11 = __bm_st_9; bm_list_push(&(__bm_v_issues_1), &__bm_lp_11);
+    if (!(((__bm_v_i_9) < (((int64_t)bm_list_len((_p_man.deps))))))) break;
+    bitmunk_BM_manifest_BM_AcornDep __bm_idx_10 = ((bitmunk_BM_manifest_BM_AcornDep){0}); bm_list_get((_p_man.deps), (uint64_t)(__bm_v_i_9), &__bm_idx_10);
+    BmStr __bm_v_dk_11 = __bm_fn_bitmunk_BM_manifest_BM_manifest_dep_key(__bm_idx_10);
+    if (((__bm_str_neq(__bm_v_dk_11, bm_str_lit(""))) && ((!(__bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_snake_strict(__bm_v_dk_11)))))) {
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_st_12 = {0};
+    __bm_st_12.code = bm_str_lit("E_INVALID_MODULE_NAME");
+    uint8_t __bm_scat_13_sbuf[256]; BmStrBuf __bm_scat_13_sbv = { __bm_scat_13_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_13_sb = &__bm_scat_13_sbv;
+    bm_strbuf_push_str(__bm_scat_13_sb, bm_str_lit("dependency key `"));
+    bm_strbuf_push_str(__bm_scat_13_sb, __bm_v_dk_11);
+    bm_strbuf_push_str(__bm_scat_13_sb, bm_str_lit("` must be lower_snake_case"));
+    BmStr __bm_scat_13 = bm_strbuf_finish(__bm_scat_13_sb); bm_strbuf_drop_stack(__bm_scat_13_sb);
+    __bm_st_12.msg = __bm_scat_13;
+    __bm_st_12.file = __bm_v_mfile_2;
+    __bm_st_12.line = ((int64_t)1LL);
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_lp_14 = __bm_st_12; bm_list_push(&(__bm_v_issues_1), &__bm_lp_14);
     }
-    __bm_v_i_6 = bm_checked_add_i64((int64_t)(__bm_v_i_6), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    if (((__bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_reserved_ns(__bm_v_dk_11)) || (__bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_prelude_type(__bm_v_dk_11)))) {
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_st_15 = {0};
+    __bm_st_15.code = bm_str_lit("E_RESERVED_NAMESPACE");
+    uint8_t __bm_scat_16_sbuf[256]; BmStrBuf __bm_scat_16_sbv = { __bm_scat_16_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_16_sb = &__bm_scat_16_sbv;
+    bm_strbuf_push_str(__bm_scat_16_sb, bm_str_lit("dependency name `"));
+    bm_strbuf_push_str(__bm_scat_16_sb, __bm_v_dk_11);
+    bm_strbuf_push_str(__bm_scat_16_sb, bm_str_lit("` collides with a reserved namespace or prelude type"));
+    BmStr __bm_scat_16 = bm_strbuf_finish(__bm_scat_16_sb); bm_strbuf_drop_stack(__bm_scat_16_sb);
+    __bm_st_15.msg = __bm_scat_16;
+    __bm_st_15.file = __bm_v_mfile_2;
+    __bm_st_15.line = ((int64_t)1LL);
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_lp_17 = __bm_st_15; bm_list_push(&(__bm_v_issues_1), &__bm_lp_17);
+    }
+    if (((__bm_str_neq(__bm_v_dk_11, bm_str_lit(""))) && (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_seen_keys_8, __bm_v_dk_11)))) {
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_st_18 = {0};
+    __bm_st_18.code = bm_str_lit("E_RESERVED_NAMESPACE");
+    uint8_t __bm_scat_19_sbuf[256]; BmStrBuf __bm_scat_19_sbv = { __bm_scat_19_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_19_sb = &__bm_scat_19_sbv;
+    bm_strbuf_push_str(__bm_scat_19_sb, bm_str_lit("duplicate dependency key `"));
+    bm_strbuf_push_str(__bm_scat_19_sb, __bm_v_dk_11);
+    bm_strbuf_push_str(__bm_scat_19_sb, bm_str_lit("`; disambiguate with `as: \"<alias>\"` in acorn.bm"));
+    BmStr __bm_scat_19 = bm_strbuf_finish(__bm_scat_19_sb); bm_strbuf_drop_stack(__bm_scat_19_sb);
+    __bm_st_18.msg = __bm_scat_19;
+    __bm_st_18.file = __bm_v_mfile_2;
+    __bm_st_18.line = ((int64_t)1LL);
+    bitmunk_BM_sema_types_BM_SemaIssue __bm_lp_20 = __bm_st_18; bm_list_push(&(__bm_v_issues_1), &__bm_lp_20);
+    }
+    BmStr __bm_lp_21 = __bm_v_dk_11; bm_list_push(&(__bm_v_seen_keys_8), &__bm_lp_21);
+    __bm_v_i_9 = bm_checked_add_i64((int64_t)(__bm_v_i_9), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
     return __bm_v_issues_1;
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_qual_pub_decls(BmStr _p_pkg_id, BmStr _p_stem, bitmunk_BM_ast_BM_BmModule _p_m) {
-    __bm_cov_hit(696ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(721ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -59075,7 +60272,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_qual_pub_decls(BmStr _p_pkg
 }
 
 static bitmunk_BM_sema_resolve_BM_SrDeclsRes __bm_fn_bitmunk_BM_sema_resolve_BM_sr_rewrite_type_decls(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmModule _p_m) {
-    __bm_cov_hit(697ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(722ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmStr __bm_v_stem_2 = (__bm_v_ctx_1.cur_stem);
     BmStr __bm_v_pkg_id_3 = (__bm_v_ctx_1.pkg_id);
@@ -59222,7 +60419,7 @@ static bitmunk_BM_sema_resolve_BM_SrDeclsRes __bm_fn_bitmunk_BM_sema_resolve_BM_
 }
 
 static bitmunk_BM_sema_resolve_BM_SrFnsRes __bm_fn_bitmunk_BM_sema_resolve_BM_sr_rewrite_fns(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmModule _p_m) {
-    __bm_cov_hit(698ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(723ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmStr __bm_v_stem_2 = (__bm_v_ctx_1.cur_stem);
     BmStr __bm_v_pkg_id_3 = (__bm_v_ctx_1.pkg_id);
@@ -59334,7 +60531,7 @@ static bitmunk_BM_sema_resolve_BM_SrFnsRes __bm_fn_bitmunk_BM_sema_resolve_BM_sr
 }
 
 static bitmunk_BM_sema_resolve_BM_SrModWrapRes __bm_fn_bitmunk_BM_sema_resolve_BM_sr_rewrite_module(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmModule _p_m) {
-    __bm_cov_hit(699ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(724ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_header(_p_ctx_in, _p_m);
     __bm_v_ctx_1 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_decl_casing(__bm_v_ctx_1, _p_m);
     bitmunk_BM_sema_resolve_BM_SrDeclsRes __bm_v_dr_2 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_rewrite_type_decls(__bm_v_ctx_1, _p_m);
@@ -59399,7 +60596,7 @@ static bitmunk_BM_sema_resolve_BM_SrModWrapRes __bm_fn_bitmunk_BM_sema_resolve_B
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_resolve_BM_sr_stem_file(BmList* _p_stems, BmList* _p_files, BmStr _p_stem) {
-    __bm_cov_hit(700ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(725ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_stems)))))) break;
@@ -59414,7 +60611,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_resolve_BM_sr_stem_file(BmList* _p_stems, B
 }
 
 static bitmunk_BM_sema_resolve_BM_SrCycleSt __bm_fn_bitmunk_BM_sema_resolve_BM_sr_dfs_cycle(bitmunk_BM_sema_resolve_BM_SrCycleSt _p_st_in, BmStr _p_stem) {
-    __bm_cov_hit(701ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(726ULL, 1ULL, __bm_cov_counters);
     if (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((_p_st_in.visited), _p_stem)) {
     return _p_st_in;
     }
@@ -59469,7 +60666,7 @@ static bitmunk_BM_sema_resolve_BM_SrCycleSt __bm_fn_bitmunk_BM_sema_resolve_BM_s
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_dag_and_orphans(BmList* _p_root_mods, BmList* _p_edges, bool _p_is_lib, BmList* _p_issues_in) {
-    __bm_cov_hit(702ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(727ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_stems_3 = __bm_lst_1;
@@ -59583,7 +60780,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_dag_and_orphans(BmLis
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_norm_pkg_ids(BmList* _p_names) {
-    __bm_cov_hit(703ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(728ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -59600,8 +60797,38 @@ static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_norm_pkg_ids(BmList* _p_nam
     return __bm_v_out_3;
 }
 
-static bitmunk_BM_sema_resolve_BM_SrProjRes __bm_fn_bitmunk_BM_sema_resolve_BM_sema_resolve_project(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, BmList* _p_direct_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_man, bool _p_is_lib) {
-    __bm_cov_hit(704ULL, 1ULL, __bm_cov_counters);
+static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_parse_direct_csv(BmStr _p_csv) {
+    __bm_cov_hit(729ULL, 1ULL, __bm_cov_counters);
+    if (bm_str_eq(_p_csv, bm_str_lit(""))) {
+    BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
+    return __bm_lst_1;
+    }
+    BmList* __bm_lst_3 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_4 = bm_str_lit(""); bm_list_push(&__bm_lst_3, &__bm_el_4);
+    return __bm_fn_bitmunk_BM_sema_resolve_BM_sr_norm_pkg_ids(__bm_fn_bitmunk_BM_manifest_scan_BM_man_split_csv(_p_csv, __bm_lst_3));
+}
+
+static BmList* __bm_fn_bitmunk_BM_sema_resolve_BM_sr_other_deps(BmList* _p_all_deps, BmStr _p_pkg_id, BmList* _p_direct_deps) {
+    __bm_cov_hit(730ULL, 1ULL, __bm_cov_counters);
+    BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
+    BmList* __bm_v_out_3 = __bm_lst_1;
+    int64_t __bm_v_i_4 = ((int64_t)1LL);
+    while (1) {
+    if (!(((__bm_v_i_4) < (((int64_t)bm_list_len(_p_all_deps)))))) break;
+    BmStr __bm_idx_5 = ((BmStr){0}); bm_list_get(_p_all_deps, (uint64_t)(__bm_v_i_4), &__bm_idx_5);
+    BmStr __bm_v_d_6 = __bm_idx_5;
+    if (((((((__bm_str_neq(__bm_v_d_6, bm_str_lit(""))) && (__bm_str_neq(__bm_v_d_6, _p_pkg_id)))) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(_p_direct_deps, __bm_v_d_6)))))) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_out_3, __bm_v_d_6)))))) {
+    BmStr __bm_lp_7 = __bm_v_d_6; bm_list_push(&(__bm_v_out_3), &__bm_lp_7);
+    }
+    __bm_v_i_4 = bm_checked_add_i64((int64_t)(__bm_v_i_4), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
+    }
+    return __bm_v_out_3;
+}
+
+static bitmunk_BM_sema_resolve_BM_SrProjRes __bm_fn_bitmunk_BM_sema_resolve_BM_sema_resolve_project(BmStr _p_proj_dir, BmList* _p_root_mods, BmList* _p_dep_mods, BmList* _p_dep_names, BmList* _p_dep_direct_csvs, BmList* _p_direct_dep_names, bitmunk_BM_manifest_BM_AcornManifest _p_man, bool _p_is_lib) {
+    __bm_cov_hit(731ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     BmStr __bm_v_root_pkg_2 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_pkg_id((_p_man.name));
     BmList* __bm_v_norm_dir_3 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_norm_pkg_ids(_p_direct_dep_names);
@@ -59610,131 +60837,146 @@ static bitmunk_BM_sema_resolve_BM_SrProjRes __bm_fn_bitmunk_BM_sema_resolve_BM_s
     BmList* __bm_v_issues_6 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_manifest_names(_p_man, _p_proj_dir, __bm_lst_4);
     BmList* __bm_lst_7 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_8 = bm_str_lit(""); bm_list_push(&__bm_lst_7, &__bm_el_8);
-    BmList* __bm_v_trans_deps_9 = __bm_lst_7;
-    BmList* __bm_lst_10 = bm_list_new(sizeof(bitmunk_BM_sema_resolve_ty_BM_SrModEntry));
-    bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_el_11 = __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_seed_mod(); bm_list_push(&__bm_lst_10, &__bm_el_11);
-    BmList* __bm_v_entries_12 = __bm_lst_10;
+    BmList* __bm_v_all_dep_ids_9 = __bm_lst_7;
+    BmList* __bm_lst_10 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_11 = bm_str_lit(""); bm_list_push(&__bm_lst_10, &__bm_el_11);
+    BmList* __bm_v_trans_deps_12 = __bm_lst_10;
+    BmList* __bm_lst_13 = bm_list_new(sizeof(bitmunk_BM_sema_resolve_ty_BM_SrModEntry));
+    bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_el_14 = __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_seed_mod(); bm_list_push(&__bm_lst_13, &__bm_el_14);
+    BmList* __bm_v_entries_15 = __bm_lst_13;
     __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_root_mods)))))) break;
-    bitmunk_BM_ast_BM_BmModule __bm_idx_13 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_root_mods, (uint64_t)(__bm_v_i_1), &__bm_idx_13);
-    bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_lp_14 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_index_mod(__bm_v_root_pkg_2, __bm_idx_13, true, false); bm_list_push(&(__bm_v_entries_12), &__bm_lp_14);
+    bitmunk_BM_ast_BM_BmModule __bm_idx_16 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_root_mods, (uint64_t)(__bm_v_i_1), &__bm_idx_16);
+    bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_lp_17 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_index_mod(__bm_v_root_pkg_2, __bm_idx_16, true, false); bm_list_push(&(__bm_v_entries_15), &__bm_lp_17);
     __bm_v_i_1 = bm_checked_add_i64((int64_t)(__bm_v_i_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
     __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_dep_mods)))))) break;
-    BmStr __bm_ifres_16 = ((BmStr){0});
+    BmStr __bm_ifres_19 = ((BmStr){0});
     if (((__bm_v_i_1) < (((int64_t)bm_list_len(_p_dep_names))))) {
-    BmStr __bm_idx_15 = ((BmStr){0}); bm_list_get(_p_dep_names, (uint64_t)(__bm_v_i_1), &__bm_idx_15);
-    __bm_ifres_16 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_pkg_id(__bm_idx_15);
+    BmStr __bm_idx_18 = ((BmStr){0}); bm_list_get(_p_dep_names, (uint64_t)(__bm_v_i_1), &__bm_idx_18);
+    __bm_ifres_19 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_pkg_id(__bm_idx_18);
     } else {
-    __bm_ifres_16 = bm_str_lit("dep");
+    __bm_ifres_19 = bm_str_lit("dep");
     }
-    BmStr __bm_v_dn_17 = __bm_ifres_16;
-    bool __bm_v_is_dir_18 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_norm_dir_3, __bm_v_dn_17);
-    if ((((!(__bm_v_is_dir_18))) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_trans_deps_9, __bm_v_dn_17)))))) {
-    BmStr __bm_lp_19 = __bm_v_dn_17; bm_list_push(&(__bm_v_trans_deps_9), &__bm_lp_19);
+    BmStr __bm_v_dn_20 = __bm_ifres_19;
+    if ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_all_dep_ids_9, __bm_v_dn_20)))) {
+    BmStr __bm_lp_21 = __bm_v_dn_20; bm_list_push(&(__bm_v_all_dep_ids_9), &__bm_lp_21);
     }
-    bitmunk_BM_ast_BM_BmModule __bm_idx_20 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_i_1), &__bm_idx_20);
-    bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_lp_21 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_index_mod(__bm_v_dn_17, __bm_idx_20, false, __bm_v_is_dir_18); bm_list_push(&(__bm_v_entries_12), &__bm_lp_21);
+    bool __bm_v_is_dir_22 = __bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_norm_dir_3, __bm_v_dn_20);
+    if ((((!(__bm_v_is_dir_22))) && ((!(__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has(__bm_v_trans_deps_12, __bm_v_dn_20)))))) {
+    BmStr __bm_lp_23 = __bm_v_dn_20; bm_list_push(&(__bm_v_trans_deps_12), &__bm_lp_23);
+    }
+    bitmunk_BM_ast_BM_BmModule __bm_idx_24 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_i_1), &__bm_idx_24);
+    bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_lp_25 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_index_mod(__bm_v_dn_20, __bm_idx_24, false, __bm_v_is_dir_22); bm_list_push(&(__bm_v_entries_15), &__bm_lp_25);
     __bm_v_i_1 = bm_checked_add_i64((int64_t)(__bm_v_i_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    BmList* __bm_lst_22 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmModule));
-    bitmunk_BM_ast_BM_BmModule __bm_el_23 = __bm_fn_bitmunk_BM_ast_BM_ast_empty_module(bm_str_lit(""), bm_str_lit("")); bm_list_push(&__bm_lst_22, &__bm_el_23);
-    BmList* __bm_v_n_root_24 = __bm_lst_22;
-    BmList* __bm_lst_25 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmModule));
-    bitmunk_BM_ast_BM_BmModule __bm_el_26 = __bm_fn_bitmunk_BM_ast_BM_ast_empty_module(bm_str_lit(""), bm_str_lit("")); bm_list_push(&__bm_lst_25, &__bm_el_26);
-    BmList* __bm_v_n_dep_27 = __bm_lst_25;
-    BmList* __bm_lst_28 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmModule));
-    bitmunk_BM_ast_BM_BmModule __bm_el_29 = __bm_fn_bitmunk_BM_ast_BM_ast_empty_module(bm_str_lit(""), bm_str_lit("")); bm_list_push(&__bm_lst_28, &__bm_el_29);
-    BmList* __bm_v_n_all_30 = __bm_lst_28;
-    BmList* __bm_lst_31 = bm_list_new(sizeof(BmStr));
-    BmStr __bm_el_32 = bm_str_lit(""); bm_list_push(&__bm_lst_31, &__bm_el_32);
-    BmList* __bm_v_edges_33 = __bm_lst_31;
+    BmList* __bm_lst_26 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmModule));
+    bitmunk_BM_ast_BM_BmModule __bm_el_27 = __bm_fn_bitmunk_BM_ast_BM_ast_empty_module(bm_str_lit(""), bm_str_lit("")); bm_list_push(&__bm_lst_26, &__bm_el_27);
+    BmList* __bm_v_n_root_28 = __bm_lst_26;
+    BmList* __bm_lst_29 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmModule));
+    bitmunk_BM_ast_BM_BmModule __bm_el_30 = __bm_fn_bitmunk_BM_ast_BM_ast_empty_module(bm_str_lit(""), bm_str_lit("")); bm_list_push(&__bm_lst_29, &__bm_el_30);
+    BmList* __bm_v_n_dep_31 = __bm_lst_29;
+    BmList* __bm_lst_32 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmModule));
+    bitmunk_BM_ast_BM_BmModule __bm_el_33 = __bm_fn_bitmunk_BM_ast_BM_ast_empty_module(bm_str_lit(""), bm_str_lit("")); bm_list_push(&__bm_lst_32, &__bm_el_33);
+    BmList* __bm_v_n_all_34 = __bm_lst_32;
+    BmList* __bm_lst_35 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_36 = bm_str_lit(""); bm_list_push(&__bm_lst_35, &__bm_el_36);
+    BmList* __bm_v_edges_37 = __bm_lst_35;
     __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_root_mods)))))) break;
-    bitmunk_BM_ast_BM_BmModule __bm_idx_34 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_root_mods, (uint64_t)(__bm_v_i_1), &__bm_idx_34);
-    bitmunk_BM_ast_BM_BmModule __bm_v_m_35 = __bm_idx_34;
-    bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_st_36 = {0};
-    __bm_st_36.pkg_id = __bm_v_root_pkg_2;
-    __bm_st_36.cur_stem = __bm_fn_bitmunk_BM_ast_BM_ast_mod_stem((__bm_v_m_35.name), (__bm_v_m_35.file));
-    __bm_st_36.cur_file = (__bm_v_m_35.file);
-    __bm_st_36.cur_line = ((int64_t)1LL);
-    __bm_st_36.is_root = true;
-    __bm_st_36.mods = bm_list_retain(__bm_v_entries_12);
-    __bm_st_36.direct_deps = bm_list_retain(__bm_v_norm_dir_3);
-    __bm_st_36.trans_deps = bm_list_retain(__bm_v_trans_deps_9);
-    BmList* __bm_lst_37 = bm_list_new(sizeof(BmStr));
-    BmStr __bm_el_38 = bm_str_lit(""); bm_list_push(&__bm_lst_37, &__bm_el_38);
-    __bm_st_36.local_binds = __bm_lst_37;
-    __bm_st_36.edges = bm_list_retain(__bm_v_edges_33);
-    __bm_st_36.issues = bm_list_retain(__bm_v_issues_6);
-    __bm_st_36.allow_legacy = false;
-    BmList* __bm_lst_39 = bm_list_new(sizeof(BmStr));
-    BmStr __bm_el_40 = bm_str_lit(""); bm_list_push(&__bm_lst_39, &__bm_el_40);
-    __bm_st_36.struct_fields = __bm_lst_39;
-    bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_41 = __bm_st_36;
-    bitmunk_BM_sema_resolve_BM_SrModWrapRes __bm_v_wr_42 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_rewrite_module(__bm_v_ctx_41, __bm_v_m_35);
-    __bm_v_edges_33 = bm_list_retain(((__bm_v_wr_42.ctx).edges));
-    __bm_v_issues_6 = bm_list_retain(((__bm_v_wr_42.ctx).issues));
-    bitmunk_BM_ast_BM_BmModule __bm_lp_43 = (__bm_v_wr_42.mod_val); bm_list_push(&(__bm_v_n_root_24), &__bm_lp_43);
-    bitmunk_BM_ast_BM_BmModule __bm_lp_44 = (__bm_v_wr_42.mod_val); bm_list_push(&(__bm_v_n_all_30), &__bm_lp_44);
+    bitmunk_BM_ast_BM_BmModule __bm_idx_38 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_root_mods, (uint64_t)(__bm_v_i_1), &__bm_idx_38);
+    bitmunk_BM_ast_BM_BmModule __bm_v_m_39 = __bm_idx_38;
+    bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_st_40 = {0};
+    __bm_st_40.pkg_id = __bm_v_root_pkg_2;
+    __bm_st_40.cur_stem = __bm_fn_bitmunk_BM_ast_BM_ast_mod_stem((__bm_v_m_39.name), (__bm_v_m_39.file));
+    __bm_st_40.cur_file = (__bm_v_m_39.file);
+    __bm_st_40.cur_line = ((int64_t)1LL);
+    __bm_st_40.is_root = true;
+    __bm_st_40.mods = bm_list_retain(__bm_v_entries_15);
+    __bm_st_40.direct_deps = bm_list_retain(__bm_v_norm_dir_3);
+    __bm_st_40.trans_deps = bm_list_retain(__bm_v_trans_deps_12);
+    BmList* __bm_lst_41 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_42 = bm_str_lit(""); bm_list_push(&__bm_lst_41, &__bm_el_42);
+    __bm_st_40.local_binds = __bm_lst_41;
+    __bm_st_40.edges = bm_list_retain(__bm_v_edges_37);
+    __bm_st_40.issues = bm_list_retain(__bm_v_issues_6);
+    __bm_st_40.allow_legacy = false;
+    BmList* __bm_lst_43 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_44 = bm_str_lit(""); bm_list_push(&__bm_lst_43, &__bm_el_44);
+    __bm_st_40.struct_fields = __bm_lst_43;
+    bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_45 = __bm_st_40;
+    bitmunk_BM_sema_resolve_BM_SrModWrapRes __bm_v_wr_46 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_rewrite_module(__bm_v_ctx_45, __bm_v_m_39);
+    __bm_v_edges_37 = bm_list_retain(((__bm_v_wr_46.ctx).edges));
+    __bm_v_issues_6 = bm_list_retain(((__bm_v_wr_46.ctx).issues));
+    bitmunk_BM_ast_BM_BmModule __bm_lp_47 = (__bm_v_wr_46.mod_val); bm_list_push(&(__bm_v_n_root_28), &__bm_lp_47);
+    bitmunk_BM_ast_BM_BmModule __bm_lp_48 = (__bm_v_wr_46.mod_val); bm_list_push(&(__bm_v_n_all_34), &__bm_lp_48);
     __bm_v_i_1 = bm_checked_add_i64((int64_t)(__bm_v_i_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
     __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_dep_mods)))))) break;
-    bitmunk_BM_ast_BM_BmModule __bm_idx_45 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_i_1), &__bm_idx_45);
-    bitmunk_BM_ast_BM_BmModule __bm_v_m_46 = __bm_idx_45;
-    BmStr __bm_ifres_48 = ((BmStr){0});
+    bitmunk_BM_ast_BM_BmModule __bm_idx_49 = ((bitmunk_BM_ast_BM_BmModule){0}); bm_list_get(_p_dep_mods, (uint64_t)(__bm_v_i_1), &__bm_idx_49);
+    bitmunk_BM_ast_BM_BmModule __bm_v_m_50 = __bm_idx_49;
+    BmStr __bm_ifres_52 = ((BmStr){0});
     if (((__bm_v_i_1) < (((int64_t)bm_list_len(_p_dep_names))))) {
-    BmStr __bm_idx_47 = ((BmStr){0}); bm_list_get(_p_dep_names, (uint64_t)(__bm_v_i_1), &__bm_idx_47);
-    __bm_ifres_48 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_pkg_id(__bm_idx_47);
+    BmStr __bm_idx_51 = ((BmStr){0}); bm_list_get(_p_dep_names, (uint64_t)(__bm_v_i_1), &__bm_idx_51);
+    __bm_ifres_52 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_pkg_id(__bm_idx_51);
     } else {
-    __bm_ifres_48 = bm_str_lit("dep");
+    __bm_ifres_52 = bm_str_lit("dep");
     }
-    BmStr __bm_v_dn_49 = __bm_ifres_48;
-    bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_st_50 = {0};
-    __bm_st_50.pkg_id = __bm_v_dn_49;
-    __bm_st_50.cur_stem = __bm_fn_bitmunk_BM_ast_BM_ast_mod_stem((__bm_v_m_46.name), (__bm_v_m_46.file));
-    __bm_st_50.cur_file = (__bm_v_m_46.file);
-    __bm_st_50.cur_line = ((int64_t)1LL);
-    __bm_st_50.is_root = false;
-    __bm_st_50.mods = bm_list_retain(__bm_v_entries_12);
-    __bm_st_50.direct_deps = bm_list_retain(__bm_v_norm_dir_3);
-    __bm_st_50.trans_deps = bm_list_retain(__bm_v_trans_deps_9);
-    BmList* __bm_lst_51 = bm_list_new(sizeof(BmStr));
-    BmStr __bm_el_52 = bm_str_lit(""); bm_list_push(&__bm_lst_51, &__bm_el_52);
-    __bm_st_50.local_binds = __bm_lst_51;
-    BmList* __bm_lst_53 = bm_list_new(sizeof(BmStr));
-    BmStr __bm_el_54 = bm_str_lit(""); bm_list_push(&__bm_lst_53, &__bm_el_54);
-    __bm_st_50.edges = __bm_lst_53;
-    __bm_st_50.issues = bm_list_retain(__bm_v_issues_6);
-    __bm_st_50.allow_legacy = false;
-    BmList* __bm_lst_55 = bm_list_new(sizeof(BmStr));
-    BmStr __bm_el_56 = bm_str_lit(""); bm_list_push(&__bm_lst_55, &__bm_el_56);
-    __bm_st_50.struct_fields = __bm_lst_55;
-    bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_57 = __bm_st_50;
-    bitmunk_BM_sema_resolve_BM_SrModWrapRes __bm_v_wr_58 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_rewrite_module(__bm_v_ctx_57, __bm_v_m_46);
-    __bm_v_issues_6 = bm_list_retain(((__bm_v_wr_58.ctx).issues));
-    bitmunk_BM_ast_BM_BmModule __bm_lp_59 = (__bm_v_wr_58.mod_val); bm_list_push(&(__bm_v_n_dep_27), &__bm_lp_59);
-    bitmunk_BM_ast_BM_BmModule __bm_lp_60 = (__bm_v_wr_58.mod_val); bm_list_push(&(__bm_v_n_all_30), &__bm_lp_60);
+    BmStr __bm_v_dn_53 = __bm_ifres_52;
+    BmList* __bm_ifres_55 = NULL;
+    if (((__bm_v_i_1) < (((int64_t)bm_list_len(_p_dep_direct_csvs))))) {
+    BmStr __bm_idx_54 = ((BmStr){0}); bm_list_get(_p_dep_direct_csvs, (uint64_t)(__bm_v_i_1), &__bm_idx_54);
+    __bm_ifres_55 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_parse_direct_csv(__bm_idx_54);
+    } else {
+    __bm_ifres_55 = __bm_v_norm_dir_3;
+    }
+    BmList* __bm_v_d_dir_56 = __bm_ifres_55;
+    BmList* __bm_v_d_trans_57 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_other_deps(__bm_v_all_dep_ids_9, __bm_v_dn_53, __bm_v_d_dir_56);
+    bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_st_58 = {0};
+    __bm_st_58.pkg_id = __bm_v_dn_53;
+    __bm_st_58.cur_stem = __bm_fn_bitmunk_BM_ast_BM_ast_mod_stem((__bm_v_m_50.name), (__bm_v_m_50.file));
+    __bm_st_58.cur_file = (__bm_v_m_50.file);
+    __bm_st_58.cur_line = ((int64_t)1LL);
+    __bm_st_58.is_root = false;
+    __bm_st_58.mods = bm_list_retain(__bm_v_entries_15);
+    __bm_st_58.direct_deps = bm_list_retain(__bm_v_d_dir_56);
+    __bm_st_58.trans_deps = bm_list_retain(__bm_v_d_trans_57);
+    BmList* __bm_lst_59 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_60 = bm_str_lit(""); bm_list_push(&__bm_lst_59, &__bm_el_60);
+    __bm_st_58.local_binds = __bm_lst_59;
+    BmList* __bm_lst_61 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_62 = bm_str_lit(""); bm_list_push(&__bm_lst_61, &__bm_el_62);
+    __bm_st_58.edges = __bm_lst_61;
+    __bm_st_58.issues = bm_list_retain(__bm_v_issues_6);
+    __bm_st_58.allow_legacy = false;
+    BmList* __bm_lst_63 = bm_list_new(sizeof(BmStr));
+    BmStr __bm_el_64 = bm_str_lit(""); bm_list_push(&__bm_lst_63, &__bm_el_64);
+    __bm_st_58.struct_fields = __bm_lst_63;
+    bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_65 = __bm_st_58;
+    bitmunk_BM_sema_resolve_BM_SrModWrapRes __bm_v_wr_66 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_rewrite_module(__bm_v_ctx_65, __bm_v_m_50);
+    __bm_v_issues_6 = bm_list_retain(((__bm_v_wr_66.ctx).issues));
+    bitmunk_BM_ast_BM_BmModule __bm_lp_67 = (__bm_v_wr_66.mod_val); bm_list_push(&(__bm_v_n_dep_31), &__bm_lp_67);
+    bitmunk_BM_ast_BM_BmModule __bm_lp_68 = (__bm_v_wr_66.mod_val); bm_list_push(&(__bm_v_n_all_34), &__bm_lp_68);
     __bm_v_i_1 = bm_checked_add_i64((int64_t)(__bm_v_i_1), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     }
-    __bm_v_issues_6 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_dag_and_orphans(__bm_v_n_root_24, __bm_v_edges_33, _p_is_lib, __bm_v_issues_6);
-    bitmunk_BM_sema_resolve_BM_SrProjRes __bm_st_61 = {0};
-    __bm_st_61.ok = ((((int64_t)bm_list_len(__bm_v_issues_6))) == (((int64_t)1LL)));
-    __bm_st_61.root_mods = bm_list_retain(__bm_v_n_root_24);
-    __bm_st_61.dep_mods = bm_list_retain(__bm_v_n_dep_27);
-    __bm_st_61.all_mods = bm_list_retain(__bm_v_n_all_30);
-    __bm_st_61.issues = bm_list_retain(__bm_v_issues_6);
-    return __bm_st_61;
+    __bm_v_issues_6 = __bm_fn_bitmunk_BM_sema_resolve_BM_sr_check_dag_and_orphans(__bm_v_n_root_28, __bm_v_edges_37, _p_is_lib, __bm_v_issues_6);
+    bitmunk_BM_sema_resolve_BM_SrProjRes __bm_st_69 = {0};
+    __bm_st_69.ok = ((((int64_t)bm_list_len(__bm_v_issues_6))) == (((int64_t)1LL)));
+    __bm_st_69.root_mods = bm_list_retain(__bm_v_n_root_28);
+    __bm_st_69.dep_mods = bm_list_retain(__bm_v_n_dep_31);
+    __bm_st_69.all_mods = bm_list_retain(__bm_v_n_all_34);
+    __bm_st_69.issues = bm_list_retain(__bm_v_issues_6);
+    return __bm_st_69;
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_check_lit_fields(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmStr _p_pkg_id, BmStr _p_stem, BmStr _p_raw_st, BmList* _p_flds) {
-    __bm_cov_hit(705ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(732ULL, 1ULL, __bm_cov_counters);
     if (((bm_str_eq(_p_pkg_id, (_p_ctx_in.pkg_id))) && (bm_str_eq(_p_stem, (_p_ctx_in.cur_stem))))) {
     return _p_ctx_in;
     }
@@ -59775,7 +61017,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_expr_
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_root_mod_pair(bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(706ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(733ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     BmList* __bm_mres_12 = NULL;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EField)) {
@@ -59807,7 +61049,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_root_mod_pair(bitmunk_
 }
 
 static bool __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_is_mod_root(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx, BmStr _p_root) {
-    __bm_cov_hit(707ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(734ULL, 1ULL, __bm_cov_counters);
     if (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((_p_ctx.local_binds), _p_root)) {
     return false;
     }
@@ -59815,7 +61057,7 @@ static bool __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_is_mod_root(bitmunk_BM_se
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_enum_prefix(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx, bitmunk_BM_ast_BM_BmExpr _p_obj) {
-    __bm_cov_hit(708ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(735ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_obj;
     BmList* __bm_mres_17 = NULL;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EField)) {
@@ -59853,7 +61095,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_enum_prefix(bitmunk_BM
 }
 
 static bitmunk_BM_sema_resolve_expr_BM_SrRawTyRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_one_raw_ty(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmStr _p_part) {
-    __bm_cov_hit(709ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(736ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_lt_1 = bm_checked_sub_i64((int64_t)(((int64_t)0LL)), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     while (1) {
@@ -59915,7 +61157,7 @@ static bitmunk_BM_sema_resolve_expr_BM_SrRawTyRes __bm_fn_bitmunk_BM_sema_resolv
 }
 
 static bitmunk_BM_sema_resolve_expr_BM_SrRawTyRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_raw_targs(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmStr _p_raw) {
-    __bm_cov_hit(710ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(737ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmStrBuf* __bm_v_out_2 = bm_strbuf_new();
     int64_t __bm_v_start_3 = ((int64_t)0LL);
@@ -59962,7 +61204,7 @@ static bitmunk_BM_sema_resolve_expr_BM_SrRawTyRes __bm_fn_bitmunk_BM_sema_resolv
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_struct_lit(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmStr _p_sname, BmList* _p_flds) {
-    __bm_cov_hit(711ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(738ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmStr __bm_v_base_2 = _p_sname;
     BmStr __bm_v_targs_raw_3 = bm_str_lit("");
@@ -60044,7 +61286,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_e
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_field(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_obj, BmStr _p_f) {
-    __bm_cov_hit(712ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(739ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_v_rm_2 = __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_root_mod_pair(_p_obj);
     BmStr __bm_idx_3 = ((BmStr){0}); bm_list_get(__bm_v_rm_2, (uint64_t)(((int64_t)1LL)), &__bm_idx_3);
@@ -60106,7 +61348,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_e
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_method(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_obj, BmStr _p_m, BmList* _p_args) {
-    __bm_cov_hit(713ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(740ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_v_rm_2 = __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_root_mod_pair(_p_obj);
     BmStr __bm_idx_3 = ((BmStr){0}); bm_list_get(__bm_v_rm_2, (uint64_t)(((int64_t)1LL)), &__bm_idx_3);
@@ -60164,7 +61406,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_e
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_method_gen(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_obj, BmStr _p_m, BmList* _p_targs, BmList* _p_args) {
-    __bm_cov_hit(714ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(741ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrTysRes __bm_v_rt_1 = __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_rewrite_tys(_p_ctx_in, _p_targs);
     BmList* __bm_v_rm_2 = __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_root_mod_pair(_p_obj);
     BmStr __bm_idx_3 = ((BmStr){0}); bm_list_get(__bm_v_rm_2, (uint64_t)(((int64_t)1LL)), &__bm_idx_3);
@@ -60199,7 +61441,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_e
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_match(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_sc, BmList* _p_arms) {
-    __bm_cov_hit(715ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(742ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_v_rsc_1 = __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_expr(_p_ctx_in, _p_sc);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_2 = (__bm_v_rsc_1.ctx);
     BmList* __bm_lst_3 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmMatchArm));
@@ -60277,7 +61519,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_e
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrExprsRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_exprs(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmList* _p_xs) {
-    __bm_cov_hit(716ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(743ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmExpr));
     bitmunk_BM_ast_BM_BmExpr __bm_el_3 = __bm_mk_bitmunk_BM_ast_BM_BmExpr_ENone(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -60298,7 +61540,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrExprsRes __bm_fn_bitmunk_BM_sema_resolve_
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_closure(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmList* _p_ps, bool _p_hrt, bitmunk_BM_ast_BM_BmType _p_rt, bitmunk_BM_ast_BM_BmExpr _p_b) {
-    __bm_cov_hit(717ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(744ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_v_saved_2 = bm_list_retain((__bm_v_ctx_1.local_binds));
     BmList* __bm_lst_3 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmParam));
@@ -60331,7 +61573,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_e
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_expr(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(718ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(745ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_mres_99 = ((bitmunk_BM_sema_resolve_ty_BM_SrExprRes){0});
@@ -60713,7 +61955,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrExprRes __bm_fn_bitmunk_BM_sema_resolve_e
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrStmtsRes __bm_fn_bitmunk_BM_sema_resolve_expr_BM_sr_rewrite_stmts(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmList* _p_ss) {
-    __bm_cov_hit(719ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(746ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_v_saved_2 = bm_list_retain((__bm_v_ctx_1.local_binds));
     BmList* __bm_lst_3 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmStmt));
@@ -60854,7 +62096,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrStmtsRes __bm_fn_bitmunk_BM_sema_resolve_
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_seed_mod(void) {
-    __bm_cov_hit(720ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(747ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_st_1 = {0};
     __bm_st_1.pkg_id = bm_str_lit("");
     __bm_st_1.mod_stem = bm_str_lit("");
@@ -60884,7 +62126,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrModEntry __bm_fn_bitmunk_BM_sema_resolve_
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_err(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmStr _p_code, BmStr _p_msg) {
-    __bm_cov_hit(721ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(748ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_sema_types_BM_SemaIssue __bm_st_2 = {0};
     __bm_st_2.code = _p_code;
@@ -60896,22 +62138,22 @@ static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM
 }
 
 static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_lower_ch(BmStr _p_ch) {
-    __bm_cov_hit(722ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(749ULL, 1ULL, __bm_cov_counters);
     return bm_str_contains(bm_str_lit("abcdefghijklmnopqrstuvwxyz"), _p_ch);
 }
 
 static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_upper_ch(BmStr _p_ch) {
-    __bm_cov_hit(723ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(750ULL, 1ULL, __bm_cov_counters);
     return bm_str_contains(bm_str_lit("ABCDEFGHIJKLMNOPQRSTUVWXYZ"), _p_ch);
 }
 
 static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_digit_ch(BmStr _p_ch) {
-    __bm_cov_hit(724ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(751ULL, 1ULL, __bm_cov_counters);
     return bm_str_contains(bm_str_lit("0123456789"), _p_ch);
 }
 
 static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_snake_strict(BmStr _p_s) {
-    __bm_cov_hit(725ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(752ULL, 1ULL, __bm_cov_counters);
     if (((((((int64_t)bm_str_len(_p_s))) == (((int64_t)0LL)))) || ((!(__bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_lower_ch(bm_str_slice(_p_s, (uint64_t)(((int64_t)0LL)), (uint64_t)(((int64_t)1LL))))))))) {
     return false;
     }
@@ -60928,7 +62170,7 @@ static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_snake_strict(BmStr _p_s)
 }
 
 static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_ident_snake(BmStr _p_s) {
-    __bm_cov_hit(726ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(753ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_s, bm_str_lit("_"))) {
     return true;
     }
@@ -60944,7 +62186,7 @@ static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_ident_snake(BmStr _p_s) 
 }
 
 static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_pascal(BmStr _p_s) {
-    __bm_cov_hit(727ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(754ULL, 1ULL, __bm_cov_counters);
     if (((((((int64_t)bm_str_len(_p_s))) == (((int64_t)0LL)))) || ((!(__bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_upper_ch(bm_str_slice(_p_s, (uint64_t)(((int64_t)0LL)), (uint64_t)(((int64_t)1LL))))))))) {
     return false;
     }
@@ -60961,17 +62203,17 @@ static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_pascal(BmStr _p_s) {
 }
 
 static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_reserved_ns(BmStr _p_name) {
-    __bm_cov_hit(728ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(755ULL, 1ULL, __bm_cov_counters);
     return ((((((((((((((((((((((((bm_str_eq(_p_name, bm_str_lit("fs"))) || (bm_str_eq(_p_name, bm_str_lit("io"))))) || (bm_str_eq(_p_name, bm_str_lit("env"))))) || (bm_str_eq(_p_name, bm_str_lit("proc"))))) || (bm_str_eq(_p_name, bm_str_lit("http"))))) || (bm_str_eq(_p_name, bm_str_lit("crypto"))))) || (bm_str_eq(_p_name, bm_str_lit("cache"))))) || (bm_str_eq(_p_name, bm_str_lit("std"))))) || (bm_str_eq(_p_name, bm_str_lit("json"))))) || (bm_str_eq(_p_name, bm_str_lit("secret"))))) || (bm_str_eq(_p_name, bm_str_lit("untrusted"))))) || (bm_str_eq(_p_name, bm_str_lit("Tape"))))) || (bm_str_eq(_p_name, bm_str_lit("self"))));
 }
 
 static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_prelude_type(BmStr _p_name) {
-    __bm_cov_hit(729ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(756ULL, 1ULL, __bm_cov_counters);
     return ((((((((((((((((((((((((((((((((((((((((((((((((((((((((bm_str_eq(_p_name, bm_str_lit("Int"))) || (bm_str_eq(_p_name, bm_str_lit("Float"))))) || (bm_str_eq(_p_name, bm_str_lit("Bool"))))) || (bm_str_eq(_p_name, bm_str_lit("Str"))))) || (bm_str_eq(_p_name, bm_str_lit("Bytes"))))) || (bm_str_eq(_p_name, bm_str_lit("Char"))))) || (bm_str_eq(_p_name, bm_str_lit("Byte"))))) || (bm_str_eq(_p_name, bm_str_lit("Unit"))))) || (bm_str_eq(_p_name, bm_str_lit("Decimal"))))) || (bm_str_eq(_p_name, bm_str_lit("Uuid"))))) || (bm_str_eq(_p_name, bm_str_lit("Duration"))))) || (bm_str_eq(_p_name, bm_str_lit("Instant"))))) || (bm_str_eq(_p_name, bm_str_lit("StrBuf"))))) || (bm_str_eq(_p_name, bm_str_lit("ByteBuf"))))) || (bm_str_eq(_p_name, bm_str_lit("List"))))) || (bm_str_eq(_p_name, bm_str_lit("Map"))))) || (bm_str_eq(_p_name, bm_str_lit("Set"))))) || (bm_str_eq(_p_name, bm_str_lit("Option"))))) || (bm_str_eq(_p_name, bm_str_lit("Result"))))) || (bm_str_eq(_p_name, bm_str_lit("Decision"))))) || (bm_str_eq(_p_name, bm_str_lit("Untrusted"))))) || (bm_str_eq(_p_name, bm_str_lit("Secret"))))) || (bm_str_eq(_p_name, bm_str_lit("Score"))))) || (bm_str_eq(_p_name, bm_str_lit("Json"))))) || (bm_str_eq(_p_name, bm_str_lit("JsonKind"))))) || (bm_str_eq(_p_name, bm_str_lit("Interp"))))) || (bm_str_eq(_p_name, bm_str_lit("HttpRequest"))))) || (bm_str_eq(_p_name, bm_str_lit("HttpResponse"))))) || (bm_str_eq(_p_name, bm_str_lit("Dec"))));
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_check_shadow(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmStr _p_name) {
-    __bm_cov_hit(730ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(757ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     if (((((bm_str_eq(_p_name, bm_str_lit(""))) || (bm_str_eq(_p_name, bm_str_lit("_"))))) || (bm_str_eq(_p_name, bm_str_lit("self"))))) {
     return __bm_v_ctx_1;
@@ -61011,7 +62253,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_split_dots(BmStr _p_path) {
-    __bm_cov_hit(731ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(758ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -61031,7 +62273,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_split_dots(BmStr _p_path
 }
 
 static int64_t __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_find_mod(BmList* _p_mods, BmStr _p_pkg_id, BmStr _p_stem) {
-    __bm_cov_hit(732ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(759ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_mods)))))) break;
@@ -61046,7 +62288,7 @@ static int64_t __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_find_mod(BmList* _p_mods
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_record_edge(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmStr _p_target_pkg, BmStr _p_target_stem) {
-    __bm_cov_hit(733ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(760ULL, 1ULL, __bm_cov_counters);
     if ((((((!((_p_ctx_in.is_root)))) || (__bm_str_neq(_p_target_pkg, (_p_ctx_in.pkg_id))))) || (bm_str_eq(_p_target_stem, (_p_ctx_in.cur_stem))))) {
     return _p_ctx_in;
     }
@@ -61065,13 +62307,13 @@ static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM
 }
 
 static bool __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_keep_bare_fn(BmStr _p_pkg_id, BmStr _p_stem, BmStr _p_raw_name, bool _p_is_root) {
-    __bm_cov_hit(734ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(761ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v__p_1 = ((int64_t)bm_str_len(_p_pkg_id));
     return ((((_p_is_root) && (bm_str_eq(_p_stem, bm_str_lit("main"))))) && (bm_str_eq(_p_raw_name, bm_str_lit("main"))));
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_check_target_pub(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx, bitmunk_BM_sema_resolve_ty_BM_SrModEntry _p_tm, BmStr _p_root, BmStr _p_mod_stem, BmStr _p_item, BmStr _p_kind) {
-    __bm_cov_hit(735ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(762ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_root);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("."));
@@ -61177,7 +62419,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_resolve_target(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmStr _p_root, BmStr _p_mod_stem, BmStr _p_item, BmStr _p_kind) {
-    __bm_cov_hit(736ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(763ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_midx_2 = ((int64_t)0LL);
     if (bm_str_eq(_p_root, bm_str_lit("self"))) {
@@ -61241,7 +62483,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_qual_local_type(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx, BmStr _p_name) {
-    __bm_cov_hit(737ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(764ULL, 1ULL, __bm_cov_counters);
     if (((bm_str_contains(_p_name, bm_str_lit("_BM_"))) || (__bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_is_prelude_type(_p_name)))) {
     return _p_name;
     }
@@ -61257,7 +62499,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_qual_local_type(bitmunk_BM
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_qual_local_fn(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx, BmStr _p_name) {
-    __bm_cov_hit(738ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(765ULL, 1ULL, __bm_cov_counters);
     if (((((((((((((((((((bm_str_contains(_p_name, bm_str_lit("_BM_"))) || (bm_str_starts_with(_p_name, bm_str_lit("."))))) || (bm_str_eq(_p_name, bm_str_lit("Ok"))))) || (bm_str_eq(_p_name, bm_str_lit("Err"))))) || (bm_str_eq(_p_name, bm_str_lit("Some"))))) || (bm_str_eq(_p_name, bm_str_lit("None"))))) || (bm_str_eq(_p_name, bm_str_lit("println"))))) || (bm_str_eq(_p_name, bm_str_lit("eprintln"))))) || (bm_str_eq(_p_name, bm_str_lit("assert"))))) || (bm_str_eq(_p_name, bm_str_lit("assert_eq"))))) {
     return _p_name;
     }
@@ -61273,7 +62515,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_qual_local_fn(bitmunk_BM_s
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_resolve_ty_name(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmStr _p_n) {
-    __bm_cov_hit(739ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(766ULL, 1ULL, __bm_cov_counters);
     if ((!(bm_str_contains(_p_n, bm_str_lit("."))))) {
     return _p_ctx_in;
     }
@@ -61293,7 +62535,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_fn_bitmunk_BM_sema_resolve_ty_BM
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_map_ty_name(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx, BmStr _p_n) {
-    __bm_cov_hit(740ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(767ULL, 1ULL, __bm_cov_counters);
     if ((!(bm_str_contains(_p_n, bm_str_lit("."))))) {
     return __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_qual_local_type(_p_ctx, _p_n);
     }
@@ -61316,7 +62558,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_map_ty_name(bitmunk_BM_sem
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrTyRes __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_rewrite_ty(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(741ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(768ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = _p_ty;
     bitmunk_BM_sema_resolve_ty_BM_SrTyRes __bm_mres_39 = ((bitmunk_BM_sema_resolve_ty_BM_SrTyRes){0});
@@ -61465,7 +62707,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrTyRes __bm_fn_bitmunk_BM_sema_resolve_ty_
 }
 
 static bitmunk_BM_sema_resolve_ty_BM_SrTysRes __bm_fn_bitmunk_BM_sema_resolve_ty_BM_sr_rewrite_tys(bitmunk_BM_sema_resolve_ty_BM_SrCtx _p_ctx_in, BmList* _p_ts) {
-    __bm_cov_hit(742ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(769ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_resolve_ty_BM_SrCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_3 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -61486,7 +62728,7 @@ static bitmunk_BM_sema_resolve_ty_BM_SrTysRes __bm_fn_bitmunk_BM_sema_resolve_ty
 }
 
 static bitmunk_BM_sema_types_BM_SemaIssue __bm_fn_bitmunk_BM_sema_types_BM_st_seed_issue(void) {
-    __bm_cov_hit(743ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(770ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_types_BM_SemaIssue __bm_st_1 = {0};
     __bm_st_1.code = bm_str_lit("");
     __bm_st_1.msg = bm_str_lit("");
@@ -61496,7 +62738,7 @@ static bitmunk_BM_sema_types_BM_SemaIssue __bm_fn_bitmunk_BM_sema_types_BM_st_se
 }
 
 static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_push_err(bitmunk_BM_sema_types_BM_StWalk _p_st_in, BmStr _p_code, BmStr _p_msg) {
-    __bm_cov_hit(744ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(771ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_types_BM_StWalk __bm_v_st_1 = _p_st_in;
     bitmunk_BM_sema_types_BM_SemaIssue __bm_st_2 = {0};
     __bm_st_2.code = _p_code;
@@ -61508,7 +62750,7 @@ static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_push_
 }
 
 static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_req_cap(bitmunk_BM_sema_types_BM_StWalk _p_st_in, BmStr _p_cap, BmStr _p_why) {
-    __bm_cov_hit(745ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(772ULL, 1ULL, __bm_cov_counters);
     if (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((_p_st_in.caps), _p_cap)) {
     return _p_st_in;
     }
@@ -61522,7 +62764,7 @@ static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_req_c
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(BmList* _p_aliases, bitmunk_BM_ast_BM_BmType _p_ty_in) {
-    __bm_cov_hit(746ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(773ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_cur_1 = _p_ty_in;
     int64_t __bm_v_hop_2 = ((int64_t)0LL);
     while (1) {
@@ -61562,7 +62804,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(B
 }
 
 static BmStr __bm_fn_bitmunk_BM_sema_types_BM_st_ty_wrapper_kind(BmList* _p_aliases, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(747ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(774ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(_p_aliases, _p_ty);
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyUntrusted)) {
@@ -61578,7 +62820,7 @@ static BmStr __bm_fn_bitmunk_BM_sema_types_BM_st_ty_wrapper_kind(BmList* _p_alia
 }
 
 static bool __bm_fn_bitmunk_BM_sema_types_BM_st_expr_is_untrusted(bitmunk_BM_sema_types_BM_StWalk _p_st, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(748ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(775ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_5 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -61607,7 +62849,7 @@ static bool __bm_fn_bitmunk_BM_sema_types_BM_st_expr_is_untrusted(bitmunk_BM_sem
 }
 
 static bool __bm_fn_bitmunk_BM_sema_types_BM_st_expr_is_secret(bitmunk_BM_sema_types_BM_StWalk _p_st, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(749ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(776ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_5 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -61636,7 +62878,7 @@ static bool __bm_fn_bitmunk_BM_sema_types_BM_st_expr_is_secret(bitmunk_BM_sema_t
 }
 
 static bool __bm_fn_bitmunk_BM_sema_types_BM_st_expr_same_trivial(bitmunk_BM_ast_BM_BmExpr _p_a, bitmunk_BM_ast_BM_BmExpr _p_b) {
-    __bm_cov_hit(750ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(777ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_a;
     bool __bm_mres_10 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_ELitInt)) {
@@ -61698,7 +62940,7 @@ static bool __bm_fn_bitmunk_BM_sema_types_BM_st_expr_same_trivial(bitmunk_BM_ast
 }
 
 static bool __bm_fn_bitmunk_BM_sema_types_BM_st_valid_decide_ty(bitmunk_BM_sema_types_BM_StWalk _p_st, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(751ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(778ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_st.aliases), _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyScore)) {
@@ -61715,7 +62957,7 @@ static bool __bm_fn_bitmunk_BM_sema_types_BM_st_valid_decide_ty(bitmunk_BM_sema_
 }
 
 static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_check_call(bitmunk_BM_sema_types_BM_StWalk _p_st_in, BmStr _p_name, BmList* _p_args) {
-    __bm_cov_hit(752ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(779ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_types_BM_StWalk __bm_v_st_1 = _p_st_in;
     if (((bm_str_eq(_p_name, bm_str_lit("todo"))) || (bm_str_eq(_p_name, bm_str_lit("unimplemented"))))) {
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
@@ -61780,7 +63022,7 @@ static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_check
 }
 
 static bool __bm_fn_bitmunk_BM_sema_types_BM_st_is_stdlib_meth(BmStr _p_ns, BmStr _p_meth) {
-    __bm_cov_hit(753ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(780ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_ns, bm_str_lit("fs"))) {
     return ((((((((((((((((((((((((((bm_str_eq(_p_meth, bm_str_lit("read_to_str"))) || (bm_str_eq(_p_meth, bm_str_lit("write_str"))))) || (bm_str_eq(_p_meth, bm_str_lit("append_str"))))) || (bm_str_eq(_p_meth, bm_str_lit("read_bytes"))))) || (bm_str_eq(_p_meth, bm_str_lit("write_bytes"))))) || (bm_str_eq(_p_meth, bm_str_lit("mkdir_all"))))) || (bm_str_eq(_p_meth, bm_str_lit("exists"))))) || (bm_str_eq(_p_meth, bm_str_lit("read_dir"))))) || (bm_str_eq(_p_meth, bm_str_lit("is_dir"))))) || (bm_str_eq(_p_meth, bm_str_lit("remove_file"))))) || (bm_str_eq(_p_meth, bm_str_lit("mtime_ms"))))) || (bm_str_eq(_p_meth, bm_str_lit("canonicalize"))))) || (bm_str_eq(_p_meth, bm_str_lit("rename"))))) || (bm_str_eq(_p_meth, bm_str_lit("link"))));
     }
@@ -61803,7 +63045,7 @@ static bool __bm_fn_bitmunk_BM_sema_types_BM_st_is_stdlib_meth(BmStr _p_ns, BmSt
 }
 
 static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_check_method(bitmunk_BM_sema_types_BM_StWalk _p_st_in, bitmunk_BM_ast_BM_BmExpr _p_recv, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(754ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(781ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_types_BM_StWalk __bm_v_st_1 = _p_st_in;
     if (((bm_str_eq(_p_meth, bm_str_lit("unwrap"))) || (bm_str_eq(_p_meth, bm_str_lit("expect"))))) {
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
@@ -61926,7 +63168,7 @@ static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_check
 }
 
 static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_walk_exprs(bitmunk_BM_sema_types_BM_StWalk _p_st_in, BmList* _p_xs) {
-    __bm_cov_hit(755ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(782ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_types_BM_StWalk __bm_v_st_1 = _p_st_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -61939,7 +63181,7 @@ static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_walk_
 }
 
 static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_walk_arms(bitmunk_BM_sema_types_BM_StWalk _p_st_in, BmList* _p_arms) {
-    __bm_cov_hit(756ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(783ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_types_BM_StWalk __bm_v_st_1 = _p_st_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -61968,7 +63210,7 @@ static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_walk_
 }
 
 static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_walk_expr(bitmunk_BM_sema_types_BM_StWalk _p_st_in, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(757ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(784ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bitmunk_BM_sema_types_BM_StWalk __bm_mres_28 = ((bitmunk_BM_sema_types_BM_StWalk){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EDecide)) {
@@ -62175,7 +63417,7 @@ static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_walk_
 }
 
 static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_walk_stmts(bitmunk_BM_sema_types_BM_StWalk _p_st_in, BmList* _p_ss) {
-    __bm_cov_hit(758ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(785ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_sema_types_BM_StWalk __bm_v_st_1 = _p_st_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -62263,7 +63505,7 @@ static bitmunk_BM_sema_types_BM_StWalk __bm_fn_bitmunk_BM_sema_types_BM_st_walk_
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_types_BM_st_collect_unit_enums(BmList* _p_all_mods) {
-    __bm_cov_hit(759ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(786ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -62298,7 +63540,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_types_BM_st_collect_unit_enums(BmList* _p
 }
 
 static BmList* __bm_fn_bitmunk_BM_sema_types_BM_st_collect_aliases(BmList* _p_all_mods) {
-    __bm_cov_hit(760ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(787ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmAliasDecl));
     bitmunk_BM_ast_BM_BmAliasDecl __bm_el_2 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_alias(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -62320,7 +63562,7 @@ static BmList* __bm_fn_bitmunk_BM_sema_types_BM_st_collect_aliases(BmList* _p_al
 }
 
 static bitmunk_BM_sema_types_BM_SemaModTypesRes __bm_fn_bitmunk_BM_sema_types_BM_st_check_module_types(bitmunk_BM_ast_BM_BmModule _p_m, BmList* _p_all_mods) {
-    __bm_cov_hit(761ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(788ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_unit_enums_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_collect_unit_enums(_p_all_mods);
     BmList* __bm_v_aliases_2 = __bm_fn_bitmunk_BM_sema_types_BM_st_collect_aliases(_p_all_mods);
     bool __bm_v_hdr_ai_3 = ((__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((_p_m.uses_caps), bm_str_lit("ai.decide"))) || (__bm_fn_bitmunk_BM_manifest_scan_BM_man_str_list_has((_p_m.uses_caps), bm_str_lit("ai.answer"))));
@@ -62442,7 +63684,7 @@ static bitmunk_BM_sema_types_BM_SemaModTypesRes __bm_fn_bitmunk_BM_sema_types_BM
 }
 
 static bitmunk_BM_token_BM_TokKind __bm_fn_bitmunk_BM_token_BM_tok_keyword(BmStr _p_s) {
-    __bm_cov_hit(762ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(789ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_scr_1 = _p_s;
     bitmunk_BM_token_BM_TokKind __bm_mres_2 = ((bitmunk_BM_token_BM_TokKind){0});
     if (bm_str_eq(__bm_scr_1, bm_str_lit("module"))) {
@@ -62563,7 +63805,7 @@ static bitmunk_BM_token_BM_TokKind __bm_fn_bitmunk_BM_token_BM_tok_keyword(BmStr
 }
 
 static bitmunk_BM_token_BM_Token __bm_fn_bitmunk_BM_token_BM_tok_make(bitmunk_BM_token_BM_TokKind _p_kind, BmStr _p_lexeme, int64_t _p_int_val, int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(763ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(790ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_token_BM_Token __bm_st_1 = {0};
     __bm_st_1.kind = _p_kind;
     __bm_st_1.lexeme = _p_lexeme;
@@ -62574,7 +63816,7 @@ static bitmunk_BM_token_BM_Token __bm_fn_bitmunk_BM_token_BM_tok_make(bitmunk_BM
 }
 
 static bitmunk_BM_token_BM_Token __bm_fn_bitmunk_BM_token_BM_tok_eof(int64_t _p_line, int64_t _p_col) {
-    __bm_cov_hit(764ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(791ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_token_BM_Token __bm_st_1 = {0};
     __bm_st_1.kind = __bm_mk_bitmunk_BM_token_BM_TokKind_Eof();
     __bm_st_1.lexeme = bm_str_lit("");
@@ -62585,7 +63827,7 @@ static bitmunk_BM_token_BM_Token __bm_fn_bitmunk_BM_token_BM_tok_eof(int64_t _p_
 }
 
 static BmStr __bm_fn_bitmunk_BM_token_BM_tok_kind_name(bitmunk_BM_token_BM_TokKind _p_kind) {
-    __bm_cov_hit(765ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(792ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_token_BM_TokKind __bm_scr_1 = _p_kind;
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_token_BM_TokKind_TAG_KwModule)) {
@@ -62826,12 +64068,12 @@ static BmStr __bm_fn_bitmunk_BM_token_BM_tok_kind_name(bitmunk_BM_token_BM_TokKi
 }
 
 static bool __bm_fn_bitmunk_BM_token_BM_tok_is(bitmunk_BM_token_BM_Token _p_tok, bitmunk_BM_token_BM_TokKind _p_kind) {
-    __bm_cov_hit(766ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(793ULL, 1ULL, __bm_cov_counters);
     return __bm_eq_bitmunk_BM_token_BM_TokKind((_p_tok.kind), _p_kind);
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_check_match(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_sc, BmList* _p_arms, bool _p_want_val) {
-    __bm_cov_hit(767ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(794ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_v_ctx_1 = __bm_fn_bitmunk_BM_typecheck_BM_tc_check_expr(_p_ctx_in, _p_sc);
     bitmunk_BM_ast_BM_BmType __bm_v_sc_ty_2 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(((__bm_v_ctx_1.idx).aliases), __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_expr(__bm_v_ctx_1, _p_sc));
     bool __bm_v_has_wild_3 = false;
@@ -63022,7 +64264,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_che
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_check_eq_types(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, bitmunk_BM_ast_BM_BmType _p_lt, bitmunk_BM_ast_BM_BmType _p_rt, BmStr _p_label) {
-    __bm_cov_hit(768ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(795ULL, 1ULL, __bm_cov_counters);
     if (((__bm_fn_bitmunk_BM_typecheck_eq_BM_tc_ty_has_secret((_p_ctx.idx), _p_lt, ((int64_t)0LL))) || (__bm_fn_bitmunk_BM_typecheck_eq_BM_tc_ty_has_secret((_p_ctx.idx), _p_rt, ((int64_t)0LL))))) {
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("cannot compare Secret<T> with `"));
@@ -63051,7 +64293,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_che
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_BM_tc_same_num_domain(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_lt, bitmunk_BM_ast_BM_BmType _p_rt, bool _p_allow_dur, bool _p_allow_dec) {
-    __bm_cov_hit(769ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(796ULL, 1ULL, __bm_cov_counters);
     if (((__bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_int_like(_p_idx, _p_lt)) && (__bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_int_like(_p_idx, _p_rt)))) {
     return true;
     }
@@ -63071,7 +64313,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_BM_tc_same_num_domain(bitmunk_BM_typech
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_check_binop(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx_in, bitmunk_BM_ast_BM_BmBinOp _p_op, bitmunk_BM_ast_BM_BmExpr _p_l, bitmunk_BM_ast_BM_BmExpr _p_r) {
-    __bm_cov_hit(770ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(797ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_v_ctx_1 = __bm_fn_bitmunk_BM_typecheck_BM_tc_check_expr(__bm_fn_bitmunk_BM_typecheck_BM_tc_check_expr(_p_ctx_in, _p_l), _p_r);
     bitmunk_BM_ast_BM_BmType __bm_v_lt_2 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(((__bm_v_ctx_1.idx).aliases), __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_expr(__bm_v_ctx_1, _p_l));
     bitmunk_BM_ast_BM_BmType __bm_v_rt_3 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(((__bm_v_ctx_1.idx).aliases), __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_expr(__bm_v_ctx_1, _p_r));
@@ -63143,7 +64385,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_che
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_check_field_sink(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_e, BmStr _p_kind, BmStr _p_sink) {
-    __bm_cov_hit(771ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(798ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EField)) {
@@ -63167,7 +64409,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_che
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_check_call(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx_in, BmStr _p_nm, BmList* _p_args) {
-    __bm_cov_hit(772ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(799ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_v_ctx_1 = __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_direct_call(_p_ctx_in, _p_nm, _p_args);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     if (((bm_str_eq(_p_nm, bm_str_lit("println"))) || (bm_str_eq(_p_nm, bm_str_lit("eprintln"))))) {
@@ -63252,7 +64494,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_che
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_check_method_gen(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_recv, BmStr _p_meth, BmList* _p_targs, BmList* _p_args) {
-    __bm_cov_hit(773ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(800ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_recv;
     BmStr __bm_mres_3 = ((BmStr){0});
@@ -63359,7 +64601,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_che
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_check_expr(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx_in, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(774ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(801ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_e;
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_mres_64 = ((bitmunk_BM_typecheck_expr_BM_TcCtx){0});
@@ -63729,7 +64971,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_che
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_check_stmts(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx_in, BmList* _p_ss) {
-    __bm_cov_hit(775ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(802ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_v_ctx_1 = _p_ctx_in;
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -63891,7 +65133,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_BM_tc_che
 }
 
 static BmList* __bm_fn_bitmunk_BM_typecheck_BM_tc_check_module(bitmunk_BM_ast_BM_BmModule _p_m, BmList* _p_all_mods) {
-    __bm_cov_hit(776ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(803ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_st_1 = {0};
     __bm_st_1.mod_name = (_p_m.name);
     __bm_st_1.file = (_p_m.file);
@@ -64032,7 +65274,7 @@ static BmList* __bm_fn_bitmunk_BM_typecheck_BM_tc_check_module(bitmunk_BM_ast_BM
 }
 
 static BmStr __bm_fn_bitmunk_BM_typecheck_BM_tc_issues_sig(BmList* _p_iss) {
-    __bm_cov_hit(777ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(804ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -64052,7 +65294,7 @@ static BmStr __bm_fn_bitmunk_BM_typecheck_BM_tc_issues_sig(BmList* _p_iss) {
 }
 
 static bitmunk_BM_ast_BM_BmEnumDecl __bm_fn_bitmunk_BM_typecheck_BM_tc_test_enum(void) {
-    __bm_cov_hit(778ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(805ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmVariant __bm_st_2 = {0};
     __bm_st_2.name = bm_str_lit("Red");
     BmList* __bm_lst_3 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
@@ -64089,7 +65331,7 @@ static bitmunk_BM_ast_BM_BmEnumDecl __bm_fn_bitmunk_BM_typecheck_BM_tc_test_enum
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_has_bind(BmList* _p_binds, BmStr _p_name) {
-    __bm_cov_hit(779ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(806ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_binds))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
     if (!(((__bm_v_i_1) >= (((int64_t)1LL))))) break;
@@ -64103,12 +65345,12 @@ static bool __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_has_bind(BmList* _p_binds,
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_is_known_ns(BmStr _p_ns) {
-    __bm_cov_hit(780ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(807ULL, 1ULL, __bm_cov_counters);
     return ((((((((((((((((((((((((((((((((((((bm_str_eq(_p_ns, bm_str_lit("fs"))) || (bm_str_eq(_p_ns, bm_str_lit("proc"))))) || (bm_str_eq(_p_ns, bm_str_lit("env"))))) || (bm_str_eq(_p_ns, bm_str_lit("crypto"))))) || (bm_str_eq(_p_ns, bm_str_lit("http"))))) || (bm_str_eq(_p_ns, bm_str_lit("Json"))))) || (bm_str_eq(_p_ns, bm_str_lit("Uuid"))))) || (bm_str_eq(_p_ns, bm_str_lit("Decimal"))))) || (bm_str_eq(_p_ns, bm_str_lit("Str"))))) || (bm_str_eq(_p_ns, bm_str_lit("StrBuf"))))) || (bm_str_eq(_p_ns, bm_str_lit("ByteBuf"))))) || (bm_str_eq(_p_ns, bm_str_lit("Bytes"))))) || (bm_str_eq(_p_ns, bm_str_lit("Secret"))))) || (bm_str_eq(_p_ns, bm_str_lit("Untrusted"))))) || (bm_str_eq(_p_ns, bm_str_lit("List"))))) || (bm_str_eq(_p_ns, bm_str_lit("Map"))))) || (bm_str_eq(_p_ns, bm_str_lit("Set"))))) || (bm_str_eq(_p_ns, bm_str_lit("Instant"))))) || (bm_str_eq(_p_ns, bm_str_lit("cache"))));
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_arity(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, BmStr _p_label, int64_t _p_act_n, int64_t _p_lo, int64_t _p_hi) {
-    __bm_cov_hit(781ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(808ULL, 1ULL, __bm_cov_counters);
     if (((((_p_act_n) >= (_p_lo))) && (((_p_act_n) <= (_p_hi))))) {
     return _p_ctx;
     }
@@ -64136,7 +65378,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_direct_call(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx_in, BmStr _p_nm, BmList* _p_args) {
-    __bm_cov_hit(782ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(809ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_act_n_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_args))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     if (bm_str_eq(_p_nm, bm_str_lit("print"))) {
     return __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_err(_p_ctx_in, bm_str_lit("E_UNKNOWN_FUNCTION"), bm_str_lit("direct call `print(...)` is not supported; use `println(...)` or `eprintln(...)`"));
@@ -64171,7 +65413,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_enum_ctor(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, BmStr _p_ename, BmStr _p_vname, int64_t _p_act_n) {
-    __bm_cov_hit(783ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(810ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_ei_1 = __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_find_enum_idx((_p_ctx.idx), _p_ename);
     if (((__bm_v_ei_1) == (((int64_t)0LL)))) {
     return _p_ctx;
@@ -64205,7 +65447,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_http_serve(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, BmList* _p_args, int64_t _p_act_n) {
-    __bm_cov_hit(784ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(811ULL, 1ULL, __bm_cov_counters);
     if ((!((_p_act_n) == (((int64_t)3LL))))) {
     return __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_err(_p_ctx, bm_str_lit("E_TYPE_MISMATCH"), bm_str_concat(bm_str_lit("`http.serve(host, port, handler)` expects 3 argument(s), got "), bm_int_to_str(_p_act_n)));
     }
@@ -64266,7 +65508,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_static_sys(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, BmStr _p_ns, BmStr _p_meth, BmList* _p_args, int64_t _p_act_n) {
-    __bm_cov_hit(785ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(812ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_ns);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("."));
@@ -64365,7 +65607,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_static_data(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, BmStr _p_ns, BmStr _p_meth, int64_t _p_act_n) {
-    __bm_cov_hit(786ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(813ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_ns);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("."));
@@ -64537,7 +65779,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_inst_named(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, BmStr _p_tn, BmStr _p_meth, int64_t _p_act_n) {
-    __bm_cov_hit(787ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(814ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_tn);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit("."));
@@ -64669,7 +65911,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_arg_ty(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, BmStr _p_label, bitmunk_BM_ast_BM_BmExpr _p_arg, bitmunk_BM_ast_BM_BmType _p_exp_ty) {
-    __bm_cov_hit(788ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(815ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_at_1 = __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_expr(_p_ctx, _p_arg);
     if (((((__bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_unknown((_p_ctx.idx), _p_exp_ty)) || (__bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_unknown((_p_ctx.idx), __bm_v_at_1)))) || (__bm_fn_bitmunk_BM_typecheck_expr_BM_tc_types_compat((_p_ctx.idx), _p_exp_ty, __bm_v_at_1)))) {
     return _p_ctx;
@@ -64687,7 +65929,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_method_call(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, bitmunk_BM_ast_BM_BmExpr _p_recv, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(789ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(816ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_act_n_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_args))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_2 = _p_recv;
     BmStr __bm_mres_7 = ((BmStr){0});
@@ -65023,7 +66265,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_tcc_check_field(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, bitmunk_BM_ast_BM_BmExpr _p_obj, BmStr _p_fname) {
-    __bm_cov_hit(790ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(817ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_pty_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias(((_p_ctx.idx).aliases), __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_expr(_p_ctx, _p_obj));
     bitmunk_BM_ast_BM_BmType __bm_scr_2 = __bm_v_pty_1;
     BmStr __bm_mres_3 = ((BmStr){0});
@@ -65081,7 +66323,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_calls_BM_
 }
 
 static int64_t __bm_fn_bitmunk_BM_typecheck_eq_BM_tce_find_struct_idx(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, BmStr _p_sname) {
-    __bm_cov_hit(791ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(818ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_si_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_si_1) < (((int64_t)bm_list_len((_p_idx.structs))))))) break;
@@ -65095,7 +66337,7 @@ static int64_t __bm_fn_bitmunk_BM_typecheck_eq_BM_tce_find_struct_idx(bitmunk_BM
 }
 
 static BmList* __bm_fn_bitmunk_BM_typecheck_eq_BM_tce_push_named_children(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, BmStr _p_nm, BmList* _p_q_in) {
-    __bm_cov_hit(792ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(819ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_q_1 = bm_list_retain(_p_q_in);
     int64_t __bm_v_si_2 = __bm_fn_bitmunk_BM_typecheck_eq_BM_tce_find_struct_idx(_p_idx, _p_nm);
     if (((__bm_v_si_2) > (((int64_t)0LL)))) {
@@ -65133,7 +66375,7 @@ static BmList* __bm_fn_bitmunk_BM_typecheck_eq_BM_tce_push_named_children(bitmun
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_eq_BM_tc_ty_has_secret(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p__depth) {
-    __bm_cov_hit(793ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(820ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     bitmunk_BM_ast_BM_BmType __bm_el_3 = _p_ty; bm_list_push(&__bm_lst_1, &__bm_el_3);
@@ -65197,7 +66439,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_eq_BM_tc_ty_has_secret(bitmunk_BM_typec
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_eq_BM_tc_ty_is_equatable(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p__depth) {
-    __bm_cov_hit(794ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(821ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     bitmunk_BM_ast_BM_BmType __bm_el_3 = _p_ty; bm_list_push(&__bm_lst_1, &__bm_el_3);
@@ -65278,7 +66520,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_eq_BM_tc_ty_is_equatable(bitmunk_BM_typ
 }
 
 static BmStr __bm_fn_bitmunk_BM_typecheck_eq_BM_tc_ty_key_err(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p__depth) {
-    __bm_cov_hit(795ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(822ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     bitmunk_BM_ast_BM_BmType __bm_el_3 = _p_ty; bm_list_push(&__bm_lst_1, &__bm_el_3);
@@ -65384,7 +66626,7 @@ static BmStr __bm_fn_bitmunk_BM_typecheck_eq_BM_tc_ty_key_err(bitmunk_BM_typeche
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_eq_BM_tc_ty_has_nonstr_map(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty, int64_t _p__depth) {
-    __bm_cov_hit(796ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(823ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmType));
     bitmunk_BM_ast_BM_BmType __bm_el_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     bitmunk_BM_ast_BM_BmType __bm_el_3 = _p_ty; bm_list_push(&__bm_lst_1, &__bm_el_3);
@@ -65447,7 +66689,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_eq_BM_tc_ty_has_nonstr_map(bitmunk_BM_t
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcBind __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_seed_bind(void) {
-    __bm_cov_hit(797ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(824ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcBind __bm_st_1 = {0};
     __bm_st_1.name = bm_str_lit("");
     __bm_st_1.ty = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("__unknown__"));
@@ -65455,12 +66697,12 @@ static bitmunk_BM_typecheck_expr_BM_TcBind __bm_fn_bitmunk_BM_typecheck_expr_BM_
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_unknown(void) {
-    __bm_cov_hit(798ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(825ULL, 1ULL, __bm_cov_counters);
     return __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("__unknown__"));
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_upper(BmStr _p_s) {
-    __bm_cov_hit(799ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(826ULL, 1ULL, __bm_cov_counters);
     if (((((int64_t)bm_str_len(_p_s))) == (((int64_t)0LL)))) {
     return false;
     }
@@ -65468,7 +66710,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_upper(BmStr _p_s) {
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_err(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx_in, BmStr _p_code, BmStr _p_msg) {
-    __bm_cov_hit(800ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(827ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_v_ctx_1 = _p_ctx_in;
     bitmunk_BM_sema_types_BM_SemaIssue __bm_st_2 = {0};
     __bm_st_2.code = _p_code;
@@ -65480,7 +66722,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_expr_BM_t
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcIndex __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_build_index(BmList* _p_all_mods) {
-    __bm_cov_hit(801ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(828ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcIndex __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_ast_BM_BmAliasDecl));
     bitmunk_BM_ast_BM_BmAliasDecl __bm_el_3 = __bm_fn_bitmunk_BM_ast_BM_ast_seed_alias(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -65575,7 +66817,7 @@ static bitmunk_BM_typecheck_expr_BM_TcIndex __bm_fn_bitmunk_BM_typecheck_expr_BM
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_unknown(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(802ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(829ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     bool __bm_mres_5 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -65611,7 +66853,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_unknown(bitmunk_BM_typech
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_unit(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(803ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(830ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyUnit)) {
@@ -65628,7 +66870,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_unit(bitmunk_BM_typecheck
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_bool(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(804ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(831ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -65642,7 +66884,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_bool(bitmunk_BM_typecheck
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_str(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(805ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(832ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -65656,7 +66898,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_str(bitmunk_BM_typecheck_
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_int_like(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(806ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(833ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyScore)) {
@@ -65673,7 +66915,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_int_like(bitmunk_BM_typec
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_float(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(807ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(834ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -65687,7 +66929,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_float(bitmunk_BM_typechec
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_dur(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(808ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(835ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -65701,7 +66943,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_dur(bitmunk_BM_typecheck_
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_byte(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(809ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(836ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -65715,7 +66957,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_byte(bitmunk_BM_typecheck
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_num(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(810ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(837ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyScore)) {
@@ -65732,7 +66974,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_num(bitmunk_BM_typecheck_
 }
 
 static BmStr __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_ty_wrapper_kind(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(811ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(838ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_ty);
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyUntrusted)) {
@@ -65748,7 +66990,7 @@ static BmStr __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_ty_wrapper_kind(bitmunk_BM_
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_dec(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(812ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(839ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_ty);
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
@@ -65762,7 +67004,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_dec(bitmunk_BM_typecheck_
 }
 
 static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_types_compat(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, bitmunk_BM_ast_BM_BmType _p_exp_in, bitmunk_BM_ast_BM_BmType _p_act_in) {
-    __bm_cov_hit(813ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(840ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_exp_1 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_exp_in);
     bitmunk_BM_ast_BM_BmType __bm_v_act_2 = __bm_fn_bitmunk_BM_sema_types_BM_st_peel_alias((_p_idx.aliases), _p_act_in);
     if (((__bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_unknown(_p_idx, __bm_v_exp_1)) || (__bm_fn_bitmunk_BM_typecheck_expr_BM_tc_is_unknown(_p_idx, __bm_v_act_2)))) {
@@ -65989,7 +67231,7 @@ static bool __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_types_compat(bitmunk_BM_type
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_lookup_bind(BmList* _p_binds, BmStr _p_name) {
-    __bm_cov_hit(814ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(841ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_binds))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
     if (!(((__bm_v_i_1) >= (((int64_t)1LL))))) break;
@@ -66004,7 +67246,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_lookup_b
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_pop_binds(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx_in, int64_t _p_saved) {
-    __bm_cov_hit(815ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(842ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_typecheck_expr_BM_TcCtx __bm_v_ctx_1 = _p_ctx_in;
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_typecheck_expr_BM_TcBind));
     bitmunk_BM_typecheck_expr_BM_TcBind __bm_el_3 = __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_seed_bind(); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -66021,7 +67263,7 @@ static bitmunk_BM_typecheck_expr_BM_TcCtx __bm_fn_bitmunk_BM_typecheck_expr_BM_t
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_struct_field_ty(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, BmStr _p_sname, BmStr _p_fname) {
-    __bm_cov_hit(816ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(843ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_si_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_si_1) < (((int64_t)bm_list_len((_p_idx.structs))))))) break;
@@ -66047,7 +67289,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_struct_f
 }
 
 static int64_t __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_find_enum_idx(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, BmStr _p_ename) {
-    __bm_cov_hit(817ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(844ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_ei_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_ei_1) < (((int64_t)bm_list_len((_p_idx.enums))))))) break;
@@ -66061,7 +67303,7 @@ static int64_t __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_find_enum_idx(bitmunk_BM_
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_enum_var_field_ty(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, BmStr _p_ename, BmStr _p_vname, int64_t _p_fidx) {
-    __bm_cov_hit(818ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(845ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_ei_1 = __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_find_enum_idx(_p_idx, _p_ename);
     if (((__bm_v_ei_1) == (((int64_t)0LL)))) {
     return __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_unknown();
@@ -66084,7 +67326,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_enum_var
 }
 
 static bitmunk_BM_typecheck_expr_BM_TcFnLookup __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_lookup_fn(bitmunk_BM_typecheck_expr_BM_TcIndex _p_idx, BmStr _p_cur_mod, BmStr _p_name) {
-    __bm_cov_hit(819ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(846ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_idx.fn_names))))))) break;
@@ -66125,7 +67367,7 @@ static bitmunk_BM_typecheck_expr_BM_TcFnLookup __bm_fn_bitmunk_BM_typecheck_expr
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_tail_stmts(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, BmList* _p_ss, int64_t _p_d) {
-    __bm_cov_hit(820ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(847ULL, 1ULL, __bm_cov_counters);
     if (((((((int64_t)bm_list_len(_p_ss))) <= (((int64_t)1LL)))) || (((_p_d) >= (((int64_t)16LL)))))) {
     return __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit();
     }
@@ -66156,7 +67398,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_ta
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_static_method(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, BmStr _p_ns, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(821ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(848ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_v_str_ty_1 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyNamed(bm_str_lit("Str"));
     bitmunk_BM_ast_BM_BmType __bm_v_unit_ty_2 = __bm_mk_bitmunk_BM_ast_BM_BmType_TyUnit();
     if (((bm_str_eq(_p_ns, bm_str_lit("Str"))) && (((((((((((bm_str_eq(_p_meth, bm_str_lit("from_int"))) || (bm_str_eq(_p_meth, bm_str_lit("from_bool"))))) || (bm_str_eq(_p_meth, bm_str_lit("from_float"))))) || (bm_str_eq(_p_meth, bm_str_lit("from_decimal"))))) || (bm_str_eq(_p_meth, bm_str_lit("from_uuid"))))) || (bm_str_eq(_p_meth, bm_str_lit("from_codepoint"))))))) {
@@ -66320,7 +67562,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_st
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_method(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, bitmunk_BM_ast_BM_BmExpr _p_recv, BmStr _p_meth, BmList* _p_args) {
-    __bm_cov_hit(822ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(849ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_recv;
     BmStr __bm_mres_2 = ((BmStr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EIdent)) {
@@ -66502,7 +67744,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_me
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_expr_d(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, bitmunk_BM_ast_BM_BmExpr _p_e, int64_t _p_d) {
-    __bm_cov_hit(823ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(850ULL, 1ULL, __bm_cov_counters);
     if (((_p_d) >= (((int64_t)16LL)))) {
     return __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_unknown();
     }
@@ -66926,12 +68168,12 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_ex
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_expr(bitmunk_BM_typecheck_expr_BM_TcCtx _p_ctx, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(824ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(851ULL, 1ULL, __bm_cov_counters);
     return __bm_fn_bitmunk_BM_typecheck_expr_BM_tc_infer_expr_d(_p_ctx, _p_e, ((int64_t)0LL));
 }
 
 static bitmunk_BM_vc_cache_BM_VcCacheEntry __bm_fn_bitmunk_BM_vc_cache_BM_vcc_seed_entry(void) {
-    __bm_cov_hit(825ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(852ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cache_BM_VcCacheEntry __bm_st_1 = {0};
     __bm_st_1.hit = false;
     __bm_st_1.status = bm_str_lit("");
@@ -66948,12 +68190,12 @@ static bitmunk_BM_vc_cache_BM_VcCacheEntry __bm_fn_bitmunk_BM_vc_cache_BM_vcc_se
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cache_BM_vcc_cache_dir(BmStr _p_proj_dir) {
-    __bm_cov_hit(826ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(853ULL, 1ULL, __bm_cov_counters);
     return bm_str_concat(_p_proj_dir, bm_str_lit("/.bitmunk/cache"));
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cache_BM_vcc_cache_path(BmStr _p_proj_dir, BmStr _p_fn_key, BmStr _p_kernel_sha) {
-    __bm_cov_hit(827ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(854ULL, 1ULL, __bm_cov_counters);
     uint8_t __bm_scat_1_sbuf[256]; BmStrBuf __bm_scat_1_sbv = { __bm_scat_1_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_1_sb = &__bm_scat_1_sbv;
     bm_strbuf_push_str(__bm_scat_1_sb, _p_fn_key);
     bm_strbuf_push_str(__bm_scat_1_sb, bm_str_lit(":"));
@@ -66970,7 +68212,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_cache_BM_vcc_cache_path(BmStr _p_proj_dir, Bm
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cache_BM_vcc_first_tok(BmStr _p_s) {
-    __bm_cov_hit(828ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(855ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_t_1 = bm_str_trim(_p_s);
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     while (1) {
@@ -66985,7 +68227,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_cache_BM_vcc_first_tok(BmStr _p_s) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cache_BM_vcc_kernel_sha256(BmStr _p_bin_path) {
-    __bm_cov_hit(829ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(856ULL, 1ULL, __bm_cov_counters);
     if (((bm_str_eq(_p_bin_path, bm_str_lit(""))) || ((!(bm_fs_exists(_p_bin_path)))))) {
     return bm_str_lit("missing");
     }
@@ -67036,7 +68278,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_cache_BM_vcc_kernel_sha256(BmStr _p_bin_path)
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_cache_BM_vcc_split_lines(BmStr _p_s) {
-    __bm_cov_hit(830ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(857ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -67057,7 +68299,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_cache_BM_vcc_split_lines(BmStr _p_s) {
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_cache_BM_vcc_split_ws(BmStr _p_line) {
-    __bm_cov_hit(831ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(858ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -67082,7 +68324,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_cache_BM_vcc_split_ws(BmStr _p_line) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cache_BM_vcc_find_hash(BmList* _p_syms, BmList* _p_hashes, BmStr _p_target) {
-    __bm_cov_hit(832ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(859ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((((__bm_v_i_1) < (((int64_t)bm_list_len(_p_syms))))) && (((__bm_v_i_1) < (((int64_t)bm_list_len(_p_hashes)))))))) break;
@@ -67097,7 +68339,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_cache_BM_vcc_find_hash(BmList* _p_syms, BmLis
 }
 
 static bool __bm_fn_bitmunk_BM_vc_cache_BM_vcc_deps_valid(BmList* _p_deps, BmList* _p_cur_syms, BmList* _p_cur_ifaces, BmList* _p_cur_bodies) {
-    __bm_cov_hit(833ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(860ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_deps)))))) break;
@@ -67122,7 +68364,7 @@ static bool __bm_fn_bitmunk_BM_vc_cache_BM_vcc_deps_valid(BmList* _p_deps, BmLis
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_cache_BM_vcc_split_certs(BmStr _p_bundle) {
-    __bm_cov_hit(834ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(861ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -67156,7 +68398,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_cache_BM_vcc_split_certs(BmStr _p_bundle) {
 }
 
 static bitmunk_BM_vc_cache_BM_VcCacheEntry __bm_fn_bitmunk_BM_vc_cache_BM_vcc_parse_and_validate(BmStr _p_raw, BmStr _p_kernel_sha, BmStr _p_iface_sha, BmStr _p_body_sha, BmList* _p_cur_syms, BmList* _p_cur_ifaces, BmList* _p_cur_bodies) {
-    __bm_cov_hit(835ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(862ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_lines_1 = __bm_fn_bitmunk_BM_vc_cache_BM_vcc_split_lines(_p_raw);
     BmStr __bm_idx_2 = ((BmStr){0}); bm_list_get(__bm_v_lines_1, (uint64_t)(((int64_t)1LL)), &__bm_idx_2);
     if (((((((int64_t)bm_list_len(__bm_v_lines_1))) < (((int64_t)6LL)))) || (__bm_str_neq(__bm_idx_2, bm_str_lit("BMCACHE 1"))))) {
@@ -67252,7 +68494,7 @@ static bitmunk_BM_vc_cache_BM_VcCacheEntry __bm_fn_bitmunk_BM_vc_cache_BM_vcc_pa
 }
 
 static bitmunk_BM_vc_cache_BM_VcCacheEntry __bm_fn_bitmunk_BM_vc_cache_BM_vcc_lookup(BmStr _p_proj_dir, BmStr _p_fn_key, BmStr _p_kernel_sha, BmStr _p_iface_sha, BmStr _p_body_sha, BmList* _p_cur_syms, BmList* _p_cur_ifaces, BmList* _p_cur_bodies) {
-    __bm_cov_hit(836ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(863ULL, 1ULL, __bm_cov_counters);
     if (((bm_str_eq(_p_kernel_sha, bm_str_lit(""))) || (bm_str_eq(_p_kernel_sha, bm_str_lit("missing"))))) {
     return __bm_fn_bitmunk_BM_vc_cache_BM_vcc_seed_entry();
     }
@@ -67277,7 +68519,7 @@ static bitmunk_BM_vc_cache_BM_VcCacheEntry __bm_fn_bitmunk_BM_vc_cache_BM_vcc_lo
 }
 
 static bool __bm_fn_bitmunk_BM_vc_cache_BM_vcc_store(BmStr _p_proj_dir, BmStr _p_fn_key, BmStr _p_kernel_sha, BmStr _p_iface_sha, BmStr _p_body_sha, BmStr _p_status, BmList* _p_deps, BmList* _p_checks, BmStr _p_cert_bundle) {
-    __bm_cov_hit(837ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(864ULL, 1ULL, __bm_cov_counters);
     if (((bm_str_eq(_p_kernel_sha, bm_str_lit(""))) || (bm_str_eq(_p_kernel_sha, bm_str_lit("missing"))))) {
     return false;
     }
@@ -67421,17 +68663,17 @@ static bool __bm_fn_bitmunk_BM_vc_cache_BM_vcc_store(BmStr _p_proj_dir, BmStr _p
 }
 
 static bitmunk_BM_vc_cert_BM_VcExpr __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_expr(void) {
-    __bm_cov_hit(838ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(865ULL, 1ULL, __bm_cov_counters);
     return __bm_mk_bitmunk_BM_vc_cert_BM_VcExpr_VVar(bm_str_lit(""));
 }
 
 static bitmunk_BM_vc_cert_BM_VcPred __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_pred(void) {
-    __bm_cov_hit(839ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(866ULL, 1ULL, __bm_cov_counters);
     return __bm_mk_bitmunk_BM_vc_cert_BM_VcPred_VFalse();
 }
 
 static bitmunk_BM_vc_cert_BM_VcDep __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_dep(void) {
-    __bm_cov_hit(840ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(867ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcDep __bm_st_1 = {0};
     __bm_st_1.sym = bm_str_lit("");
     __bm_st_1.kind = bm_str_lit("");
@@ -67440,7 +68682,7 @@ static bitmunk_BM_vc_cert_BM_VcDep __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_dep(voi
 }
 
 static bitmunk_BM_vc_cert_BM_VcSpecUnfold __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_unfold(void) {
-    __bm_cov_hit(841ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(868ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcSpecUnfold __bm_st_1 = {0};
     __bm_st_1.sym = bm_str_lit("");
     __bm_st_1.body_sha256 = bm_str_lit("");
@@ -67449,7 +68691,7 @@ static bitmunk_BM_vc_cert_BM_VcSpecUnfold __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_
 }
 
 static bitmunk_BM_vc_cert_BM_VcGoal __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_goal(void) {
-    __bm_cov_hit(842ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(869ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcDep));
     bitmunk_BM_vc_cert_BM_VcDep __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_dep(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_deps_3 = __bm_lst_1;
@@ -67476,7 +68718,7 @@ static bitmunk_BM_vc_cert_BM_VcGoal __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_goal(v
 }
 
 static bitmunk_BM_vc_cert_BM_VcFarkasTerm __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_farkas_term(void) {
-    __bm_cov_hit(843ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(870ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcFarkasTerm __bm_st_1 = {0};
     __bm_st_1.weight = ((int64_t)0LL);
     __bm_st_1.src = __bm_mk_bitmunk_BM_vc_cert_BM_VcFarkasSrc_FsNegGoal();
@@ -67484,7 +68726,7 @@ static bitmunk_BM_vc_cert_BM_VcFarkasTerm __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_
 }
 
 static bitmunk_BM_vc_cert_BM_VcCongStep __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_cong_step(void) {
-    __bm_cov_hit(844ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(871ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(int64_t));
     int64_t __bm_el_2 = ((int64_t)0LL); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_args_3 = __bm_lst_1;
@@ -67499,17 +68741,17 @@ static bitmunk_BM_vc_cert_BM_VcCongStep __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_co
 }
 
 static bitmunk_BM_vc_cert_BM_VcExpr __bm_fn_bitmunk_BM_vc_cert_BM_vc_int(int64_t _p_n) {
-    __bm_cov_hit(845ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(872ULL, 1ULL, __bm_cov_counters);
     return __bm_mk_bitmunk_BM_vc_cert_BM_VcExpr_VInt(bm_int_to_str(_p_n));
 }
 
 static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_is_digit(BmStr _p_ch) {
-    __bm_cov_hit(846ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(873ULL, 1ULL, __bm_cov_counters);
     return ((((((int64_t)bm_str_len(_p_ch))) == (((int64_t)1LL)))) && (bm_str_contains(bm_str_lit("0123456789"), _p_ch)));
 }
 
 static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_is_ident_start(BmStr _p_ch) {
-    __bm_cov_hit(847ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(874ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq(_p_ch, bm_str_lit("_"))) {
     return true;
     }
@@ -67519,7 +68761,7 @@ static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_is_ident_start(BmStr _p_ch) {
 }
 
 static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_is_ident_cont(BmStr _p_ch) {
-    __bm_cov_hit(848ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(875ULL, 1ULL, __bm_cov_counters);
     if (((__bm_fn_bitmunk_BM_vc_cert_BM_vc_is_ident_start(_p_ch)) || (__bm_fn_bitmunk_BM_vc_cert_BM_vc_is_digit(_p_ch)))) {
     return true;
     }
@@ -67527,7 +68769,7 @@ static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_is_ident_cont(BmStr _p_ch) {
 }
 
 static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_is_valid_ident(BmStr _p_s) {
-    __bm_cov_hit(849ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(876ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_n_1 = ((int64_t)bm_str_len(_p_s));
     if (((((__bm_v_n_1) == (((int64_t)0LL)))) || ((!(__bm_fn_bitmunk_BM_vc_cert_BM_vc_is_ident_start(bm_str_slice(_p_s, (uint64_t)(((int64_t)0LL)), (uint64_t)(((int64_t)1LL))))))))) {
     return false;
@@ -67544,7 +68786,7 @@ static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_is_valid_ident(BmStr _p_s) {
 }
 
 static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_is_valid_sha256(BmStr _p_s) {
-    __bm_cov_hit(850ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(877ULL, 1ULL, __bm_cov_counters);
     if ((!((((int64_t)bm_str_len(_p_s))) == (((int64_t)64LL))))) {
     return false;
     }
@@ -67561,7 +68803,7 @@ static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_is_valid_sha256(BmStr _p_s) {
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_expr_to_wire(bitmunk_BM_vc_cert_BM_VcExpr _p_e) {
-    __bm_cov_hit(851ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(878ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VInt)) {
     BmStr _b_s_2 = __bm_scr_1.data.VInt.f0;
@@ -67693,7 +68935,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_expr_to_wire(bitmunk_BM_vc_cert_BM
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_pred_to_wire(bitmunk_BM_vc_cert_BM_VcPred _p_p) {
-    __bm_cov_hit(852ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(879ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_p;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VTrue)) {
     return bm_str_lit("true");
@@ -67809,17 +69051,17 @@ static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_pred_to_wire(bitmunk_BM_vc_cert_BM
 }
 
 static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_expr_eq(bitmunk_BM_vc_cert_BM_VcExpr _p_a, bitmunk_BM_vc_cert_BM_VcExpr _p_b) {
-    __bm_cov_hit(853ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(880ULL, 1ULL, __bm_cov_counters);
     return bm_str_eq(__bm_fn_bitmunk_BM_vc_cert_BM_vc_expr_to_wire(_p_a), __bm_fn_bitmunk_BM_vc_cert_BM_vc_expr_to_wire(_p_b));
 }
 
 static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_pred_eq(bitmunk_BM_vc_cert_BM_VcPred _p_a, bitmunk_BM_vc_cert_BM_VcPred _p_b) {
-    __bm_cov_hit(854ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(881ULL, 1ULL, __bm_cov_counters);
     return bm_str_eq(__bm_fn_bitmunk_BM_vc_cert_BM_vc_pred_to_wire(_p_a), __bm_fn_bitmunk_BM_vc_cert_BM_vc_pred_to_wire(_p_b));
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_cert_BM_vc_known_with(BmList* _p_known, bitmunk_BM_vc_cert_BM_VcPred _p_extra) {
-    __bm_cov_hit(855ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(882ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcPred));
     bitmunk_BM_vc_cert_BM_VcPred __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_pred(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -67835,7 +69077,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_cert_BM_vc_known_with(BmList* _p_known, bit
 }
 
 static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_has_body_dep(BmList* _p_deps, BmStr _p_sym, BmStr _p_sha256) {
-    __bm_cov_hit(856ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(883ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_deps)))))) break;
@@ -67850,7 +69092,7 @@ static bool __bm_fn_bitmunk_BM_vc_cert_BM_vc_has_body_dep(BmList* _p_deps, BmStr
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_farkas_src_to_wire(bitmunk_BM_vc_cert_BM_VcFarkasSrc _p_src) {
-    __bm_cov_hit(857ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(884ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcFarkasSrc __bm_scr_1 = _p_src;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcFarkasSrc_TAG_FsKnown)) {
     int64_t _b_i_2 = __bm_scr_1.data.FsKnown.f0;
@@ -67880,7 +69122,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_farkas_src_to_wire(bitmunk_BM_vc_c
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_cong_step_to_wire(bitmunk_BM_vc_cert_BM_VcCongStep _p_st) {
-    __bm_cov_hit(858ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(885ULL, 1ULL, __bm_cov_counters);
     if (bm_str_eq((_p_st.kind), bm_str_lit("EQ_HYP"))) {
     return bm_str_concat(bm_str_lit("EQ_HYP "), bm_int_to_str((_p_st.a)));
     }
@@ -67917,7 +69159,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_cong_step_to_wire(bitmunk_BM_vc_ce
 }
 
 static BmUnit __bm_fn_bitmunk_BM_vc_cert_BM_vc_write_proof(BmStrBuf* _p_sb, bitmunk_BM_vc_cert_BM_VcProof _p_p) {
-    __bm_cov_hit(859ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(886ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcProof __bm_scr_1 = _p_p;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcProof_TAG_PAssume)) {
     int64_t _b_i_2 = __bm_scr_1.data.PAssume.f0;
@@ -68001,14 +69243,14 @@ static BmUnit __bm_fn_bitmunk_BM_vc_cert_BM_vc_write_proof(BmStrBuf* _p_sb, bitm
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_proof_to_wire(bitmunk_BM_vc_cert_BM_VcProof _p_p) {
-    __bm_cov_hit(860ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(887ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     (void)(__bm_fn_bitmunk_BM_vc_cert_BM_vc_write_proof(__bm_v_sb_1, _p_p));
     return bm_strbuf_finish(__bm_v_sb_1);
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_emit_cert(bitmunk_BM_vc_cert_BM_VcGoal _p_g, bitmunk_BM_vc_cert_BM_VcProof _p_p) {
-    __bm_cov_hit(861ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(888ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     bm_strbuf_push_str(__bm_v_sb_1, bm_str_lit("BMCERT 1\nFN "));
     bm_strbuf_push_str(__bm_v_sb_1, (_p_g.fn_key));
@@ -68066,7 +69308,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_emit_cert(bitmunk_BM_vc_cert_BM_Vc
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_emit_bundle(BmList* _p_certs) {
-    __bm_cov_hit(862ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(889ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -68082,7 +69324,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_cert_BM_vc_emit_bundle(BmList* _p_certs) {
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_gen_BM_vcg_add_dep(BmList* _p_deps, bitmunk_BM_vc_cert_BM_VcDep _p_d) {
-    __bm_cov_hit(863ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(890ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcDep));
     bitmunk_BM_vc_cert_BM_VcDep __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_dep(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -68107,7 +69349,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_gen_BM_vcg_add_dep(BmList* _p_deps, bitmunk
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_gen_BM_vcg_add_unfold(BmList* _p_us, bitmunk_BM_vc_cert_BM_VcSpecUnfold _p_u) {
-    __bm_cov_hit(864ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(891ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcSpecUnfold));
     bitmunk_BM_vc_cert_BM_VcSpecUnfold __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_unfold(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -68133,7 +69375,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_gen_BM_vcg_add_unfold(BmList* _p_us, bitmun
 }
 
 static bool __bm_fn_bitmunk_BM_vc_gen_BM_vcg_str_has(BmList* _p_xs, BmStr _p_t) {
-    __bm_cov_hit(865ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(892ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_xs)))))) break;
@@ -68147,7 +69389,7 @@ static bool __bm_fn_bitmunk_BM_vc_gen_BM_vcg_str_has(BmList* _p_xs, BmStr _p_t) 
 }
 
 static bool __bm_fn_bitmunk_BM_vc_gen_BM_vcg_has_int(BmList* _p_xs, int64_t _p_v) {
-    __bm_cov_hit(866ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(893ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_xs)))))) break;
@@ -68161,7 +69403,7 @@ static bool __bm_fn_bitmunk_BM_vc_gen_BM_vcg_has_int(BmList* _p_xs, int64_t _p_v
 }
 
 static bitmunk_BM_ast_BM_BmFnDecl __bm_fn_bitmunk_BM_vc_gen_BM_vcg_find_bm_fn(bitmunk_BM_ast_BM_BmModule _p_m, BmStr _p_name) {
-    __bm_cov_hit(867ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(894ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len((_p_m.fns))))))) break;
@@ -68176,7 +69418,7 @@ static bitmunk_BM_ast_BM_BmFnDecl __bm_fn_bitmunk_BM_vc_gen_BM_vcg_find_bm_fn(bi
 }
 
 static bitmunk_BM_vc_gen_BM_VcgFnInfo __bm_fn_bitmunk_BM_vc_gen_BM_vcg_find_fn(BmList* _p_mods, BmStr _p_cur_mod, BmStr _p_callee) {
-    __bm_cov_hit(868ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(895ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgFnInfo __bm_st_1 = {0};
     __bm_st_1.found = false;
     __bm_st_1.key = bm_str_lit("");
@@ -68215,7 +69457,7 @@ static bitmunk_BM_vc_gen_BM_VcgFnInfo __bm_fn_bitmunk_BM_vc_gen_BM_vcg_find_fn(B
 }
 
 static bitmunk_BM_vc_cert_BM_VcExpr __bm_fn_bitmunk_BM_vc_gen_BM_vcg_subst_params_expr(bitmunk_BM_vc_cert_BM_VcExpr _p_e, BmList* _p_params, BmList* _p_args) {
-    __bm_cov_hit(869ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(896ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_v_cur_1 = _p_e;
     int64_t __bm_v_n_2 = ((int64_t)bm_list_len(_p_params));
     if (((((int64_t)bm_list_len(_p_args))) < (__bm_v_n_2))) {
@@ -68239,7 +69481,7 @@ static bitmunk_BM_vc_cert_BM_VcExpr __bm_fn_bitmunk_BM_vc_gen_BM_vcg_subst_param
 }
 
 static bitmunk_BM_vc_cert_BM_VcPred __bm_fn_bitmunk_BM_vc_gen_BM_vcg_subst_params_pred(bitmunk_BM_vc_cert_BM_VcPred _p_p, BmList* _p_params, BmList* _p_args) {
-    __bm_cov_hit(870ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(897ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_v_cur_1 = _p_p;
     int64_t __bm_v_n_2 = ((int64_t)bm_list_len(_p_params));
     if (((((int64_t)bm_list_len(_p_args))) < (__bm_v_n_2))) {
@@ -68263,7 +69505,7 @@ static bitmunk_BM_vc_cert_BM_VcPred __bm_fn_bitmunk_BM_vc_gen_BM_vcg_subst_param
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_gen_BM_vcg_spec_unfold_for(bitmunk_BM_vc_gen_BM_VcgFnInfo _p_info, BmList* _p_qargs, BmStr _p_sha) {
-    __bm_cov_hit(871ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(898ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcSpecUnfold));
     bitmunk_BM_vc_cert_BM_VcSpecUnfold __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_unfold(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -68296,7 +69538,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_gen_BM_vcg_spec_unfold_for(bitmunk_BM_vc_ge
 }
 
 static bitmunk_BM_vc_gen_BM_VcgQualE __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_bin(BmStr _p_op, bitmunk_BM_vc_cert_BM_VcExpr _p_a, bitmunk_BM_vc_cert_BM_VcExpr _p_b, BmStr _p_cm, BmList* _p_ms, BmList* _p_ds, BmList* _p_us, int64_t _p_d) {
-    __bm_cov_hit(872ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(899ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgQualE __bm_v_ra_1 = __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_expr(_p_a, _p_cm, _p_ms, _p_ds, _p_us, bm_checked_add_i64((int64_t)(_p_d), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__));
     bitmunk_BM_vc_gen_BM_VcgQualE __bm_v_rb_2 = __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_expr(_p_b, _p_cm, _p_ms, (__bm_v_ra_1.deps), (__bm_v_ra_1.unfolds), bm_checked_add_i64((int64_t)(_p_d), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__));
     BmStr __bm_scr_3 = _p_op;
@@ -68319,7 +69561,7 @@ static bitmunk_BM_vc_gen_BM_VcgQualE __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_bin(B
 }
 
 static bitmunk_BM_vc_gen_BM_VcgQualE __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_expr(bitmunk_BM_vc_cert_BM_VcExpr _p_e, BmStr _p_cm, BmList* _p_ms, BmList* _p_deps_in, BmList* _p_unf_in, int64_t _p_depth) {
-    __bm_cov_hit(873ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(900ULL, 1ULL, __bm_cov_counters);
     if (((_p_depth) >= (((int64_t)16LL)))) {
     bitmunk_BM_vc_gen_BM_VcgQualE __bm_st_1 = {0};
     __bm_st_1.expr = _p_e;
@@ -68503,7 +69745,7 @@ static bitmunk_BM_vc_gen_BM_VcgQualE __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_expr(
 }
 
 static bitmunk_BM_vc_gen_BM_VcgQualP __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_cmp(BmStr _p_op, bitmunk_BM_vc_cert_BM_VcExpr _p_a, bitmunk_BM_vc_cert_BM_VcExpr _p_b, BmStr _p_cm, BmList* _p_ms, BmList* _p_ds, BmList* _p_us) {
-    __bm_cov_hit(874ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(901ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgQualE __bm_v_ra_1 = __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_expr(_p_a, _p_cm, _p_ms, _p_ds, _p_us, ((int64_t)0LL));
     bitmunk_BM_vc_gen_BM_VcgQualE __bm_v_rb_2 = __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_expr(_p_b, _p_cm, _p_ms, (__bm_v_ra_1.deps), (__bm_v_ra_1.unfolds), ((int64_t)0LL));
     BmStr __bm_scr_3 = _p_op;
@@ -68535,7 +69777,7 @@ static bitmunk_BM_vc_gen_BM_VcgQualP __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_cmp(B
 }
 
 static bitmunk_BM_vc_gen_BM_VcgQualP __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_pred(bitmunk_BM_vc_cert_BM_VcPred _p_p, BmStr _p_cm, BmList* _p_ms, BmList* _p_ds, BmList* _p_us) {
-    __bm_cov_hit(875ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(902ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_p;
     bitmunk_BM_vc_gen_BM_VcgQualP __bm_mres_15 = ((bitmunk_BM_vc_gen_BM_VcgQualP){0});
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VTrue)) {
@@ -68629,7 +69871,7 @@ static bitmunk_BM_vc_gen_BM_VcgQualP __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_pred(
 }
 
 static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_push_goal(bitmunk_BM_vc_gen_BM_VcgEnv _p_env_in, BmStr _p_cid, int64_t _p_line, BmStr _p_label, bitmunk_BM_vc_cert_BM_VcPred _p_g) {
-    __bm_cov_hit(876ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(903ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_v_vc_env_1 = _p_env_in;
     bitmunk_BM_vc_cert_BM_VcGoal __bm_st_2 = {0};
     __bm_st_2.fn_key = (__bm_v_vc_env_1.fn_key);
@@ -68648,7 +69890,7 @@ static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_push_goal(bi
 }
 
 static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_push_split_goals(bitmunk_BM_vc_gen_BM_VcgEnv _p_env_in, BmStr _p_cid, int64_t _p_line, BmStr _p_label, bitmunk_BM_vc_cert_BM_VcPred _p_g) {
-    __bm_cov_hit(877ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(904ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_v_vc_env_1 = _p_env_in;
     BmList* __bm_v_parts_2 = __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_split_goals(_p_g);
     if (((((int64_t)bm_list_len(__bm_v_parts_2))) == (((int64_t)2LL)))) {
@@ -68671,7 +69913,7 @@ static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_push_split_g
 }
 
 static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_assume_pred(bitmunk_BM_vc_gen_BM_VcgEnv _p_env_in, bitmunk_BM_vc_cert_BM_VcPred _p_p) {
-    __bm_cov_hit(878ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(905ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_v_vc_env_1 = _p_env_in;
     bitmunk_BM_vc_gen_BM_VcgQualP __bm_v_qp_2 = __bm_fn_bitmunk_BM_vc_gen_BM_vcg_qual_pred(_p_p, (__bm_v_vc_env_1.cur_mod), (__bm_v_vc_env_1.all_mods), (__bm_v_vc_env_1.deps), (__bm_v_vc_env_1.unfolds));
     __bm_v_vc_env_1.deps = bm_list_retain((__bm_v_qp_2.deps));
@@ -68681,7 +69923,7 @@ static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_assume_pred(
 }
 
 static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_assume_ty_invs(bitmunk_BM_vc_gen_BM_VcgEnv _p_env_in, bitmunk_BM_ast_BM_BmType _p_ty, bitmunk_BM_vc_cert_BM_VcExpr _p_val_expr) {
-    __bm_cov_hit(879ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(906ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_v_vc_env_1 = _p_env_in;
     BmList* __bm_v_invs_2 = __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_extract_ty_invariants((__bm_v_vc_env_1.all_mods), _p_ty, _p_val_expr);
     int64_t __bm_v_i_3 = ((int64_t)1LL);
@@ -68695,7 +69937,7 @@ static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_assume_ty_in
 }
 
 static int64_t __bm_fn_bitmunk_BM_vc_gen_BM_vcg_parse_int(BmStr _p_s) {
-    __bm_cov_hit(880ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(907ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_n_1 = ((int64_t)bm_str_len(_p_s));
     int64_t __bm_v_i_2 = ((int64_t)0LL);
     bool __bm_v_neg_3 = false;
@@ -68726,7 +69968,7 @@ static int64_t __bm_fn_bitmunk_BM_vc_gen_BM_vcg_parse_int(BmStr _p_s) {
 }
 
 static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_vc_gen_BM_vcg_label_to_ty(BmStr _p_label) {
-    __bm_cov_hit(881ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(908ULL, 1ULL, __bm_cov_counters);
     if (bm_str_starts_with(_p_label, bm_str_lit("Score_"))) {
     BmStr __bm_v_rest_1 = bm_str_slice(_p_label, (uint64_t)(((int64_t)6LL)), (uint64_t)(((int64_t)bm_str_len(_p_label))));
     int64_t __bm_v_us_2 = ((int64_t)0LL);
@@ -68742,7 +69984,7 @@ static bitmunk_BM_ast_BM_BmType __bm_fn_bitmunk_BM_vc_gen_BM_vcg_label_to_ty(BmS
 }
 
 static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_step_call(bitmunk_BM_vc_gen_BM_VcgEnv _p_env_in, int64_t _p_dest, BmStr _p_callee, BmList* _p_args, bitmunk_BM_ast_BM_BmType _p_ret_ty, int64_t _p_line) {
-    __bm_cov_hit(882ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(909ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_v_vc_env_1 = _p_env_in;
     BmStr __bm_v_dvar_2 = bm_str_concat(bm_str_lit("_t"), bm_int_to_str(_p_dest));
     __bm_v_vc_env_1.last_call_var = __bm_v_dvar_2;
@@ -68833,7 +70075,7 @@ static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_step_call(bi
 }
 
 static bitmunk_BM_vc_gen_expr_BM_VcOptExpr __bm_fn_bitmunk_BM_vc_gen_BM_vcg_rhs_to_vc(bitmunk_BM_vc_gen_BM_VcgEnv _p_vc_env, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(883ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(910ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     bitmunk_BM_vc_gen_expr_BM_VcOptExpr __bm_mres_7 = ((bitmunk_BM_vc_gen_expr_BM_VcOptExpr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_EDecide)) {
@@ -68871,7 +70113,7 @@ static bitmunk_BM_vc_gen_expr_BM_VcOptExpr __bm_fn_bitmunk_BM_vc_gen_BM_vcg_rhs_
 }
 
 static bitmunk_BM_vc_cert_BM_VcExpr __bm_fn_bitmunk_BM_vc_gen_BM_vcg_proj_field(bitmunk_BM_vc_cert_BM_VcExpr _p_b, BmStr _p_k) {
-    __bm_cov_hit(884ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(911ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_b;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VCtor)) {
     BmList* _b_keys_3 = __bm_scr_1.data.VCtor.f1;
@@ -68894,7 +70136,7 @@ static bitmunk_BM_vc_cert_BM_VcExpr __bm_fn_bitmunk_BM_vc_gen_BM_vcg_proj_field(
 }
 
 static bitmunk_BM_vc_cert_BM_VcExpr __bm_fn_bitmunk_BM_vc_gen_BM_vcg_proj_expr(bitmunk_BM_vc_cert_BM_VcExpr _p_e) {
-    __bm_cov_hit(885ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(912ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     bitmunk_BM_vc_cert_BM_VcExpr __bm_mres_2 = ((bitmunk_BM_vc_cert_BM_VcExpr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VField)) {
@@ -68932,7 +70174,7 @@ static bitmunk_BM_vc_cert_BM_VcExpr __bm_fn_bitmunk_BM_vc_gen_BM_vcg_proj_expr(b
 }
 
 static bitmunk_BM_vc_cert_BM_VcPred __bm_fn_bitmunk_BM_vc_gen_BM_vcg_proj_pred(bitmunk_BM_vc_cert_BM_VcPred _p_p) {
-    __bm_cov_hit(886ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(913ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_p;
     bitmunk_BM_vc_cert_BM_VcPred __bm_mres_2 = ((bitmunk_BM_vc_cert_BM_VcPred){0});
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VLe)) {
@@ -68986,7 +70228,7 @@ static bitmunk_BM_vc_cert_BM_VcPred __bm_fn_bitmunk_BM_vc_gen_BM_vcg_proj_pred(b
 }
 
 static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_step_check(bitmunk_BM_vc_gen_BM_VcgEnv _p_env_in, bitmunk_BM_mir_BM_MirCheck _p_chk, bitmunk_BM_mir_BM_MirTerm _p_term, bool _p_is_back) {
-    __bm_cov_hit(887ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(914ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_v_vc_env_1 = _p_env_in;
     bitmunk_BM_mir_BM_MirCheckKind __bm_scr_2 = (_p_chk.kind);
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_mres_41 = ((bitmunk_BM_vc_gen_BM_VcgEnv){0});
@@ -69154,7 +70396,7 @@ static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_step_check(b
 }
 
 static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_step_inst(bitmunk_BM_vc_gen_BM_VcgEnv _p_env_in, bitmunk_BM_mir_BM_MirInst _p_inst, bitmunk_BM_mir_BM_MirTerm _p_term) {
-    __bm_cov_hit(888ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(915ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_v_vc_env_1 = _p_env_in;
     bitmunk_BM_mir_BM_MirInst __bm_scr_2 = _p_inst;
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_mres_17 = ((bitmunk_BM_vc_gen_BM_VcgEnv){0});
@@ -69238,7 +70480,7 @@ static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_step_inst(bi
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_gen_BM_vcg_loop_mutated_vars(BmList* _p_blocks, int64_t _p_hdr_id, int64_t _p_body_id, int64_t _p_exit_id) {
-    __bm_cov_hit(889ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(916ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_2 = bm_str_lit(""); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -69296,7 +70538,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_gen_BM_vcg_loop_mutated_vars(BmList* _p_blo
 }
 
 static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_gen_fn(bitmunk_BM_vc_gen_BM_VcgEnv _p_env_in, bitmunk_BM_mir_BM_MirFn _p_mf) {
-    __bm_cov_hit(890ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(917ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_v_vc_env_1 = _p_env_in;
     __bm_v_vc_env_1.fn_key = (_p_mf.key);
     BmList* __bm_lst_2 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcPred));
@@ -69487,7 +70729,7 @@ static bitmunk_BM_vc_gen_BM_VcgEnv __bm_fn_bitmunk_BM_vc_gen_BM_vcg_gen_fn(bitmu
 }
 
 static bitmunk_BM_vc_gen_BM_VcBundle __bm_fn_bitmunk_BM_vc_gen_BM_vc_gen_module(bitmunk_BM_ast_BM_BmModule _p_m, bitmunk_BM_mir_BM_MirModule _p_mir, BmList* _p_all_mods) {
-    __bm_cov_hit(891ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(918ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_BM_VcgEnv __bm_st_1 = {0};
     __bm_st_1.cur_mod = (_p_m.name);
     __bm_st_1.fn_key = bm_str_lit("");
@@ -69536,7 +70778,7 @@ static bitmunk_BM_vc_gen_BM_VcBundle __bm_fn_bitmunk_BM_vc_gen_BM_vc_gen_module(
 }
 
 static bitmunk_BM_vc_gen_BM_VcBundle __bm_fn_bitmunk_BM_vc_gen_BM_vc_gen_project(BmList* _p_mods, BmList* _p_mirs) {
-    __bm_cov_hit(892ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(919ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcGoal));
     bitmunk_BM_vc_cert_BM_VcGoal __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_goal(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_goals_3 = __bm_lst_1;
@@ -69578,7 +70820,7 @@ static bitmunk_BM_vc_gen_BM_VcBundle __bm_fn_bitmunk_BM_vc_gen_BM_vc_gen_project
 }
 
 static bitmunk_BM_vc_gen_expr_BM_VcOptExpr __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_no_expr(void) {
-    __bm_cov_hit(893ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(920ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_expr_BM_VcOptExpr __bm_st_1 = {0};
     __bm_st_1.ok = false;
     __bm_st_1.val = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_expr();
@@ -69586,7 +70828,7 @@ static bitmunk_BM_vc_gen_expr_BM_VcOptExpr __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg
 }
 
 static bitmunk_BM_vc_gen_expr_BM_VcOptPred __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_no_pred(void) {
-    __bm_cov_hit(894ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(921ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_expr_BM_VcOptPred __bm_st_1 = {0};
     __bm_st_1.ok = false;
     __bm_st_1.val = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_pred();
@@ -69594,7 +70836,7 @@ static bitmunk_BM_vc_gen_expr_BM_VcOptPred __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg
 }
 
 static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_type(BmStrBuf* _p_sb, bitmunk_BM_ast_BM_BmType _p_ty) {
-    __bm_cov_hit(895ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(922ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmType __bm_scr_1 = _p_ty;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmType_TAG_TyNamed)) {
     BmStr _b_n_2 = __bm_scr_1.data.TyNamed.f0;
@@ -69714,7 +70956,7 @@ static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_type(BmStrBuf* _p_sb, 
 }
 
 static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_exprs(BmStrBuf* _p_sb, BmList* _p_es) {
-    __bm_cov_hit(896ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(923ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_es)))))) break;
@@ -69729,7 +70971,7 @@ static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_exprs(BmStrBuf* _p_sb,
 }
 
 static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_stmts(BmStrBuf* _p_sb, BmList* _p_ss) {
-    __bm_cov_hit(897ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(924ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_ss)))))) break;
@@ -69744,7 +70986,7 @@ static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_stmts(BmStrBuf* _p_sb,
 }
 
 static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_expr(BmStrBuf* _p_sb, bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(898ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(925ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_ELitInt)) {
     int64_t _b_n_2 = __bm_scr_1.data.ELitInt.f0;
@@ -70103,7 +71345,7 @@ static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_expr(BmStrBuf* _p_sb, 
 }
 
 static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_stmt(BmStrBuf* _p_sb, bitmunk_BM_ast_BM_BmStmt _p_s) {
-    __bm_cov_hit(899ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(926ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmStmt __bm_scr_1 = _p_s;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmStmt_TAG_SLet)) {
     bool _b_im_2 = __bm_scr_1.data.SLet.f0;
@@ -70203,7 +71445,7 @@ static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_stmt(BmStrBuf* _p_sb, 
 }
 
 static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_clauses(BmStrBuf* _p_sb, BmList* _p_cs) {
-    __bm_cov_hit(900ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(927ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_cs)))))) break;
@@ -70218,7 +71460,7 @@ static BmUnit __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_canon_clauses(BmStrBuf* _p_s
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_hash_interface(bitmunk_BM_ast_BM_BmFnDecl _p_fd) {
-    __bm_cov_hit(901ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(928ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
     bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("IFACE1|"));
@@ -70273,7 +71515,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_hash_interface(bitmunk_BM_ast
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_hash_body(bitmunk_BM_ast_BM_BmFnDecl _p_fd) {
-    __bm_cov_hit(902ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(929ULL, 1ULL, __bm_cov_counters);
     BmStrBuf* __bm_v_sb_1 = bm_strbuf_new();
     uint8_t __bm_scat_2_sbuf[256]; BmStrBuf __bm_scat_2_sbv = { __bm_scat_2_sbuf, 0ULL, 256ULL, 2ULL }; BmStrBuf* __bm_scat_2_sb = &__bm_scat_2_sbv;
     bm_strbuf_push_str(__bm_scat_2_sb, bm_str_lit("BODY1|"));
@@ -70288,7 +71530,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_hash_body(bitmunk_BM_ast_BM_B
 }
 
 static bitmunk_BM_vc_gen_expr_BM_VcOptExpr __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_expr_to_vc(bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(903ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(930ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_ELitInt)) {
     int64_t _b_n_2 = __bm_scr_1.data.ELitInt.f0;
@@ -70483,7 +71725,7 @@ static bitmunk_BM_vc_gen_expr_BM_VcOptExpr __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg
 }
 
 static bitmunk_BM_vc_gen_expr_BM_VcOptPred __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_pred_to_vc(bitmunk_BM_ast_BM_BmExpr _p_e) {
-    __bm_cov_hit(904ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(931ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_ast_BM_BmExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_ast_BM_BmExpr_TAG_ELitBool)) {
     bool _b_b_2 = __bm_scr_1.data.ELitBool.f0;
@@ -70627,7 +71869,7 @@ static bitmunk_BM_vc_gen_expr_BM_VcOptPred __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg
 }
 
 static bitmunk_BM_vc_cert_BM_VcExpr __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_subst_expr(bitmunk_BM_vc_cert_BM_VcExpr _p_e, BmStr _p_from, bitmunk_BM_vc_cert_BM_VcExpr _p_to) {
-    __bm_cov_hit(905ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(932ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     bitmunk_BM_vc_cert_BM_VcExpr __bm_mres_17 = ((bitmunk_BM_vc_cert_BM_VcExpr){0});
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VInt)) {
@@ -70721,7 +71963,7 @@ static bitmunk_BM_vc_cert_BM_VcExpr __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_subst_
 }
 
 static bitmunk_BM_vc_cert_BM_VcPred __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_subst_pred(bitmunk_BM_vc_cert_BM_VcPred _p_p, BmStr _p_from, bitmunk_BM_vc_cert_BM_VcExpr _p_to) {
-    __bm_cov_hit(906ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(933ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_p;
     bitmunk_BM_vc_cert_BM_VcPred __bm_mres_2 = ((bitmunk_BM_vc_cert_BM_VcPred){0});
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VTrue)) {
@@ -70778,7 +72020,7 @@ static bitmunk_BM_vc_cert_BM_VcPred __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_subst_
 }
 
 static bool __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_known_has(BmList* _p_known, bitmunk_BM_vc_cert_BM_VcPred _p_p) {
-    __bm_cov_hit(907ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(934ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_pw_1 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_pred_to_wire(_p_p);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -70793,7 +72035,7 @@ static bool __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_known_has(BmList* _p_known, bi
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_flatten_and(BmList* _p_known_in, bitmunk_BM_vc_cert_BM_VcPred _p_p) {
-    __bm_cov_hit(908ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(935ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcPred));
     bitmunk_BM_vc_cert_BM_VcPred __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_pred(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -70822,7 +72064,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_flatten_and(BmList* _p_know
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_split_goals(bitmunk_BM_vc_cert_BM_VcPred _p_p) {
-    __bm_cov_hit(909ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(936ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcPred));
     bitmunk_BM_vc_cert_BM_VcPred __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_pred(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -70830,7 +72072,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_split_goals(bitmunk_BM_vc_c
 }
 
 static bitmunk_BM_vc_gen_expr_BM_VcOptPred __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_subst_struct_where(bitmunk_BM_ast_BM_BmStructDecl _p_sd, bitmunk_BM_vc_cert_BM_VcExpr _p_val_expr) {
-    __bm_cov_hit(910ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(937ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_gen_expr_BM_VcOptPred __bm_v_wp_1 = __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_pred_to_vc((_p_sd.where_expr));
     if ((!((__bm_v_wp_1.ok)))) {
     return __bm_v_wp_1;
@@ -70852,7 +72094,7 @@ static bitmunk_BM_vc_gen_expr_BM_VcOptPred __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_extract_inv_d(BmList* _p_mods, bitmunk_BM_ast_BM_BmType _p_ty, bitmunk_BM_vc_cert_BM_VcExpr _p_val_expr, int64_t _p_depth, BmList* _p_acc) {
-    __bm_cov_hit(911ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(938ULL, 1ULL, __bm_cov_counters);
     if (((_p_depth) >= (((int64_t)6LL)))) {
     return _p_acc;
     }
@@ -70928,7 +72170,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_extract_inv_d(BmList* _p_mo
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_extract_ty_invariants(BmList* _p_mods, bitmunk_BM_ast_BM_BmType _p_ty, bitmunk_BM_vc_cert_BM_VcExpr _p_val_expr) {
-    __bm_cov_hit(912ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(939ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcPred));
     bitmunk_BM_vc_cert_BM_VcPred __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_pred(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -70936,7 +72178,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_extract_ty_invariants(BmLis
 }
 
 static bool __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_expr_has_var(bitmunk_BM_vc_cert_BM_VcExpr _p_e, BmStr _p_nm) {
-    __bm_cov_hit(913ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(940ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     bool __bm_mres_8 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VInt)) {
@@ -71015,7 +72257,7 @@ static bool __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_expr_has_var(bitmunk_BM_vc_cer
 }
 
 static bool __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_pred_has_var(bitmunk_BM_vc_cert_BM_VcPred _p_p, BmStr _p_nm) {
-    __bm_cov_hit(914ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(941ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_p;
     bool __bm_mres_2 = false;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VTrue)) {
@@ -71072,7 +72314,7 @@ static bool __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_pred_has_var(bitmunk_BM_vc_cer
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_drop_vars(BmList* _p_known, BmList* _p_names) {
-    __bm_cov_hit(915ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(942ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcPred));
     bitmunk_BM_vc_cert_BM_VcPred __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_pred(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -71100,7 +72342,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_gen_expr_BM_vcg_drop_vars(BmList* _p_known,
 }
 
 static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_BM_eval_small_int(bitmunk_BM_vc_cert_BM_VcExpr _p_e) {
-    __bm_cov_hit(916ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(943ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VInt)) {
     BmStr _b_s_2 = __bm_scr_1.data.VInt.f0;
@@ -71233,7 +72475,7 @@ static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_BM_eval_small_int(bitmunk
 }
 
 static BmOption_Option_Bool __bm_fn_bitmunk_BM_vc_solve_BM_eval_const_pred(bitmunk_BM_vc_cert_BM_VcPred _p_p) {
-    __bm_cov_hit(917ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(944ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_p;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VTrue)) {
     return __bm_some_Option_Bool(true);
@@ -71315,7 +72557,7 @@ static BmOption_Option_Bool __bm_fn_bitmunk_BM_vc_solve_BM_eval_const_pred(bitmu
 }
 
 static BmOption_Option_Bool __bm_fn_bitmunk_BM_vc_solve_BM_eval_const_cmp(BmStr _p_op, bitmunk_BM_vc_cert_BM_VcExpr _p_a, bitmunk_BM_vc_cert_BM_VcExpr _p_b) {
-    __bm_cov_hit(918ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(945ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_va_1 = ((int64_t)0LL);
     int64_t __bm_v_vb_2 = ((int64_t)0LL);
     BmOption_Option_Int __bm_scr_3 = __bm_fn_bitmunk_BM_vc_solve_BM_eval_small_int(_p_a);
@@ -71353,7 +72595,7 @@ static BmOption_Option_Bool __bm_fn_bitmunk_BM_vc_solve_BM_eval_const_cmp(BmStr 
 }
 
 static bool __bm_fn_bitmunk_BM_vc_solve_BM_is_tag_disjoint_pair(bitmunk_BM_vc_cert_BM_VcExpr _p_a, bitmunk_BM_vc_cert_BM_VcExpr _p_b) {
-    __bm_cov_hit(919ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(946ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_a;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VTag)) {
     bitmunk_BM_vc_cert_BM_VcExpr _b_ea_2 = *__bm_scr_1.data.VTag.f0;
@@ -71376,7 +72618,7 @@ static bool __bm_fn_bitmunk_BM_vc_solve_BM_is_tag_disjoint_pair(bitmunk_BM_vc_ce
 }
 
 static bool __bm_fn_bitmunk_BM_vc_solve_BM_is_field_proj_goal(bitmunk_BM_vc_cert_BM_VcPred _p_goal) {
-    __bm_cov_hit(920ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(947ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_goal;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VEq)) {
     bitmunk_BM_vc_cert_BM_VcExpr _b_lhs_2 = __bm_scr_1.data.VEq.f0;
@@ -71415,7 +72657,7 @@ static bool __bm_fn_bitmunk_BM_vc_solve_BM_is_field_proj_goal(bitmunk_BM_vc_cert
 }
 
 static BmOption_Option_bitmunk_BM_vc_cert_BM_VcProof __bm_fn_bitmunk_BM_vc_solve_BM_try_direct_rule(BmList* _p_known, bitmunk_BM_vc_cert_BM_VcPred _p_goal) {
-    __bm_cov_hit(921ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(948ULL, 1ULL, __bm_cov_counters);
     BmOption_Option_Bool __bm_scr_1 = __bm_fn_bitmunk_BM_vc_solve_BM_eval_const_pred(_p_goal);
     if (__bm_scr_1.is_some) {
     bool _b_b_1 = __bm_scr_1.value;
@@ -71487,7 +72729,7 @@ static BmOption_Option_bitmunk_BM_vc_cert_BM_VcProof __bm_fn_bitmunk_BM_vc_solve
 }
 
 static int64_t __bm_fn_bitmunk_BM_vc_solve_BM_cong_find(BmList* _p_entries, BmStr _p_lw, BmStr _p_rw) {
-    __bm_cov_hit(922ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(949ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_entries)))))) break;
@@ -71502,7 +72744,7 @@ static int64_t __bm_fn_bitmunk_BM_vc_solve_BM_cong_find(BmList* _p_entries, BmSt
 }
 
 static bitmunk_BM_vc_solve_BM_CongEnsureRes __bm_fn_bitmunk_BM_vc_solve_BM_cong_ensure(bitmunk_BM_vc_solve_BM_CongCtx _p_ctx, BmStr _p_lw, BmStr _p_rw) {
-    __bm_cov_hit(923ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(950ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_fwd_1 = __bm_fn_bitmunk_BM_vc_solve_BM_cong_find((_p_ctx.entries), _p_lw, _p_rw);
     if (((__bm_v_fwd_1) >= (((int64_t)0LL)))) {
     bitmunk_BM_vc_solve_BM_CongEnsureRes __bm_st_2 = {0};
@@ -71546,7 +72788,7 @@ static bitmunk_BM_vc_solve_BM_CongEnsureRes __bm_fn_bitmunk_BM_vc_solve_BM_cong_
 }
 
 static bitmunk_BM_vc_solve_BM_CongCtx __bm_fn_bitmunk_BM_vc_solve_BM_cong_add_term(bitmunk_BM_vc_solve_BM_CongCtx _p_ctx, bitmunk_BM_vc_cert_BM_VcExpr _p_e) {
-    __bm_cov_hit(924ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(951ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_w_1 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_expr_to_wire(_p_e);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -71630,7 +72872,7 @@ static bitmunk_BM_vc_solve_BM_CongCtx __bm_fn_bitmunk_BM_vc_solve_BM_cong_add_te
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_solve_BM_expr_cong_head(bitmunk_BM_vc_cert_BM_VcExpr _p_e) {
-    __bm_cov_hit(925ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(952ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VLen)) {
     return bm_str_lit("len");
@@ -71691,7 +72933,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_solve_BM_expr_cong_head(bitmunk_BM_vc_cert_BM
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_solve_BM_expr_cong_args(bitmunk_BM_vc_cert_BM_VcExpr _p_e) {
-    __bm_cov_hit(926ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(953ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VLen)) {
     bitmunk_BM_vc_cert_BM_VcExpr _b_x_2 = *__bm_scr_1.data.VLen.f0;
@@ -71764,7 +73006,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_solve_BM_expr_cong_args(bitmunk_BM_vc_cert_
 }
 
 static bitmunk_BM_vc_solve_BM_CongEnsureRes __bm_fn_bitmunk_BM_vc_solve_BM_cong_ensure_refl(bitmunk_BM_vc_solve_BM_CongCtx _p_ctx, bitmunk_BM_vc_cert_BM_VcExpr _p_e) {
-    __bm_cov_hit(927ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(954ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_w_1 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_expr_to_wire(_p_e);
     int64_t __bm_v_existing_2 = __bm_fn_bitmunk_BM_vc_solve_BM_cong_find((_p_ctx.entries), __bm_v_w_1, __bm_v_w_1);
     if (((__bm_v_existing_2) >= (((int64_t)0LL)))) {
@@ -71808,7 +73050,7 @@ static bitmunk_BM_vc_solve_BM_CongEnsureRes __bm_fn_bitmunk_BM_vc_solve_BM_cong_
 }
 
 static bitmunk_BM_vc_solve_BM_CongCtx __bm_fn_bitmunk_BM_vc_solve_BM_cong_try_pair(bitmunk_BM_vc_solve_BM_CongCtx _p_ctx, bitmunk_BM_vc_cert_BM_VcExpr _p_e1, bitmunk_BM_vc_cert_BM_VcExpr _p_e2, BmStr _p_w1, BmStr _p_w2) {
-    __bm_cov_hit(928ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(955ULL, 1ULL, __bm_cov_counters);
     if (((bm_str_eq(_p_w1, _p_w2)) || (((__bm_fn_bitmunk_BM_vc_solve_BM_cong_find((_p_ctx.entries), _p_w1, _p_w2)) >= (((int64_t)0LL)))))) {
     return _p_ctx;
     }
@@ -71873,7 +73115,7 @@ static bitmunk_BM_vc_solve_BM_CongCtx __bm_fn_bitmunk_BM_vc_solve_BM_cong_try_pa
 }
 
 static bitmunk_BM_vc_solve_BM_CongCtx __bm_fn_bitmunk_BM_vc_solve_BM_cong_push_entry(bitmunk_BM_vc_solve_BM_CongCtx _p_ctx, BmStr _p_lw, BmStr _p_rw, bitmunk_BM_vc_cert_BM_VcCongStep _p_st) {
-    __bm_cov_hit(929ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(956ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_es_1 = bm_list_retain((_p_ctx.entries));
     bitmunk_BM_vc_solve_BM_CongEntry __bm_st_2 = {0};
     __bm_st_2.lhs_w = _p_lw;
@@ -71889,7 +73131,7 @@ static bitmunk_BM_vc_solve_BM_CongCtx __bm_fn_bitmunk_BM_vc_solve_BM_cong_push_e
 }
 
 static bitmunk_BM_vc_cert_BM_VcProof __bm_fn_bitmunk_BM_vc_solve_BM_cong_extract(BmList* _p_entries, int64_t _p_last_id) {
-    __bm_cov_hit(930ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(957ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcCongStep));
     bitmunk_BM_vc_cert_BM_VcCongStep __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_cong_step(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_steps_3 = __bm_lst_1;
@@ -71904,7 +73146,7 @@ static bitmunk_BM_vc_cert_BM_VcProof __bm_fn_bitmunk_BM_vc_solve_BM_cong_extract
 }
 
 static BmOption_Option_bitmunk_BM_vc_cert_BM_VcProof __bm_fn_bitmunk_BM_vc_solve_BM_try_cong_proof(BmList* _p_known, bitmunk_BM_vc_cert_BM_VcPred _p_goal, int64_t _p_max_steps) {
-    __bm_cov_hit(931ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(958ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_v_gl_1 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_expr();
     bitmunk_BM_vc_cert_BM_VcExpr __bm_v_gr_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_expr();
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_3 = _p_goal;
@@ -72048,7 +73290,7 @@ static BmOption_Option_bitmunk_BM_vc_cert_BM_VcProof __bm_fn_bitmunk_BM_vc_solve
 }
 
 static bool __bm_fn_bitmunk_BM_vc_solve_BM_is_valid_unfold_pred(BmStr _p_sym, bitmunk_BM_vc_cert_BM_VcPred _p_p) {
-    __bm_cov_hit(932ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(959ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_p;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VEq)) {
     bitmunk_BM_vc_cert_BM_VcExpr _b_lhs_2 = __bm_scr_1.data.VEq.f0;
@@ -72067,7 +73309,7 @@ static bool __bm_fn_bitmunk_BM_vc_solve_BM_is_valid_unfold_pred(BmStr _p_sym, bi
 }
 
 static bool __bm_fn_bitmunk_BM_vc_solve_BM_known_has(BmList* _p_known, bitmunk_BM_vc_cert_BM_VcPred _p_p) {
-    __bm_cov_hit(933ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(960ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_pw_1 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_pred_to_wire(_p_p);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -72082,7 +73324,7 @@ static bool __bm_fn_bitmunk_BM_vc_solve_BM_known_has(BmList* _p_known, bitmunk_B
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_solve_BM_collect_split_cands(BmList* _p_known, bitmunk_BM_vc_cert_BM_VcPred _p_goal) {
-    __bm_cov_hit(934ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(961ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcPred));
     bitmunk_BM_vc_cert_BM_VcPred __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_pred(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -72134,7 +73376,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_solve_BM_collect_split_cands(BmList* _p_kno
 }
 
 static bitmunk_BM_vc_solve_BM_ProofAttempt __bm_fn_bitmunk_BM_vc_solve_BM_prove_attempt(BmList* _p_known, bitmunk_BM_vc_cert_BM_VcPred _p_goal, BmList* _p_deps, BmList* _p_unfolds, int64_t _p_depth, int64_t _p_budget) {
-    __bm_cov_hit(935ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(962ULL, 1ULL, __bm_cov_counters);
     if (((_p_budget) <= (((int64_t)0LL)))) {
     return __bm_mk_bitmunk_BM_vc_solve_BM_ProofAttempt_PaUnknown(bm_str_lit("step budget exceeded"));
     }
@@ -72230,7 +73472,7 @@ static bitmunk_BM_vc_solve_BM_ProofAttempt __bm_fn_bitmunk_BM_vc_solve_BM_prove_
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_solve_BM_vc_expr_human(bitmunk_BM_vc_cert_BM_VcExpr _p_e) {
-    __bm_cov_hit(936ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(963ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VInt)) {
     BmStr _b_s_2 = __bm_scr_1.data.VInt.f0;
@@ -72315,7 +73557,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_solve_BM_vc_expr_human(bitmunk_BM_vc_cert_BM_
 }
 
 static BmStr __bm_fn_bitmunk_BM_vc_solve_BM_vc_pred_human(bitmunk_BM_vc_cert_BM_VcPred _p_p) {
-    __bm_cov_hit(937ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(964ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_p;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VTrue)) {
     return bm_str_lit("true");
@@ -72419,7 +73661,7 @@ static BmStr __bm_fn_bitmunk_BM_vc_solve_BM_vc_pred_human(bitmunk_BM_vc_cert_BM_
 }
 
 static bitmunk_BM_vc_cert_BM_VcSolveRes __bm_fn_bitmunk_BM_vc_solve_BM_vc_solve_goal(bitmunk_BM_vc_cert_BM_VcGoal _p_g, int64_t _p_step_limit) {
-    __bm_cov_hit(938ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(965ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_ifres_1 = 0;
     if (((_p_step_limit) <= (((int64_t)0LL)))) {
     __bm_ifres_1 = ((int64_t)1000LL);
@@ -72451,7 +73693,7 @@ static bitmunk_BM_vc_cert_BM_VcSolveRes __bm_fn_bitmunk_BM_vc_solve_BM_vc_solve_
 }
 
 static bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_from_int(int64_t _p_n) {
-    __bm_cov_hit(939ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(966ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_q_1 = bm_checked_div_i64((int64_t)(_p_n), (int64_t)(((int64_t)1000000000LL)), __FILE__, __LINE__);
     int64_t __bm_v_r_2 = bm_checked_mod_i64((int64_t)(_p_n), (int64_t)(((int64_t)1000000000LL)), __FILE__, __LINE__);
     if (((__bm_v_r_2) < (((int64_t)0LL)))) {
@@ -72465,12 +73707,12 @@ static bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint
 }
 
 static bool __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_is_pos(bitmunk_BM_vc_solve_lia_BM_VcDInt _p_a) {
-    __bm_cov_hit(940ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(967ULL, 1ULL, __bm_cov_counters);
     return (((((_p_a.hi)) > (((int64_t)0LL)))) || ((((((_p_a.hi)) == (((int64_t)0LL)))) && ((((_p_a.lo)) > (((int64_t)0LL)))))));
 }
 
 static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_safe_add(int64_t _p_a, int64_t _p_b) {
-    __bm_cov_hit(941ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(968ULL, 1ULL, __bm_cov_counters);
     if (((((_p_b) > (((int64_t)0LL)))) && (((_p_a) > (bm_checked_sub_i64((int64_t)(((int64_t)9223372036854775807LL)), (int64_t)(_p_b), __FILE__, __LINE__)))))) {
     return __bm_none_Option_Int();
     }
@@ -72481,7 +73723,7 @@ static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_safe_add(int64
 }
 
 static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_safe_mul(int64_t _p_a, int64_t _p_b) {
-    __bm_cov_hit(942ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(969ULL, 1ULL, __bm_cov_counters);
     if (((((_p_a) == (((int64_t)0LL)))) || (((_p_b) == (((int64_t)0LL)))))) {
     return __bm_some_Option_Int(((int64_t)0LL));
     }
@@ -72506,7 +73748,7 @@ static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_safe_mul(int64
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_neg(bitmunk_BM_vc_solve_lia_BM_VcDInt _p_a) {
-    __bm_cov_hit(943ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(970ULL, 1ULL, __bm_cov_counters);
     if ((((((_p_a.hi)) < (bm_checked_neg_i64((int64_t)(((int64_t)9000000000000000000LL)), __FILE__, __LINE__)))) || ((((_p_a.hi)) > (((int64_t)9000000000000000000LL)))))) {
     return __bm_none_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt();
     }
@@ -72523,7 +73765,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_s
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_add(bitmunk_BM_vc_solve_lia_BM_VcDInt _p_a, bitmunk_BM_vc_solve_lia_BM_VcDInt _p_b) {
-    __bm_cov_hit(944ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(971ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_lo_1 = bm_checked_add_i64((int64_t)((_p_a.lo)), (int64_t)((_p_b.lo)), __FILE__, __LINE__);
     int64_t __bm_v_carry_2 = ((int64_t)0LL);
     int64_t __bm_v_h_3 = ((int64_t)0LL);
@@ -72557,7 +73799,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_s
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_mul_int(bitmunk_BM_vc_solve_lia_BM_VcDInt _p_a, int64_t _p_k) {
-    __bm_cov_hit(945ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(972ULL, 1ULL, __bm_cov_counters);
     if (((_p_k) == (((int64_t)0LL)))) {
     return __bm_some_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt(__bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_from_int(((int64_t)0LL)));
     }
@@ -72609,7 +73851,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_s
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_div_exact(bitmunk_BM_vc_solve_lia_BM_VcDInt _p_a, int64_t _p_g) {
-    __bm_cov_hit(946ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(973ULL, 1ULL, __bm_cov_counters);
     if (((((_p_g) <= (((int64_t)0LL)))) || (((_p_g) > (((int64_t)9000000000LL)))))) {
     return __bm_none_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt();
     }
@@ -72633,7 +73875,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_s
 }
 
 static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_to_int_opt(bitmunk_BM_vc_solve_lia_BM_VcDInt _p_a) {
-    __bm_cov_hit(947ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(974ULL, 1ULL, __bm_cov_counters);
     if ((((((_p_a.hi)) > (((int64_t)9000000000LL)))) || ((((_p_a.hi)) < (bm_checked_neg_i64((int64_t)(((int64_t)9000000000LL)), __FILE__, __LINE__)))))) {
     return __bm_none_Option_Int();
     }
@@ -72641,7 +73883,7 @@ static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_to_int_opt(bi
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_parse(BmStr _p_s) {
-    __bm_cov_hit(948ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(975ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_n_1 = ((int64_t)bm_str_len(_p_s));
     if (((__bm_v_n_1) == (((int64_t)0LL)))) {
     return __bm_none_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt();
@@ -72701,7 +73943,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_s
 }
 
 static int64_t __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_gcd(int64_t _p_a, int64_t _p_b) {
-    __bm_cov_hit(949ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(976ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_ifres_1 = 0;
     if (((_p_a) < (((int64_t)0LL)))) {
     __bm_ifres_1 = bm_checked_sub_i64((int64_t)(((int64_t)0LL)), (int64_t)(_p_a), __FILE__, __LINE__);
@@ -72726,7 +73968,7 @@ static int64_t __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_gcd(int64_t _p_a, int64_t 
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_zeros(int64_t _p_n) {
-    __bm_cov_hit(950ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(977ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(int64_t));
     int64_t __bm_el_2 = ((int64_t)0LL); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -72740,7 +73982,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_zeros(int64_t _p_n) {
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_unit(int64_t _p_n, int64_t _p_idx, int64_t _p_val) {
-    __bm_cov_hit(951ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(978ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(int64_t));
     int64_t __bm_el_2 = ((int64_t)0LL); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -72760,7 +74002,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_unit(int64_t _p_n, int64_t
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_set_at(BmList* _p_xs, int64_t _p_idx, int64_t _p_val) {
-    __bm_cov_hit(952ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(979ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(int64_t));
     int64_t __bm_el_2 = ((int64_t)0LL); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -72781,7 +74023,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_set_at(BmList* _p_xs, int6
 }
 
 static bool __bm_fn_bitmunk_BM_vc_solve_lia_BM_coeffs_all_zero(BmList* _p_cs) {
-    __bm_cov_hit(953ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(980ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_i_1 = ((int64_t)1LL);
     while (1) {
     if (!(((__bm_v_i_1) < (((int64_t)bm_list_len(_p_cs)))))) break;
@@ -72795,7 +74037,7 @@ static bool __bm_fn_bitmunk_BM_vc_solve_lia_BM_coeffs_all_zero(BmList* _p_cs) {
 }
 
 static bitmunk_BM_vc_solve_lia_BM_LiaAtoms __bm_fn_bitmunk_BM_vc_solve_lia_BM_atom_intern(bitmunk_BM_vc_solve_lia_BM_LiaAtoms _p_st, bitmunk_BM_vc_cert_BM_VcExpr _p_e) {
-    __bm_cov_hit(954ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(981ULL, 1ULL, __bm_cov_counters);
     BmStr __bm_v_w_1 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_expr_to_wire(_p_e);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {
@@ -72817,7 +74059,7 @@ static bitmunk_BM_vc_solve_lia_BM_LiaAtoms __bm_fn_bitmunk_BM_vc_solve_lia_BM_at
 }
 
 static bool __bm_fn_bitmunk_BM_vc_solve_lia_BM_is_const_dint_expr(bitmunk_BM_vc_cert_BM_VcExpr _p_e) {
-    __bm_cov_hit(955ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(982ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VInt)) {
     return true;
@@ -72847,7 +74089,7 @@ static bool __bm_fn_bitmunk_BM_vc_solve_lia_BM_is_const_dint_expr(bitmunk_BM_vc_
 }
 
 static bitmunk_BM_vc_solve_lia_BM_LiaAtoms __bm_fn_bitmunk_BM_vc_solve_lia_BM_collect_expr_atoms(bitmunk_BM_vc_cert_BM_VcExpr _p_e, bitmunk_BM_vc_solve_lia_BM_LiaAtoms _p_st) {
-    __bm_cov_hit(956ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(983ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VInt)) {
     return _p_st;
@@ -72883,7 +74125,7 @@ static bitmunk_BM_vc_solve_lia_BM_LiaAtoms __bm_fn_bitmunk_BM_vc_solve_lia_BM_co
 }
 
 static bitmunk_BM_vc_solve_lia_BM_LiaAtoms __bm_fn_bitmunk_BM_vc_solve_lia_BM_collect_pred_atoms(bitmunk_BM_vc_cert_BM_VcPred _p_p, bitmunk_BM_vc_solve_lia_BM_LiaAtoms _p_st) {
-    __bm_cov_hit(957ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(984ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_p;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VLe)) {
     bitmunk_BM_vc_cert_BM_VcExpr _b_a_2 = __bm_scr_1.data.VLe.f0;
@@ -72925,7 +74167,7 @@ static bitmunk_BM_vc_solve_lia_BM_LiaAtoms __bm_fn_bitmunk_BM_vc_solve_lia_BM_co
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_fn_bitmunk_BM_vc_solve_lia_BM_scale_dense_opt(BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr _p_oe, int64_t _p_k) {
-    __bm_cov_hit(958ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(985ULL, 1ULL, __bm_cov_counters);
     BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_scr_1 = _p_oe;
     if (!__bm_scr_1.is_some) {
     return __bm_none_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr();
@@ -72964,7 +74206,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_fn_bitmunk_BM_
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_fn_bitmunk_BM_vc_solve_lia_BM_combine_dense(BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr _p_oa, BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr _p_ob, int64_t _p_sign) {
-    __bm_cov_hit(959ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(986ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(int64_t));
     int64_t __bm_el_3 = ((int64_t)0LL); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -73025,7 +74267,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_fn_bitmunk_BM_
 }
 
 static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_dense_const_int(BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr _p_oe) {
-    __bm_cov_hit(960ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(987ULL, 1ULL, __bm_cov_counters);
     BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_scr_1 = _p_oe;
     if (__bm_scr_1.is_some) {
     bitmunk_BM_vc_solve_lia_BM_LiaLinExpr _b_le_1 = __bm_scr_1.value;
@@ -73040,7 +74282,7 @@ static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_dense_const_int(Bm
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_fn_bitmunk_BM_vc_solve_lia_BM_expr_to_dense(bitmunk_BM_vc_cert_BM_VcExpr _p_e, BmList* _p_atoms) {
-    __bm_cov_hit(961ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(988ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcExpr __bm_scr_1 = _p_e;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcExpr_TAG_VInt)) {
     BmStr _b_s_2 = __bm_scr_1.data.VInt.f0;
@@ -73110,7 +74352,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_fn_bitmunk_BM_
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_fn_bitmunk_BM_vc_solve_lia_BM_cmp_dense(bitmunk_BM_vc_cert_BM_VcExpr _p_lhs, bitmunk_BM_vc_cert_BM_VcExpr _p_rhs, int64_t _p_delta, BmList* _p_atoms) {
-    __bm_cov_hit(962ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(989ULL, 1ULL, __bm_cov_counters);
     BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_scr_1 = __bm_fn_bitmunk_BM_vc_solve_lia_BM_combine_dense(__bm_fn_bitmunk_BM_vc_solve_lia_BM_expr_to_dense(_p_lhs, _p_atoms), __bm_fn_bitmunk_BM_vc_solve_lia_BM_expr_to_dense(_p_rhs, _p_atoms), bm_checked_neg_i64((int64_t)(((int64_t)1LL)), __FILE__, __LINE__));
     if (!__bm_scr_1.is_some) {
     return __bm_none_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr();
@@ -73135,7 +74377,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_fn_bitmunk_BM_
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_fn_bitmunk_BM_vc_solve_lia_BM_pred_to_dense(bitmunk_BM_vc_cert_BM_VcPred _p_p, BmList* _p_atoms) {
-    __bm_cov_hit(963ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(990ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_n_1 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_atoms))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_2 = _p_p;
     if ((__bm_scr_2.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VTrue)) {
@@ -73219,7 +74461,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_fn_bitmunk_BM_
 }
 
 static BmList* __bm_fn_bitmunk_BM_vc_solve_lia_BM_row_to_farkas(bitmunk_BM_vc_solve_lia_BM_LiaRow _p_r, BmList* _p_srcs) {
-    __bm_cov_hit(964ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(991ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(bitmunk_BM_vc_cert_BM_VcFarkasTerm));
     bitmunk_BM_vc_cert_BM_VcFarkasTerm __bm_el_2 = __bm_fn_bitmunk_BM_vc_cert_BM_vc_seed_farkas_term(); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_out_3 = __bm_lst_1;
@@ -73241,7 +74483,7 @@ static BmList* __bm_fn_bitmunk_BM_vc_solve_lia_BM_row_to_farkas(bitmunk_BM_vc_so
 }
 
 static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_safe_lin_comb(int64_t _p_x, int64_t _p_m1, int64_t _p_y, int64_t _p_m2) {
-    __bm_cov_hit(965ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(992ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_a_1 = ((int64_t)0LL);
     int64_t __bm_v_b_2 = ((int64_t)0LL);
     int64_t __bm_v_s_3 = ((int64_t)0LL);
@@ -73276,7 +74518,7 @@ static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_safe_lin_comb(int6
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaRow __bm_fn_bitmunk_BM_vc_solve_lia_BM_combine_rows(bitmunk_BM_vc_solve_lia_BM_LiaRow _p_r1, int64_t _p_m1, bitmunk_BM_vc_solve_lia_BM_LiaRow _p_r2, int64_t _p_m2) {
-    __bm_cov_hit(966ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(993ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_lst_1 = bm_list_new(sizeof(int64_t));
     int64_t __bm_el_2 = ((int64_t)0LL); bm_list_push(&__bm_lst_1, &__bm_el_2);
     BmList* __bm_v_cs_3 = __bm_lst_1;
@@ -73383,7 +74625,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_LiaRow __bm_fn_bitmunk_BM_vc_s
 }
 
 static int64_t __bm_fn_bitmunk_BM_vc_solve_lia_BM_pick_elim_var(BmList* _p_rows, int64_t _p_natoms) {
-    __bm_cov_hit(967ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(994ULL, 1ULL, __bm_cov_counters);
     int64_t __bm_v_best_v_1 = ((int64_t)0LL);
     int64_t __bm_v_best_cost_2 = ((int64_t)1000000LL);
     int64_t __bm_v_v_3 = ((int64_t)1LL);
@@ -73416,7 +74658,7 @@ static int64_t __bm_fn_bitmunk_BM_vc_solve_lia_BM_pick_elim_var(BmList* _p_rows,
 }
 
 static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_solve_lia_BM_eval_row_rest(bitmunk_BM_vc_solve_lia_BM_LiaRow _p_r, BmList* _p_model, int64_t _p_skip_v) {
-    __bm_cov_hit(968ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(995ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_v_acc_1 = (_p_r.const_term);
     int64_t __bm_v_j_2 = ((int64_t)1LL);
     while (1) {
@@ -73449,7 +74691,7 @@ static BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_fn_bitmunk_BM_vc_s
 }
 
 static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_bound_from_row(bitmunk_BM_vc_solve_lia_BM_LiaRow _p_r, BmList* _p_model, int64_t _p_v, bool _p_is_lb) {
-    __bm_cov_hit(969ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(996ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_v_rest_1 = __bm_fn_bitmunk_BM_vc_solve_lia_BM_dint_from_int(((int64_t)0LL));
     BmOption_Option_bitmunk_BM_vc_solve_lia_BM_VcDInt __bm_scr_2 = __bm_fn_bitmunk_BM_vc_solve_lia_BM_eval_row_rest(_p_r, _p_model, _p_v);
     if (__bm_scr_2.is_some) {
@@ -73484,7 +74726,7 @@ static BmOption_Option_Int __bm_fn_bitmunk_BM_vc_solve_lia_BM_bound_from_row(bit
 }
 
 static BmOption_Option_Str __bm_fn_bitmunk_BM_vc_solve_lia_BM_build_model(BmList* _p_trace, BmList* _p_atoms, BmList* _p_orig_rows) {
-    __bm_cov_hit(970ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(997ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_model_1 = __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_zeros(bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_atoms))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__));
     int64_t __bm_v_ti_2 = bm_checked_sub_i64((int64_t)(((int64_t)bm_list_len(_p_trace))), (int64_t)(((int64_t)1LL)), __FILE__, __LINE__);
     while (1) {
@@ -73577,7 +74819,7 @@ static BmOption_Option_Str __bm_fn_bitmunk_BM_vc_solve_lia_BM_build_model(BmList
 }
 
 static bitmunk_BM_vc_solve_lia_BM_LiaInit __bm_fn_bitmunk_BM_vc_solve_lia_BM_push_raw(bitmunk_BM_vc_solve_lia_BM_LiaInit _p_st, bitmunk_BM_vc_solve_lia_BM_LiaLinExpr _p_le, bitmunk_BM_vc_cert_BM_VcFarkasSrc _p_src) {
-    __bm_cov_hit(971ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(998ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_rs_1 = bm_list_retain((_p_st.rows));
     BmList* __bm_v_ss_2 = bm_list_retain((_p_st.srcs));
     bitmunk_BM_vc_cert_BM_VcFarkasSrc __bm_lp_3 = _p_src; bm_list_push(&(__bm_v_ss_2), &__bm_lp_3);
@@ -73596,7 +74838,7 @@ static bitmunk_BM_vc_solve_lia_BM_LiaInit __bm_fn_bitmunk_BM_vc_solve_lia_BM_pus
 }
 
 static bitmunk_BM_vc_solve_lia_BM_LiaInit __bm_fn_bitmunk_BM_vc_solve_lia_BM_add_neg_ne(bitmunk_BM_vc_cert_BM_VcExpr _p_a, bitmunk_BM_vc_cert_BM_VcExpr _p_b, BmList* _p_atoms, bitmunk_BM_vc_solve_lia_BM_LiaInit _p_st) {
-    __bm_cov_hit(972ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(999ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_solve_lia_BM_LiaLinExpr __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(int64_t));
     int64_t __bm_el_3 = ((int64_t)0LL); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -73632,7 +74874,7 @@ static bitmunk_BM_vc_solve_lia_BM_LiaInit __bm_fn_bitmunk_BM_vc_solve_lia_BM_add
 }
 
 static bitmunk_BM_vc_solve_lia_BM_LiaInit __bm_fn_bitmunk_BM_vc_solve_lia_BM_add_neg_goal(bitmunk_BM_vc_cert_BM_VcPred _p_goal, BmList* _p_atoms, bitmunk_BM_vc_solve_lia_BM_LiaInit _p_st) {
-    __bm_cov_hit(973ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(1000ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_cert_BM_VcPred __bm_scr_1 = _p_goal;
     if ((__bm_scr_1.tag == bitmunk_BM_vc_cert_BM_VcPred_TAG_VNe)) {
     bitmunk_BM_vc_cert_BM_VcExpr _b_a_2 = __bm_scr_1.data.VNe.f0;
@@ -73679,7 +74921,7 @@ static bitmunk_BM_vc_solve_lia_BM_LiaInit __bm_fn_bitmunk_BM_vc_solve_lia_BM_add
 }
 
 static bitmunk_BM_vc_solve_lia_BM_LiaRes __bm_fn_bitmunk_BM_vc_solve_lia_BM_vc_lia_solve(BmList* _p_known, bitmunk_BM_vc_cert_BM_VcPred _p_goal, int64_t _p_step_limit) {
-    __bm_cov_hit(974ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(1001ULL, 1ULL, __bm_cov_counters);
     bitmunk_BM_vc_solve_lia_BM_LiaAtoms __bm_st_1 = {0};
     BmList* __bm_lst_2 = bm_list_new(sizeof(BmStr));
     BmStr __bm_el_3 = bm_str_lit(""); bm_list_push(&__bm_lst_2, &__bm_el_3);
@@ -73798,7 +75040,7 @@ static bitmunk_BM_vc_solve_lia_BM_LiaRes __bm_fn_bitmunk_BM_vc_solve_lia_BM_vc_l
 }
 
 static bitmunk_BM_vc_solve_lia_BM_LiaRes __bm_fn_bitmunk_BM_vc_solve_lia_BM_lia_fm_loop(BmList* _p_orig_rows, BmList* _p_srcs, BmList* _p_atoms, int64_t _p_step_limit, bool _p_has_skipped) {
-    __bm_cov_hit(975ULL, 1ULL, __bm_cov_counters);
+    __bm_cov_hit(1002ULL, 1ULL, __bm_cov_counters);
     BmList* __bm_v_rows_1 = bm_list_retain(_p_orig_rows);
     int64_t __bm_v_i_2 = ((int64_t)1LL);
     while (1) {

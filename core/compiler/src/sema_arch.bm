@@ -166,18 +166,35 @@ fn sa_all_fn_names(mods: List<self.ast.BmModule>) -> List<Str> {
     return out;
 }
 
-@intent("Check dependency capability ceilings against acorn.bm allow_uses")
-fn sa_check_dep_caps(dep_mods: List<self.ast.BmModule>, dep_names: List<Str>, m: self.manifest.AcornManifest, issues_in: List<self.sema_types.SemaIssue>) -> List<self.sema_types.SemaIssue> {
+@intent("Check dependency capability ceilings against acorn.bm allow_uses, grants, and allow_ffi")
+fn sa_check_dep_caps(dep_mods: List<self.ast.BmModule>, dep_names: List<Str>, dep_via_chains: List<Str>, m: self.manifest.AcornManifest, issues_in: List<self.sema_types.SemaIssue>) -> List<self.sema_types.SemaIssue> {
     var issues = issues_in; var di = 1;
     while di < dep_mods.len() {
-        let dname = match di < dep_names.len() { true => dep_names[di], false => "" };
-        var allowed: List<Str> = [""]; var ki = 1;
-        while ki < m.deps.len() { if m.deps[ki].name == dname { allowed = m.deps[ki].allow_uses; break; } ki = ki + 1; }
+        let dname = if di < dep_names.len() { dep_names[di] } else { "" };
+        let via_chain = if di < dep_via_chains.len() && dep_via_chains[di] != "" { dep_via_chains[di] } else { dname };
+        let is_trans = via_chain.contains("->");
+        var dep = self.manifest.manifest_seed_dep(); var found = false; var ki = 1;
+        while !is_trans && ki < m.deps.len() {
+            if self.manifest.manifest_dep_key(m.deps[ki]) == dname { dep = m.deps[ki]; found = true; break; }
+            ki = ki + 1;
+        }
         var ui = 1;
         while ui < dep_mods[di].uses_caps.len() {
             let cap = dep_mods[di].uses_caps[ui];
-            if cap != "" && !self.manifest_scan.man_str_list_has(allowed, cap) {
-                issues.push(self.sema_types.SemaIssue { code: "E_DEP_CAPABILITY_VIOLATION", msg: "dep `" + dname + "` uses disallowed cap `" + cap + "`", file: dep_mods[di].file, line: 1 });
+            if cap != "" {
+                if cap == "ffi" {
+                    let ffi_ok = if is_trans { self.manifest_grant.grant_allows_ffi(m.grants, via_chain) } else { found && dep.path != "" && dep.allow_ffi };
+                    if !ffi_ok {
+                        let snip = if is_trans { "; add " + self.manifest_grant.grant_format_fix_snippet(via_chain, "ffi") } else { "; set `allow_ffi: true` on local path Dep" };
+                        issues.push(self.sema_types.SemaIssue { code: "E_FFI_FORBIDDEN_IN_DEP", msg: "dep `" + via_chain + "` uses forbidden `ffi`" + snip, file: dep_mods[di].file, line: 1 });
+                    }
+                } else if is_trans {
+                    if !self.manifest_grant.grant_allows_cap(m.grants, via_chain, cap) {
+                        issues.push(self.sema_types.SemaIssue { code: "E_DEP_CAPABILITY_VIOLATION", msg: "transitive dep `" + via_chain + "` uses disallowed cap `" + cap + "`; add " + self.manifest_grant.grant_format_fix_snippet(via_chain, cap), file: dep_mods[di].file, line: 1 });
+                    }
+                } else if !self.manifest_scan.man_str_list_has(dep.allow_uses, cap) {
+                    issues.push(self.sema_types.SemaIssue { code: "E_DEP_CAPABILITY_VIOLATION", msg: "dep `" + dname + "` uses disallowed cap `" + cap + "`", file: dep_mods[di].file, line: 1 });
+                }
             }
             ui = ui + 1;
         }
@@ -258,8 +275,8 @@ fn sa_check_reach(root_mods: List<self.ast.BmModule>, allow_untested: Bool, is_l
     return issues;
 }
 
-@intent("Check budgets, clones, dep caps, dead code, and test reachability")
-pub fn sema_check_arch(proj_dir: Str, root_mods: List<self.ast.BmModule>, dep_mods: List<self.ast.BmModule>, dep_names: List<Str>, m: self.manifest.AcornManifest, allow_untested: Bool, is_lib: Bool) -> List<self.sema_types.SemaIssue> {
+@intent("Check budgets, clones, dep caps including transitive grants and ffi, dead code, and test reachability")
+pub fn sema_check_arch_via(proj_dir: Str, root_mods: List<self.ast.BmModule>, dep_mods: List<self.ast.BmModule>, dep_names: List<Str>, dep_via_chains: List<Str>, m: self.manifest.AcornManifest, allow_untested: Bool, is_lib: Bool) -> List<self.sema_types.SemaIssue> {
     let _pd = proj_dir.len();
     var issues: List<self.sema_types.SemaIssue> = [self.sema_types.st_seed_issue()]; var mi = 1;
     while mi < root_mods.len() {
@@ -277,8 +294,13 @@ pub fn sema_check_arch(proj_dir: Str, root_mods: List<self.ast.BmModule>, dep_mo
         mi = mi + 1;
     }
     issues = self.sema_clone.sema_check_clones(root_mods, m.arch.max_clone_stmts, issues);
-    issues = sa_check_dep_caps(dep_mods, dep_names, m, issues);
+    issues = sa_check_dep_caps(dep_mods, dep_names, dep_via_chains, m, issues);
     return sa_check_reach(root_mods, allow_untested, is_lib, issues);
+}
+
+@intent("Check budgets, clones, dep caps, dead code, and test reachability")
+pub fn sema_check_arch(proj_dir: Str, root_mods: List<self.ast.BmModule>, dep_mods: List<self.ast.BmModule>, dep_names: List<Str>, m: self.manifest.AcornManifest, allow_untested: Bool, is_lib: Bool) -> List<self.sema_types.SemaIssue> {
+    return sema_check_arch_via(proj_dir, root_mods, dep_mods, dep_names, [""], m, allow_untested, is_lib);
 }
 
 @intent("Format a 1-indexed Str list as a compact JSON string array")
@@ -358,7 +380,7 @@ pub fn sema_collect_cov_sites(mods: List<self.ast.BmModule>) -> List<Str> {
     return out;
 }
 
-test "sema_arch checks dep caps, dead/untested fns, @spec reachability, and symbol map" {
+test "sema_arch checks dep caps, transitive grants, ffi, dead/untested fns, @spec reachability, and symbol map" {
     var m1 = self.ast.ast_empty_module("a", "a.bm"); m1.uses_caps.push("io");
     var f1 = self.ast.ast_seed_fn(); f1.name = "main"; f1.is_pub = true; f1.start_line = 2; f1.end_line = 5;
     let ca: List<self.ast.BmExpr> = [.ENone]; f1.body.push(.SExpr(.ECall("helper", ca), true));
@@ -374,17 +396,27 @@ test "sema_arch checks dep caps, dead/untested fns, @spec reachability, and symb
     var m2 = self.ast.ast_empty_module("b", "b.bm");
     var roots: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")]; roots.push(m1); roots.push(m2);
     var dm = self.ast.ast_empty_module("depmod", "dep.bm"); dm.uses_caps.push("net");
-    var deps: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")]; deps.push(dm);
-    var dnames: List<Str> = [""]; dnames.push("netdep");
+    var df = self.ast.ast_empty_module("ffimod", "ffi.bm"); df.uses_caps.push("ffi");
+    var dl = self.ast.ast_empty_module("leafmod", "leaf.bm"); dl.uses_caps.push("fs");
+    var deps: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), dm, df, dl];
+    var dnames: List<Str> = ["", "netdep", "ffidep", "leaf"];
+    var dvias: List<Str> = ["", "netdep", "ffidep", "mid->leaf"];
     var man = self.manifest.manifest_default("app"); var nd = self.manifest.manifest_seed_dep(); nd.name = "netdep"; man.deps.push(nd);
-    let iss = sema_check_arch("", roots, deps, dnames, man, false, false);
+    var fd = self.manifest.manifest_seed_dep(); fd.name = "ffidep"; fd.path = "../ffi"; man.deps.push(fd);
+    let iss = sema_check_arch_via("", roots, deps, dnames, dvias, man, false, false);
     let sb = StrBuf.new(); var i = 1;
     while i < iss.len() { sb.push(iss[i].code + ":" + iss[i].msg + "|"); i = i + 1; }
     let codes = sb.finish();
     assert(codes.contains("E_DEP_CAPABILITY_VIOLATION"), "dep cap violation detected");
+    assert(codes.contains("E_FFI_FORBIDDEN_IN_DEP"), "ffi forbidden without allow_ffi");
+    assert(codes.contains("Grant { via: [\"mid\", \"leaf\"], allow_uses: [\"fs\"] }"), "grant fix snippet present");
     assert(codes.contains("E_STATIC_DEAD_CODE") && codes.contains("dead_priv"), "dead private fn detected");
     assert(codes.contains("E_UNTESTED_FUNCTION"), "untested fn detected");
     assert(!codes.contains("spec_req") && !codes.contains("spec_wh"), "@spec fns reachable from requires/where");
+    man.grants.push(self.manifest_grant.AcornGrant { via: ["", "mid", "leaf"], allow_uses: ["", "fs"], allow_ffi: false });
+    let iss2 = sema_check_arch_via("", roots, [self.ast.ast_empty_module("", ""), dl], ["", "leaf"], ["", "mid->leaf"], man, true, false);
+    assert(iss2.len() == 1 || iss2[1].code != "E_DEP_CAPABILITY_VIOLATION", "grant authorizes transitive fs");
+    assert(sema_check_arch("", roots, [self.ast.ast_empty_module("", "")], [""], man, true, false).len() >= 1, "wrapper runs");
     assert(self.manifest_scan.man_str_list_has(sema_collect_cov_sites(roots), "fn:a::main"), "cov site emitted");
     let smap = sema_build_symbol_map_json("", roots, man);
     assert(smap.contains("\"root_merkle_sha256\":\""), "compact merkle root present");

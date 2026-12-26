@@ -1,0 +1,260 @@
+module bitmunk.manifest_grant uses {}
+
+
+@desc("Transitive capability grant parsed from acorn.bm or acorn.lock.json")
+pub struct AcornGrant {
+    pub via: List<Str>,
+    pub allow_uses: List<Str>,
+    pub allow_ffi: Bool,
+}
+
+@desc("Cursor paired with a parsed AcornGrant")
+pub struct GrantRes {
+    pub cur: self.manifest_scan.ManCur,
+    pub grant: AcornGrant,
+}
+
+@desc("Cursor paired with a 1-indexed list of AcornGrant entries")
+pub struct GrantListRes {
+    pub cur: self.manifest_scan.ManCur,
+    pub grants: List<AcornGrant>,
+}
+
+@intent("Create a sentinel empty AcornGrant for 1-indexed typed lists")
+pub fn grant_seed() -> AcornGrant {
+    let e1: List<Str> = [""];
+    let e2: List<Str> = [""];
+    return AcornGrant { via: e1, allow_uses: e2, allow_ffi: false };
+}
+
+@intent("Format a 1-indexed Str list as a JSON string array with single spaces")
+pub fn grant_json_str_arr(xs: List<Str>) -> Str {
+    let sb = StrBuf.new();
+    sb.push("[");
+    var i = 1;
+    while i < xs.len() {
+        if i > 1 { sb.push(", "); }
+        sb.push("\"" + self.manifest_scan.man_escape_str(xs[i]) + "\"");
+        i = i + 1;
+    }
+    sb.push("]");
+    return sb.finish();
+}
+
+@intent("Join a 1-indexed via hop list into a canonical arrow-delimited key")
+pub fn grant_via_key(via: List<Str>) -> Str {
+    return self.manifest_scan.man_join_strs(via, "->");
+}
+
+@intent("Split an arrow-delimited via chain string into a 1-indexed hop list")
+pub fn grant_split_via(via_chain: Str) -> List<Str> {
+    var out: List<Str> = [""];
+    var start = 0; var i = 0; let n = via_chain.len();
+    while i + 1 < n {
+        if via_chain.slice(i, i + 2) == "->" {
+            let part = via_chain.slice(start, i);
+            if part != "" { out.push(part); }
+            start = i + 2; i = i + 2;
+        } else { i = i + 1; }
+    }
+    if start < n {
+        let tail = via_chain.slice(start, n);
+        if tail != "" { out.push(tail); }
+    }
+    return out;
+}
+
+@intent("Format a concrete Grant { via: [...], allow_uses: [...] } fix snippet")
+pub fn grant_format_fix_snippet(via_chain: Str, cap: Str) -> Str {
+    let via_arr = grant_json_str_arr(grant_split_via(via_chain));
+    if cap == "ffi" { return "Grant { via: " + via_arr + ", allow_ffi: true }"; }
+    return "Grant { via: " + via_arr + ", allow_uses: [\"" + cap + "\"] }";
+}
+
+@intent("Return true if any grant matching via_chain authorizes canonical capability cap")
+pub fn grant_allows_cap(grants: List<AcornGrant>, via_chain: Str, cap: Str) -> Bool {
+    if cap == "ffi" { return false; }
+    var i = 1;
+    while i < grants.len() {
+        let g = grants[i];
+        if grant_via_key(g.via) == via_chain && self.manifest_scan.man_str_list_has(g.allow_uses, cap) {
+            return true;
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+@intent("Return true if any grant matching via_chain explicitly enables allow_ffi")
+pub fn grant_allows_ffi(grants: List<AcornGrant>, via_chain: Str) -> Bool {
+    var i = 1;
+    while i < grants.len() {
+        let g = grants[i];
+        if grant_via_key(g.via) == via_chain && g.allow_ffi { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+@intent("Compare two 1-indexed Str lists for exact element equality")
+pub fn grant_str_lists_eq(a: List<Str>, b: List<Str>) -> Bool {
+    if a.len() != b.len() { return false; }
+    var i = 1;
+    while i < a.len() { if a[i] != b[i] { return false; } i = i + 1; }
+    return true;
+}
+
+@intent("Canonicalize a single AcornGrant sorting allow_uses deterministically")
+fn grant_norm_one(g: AcornGrant) -> AcornGrant {
+    return AcornGrant {
+        via: g.via,
+        allow_uses: self.manifest_scan.man_sort_dedup_strs(g.allow_uses),
+        allow_ffi: g.allow_ffi,
+    };
+}
+
+@intent("Sort a 1-indexed AcornGrant list deterministically by via chain key")
+pub fn grant_sort_list(grants: List<AcornGrant>) -> List<AcornGrant> {
+    var out: List<AcornGrant> = [grant_seed()];
+    var picked: List<Str> = [""];
+    let n = grants.len(); var step = 1;
+    while step < n {
+        var found = false; var best_idx = 0; var best_key = ""; var i = 1;
+        while i < n {
+            let g = grants[i]; let k = grant_via_key(g.via);
+            if k != "" && !self.manifest_scan.man_str_list_has(picked, k) {
+                if !found || self.manifest_scan.man_str_lt(k, best_key) { best_idx = i; best_key = k; found = true; }
+            }
+            i = i + 1;
+        }
+        if !found { break; }
+        picked.push(best_key);
+        out.push(grant_norm_one(grants[best_idx]));
+        step = step + 1;
+    }
+    return out;
+}
+
+@intent("Return true if two AcornGrant lists match semantically after deterministic sorting")
+pub fn grant_lists_eq(a_in: List<AcornGrant>, b_in: List<AcornGrant>) -> Bool {
+    let a = grant_sort_list(a_in);
+    let b = grant_sort_list(b_in);
+    if a.len() != b.len() { return false; }
+    var i = 1;
+    while i < a.len() {
+        if grant_via_key(a[i].via) != grant_via_key(b[i].via) { return false; }
+        if a[i].allow_ffi != b[i].allow_ffi { return false; }
+        if !grant_str_lists_eq(a[i].allow_uses, b[i].allow_uses) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+@intent("Parse a Grant { ... } or JSON grant object")
+pub fn grant_parse_bm(c_in: self.manifest_scan.ManCur) -> GrantRes {
+    var c = self.manifest_scan.mc_enter_brace(c_in);
+    var g = grant_seed();
+    while c.pos < c.len {
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "}" { return GrantRes { cur: self.manifest_scan.mc_bump(c), grant: g }; }
+        let kr = self.manifest_scan.mc_read_key(c);
+        c = self.manifest_scan.mc_skip_ws(kr.cur);
+        if self.manifest_scan.mc_peek(c) == ":" { c = self.manifest_scan.mc_bump(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if kr.val == "via" { let lr = self.manifest_scan.mc_read_str_list(c); c = lr.cur; g.via = lr.items; }
+        else if kr.val == "allow_uses" { let lr = self.manifest_scan.mc_read_str_list(c); c = lr.cur; g.allow_uses = self.manifest_scan.man_sort_dedup_strs(lr.items); }
+        else if kr.val == "allow_ffi" { let br = self.manifest_scan.mc_read_bool(c); c = br.cur; g.allow_ffi = br.val; }
+        else { c = self.manifest_scan.mc_skip_val(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "," { c = self.manifest_scan.mc_bump(c); }
+    }
+    return GrantRes { cur: c, grant: g };
+}
+
+@intent("Parse a bracketed list of Grant { ... } or JSON grant objects")
+pub fn grant_parse_list(c_in: self.manifest_scan.ManCur) -> GrantListRes {
+    var c = self.manifest_scan.mc_skip_ws(c_in);
+    var out: List<AcornGrant> = [grant_seed()];
+    if self.manifest_scan.mc_peek(c) != "[" { return GrantListRes { cur: self.manifest_scan.mc_skip_val(c), grants: out }; }
+    c = self.manifest_scan.mc_bump(c);
+    while c.pos < c.len {
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "]" { return GrantListRes { cur: self.manifest_scan.mc_bump(c), grants: out }; }
+        let gr = grant_parse_bm(c); c = self.manifest_scan.mc_skip_ws(gr.cur);
+        if gr.grant.via.len() > 1 { out.push(grant_norm_one(gr.grant)); }
+        if self.manifest_scan.mc_peek(c) == "," { c = self.manifest_scan.mc_bump(c); }
+    }
+    return GrantListRes { cur: c, grants: out };
+}
+
+@intent("Format grants field for acorn.bm when non-empty")
+pub fn grant_format_bm(grants_in: List<AcornGrant>) -> Str {
+    let grants = grant_sort_list(grants_in);
+    if grants.len() <= 1 { return ""; }
+    let sb = StrBuf.new();
+    sb.push(",\n    grants: [\n");
+    var i = 1;
+    while i < grants.len() {
+        let g = grants[i];
+        sb.push("        Grant {\n            via: " + grant_json_str_arr(g.via) + ",\n            allow_uses: " + grant_json_str_arr(g.allow_uses));
+        if g.allow_ffi { sb.push(",\n            allow_ffi: true"); }
+        sb.push("\n        }");
+        if i + 1 < grants.len() { sb.push(",\n"); } else { sb.push("\n"); }
+        i = i + 1;
+    }
+    sb.push("    ]");
+    return sb.finish();
+}
+
+@intent("Format top-level grants JSON field for acorn.lock.json when non-empty")
+pub fn grant_format_lock_json(grants_in: List<AcornGrant>) -> Str {
+    let grants = grant_sort_list(grants_in);
+    if grants.len() <= 1 { return ""; }
+    let sb = StrBuf.new();
+    sb.push("  \"grants\": [\n");
+    var i = 1;
+    while i < grants.len() {
+        let g = grants[i];
+        sb.push("    {\n      \"via\": " + grant_json_str_arr(g.via) + ",\n      \"allow_uses\": " + grant_json_str_arr(g.allow_uses));
+        if g.allow_ffi { sb.push(",\n      \"allow_ffi\": true"); }
+        sb.push("\n    }");
+        if i + 1 < grants.len() { sb.push(",\n"); } else { sb.push("\n"); }
+        i = i + 1;
+    }
+    sb.push("  ]");
+    return sb.finish();
+}
+
+@intent("Parse top-level grants array from acorn.lock.json text")
+pub fn grant_parse_lock_json(raw: Str) -> List<AcornGrant> {
+    var c = self.manifest_scan.mc_enter_brace(self.manifest_scan.mc_new(raw));
+    while c.pos < c.len {
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "}" { break; }
+        let kr = self.manifest_scan.mc_read_key(c); c = self.manifest_scan.mc_skip_ws(kr.cur);
+        if self.manifest_scan.mc_peek(c) == ":" { c = self.manifest_scan.mc_bump(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if kr.val == "grants" { return grant_parse_list(c).grants; }
+        c = self.manifest_scan.mc_skip_val(c);
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "," { c = self.manifest_scan.mc_bump(c); }
+    }
+    return [grant_seed()];
+}
+
+test "manifest_grant parses, sorts, compares, and formats transitive Grant entries" {
+    let txt = "[ Grant { via: [\"b\", \"c\"], allow_uses: [\"fs\"] }, Grant { via: [\"a\", \"b\"], allow_uses: [\"net\", \"fs\"], allow_ffi: true } ]";
+    let gs = grant_parse_list(self.manifest_scan.mc_new(txt)).grants;
+    assert_eq(gs.len(), 3);
+    assert(grant_allows_cap(gs, "a->b", "fs") && grant_allows_cap(gs, "a->b", "net"), "cap granted");
+    assert(!grant_allows_cap(gs, "a->b", "ffi"), "allow_uses never authorizes ffi");
+    assert(grant_allows_ffi(gs, "a->b") && !grant_allows_ffi(gs, "b->c"), "allow_ffi scoped");
+    let bm = grant_format_bm(gs);
+    assert(bm.contains("via: [\"a\", \"b\"]") && bm.contains("allow_ffi: true"), "bm formatted");
+    let js = "{\n" + grant_format_lock_json(gs) + "\n}\n";
+    let rt = grant_parse_lock_json(js);
+    assert(grant_lists_eq(gs, rt), "lock json roundtrip");
+    assert_eq(grant_format_fix_snippet("mid->leaf", "fs"), "Grant { via: [\"mid\", \"leaf\"], allow_uses: [\"fs\"] }");
+    assert_eq(grant_format_fix_snippet("mid->leaf", "ffi"), "Grant { via: [\"mid\", \"leaf\"], allow_ffi: true }");
+    assert_eq(grant_split_via("a->b->c").len(), 4);
+}

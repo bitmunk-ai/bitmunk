@@ -25,8 +25,8 @@ fn vibe_attach_bundled_dep(dep_name: Str, default_ver: Str, allow_uses: List<Str
     match self.store.store_import_dir(dep_dir) {
         .Ok(sha) => {
             let caps = self.scan.man_sort_dedup_strs(allow_uses);
-            next_deps.push(self.manifest.AcornDep { name: dep_name, version: ver, path: "", git: "", allow_uses: caps });
-            next_lock.push(self.manifest.AcornLockEntry { name: dep_name, version: ver, source: "store:" + sha, merkle_sha256: sha, allow_uses: caps });
+            next_deps.push(self.manifest.AcornDep { name: dep_name, alias: "", version: ver, path: "", git: "", allow_uses: caps, allow_ffi: false });
+            next_lock.push(self.manifest.AcornLockEntry { name: dep_name, version: ver, source: "store:" + sha, merkle_sha256: sha, allow_uses: caps, allow_ffi: false });
             return VibeDepAcc { deps: next_deps, lock: next_lock, err: "" };
         },
         .Err(e) => {

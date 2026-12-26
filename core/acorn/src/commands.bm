@@ -32,7 +32,7 @@ fn ac_write_text(path: Str, content: Str) -> Str {
 @intent("Resolve a dependency directory from path, lockfile source, or content-addressable store")
 pub fn ac_resolve_dep_root(proj_dir: Str, dep: self.manifest.AcornDep, lock: List<self.manifest.AcornLockEntry>) -> Str {
     if dep.path != "" { return self.manifest.manifest_resolve_dep_dir(proj_dir, dep.path); }
-    let lidx = ac_find_lock_idx(lock, dep.name);
+    let lidx = ac_find_lock_idx(lock, self.manifest.manifest_dep_key(dep));
     if lidx < 1 { return ""; }
     let e = lock[lidx];
     if e.source != "" && !e.source.starts_with("registry:") && !e.source.starts_with("http") && !e.source.starts_with("store:") {
@@ -48,20 +48,20 @@ fn ac_build_lock(proj_dir: Str, m: self.manifest.AcornManifest, existing: List<s
     let deps = self.manifest.man_sort_deps(m.deps);
     var i = 1;
     while i < deps.len() {
-        let d = deps[i]; let caps = self.scan.man_sort_dedup_strs(d.allow_uses);
+        let d = deps[i]; let dk = self.manifest.manifest_dep_key(d); let caps = self.scan.man_sort_dedup_strs(d.allow_uses);
         var src = d.path; var sha = ""; var ver = d.version;
         if d.path != "" {
             let resolved = self.manifest.manifest_resolve_dep_dir(proj_dir, d.path);
             if fs.is_dir(resolved) { sha = self.manifest.manifest_dir_merkle_sha256(resolved); }
             else { sha = crypto.sha256_hex("missing"); }
         } else {
-            let lidx = ac_find_lock_idx(existing, d.name);
+            let lidx = ac_find_lock_idx(existing, dk);
             if lidx >= 1 {
                 src = existing[lidx].source; sha = existing[lidx].merkle_sha256;
                 if ver == "" { ver = existing[lidx].version; }
             } else { src = d.git; sha = crypto.sha256_hex(d.git); }
         }
-        out.push(self.manifest.AcornLockEntry { name: d.name, version: ver, source: src, merkle_sha256: sha, allow_uses: caps });
+        out.push(self.manifest.AcornLockEntry { name: dk, version: ver, source: src, merkle_sha256: sha, allow_uses: caps, allow_ffi: d.allow_ffi });
         i = i + 1;
     }
     return out;
@@ -118,17 +118,17 @@ pub fn cmd_add(proj_dir: Str, dep_name: Str, dep_path: Str, dep_ver: Str, use_st
         }
     }
     var next_deps: List<self.manifest.AcornDep> = [self.manifest.manifest_seed_dep()]; var di = 1;
-    while di < m.deps.len() { if m.deps[di].name != dep_name { next_deps.push(m.deps[di]); } di = di + 1; }
-    next_deps.push(self.manifest.AcornDep { name: dep_name, version: ver, path: man_path_field, git: "", allow_uses: caps });
+    while di < m.deps.len() { if self.manifest.manifest_dep_key(m.deps[di]) != dep_name { next_deps.push(m.deps[di]); } di = di + 1; }
+    next_deps.push(self.manifest.AcornDep { name: dep_name, alias: "", version: ver, path: man_path_field, git: "", allow_uses: caps, allow_ffi: false });
     m.deps = self.manifest.man_sort_deps(next_deps);
     let we1 = ac_write_text(bm_path, self.manifest.manifest_format_bm(m));
     if we1 != "" { self.templates.ac_emit_err("E_IO_ERROR", we1, bm_path, json); return 1; }
     let old_lock = ac_read_lock(proj_dir);
     var next_lock: List<self.manifest.AcornLockEntry> = [self.manifest.manifest_seed_lock()]; var li = 1;
     while li < old_lock.len() { if old_lock[li].name != dep_name { next_lock.push(old_lock[li]); } li = li + 1; }
-    next_lock.push(self.manifest.AcornLockEntry { name: dep_name, version: ver, source: lock_src, merkle_sha256: sha, allow_uses: caps });
+    next_lock.push(self.manifest.AcornLockEntry { name: dep_name, version: ver, source: lock_src, merkle_sha256: sha, allow_uses: caps, allow_ffi: false });
     let lock_path = proj_dir + "/acorn.lock.json";
-    let we2 = ac_write_text(lock_path, self.manifest.manifest_format_lock_json(next_lock));
+    let we2 = ac_write_text(lock_path, self.manifest.manifest_format_lock_full(next_lock, m.grants));
     if we2 != "" { self.templates.ac_emit_err("E_LOCKFILE_ERROR", we2, lock_path, json); return 1; }
     if json {
         println("{\"ok\":true,\"name\":\"" + self.scan.man_escape_str(dep_name) + "\",\"version\":\"" + self.scan.man_escape_str(ver) + "\",\"source\":\"" + self.scan.man_escape_str(lock_src) + "\",\"stored\":" + Str.from_bool(effective_store) + ",\"allow_uses\":" + self.scan.ac_json_str_array(caps) + ",\"sha256_merkle\":\"" + self.scan.man_escape_str(sha) + "\"}");
@@ -148,18 +148,18 @@ pub fn cmd_install(proj_dir: Str, json: Bool) -> Int {
     let existing = ac_read_lock(proj_dir);
     var missing = 0; var i = 1;
     while i < m.deps.len() {
-        let d = m.deps[i];
+        let d = m.deps[i]; let dk = self.manifest.manifest_dep_key(d);
         let dir = ac_resolve_dep_root(proj_dir, d, existing);
         if dir == "" || !fs.is_dir(dir) {
             missing = missing + 1;
-            self.templates.ac_emit_err("E_DEP_NOT_FOUND", "dependency `" + d.name + "` is missing locally (remote registry not yet configured)", proj_dir + "/acorn.lock.json", json);
+            self.templates.ac_emit_err("E_DEP_NOT_FOUND", "dependency `" + dk + "` is missing locally (remote registry not yet configured)", proj_dir + "/acorn.lock.json", json);
         } else {
-            let lidx = ac_find_lock_idx(existing, d.name);
+            let lidx = ac_find_lock_idx(existing, dk);
             if lidx >= 1 && existing[lidx].merkle_sha256 != "" {
                 let actual = self.manifest.manifest_dir_merkle_sha256(dir);
                 if actual != existing[lidx].merkle_sha256 {
                     missing = missing + 1;
-                    self.templates.ac_emit_err("E_LOCKFILE_MISMATCH", "dependency `" + d.name + "` hash mismatch; run `acorn lock`", proj_dir + "/acorn.lock.json", json);
+                    self.templates.ac_emit_err("E_LOCKFILE_MISMATCH", "dependency `" + dk + "` hash mismatch; run `acorn lock`", proj_dir + "/acorn.lock.json", json);
                 }
             }
         }
@@ -183,7 +183,7 @@ pub fn cmd_lock(proj_dir: Str, json: Bool) -> Int {
     }
     let existing = ac_read_lock(proj_dir);
     let entries = ac_build_lock(proj_dir, m, existing);
-    let lock_text = self.manifest.manifest_format_lock_json(entries);
+    let lock_text = self.manifest.manifest_format_lock_full(entries, m.grants);
     let lock_path = proj_dir + "/acorn.lock.json";
     let we = ac_write_text(lock_path, lock_text);
     if we != "" { self.templates.ac_emit_err("E_LOCKFILE_ERROR", we, lock_path, json); return 1; }
@@ -198,28 +198,28 @@ fn ac_tree_json(pkg_dir: Str, deps: List<self.manifest.AcornDep>, lock: List<sel
     sb.push("["); var i = 1;
     while i < deps.len() {
         if i > 1 { sb.push(","); }
-        let d = deps[i]; let lidx = ac_find_lock_idx(lock, d.name);
+        let d = deps[i]; let dk = self.manifest.manifest_dep_key(d); let lidx = ac_find_lock_idx(lock, dk);
         var sha = if lidx >= 1 { lock[lidx].merkle_sha256 } else { "" };
         var ver = d.version; var sub_json = "[]";
         let resolved = ac_resolve_dep_root(pkg_dir, d, lock);
         if resolved != "" && fs.is_dir(resolved) {
             if sha == "" { sha = self.manifest.manifest_dir_merkle_sha256(resolved); }
-            if !self.scan.man_str_list_has(visited, d.name) {
+            if !self.scan.man_str_list_has(visited, dk) {
                 let sub_m = self.manifest.manifest_load(resolved);
                 if sub_m.found {
                     if ver == "" { ver = sub_m.version; }
                     var next_vis = self.scan.man_copy_str_list(visited);
-                    next_vis.push(d.name);
+                    next_vis.push(dk);
                     sub_json = ac_tree_json(resolved, sub_m.deps, ac_read_lock(resolved), next_vis);
                 }
             }
         }
         let caps = self.scan.man_sort_dedup_strs(d.allow_uses);
-        sb.push("{\"name\":\"" + self.scan.man_escape_str(d.name) + "\"");
+        sb.push("{\"name\":\"" + self.scan.man_escape_str(dk) + "\"");
         if ver != "" { sb.push(",\"version\":\"" + self.scan.man_escape_str(ver) + "\""); }
         if d.path != "" { sb.push(",\"path\":\"" + self.scan.man_escape_str(d.path) + "\""); }
         if sha != "" { sb.push(",\"sha256_merkle\":\"" + self.scan.man_escape_str(sha) + "\""); }
-        sb.push(",\"allow_uses\":" + self.scan.ac_json_str_array(caps) + ",\"deps\":" + sub_json + "}");
+        sb.push(",\"allow_uses\":" + self.scan.ac_json_str_array(caps) + ",\"allow_ffi\":" + Str.from_bool(d.allow_ffi) + ",\"deps\":" + sub_json + "}");
         i = i + 1;
     }
     sb.push("]");
@@ -230,15 +230,15 @@ fn ac_tree_json(pkg_dir: Str, deps: List<self.manifest.AcornDep>, lock: List<sel
 fn ac_tree_print(pkg_dir: Str, deps: List<self.manifest.AcornDep>, lock: List<self.manifest.AcornLockEntry>, visited: List<Str>, prefix: Str) {
     var i = 1;
     while i < deps.len() {
-        let d = deps[i]; let is_last = i + 1 == deps.len();
+        let d = deps[i]; let dk = self.manifest.manifest_dep_key(d); let is_last = i + 1 == deps.len();
         let branch = if is_last { "└── " } else { "├── " };
-        let lidx = ac_find_lock_idx(lock, d.name);
+        let lidx = ac_find_lock_idx(lock, dk);
         var sha = if lidx >= 1 { lock[lidx].merkle_sha256 } else { "" };
         var ver = ""; var has_sub = false; var sub_m = self.manifest.manifest_default("");
         let sub_dir = ac_resolve_dep_root(pkg_dir, d, lock);
         if sub_dir != "" && fs.is_dir(sub_dir) {
             if sha == "" { sha = self.manifest.manifest_dir_merkle_sha256(sub_dir); }
-            if !self.scan.man_str_list_has(visited, d.name) {
+            if !self.scan.man_str_list_has(visited, dk) {
                 sub_m = self.manifest.manifest_load(sub_dir);
                 if sub_m.found { ver = " v" + sub_m.version; has_sub = true; }
             }
@@ -246,11 +246,12 @@ fn ac_tree_print(pkg_dir: Str, deps: List<self.manifest.AcornDep>, lock: List<se
         let short_sha = if sha == "" { "unlocked" } else if sha.len() > 12 { sha.slice(0, 12) } else { sha };
         let caps = self.scan.man_sort_dedup_strs(d.allow_uses);
         let caps_txt = if caps.len() <= 1 { "none" } else { self.scan.man_join_strs(caps, ",") };
-        println(prefix + branch + d.name + ver + " (sha256:" + short_sha + ", allow_uses:[" + caps_txt + "])");
+        let ffi_txt = if d.allow_ffi { ", allow_ffi:true" } else { "" };
+        println(prefix + branch + dk + ver + " (sha256:" + short_sha + ", allow_uses:[" + caps_txt + "]" + ffi_txt + ")");
         if has_sub {
             let child_pfx = if is_last { prefix + "    " } else { prefix + "│   " };
             var next_vis = self.scan.man_copy_str_list(visited);
-            next_vis.push(d.name);
+            next_vis.push(dk);
             ac_tree_print(sub_dir, sub_m.deps, ac_read_lock(sub_dir), next_vis, child_pfx);
         }
         i = i + 1;

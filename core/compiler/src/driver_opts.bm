@@ -46,6 +46,8 @@ pub struct LoadRes {
     pub root_mods: List<self.ast.BmModule>,
     pub dep_mods: List<self.ast.BmModule>,
     pub dep_names: List<Str>,
+    pub dep_direct_csvs: List<Str>,
+    pub dep_via_chains: List<Str>,
     pub direct_dep_names: List<Str>,
     pub loaded: List<Str>,
     pub diags: List<self.sema.Diag>,

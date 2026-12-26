@@ -126,8 +126,9 @@ pub fn bi_removed_inst_hint(tn: Str, meth: Str) -> Str {
     return "";
 }
 
-@intent("Check whether cap is a valid canonical capability and return diagnostic message if not")
+@intent("Check whether cap is a valid canonical capability or reserved ffi and return diagnostic message if not")
 pub fn bi_cap_err(cap: Str) -> Str {
+    if cap == "ffi" { return ""; }
     if cap == "http" { return "capability `http` was removed; use `uses { net }`"; }
     if !bi_is_valid_cap(cap) { return "unknown capability `" + cap + "` in `uses { ... }`; expected one of: io, fs, env, net, crypto, proc, cache, clock, rand, ai.decide, ai.answer, secret.expose"; }
     return "";
@@ -147,10 +148,11 @@ test "builtins declares HttpRequest, HttpResponse, JsonKind, 12 canonical caps, 
     assert_eq(bm.structs.len(), 3);
     assert_eq(bm.enums.len(), 2);
     assert(bi_is_valid_cap("cache") && bi_is_valid_cap("clock") && bi_is_valid_cap("rand"));
-    assert(!bi_is_valid_cap("http") && !bi_is_valid_cap("bogus"));
+    assert(!bi_is_valid_cap("http") && !bi_is_valid_cap("bogus") && !bi_is_valid_cap("ffi"));
     assert(bi_cap_err("http").contains("uses { net }"));
     assert(bi_cap_err("bogus").contains("unknown capability"));
     assert_eq(bi_cap_err("cache"), "");
+    assert_eq(bi_cap_err("ffi"), "");
     assert(bi_removed_ns_hint("io", "println").contains("; use "));
     assert(bi_removed_static_hint("proc", "run_checked").contains("; use "));
     assert(bi_removed_inst_hint("StrBuf", "push_str").contains("; use "));

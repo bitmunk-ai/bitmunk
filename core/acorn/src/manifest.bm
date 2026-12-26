@@ -12,10 +12,12 @@ pub struct AcornArch {
 @desc("Declared package dependency in acorn.bm")
 pub struct AcornDep {
     pub name: Str,
+    pub alias: Str,
     pub version: Str,
     pub path: Str,
     pub git: Str,
     pub allow_uses: List<Str>,
+    pub allow_ffi: Bool,
 }
 
 @desc("Parsed Acorn package manifest from acorn.bm")
@@ -25,6 +27,7 @@ pub struct AcornManifest {
     pub ai_profile: Str,
     pub arch: AcornArch,
     pub deps: List<AcornDep>,
+    pub grants: List<self.grant.AcornGrant>,
     pub found: Bool,
 }
 
@@ -35,6 +38,7 @@ pub struct AcornLockEntry {
     pub source: Str,
     pub merkle_sha256: Str,
     pub allow_uses: List<Str>,
+    pub allow_ffi: Bool,
 }
 
 @desc("Cursor paired with a parsed AcornDep")
@@ -42,6 +46,11 @@ struct ManDepRes { cur: self.scan.ManCur, dep: AcornDep }
 
 @desc("Cursor paired with a parsed AcornArch")
 struct ManArchRes { cur: self.scan.ManCur, arch: AcornArch }
+
+@intent("Return effective local namespace key for a dependency (as alias when set, otherwise name)")
+pub fn manifest_dep_key(d: AcornDep) -> Str {
+    return if d.alias != "" { d.alias } else { d.name };
+}
 
 @intent("Return default architectural budgets matching Bitmunk defaults")
 pub fn manifest_default_arch() -> AcornArch {
@@ -51,25 +60,26 @@ pub fn manifest_default_arch() -> AcornArch {
 @intent("Create a sentinel empty AcornDep for 1-indexed typed lists")
 pub fn manifest_seed_dep() -> AcornDep {
     let empty: List<Str> = [""];
-    return AcornDep { name: "", version: "", path: "", git: "", allow_uses: empty };
+    return AcornDep { name: "", alias: "", version: "", path: "", git: "", allow_uses: empty, allow_ffi: false };
 }
 
 @intent("Create a sentinel empty AcornLockEntry for 1-indexed typed lists")
 pub fn manifest_seed_lock() -> AcornLockEntry {
     let empty: List<Str> = [""];
-    return AcornLockEntry { name: "", version: "", source: "", merkle_sha256: "", allow_uses: empty };
+    return AcornLockEntry { name: "", version: "", source: "", merkle_sha256: "", allow_uses: empty, allow_ffi: false };
 }
 
 @intent("Create a default AcornManifest when acorn.bm is absent")
 pub fn manifest_default(name: Str) -> AcornManifest {
     let deps: List<AcornDep> = [manifest_seed_dep()];
+    let grants: List<self.grant.AcornGrant> = [self.grant.grant_seed()];
     return AcornManifest {
         name: name, version: "0.1.0", ai_profile: "none",
-        arch: manifest_default_arch(), deps: deps, found: false,
+        arch: manifest_default_arch(), deps: deps, grants: grants, found: false,
     };
 }
 
-@intent("Return a 1-indexed AcornDep list sorted deterministically by dependency name")
+@intent("Return a 1-indexed AcornDep list sorted deterministically by effective dependency key")
 pub fn man_sort_deps(deps: List<AcornDep>) -> List<AcornDep> {
     var out: List<AcornDep> = [manifest_seed_dep()];
     var picked: List<Str> = [""];
@@ -77,14 +87,14 @@ pub fn man_sort_deps(deps: List<AcornDep>) -> List<AcornDep> {
     while step < n {
         var found = false; var best_idx = 0; var i = 1;
         while i < n {
-            let d = deps[i];
-            if d.name != "" && !self.scan.man_str_list_has(picked, d.name) {
-                if !found || self.scan.man_str_lt(d.name, deps[best_idx].name) { best_idx = i; found = true; }
+            let d = deps[i]; let dk = manifest_dep_key(d);
+            if d.name != "" && !self.scan.man_str_list_has(picked, dk) {
+                if !found || self.scan.man_str_lt(dk, manifest_dep_key(deps[best_idx])) { best_idx = i; found = true; }
             }
             i = i + 1;
         }
         if !found { break; }
-        picked.push(deps[best_idx].name); out.push(deps[best_idx]); step = step + 1;
+        picked.push(manifest_dep_key(deps[best_idx])); out.push(deps[best_idx]); step = step + 1;
     }
     return out;
 }
@@ -105,8 +115,7 @@ pub fn man_infer_pkg_name(dir_in: Str) -> Str {
         j = j + 1;
     }
     let clean = sb.finish();
-    if clean == "" { return "app"; }
-    return clean;
+    return if clean == "" { "app" } else { clean };
 }
 
 @intent("Parse an Arch { ... } or JSON arch object")
@@ -138,15 +147,13 @@ fn mc_parse_dep(c_in: self.scan.ManCur) -> ManDepRes {
         if self.scan.mc_peek(c) == ":" { c = self.scan.mc_bump(c); }
         c = self.scan.mc_skip_ws(c);
         if kr.val == "name" { let sr = self.scan.mc_read_str(c); c = sr.cur; dep.name = sr.val; }
-        else if kr.val == "version" {
-            if self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; dep.version = sr.val; } else { c = self.scan.mc_skip_val(c); }
-        } else if kr.val == "path" {
-            if self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; dep.path = sr.val; } else { c = self.scan.mc_skip_val(c); }
-        } else if kr.val == "git" {
-            if self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; dep.git = sr.val; } else { c = self.scan.mc_skip_val(c); }
-        } else if kr.val == "allow_uses" {
-            let lr = self.scan.mc_read_str_list(c); c = lr.cur; dep.allow_uses = self.scan.man_sort_dedup_strs(lr.items);
-        } else { c = self.scan.mc_skip_val(c); }
+        else if kr.val == "as" && self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; dep.alias = sr.val; }
+        else if kr.val == "version" && self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; dep.version = sr.val; }
+        else if kr.val == "path" && self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; dep.path = sr.val; }
+        else if kr.val == "git" && self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; dep.git = sr.val; }
+        else if kr.val == "allow_uses" { let lr = self.scan.mc_read_str_list(c); c = lr.cur; dep.allow_uses = self.scan.man_sort_dedup_strs(lr.items); }
+        else if kr.val == "allow_ffi" { let br = self.scan.mc_read_bool(c); c = br.cur; dep.allow_ffi = br.val; }
+        else { c = self.scan.mc_skip_val(c); }
         c = self.scan.mc_skip_ws(c);
         if self.scan.mc_peek(c) == "," { c = self.scan.mc_bump(c); }
     }
@@ -165,21 +172,18 @@ pub fn manifest_parse_text(raw: Str, fallback_name: Str, found: Bool) -> AcornMa
         c = self.scan.mc_skip_ws(c);
         if kr.val == "name" { let sr = self.scan.mc_read_str(c); c = sr.cur; if sr.val != "" { m.name = sr.val; } }
         else if kr.val == "version" { let sr = self.scan.mc_read_str(c); c = sr.cur; if sr.val != "" { m.version = sr.val; } }
-        else if kr.val == "ai_profile" {
-            if self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; m.ai_profile = sr.val; } else { c = self.scan.mc_skip_val(c); }
-        } else if kr.val == "arch" {
-            let ar = mc_parse_arch(c); c = ar.cur; m.arch = ar.arch;
-        } else if kr.val == "deps" {
-            if self.scan.mc_peek(c) == "[" {
-                c = self.scan.mc_bump(c);
-                while c.pos < c.len {
-                    c = self.scan.mc_skip_ws(c);
-                    if self.scan.mc_peek(c) == "]" { c = self.scan.mc_bump(c); break; }
-                    let dr = mc_parse_dep(c); c = self.scan.mc_skip_ws(dr.cur);
-                    if dr.dep.name != "" { m.deps.push(dr.dep); }
-                    if self.scan.mc_peek(c) == "," { c = self.scan.mc_bump(c); }
-                }
-            } else { c = self.scan.mc_skip_val(c); }
+        else if kr.val == "ai_profile" && self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; m.ai_profile = sr.val; }
+        else if kr.val == "arch" { let ar = mc_parse_arch(c); c = ar.cur; m.arch = ar.arch; }
+        else if kr.val == "grants" { let gr = self.grant.grant_parse_list(c); c = gr.cur; m.grants = gr.grants; }
+        else if kr.val == "deps" && self.scan.mc_peek(c) == "[" {
+            c = self.scan.mc_bump(c);
+            while c.pos < c.len {
+                c = self.scan.mc_skip_ws(c);
+                if self.scan.mc_peek(c) == "]" { c = self.scan.mc_bump(c); break; }
+                let dr = mc_parse_dep(c); c = self.scan.mc_skip_ws(dr.cur);
+                if dr.dep.name != "" { m.deps.push(dr.dep); }
+                if self.scan.mc_peek(c) == "," { c = self.scan.mc_bump(c); }
+            }
         } else { c = self.scan.mc_skip_val(c); }
         c = self.scan.mc_skip_ws(c);
         if self.scan.mc_peek(c) == "," { c = self.scan.mc_bump(c); }
@@ -207,35 +211,30 @@ pub fn manifest_format_bm(m: AcornManifest) -> Str {
     sb.push("    version: \"" + self.scan.man_escape_str(m.version) + "\",\n");
     sb.push("    ai_profile: \"" + self.scan.man_escape_str(prof) + "\",\n    arch: Arch {\n");
     sb.push("        max_file_lines: " + Str.from_int(m.arch.max_file_lines) + ",\n");
-    if m.arch.max_file_ast_nodes != 3500 {
-        sb.push("        max_file_ast_nodes: " + Str.from_int(m.arch.max_file_ast_nodes) + ",\n");
-    }
+    if m.arch.max_file_ast_nodes != 3500 { sb.push("        max_file_ast_nodes: " + Str.from_int(m.arch.max_file_ast_nodes) + ",\n"); }
     sb.push("        max_fn_lines: " + Str.from_int(m.arch.max_fn_lines));
-    if m.arch.max_clone_stmts != 8 {
-        sb.push(",\n        max_clone_stmts: " + Str.from_int(m.arch.max_clone_stmts) + "\n");
-    } else {
-        sb.push("\n");
-    }
+    if m.arch.max_clone_stmts != 8 { sb.push(",\n        max_clone_stmts: " + Str.from_int(m.arch.max_clone_stmts) + "\n"); } else { sb.push("\n"); }
     sb.push("    },\n");
-    if m.deps.len() <= 1 {
-        sb.push("    deps: []\n");
-    } else {
-        sb.push("    deps: [\n");
-        var i = 1;
+    if m.deps.len() <= 1 { sb.push("    deps: []"); }
+    else {
+        sb.push("    deps: [\n"); var i = 1;
         while i < m.deps.len() {
             let d = m.deps[i];
             sb.push("        Dep {\n            name: \"" + self.scan.man_escape_str(d.name) + "\"");
+            if d.alias != "" { sb.push(",\n            as: \"" + self.scan.man_escape_str(d.alias) + "\""); }
             if d.version != "" { sb.push(",\n            version: \"" + self.scan.man_escape_str(d.version) + "\""); }
             if d.path != "" { sb.push(",\n            path: \"" + self.scan.man_escape_str(d.path) + "\""); }
             if d.git != "" { sb.push(",\n            git: \"" + self.scan.man_escape_str(d.git) + "\""); }
-            let caps = self.scan.man_sort_dedup_strs(d.allow_uses);
-            sb.push(",\n            allow_uses: " + self.scan.ac_json_str_array(caps) + "\n        }");
+            sb.push(",\n            allow_uses: " + self.scan.ac_json_str_array(self.scan.man_sort_dedup_strs(d.allow_uses)));
+            if d.allow_ffi { sb.push(",\n            allow_ffi: true"); }
+            sb.push("\n        }");
             if i + 1 < m.deps.len() { sb.push(",\n"); } else { sb.push("\n"); }
             i = i + 1;
         }
-        sb.push("    ]\n");
+        sb.push("    ]");
     }
-    sb.push("}\n");
+    sb.push(self.grant.grant_format_bm(m.grants));
+    sb.push("\n}\n");
     return sb.finish();
 }
 
@@ -261,9 +260,7 @@ pub fn man_collect_rel_files(root: Str, rel_prefix: Str, acc_in: List<Str>) -> L
                 let name = entries[i];
                 if name != ".git" && name != "target" && name != ".bitmunk" {
                     let rel = if rel_prefix == "" { name } else { rel_prefix + "/" + name };
-                    let full = root + "/" + rel;
-                    if fs.is_dir(full) { acc = man_collect_rel_files(root, rel, acc); }
-                    else { acc.push(rel); }
+                    if fs.is_dir(root + "/" + rel) { acc = man_collect_rel_files(root, rel, acc); } else { acc.push(rel); }
                 }
                 i = i + 1;
             }
@@ -275,22 +272,20 @@ pub fn man_collect_rel_files(root: Str, rel_prefix: Str, acc_in: List<Str>) -> L
 
 @intent("Compute deterministic SHA-256 Merkle hash over all files in dir")
 pub fn manifest_dir_merkle_sha256(dir: Str) -> Str {
-    let raw_files: List<Str> = [""];
-    let sorted = self.scan.man_sort_dedup_strs(man_collect_rel_files(dir, "", raw_files));
+    let sorted = self.scan.man_sort_dedup_strs(man_collect_rel_files(dir, "", [""]));
     let sb = StrBuf.new(); var i = 1;
     while i < sorted.len() {
-        let rel = sorted[i]; let full = dir + "/" + rel;
-        var content = "";
-        match fs.read_to_str(full) { .Ok(s) => { content = s; }, .Err(e) => { let _d = e.len(); content = ""; }, }
-        sb.push(rel + ":" + crypto.sha256_hex(content) + "\n");
-        i = i + 1;
+        let rel = sorted[i]; var content = "";
+        match fs.read_to_str(dir + "/" + rel) { .Ok(s) => { content = s; }, .Err(e) => { let _d = e.len(); content = ""; }, }
+        sb.push(rel + ":" + crypto.sha256_hex(content) + "\n"); i = i + 1;
     }
     return crypto.sha256_hex(sb.finish());
 }
 
-@intent("Format 1-indexed AcornLockEntry list as deterministic acorn.lock.json")
-pub fn manifest_format_lock_json(entries: List<AcornLockEntry>) -> Str {
-    if entries.len() <= 1 { return "{}\n"; }
+@intent("Format 1-indexed AcornLockEntry list and optional grants as deterministic acorn.lock.json")
+pub fn manifest_format_lock_full(entries: List<AcornLockEntry>, grants: List<self.grant.AcornGrant>) -> Str {
+    let g_txt = self.grant.grant_format_lock_json(grants);
+    if entries.len() <= 1 && g_txt == "" { return "{}\n"; }
     let sb = StrBuf.new(); sb.push("{\n"); var i = 1;
     while i < entries.len() {
         let e = entries[i];
@@ -298,12 +293,20 @@ pub fn manifest_format_lock_json(entries: List<AcornLockEntry>) -> Str {
         if e.version != "" { sb.push("    \"version\": \"" + self.scan.man_escape_str(e.version) + "\",\n"); }
         if e.source != "" { sb.push("    \"path\": \"" + self.scan.man_escape_str(e.source) + "\",\n"); }
         sb.push("    \"sha256_merkle\": \"" + self.scan.man_escape_str(e.merkle_sha256) + "\",\n");
-        sb.push("    \"allow_uses\": " + self.scan.ac_json_str_array(self.scan.man_sort_dedup_strs(e.allow_uses)) + "\n  }");
-        if i + 1 < entries.len() { sb.push(",\n"); } else { sb.push("\n"); }
+        sb.push("    \"allow_uses\": " + self.scan.ac_json_str_array(self.scan.man_sort_dedup_strs(e.allow_uses)));
+        if e.allow_ffi { sb.push(",\n    \"allow_ffi\": true"); }
+        sb.push("\n  }");
+        if i + 1 < entries.len() || g_txt != "" { sb.push(",\n"); } else { sb.push("\n"); }
         i = i + 1;
     }
+    if g_txt != "" { sb.push(g_txt + "\n"); }
     sb.push("}\n");
     return sb.finish();
+}
+
+@intent("Format 1-indexed AcornLockEntry list without grants as deterministic acorn.lock.json")
+pub fn manifest_format_lock_json(entries: List<AcornLockEntry>) -> Str {
+    return manifest_format_lock_full(entries, [self.grant.grant_seed()]);
 }
 
 @intent("Parse acorn.lock.json into a 1-indexed AcornLockEntry list")
@@ -316,9 +319,10 @@ pub fn manifest_parse_lock_json(raw: Str) -> List<AcornLockEntry> {
         let kr = self.scan.mc_read_key(c); c = self.scan.mc_skip_ws(kr.cur);
         if self.scan.mc_peek(c) == ":" { c = self.scan.mc_bump(c); }
         c = self.scan.mc_skip_ws(c);
-        if self.scan.mc_peek(c) == "{" {
+        if kr.val == "grants" { c = self.scan.mc_skip_val(c); }
+        else if self.scan.mc_peek(c) == "{" {
             c = self.scan.mc_bump(c);
-            var ver = ""; var src = ""; var sha = ""; var caps: List<Str> = [""];
+            var ver = ""; var src = ""; var sha = ""; var caps: List<Str> = [""]; var ffi = false;
             while c.pos < c.len {
                 c = self.scan.mc_skip_ws(c);
                 if self.scan.mc_peek(c) == "}" { c = self.scan.mc_bump(c); break; }
@@ -329,11 +333,12 @@ pub fn manifest_parse_lock_json(raw: Str) -> List<AcornLockEntry> {
                 else if fk.val == "path" && self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; src = sr.val; }
                 else if fk.val == "sha256_merkle" && self.scan.mc_peek(c) == "\"" { let sr = self.scan.mc_read_str(c); c = sr.cur; sha = sr.val; }
                 else if fk.val == "allow_uses" { let lr = self.scan.mc_read_str_list(c); c = lr.cur; caps = self.scan.man_sort_dedup_strs(lr.items); }
+                else if fk.val == "allow_ffi" { let br = self.scan.mc_read_bool(c); c = br.cur; ffi = br.val; }
                 else { c = self.scan.mc_skip_val(c); }
                 c = self.scan.mc_skip_ws(c);
                 if self.scan.mc_peek(c) == "," { c = self.scan.mc_bump(c); }
             }
-            if kr.val != "" { out.push(AcornLockEntry { name: kr.val, version: ver, source: src, merkle_sha256: sha, allow_uses: caps }); }
+            if kr.val != "" { out.push(AcornLockEntry { name: kr.val, version: ver, source: src, merkle_sha256: sha, allow_uses: caps, allow_ffi: ffi }); }
         } else { c = self.scan.mc_skip_val(c); }
         c = self.scan.mc_skip_ws(c);
         if self.scan.mc_peek(c) == "," { c = self.scan.mc_bump(c); }
@@ -361,25 +366,22 @@ pub fn resolve_bitmunk_bin(exe_path: Str) -> Str {
 }
 
 test "manifest round-trips acorn.bm lockfiles merkle hashes and resolves bitmunk" {
-    let bm = "Package { name: \"demo\", version: \"0.2.0\", ai_profile: \"cascade\", arch: Arch { max_file_lines: 400, max_fn_lines: 80, max_file_ast_nodes: 2000, max_clone_stmts: 6 }, deps: [ Dep { name: \"kit\", version: \"1.0.0\", path: \"../kit\", allow_uses: [\"net\", \"crypto\"] } ] }";
+    let bm = "Package { name: \"demo\", version: \"0.2.0\", ai_profile: \"cascade\", arch: Arch { max_file_lines: 400, max_fn_lines: 80, max_file_ast_nodes: 2000, max_clone_stmts: 6 }, deps: [ Dep { name: \"kit\", as: \"kit_v1\", version: \"1.0.0\", path: \"../kit\", allow_uses: [\"net\", \"crypto\"], allow_ffi: true } ], grants: [ Grant { via: [\"kit_v1\", \"leaf\"], allow_uses: [\"fs\"] } ] }";
     let m = manifest_parse_text(bm, "fallback", true);
-    assert(m.found, "manifest found");
-    assert_eq(m.deps[1].version, "1.0.0");
-    let sorted = man_sort_deps(m.deps);
-    assert_eq(sorted[1].name, "kit");
+    assert(m.found && manifest_dep_key(m.deps[1]) == "kit_v1" && m.deps[1].allow_ffi && m.grants.len() == 2, "manifest fields parsed");
+    assert_eq(man_sort_deps(m.deps)[1].version, "1.0.0");
     let m2 = manifest_parse_text(manifest_format_bm(m), "x", true);
-    assert_eq(m2.deps[1].path, "../kit");
-    let lock_txt = "{\n  \"kit\": {\n    \"version\": \"1.0.0\",\n    \"path\": \"store:abcd\",\n    \"sha256_merkle\": \"abcd\",\n    \"allow_uses\": [\"crypto\"]\n  }\n}\n";
+    assert(m2.deps[1].path == "../kit" && m2.deps[1].alias == "kit_v1" && m2.grants.len() == 2, "manifest roundtrips");
+    let lock_txt = manifest_format_lock_full([manifest_seed_lock(), AcornLockEntry { name: "kit_v1", version: "1.0.0", source: "store:abcd", merkle_sha256: "abcd", allow_uses: ["", "crypto"], allow_ffi: true }], m.grants);
     let entries = manifest_parse_lock_json(lock_txt);
-    assert_eq(entries[1].version, "1.0.0");
+    assert(entries.len() == 2 && entries[1].version == "1.0.0" && entries[1].allow_ffi, "lock parsed");
+    assert_eq(self.grant.grant_parse_lock_json(lock_txt).len(), 2);
     assert(manifest_format_lock_json(entries).contains("\"allow_uses\":"), "allow_uses formatted");
     let base = "/tmp/acorn_pkg_manifest_test";
     let _ = fs.mkdir_all(base + "/src");
     let _ = fs.write_str(base + "/src/lib.bm", "module k uses {}\npub fn ok() -> Int { return 1; }\n");
     let _ = fs.write_str(base + "/acorn.bm", manifest_format_bm(manifest_default("k")));
-    assert(manifest_is_lib(base), "is lib");
-    assert(manifest_load(base).found, "loaded manifest");
-    assert_eq(manifest_dir_merkle_sha256(base).len(), 64);
+    assert(manifest_is_lib(base) && manifest_load(base).found && manifest_dir_merkle_sha256(base).len() == 64, "lib and merkle");
     assert_eq(manifest_resolve_dep_dir("/a/b/", "../c"), "/a/b/../c");
     assert(resolve_bitmunk_bin("bin/acorn").contains("bitmunk"), "bitmunk resolved");
 }

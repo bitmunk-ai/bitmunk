@@ -266,7 +266,7 @@ pub fn drv_check(opts: self.driver_opts.BuildOpts) -> Int {
         if !sm.ok { db_print_diags(sm.diags, opts.json); return 1; }
         uses_ai = sm.uses_ai;
     } else {
-        let sr = self.sema.sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
+        let sr = self.sema.sema_check_project_full(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.dep_via_chains, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
         if !sr.ok { db_print_diags(sr.diags, opts.json); return 1; }
         uses_ai = sr.uses_ai;
     }
@@ -289,7 +289,7 @@ pub fn drv_report(opts: self.driver_opts.BuildOpts) -> Int {
     let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
     if !opts.allow_untested && loaded.mono_untested.len() > 1 { db_print_diags(loaded.mono_untested, opts.json); return 1; }
-    let sr = self.sema.sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
+    let sr = self.sema.sema_check_project_full(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.dep_via_chains, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
     if !sr.ok { db_print_diags(sr.diags, opts.json); return 1; }
     let vr = self.report.rpt_verify_project(loaded.proj_dir, loaded.all_mods, opts, true);
     if opts.json { println(vr.report_json); }
@@ -305,7 +305,7 @@ pub fn drv_test(opts: self.driver_opts.BuildOpts) -> Int {
     let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
     if !opts.allow_untested && loaded.mono_untested.len() > 1 { db_print_diags(loaded.mono_untested, opts.json); return 1; }
-    let sr = self.sema.sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
+    let sr = self.sema.sema_check_project_full(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.dep_via_chains, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
     if !sr.ok { db_print_diags(sr.diags, opts.json); return 1; }
     if opts.live_ai && sr.uses_ai && db_effective_ai_profile(opts, loaded.manifest.ai_profile) == "none" {
         db_emit_err("E_AI_PROFILE_CONFLICT", "project uses AI primitives with --live-ai but effective ai_profile is \"none\"", opts.input_path, opts.json);
@@ -321,7 +321,7 @@ pub fn drv_build(opts: self.driver_opts.BuildOpts, quiet: Bool) -> Int {
     let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
     if !opts.allow_untested && loaded.mono_untested.len() > 1 { db_print_diags(loaded.mono_untested, opts.json); return 1; }
-    let sr = self.sema.sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
+    let sr = self.sema.sema_check_project_full(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.dep_via_chains, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
     if !sr.ok { db_print_diags(sr.diags, opts.json); return 1; }
     if sr.uses_ai && db_effective_ai_profile(opts, loaded.manifest.ai_profile) == "none" {
         db_emit_err("E_AI_PROFILE_CONFLICT", "project uses AI primitives (decide/answer) but effective ai_profile is \"none\"", opts.input_path, opts.json);
@@ -390,7 +390,7 @@ pub fn drv_run(opts: self.driver_opts.BuildOpts) -> Int {
 pub fn drv_map(opts: self.driver_opts.BuildOpts) -> Int {
     let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
-    let sr = self.sema.sema_check_project(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, true, loaded.is_lib);
+    let sr = self.sema.sema_check_project_full(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.dep_via_chains, loaded.manifest, true, loaded.is_lib, false);
     println(sr.symbol_map_json);
     return 0;
 }
@@ -437,7 +437,7 @@ pub fn drv_deadcode(opts: self.driver_opts.BuildOpts) -> Int {
     }
     let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
-    let sr = self.sema.sema_check_project(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, true, loaded.is_lib);
+    let sr = self.sema.sema_check_project_full(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.dep_via_chains, loaded.manifest, true, loaded.is_lib, false);
     var raw = ""; var present = false;
     match fs.read_to_str(liv_path) { .Ok(s) => { raw = s; present = true; }, .Err(e) => { let _d = e.len(); }, }
     var active = 0; var only_test = 0; var never = 0;

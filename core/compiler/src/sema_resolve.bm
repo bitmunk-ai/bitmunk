@@ -128,18 +128,25 @@ fn sr_check_decl_casing(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModule
     return ctx;
 }
 
-@intent("Check manifest package and dependency names against reserved namespaces")
+@intent("Check manifest package and effective dependency keys against casing, reserved namespaces, and duplicates")
 fn sr_check_manifest_names(man: self.manifest.AcornManifest, proj_dir: Str, issues_in: List<self.sema_types.SemaIssue>) -> List<self.sema_types.SemaIssue> {
     var issues = issues_in; let mfile = proj_dir + "/acorn.bm";
     if man.name != "" && (self.sema_resolve_ty.sr_is_reserved_ns(man.name) || self.sema_resolve_ty.sr_is_prelude_type(man.name)) {
         issues.push(self.sema_types.SemaIssue { code: "E_RESERVED_NAMESPACE", msg: "package name `" + man.name + "` collides with a reserved namespace or prelude type", file: mfile, line: 1 });
     }
-    var i = 1;
+    var seen_keys: List<Str> = [""]; var i = 1;
     while i < man.deps.len() {
-        let dn = man.deps[i].name;
-        if self.sema_resolve_ty.sr_is_reserved_ns(dn) || self.sema_resolve_ty.sr_is_prelude_type(dn) {
-            issues.push(self.sema_types.SemaIssue { code: "E_RESERVED_NAMESPACE", msg: "dependency name `" + dn + "` collides with a reserved namespace or prelude type", file: mfile, line: 1 });
+        let dk = self.manifest.manifest_dep_key(man.deps[i]);
+        if dk != "" && !self.sema_resolve_ty.sr_is_snake_strict(dk) {
+            issues.push(self.sema_types.SemaIssue { code: "E_INVALID_MODULE_NAME", msg: "dependency key `" + dk + "` must be lower_snake_case", file: mfile, line: 1 });
         }
+        if self.sema_resolve_ty.sr_is_reserved_ns(dk) || self.sema_resolve_ty.sr_is_prelude_type(dk) {
+            issues.push(self.sema_types.SemaIssue { code: "E_RESERVED_NAMESPACE", msg: "dependency name `" + dk + "` collides with a reserved namespace or prelude type", file: mfile, line: 1 });
+        }
+        if dk != "" && self.manifest_scan.man_str_list_has(seen_keys, dk) {
+            issues.push(self.sema_types.SemaIssue { code: "E_RESERVED_NAMESPACE", msg: "duplicate dependency key `" + dk + "`; disambiguate with `as: \"<alias>\"` in acorn.bm", file: mfile, line: 1 });
+        }
+        seen_keys.push(dk);
         i = i + 1;
     }
     return issues;
@@ -352,16 +359,36 @@ fn sr_norm_pkg_ids(names: List<Str>) -> List<Str> {
     return out;
 }
 
+@intent("Build SrCtx.direct_deps for one dependency module from its comma-separated direct dep keys")
+fn sr_parse_direct_csv(csv: Str) -> List<Str> {
+    if csv == "" { return [""]; }
+    return sr_norm_pkg_ids(self.manifest_scan.man_split_csv(csv, [""]));
+}
+
+@intent("Build SrCtx.trans_deps excluding pkg_id and direct_deps")
+fn sr_other_deps(all_deps: List<Str>, pkg_id: Str, direct_deps: List<Str>) -> List<Str> {
+    var out: List<Str> = [""]; var i = 1;
+    while i < all_deps.len() {
+        let d = all_deps[i];
+        if d != "" && d != pkg_id && !self.manifest_scan.man_str_list_has(direct_deps, d) && !self.manifest_scan.man_str_list_has(out, d) {
+            out.push(d);
+        }
+        i = i + 1;
+    }
+    return out;
+}
+
 @intent("Resolve, validate, qualify with _BM_, and check DAG/orphans across a loaded project")
-pub fn sema_resolve_project(proj_dir: Str, root_mods: List<self.ast.BmModule>, dep_mods: List<self.ast.BmModule>, dep_names: List<Str>, direct_dep_names: List<Str>, man: self.manifest.AcornManifest, is_lib: Bool) -> SrProjRes {
+pub fn sema_resolve_project(proj_dir: Str, root_mods: List<self.ast.BmModule>, dep_mods: List<self.ast.BmModule>, dep_names: List<Str>, dep_direct_csvs: List<Str>, direct_dep_names: List<Str>, man: self.manifest.AcornManifest, is_lib: Bool) -> SrProjRes {
     var i = 1;
     let root_pkg = sr_pkg_id(man.name); let norm_dir = sr_norm_pkg_ids(direct_dep_names);
     var issues = sr_check_manifest_names(man, proj_dir, [self.sema_types.st_seed_issue()]);
-    var trans_deps: List<Str> = [""]; var entries: List<self.sema_resolve_ty.SrModEntry> = [self.sema_resolve_ty.sr_seed_mod()];
+    var all_dep_ids: List<Str> = [""]; var trans_deps: List<Str> = [""]; var entries: List<self.sema_resolve_ty.SrModEntry> = [self.sema_resolve_ty.sr_seed_mod()];
     i = 1; while i < root_mods.len() { entries.push(sr_index_mod(root_pkg, root_mods[i], true, false)); i = i + 1; }
     i = 1;
     while i < dep_mods.len() {
         let dn = if i < dep_names.len() { sr_pkg_id(dep_names[i]) } else { "dep" };
+        if !self.manifest_scan.man_str_list_has(all_dep_ids, dn) { all_dep_ids.push(dn); }
         let is_dir = self.manifest_scan.man_str_list_has(norm_dir, dn);
         if !is_dir && !self.manifest_scan.man_str_list_has(trans_deps, dn) { trans_deps.push(dn); }
         entries.push(sr_index_mod(dn, dep_mods[i], false, is_dir)); i = i + 1;
@@ -378,7 +405,9 @@ pub fn sema_resolve_project(proj_dir: Str, root_mods: List<self.ast.BmModule>, d
     i = 1;
     while i < dep_mods.len() {
         let m = dep_mods[i]; let dn = if i < dep_names.len() { sr_pkg_id(dep_names[i]) } else { "dep" };
-        let ctx = self.sema_resolve_ty.SrCtx { pkg_id: dn, cur_stem: self.ast.ast_mod_stem(m.name, m.file), cur_file: m.file, cur_line: 1, is_root: false, mods: entries, direct_deps: norm_dir, trans_deps: trans_deps, local_binds: [""], edges: [""], issues: issues, allow_legacy: false, struct_fields: [""] };
+        let d_dir = if i < dep_direct_csvs.len() { sr_parse_direct_csv(dep_direct_csvs[i]) } else { norm_dir };
+        let d_trans = sr_other_deps(all_dep_ids, dn, d_dir);
+        let ctx = self.sema_resolve_ty.SrCtx { pkg_id: dn, cur_stem: self.ast.ast_mod_stem(m.name, m.file), cur_file: m.file, cur_line: 1, is_root: false, mods: entries, direct_deps: d_dir, trans_deps: d_trans, local_binds: [""], edges: [""], issues: issues, allow_legacy: false, struct_fields: [""] };
         let wr = sr_rewrite_module(ctx, m); issues = wr.ctx.issues;
         n_dep.push(wr.mod_val); n_all.push(wr.mod_val); i = i + 1;
     }
@@ -404,10 +433,10 @@ test "sema_resolve enforces module path bijection, casing, cycles, orphans, and 
     bad_s.has_where = true; bad_s.where_expr = .EBinary(.Gt, .EIdent("util"), .ELitInt(0));
     m3.structs.push(bad_s);
     let man = self.manifest.manifest_default("app");
-    let ok_res = sema_resolve_project("/app", [self.ast.ast_empty_module("", ""), m1, m2], [self.ast.ast_empty_module("", "")], [""], [""], man, false);
+    let ok_res = sema_resolve_project("/app", [self.ast.ast_empty_module("", ""), m1, m2], [self.ast.ast_empty_module("", "")], [""], [""], [""], man, false);
     assert(ok_res.ok, "valid importless project resolves cleanly");
     assert_eq(ok_res.root_mods[2].fns[1].name, "app_BM_util_BM_dbl");
-    let bad_res = sema_resolve_project("/app", [self.ast.ast_empty_module("", ""), m1, m2, m3], [self.ast.ast_empty_module("", "")], [""], [""], man, false);
+    let bad_res = sema_resolve_project("/app", [self.ast.ast_empty_module("", ""), m1, m2, m3], [self.ast.ast_empty_module("", "")], [""], [""], [""], man, false);
     let sb = StrBuf.new(); var i = 1;
     while i < bad_res.issues.len() { sb.push(bad_res.issues[i].code + "|"); i = i + 1; }
     let codes = sb.finish();
@@ -415,4 +444,18 @@ test "sema_resolve enforces module path bijection, casing, cycles, orphans, and 
     let cyc = sr_check_dag_and_orphans([self.ast.ast_empty_module("", ""), m1, m2], ["", "main->util", "util->main"], false, [self.sema_types.st_seed_issue()]);
     assert_eq(cyc[1].code, "E_MODULE_CYCLE");
     assert_eq(sr_check_manifest_names(self.manifest.manifest_default("http"), "/app", [self.sema_types.st_seed_issue()])[1].code, "E_RESERVED_NAMESPACE");
+    var dup_m = self.manifest.manifest_default("app");
+    var dd = self.manifest.manifest_seed_dep(); dd.name = "shared";
+    dup_m.deps.push(dd); dup_m.deps.push(dd);
+    assert_eq(sr_check_manifest_names(dup_m, "/app", [self.sema_types.st_seed_issue()])[1].code, "E_RESERVED_NAMESPACE");
+    var mid_m = self.ast.ast_empty_module("mid", "mid/src/mid.bm");
+    var mid_f = self.ast.ast_seed_fn(); mid_f.name = "go"; mid_f.is_pub = true; mid_f.start_line = 1; mid_f.end_line = 2;
+    mid_f.body.push(.SReturn(true, .EMethod(.EField(.EIdent("leaf"), "lib"), "val", [.ENone])));
+    mid_m.fns.push(mid_f);
+    var leaf_m = self.ast.ast_empty_module("lib", "leaf/src/lib.bm");
+    var leaf_f = self.ast.ast_seed_fn(); leaf_f.name = "val"; leaf_f.is_pub = true; leaf_f.start_line = 1; leaf_f.end_line = 2;
+    leaf_f.body.push(.SReturn(true, .ELitInt(7))); leaf_m.fns.push(leaf_f);
+    let tr = sema_resolve_project("/app", [self.ast.ast_empty_module("", ""), m1, m2], [self.ast.ast_empty_module("", ""), mid_m, leaf_m], ["", "mid", "leaf"], ["", "leaf", ""], ["", "mid"], man, false);
+    assert(tr.ok, "2-hop dep mid->leaf resolves against mid's own direct_deps");
+    assert_eq(tr.dep_mods[2].fns[1].name, "leaf_BM_lib_BM_val");
 }

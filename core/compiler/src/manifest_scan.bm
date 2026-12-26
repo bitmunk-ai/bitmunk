@@ -290,6 +290,21 @@ pub fn mc_read_str_list(c_in: ManCur) -> ManListRes {
     return ManListRes { cur: c, items: items };
 }
 
+@desc("Cursor paired with a parsed boolean")
+pub struct ManBoolRes {
+    pub cur: ManCur,
+    pub val: Bool,
+}
+
+@intent("Read a bare true or false boolean literal from cursor")
+pub fn mc_read_bool(c_in: ManCur) -> ManBoolRes {
+    let c = mc_skip_ws(c_in);
+    let kr = mc_read_key(c);
+    if kr.val == "true" { return ManBoolRes { cur: kr.cur, val: true }; }
+    if kr.val == "false" { return ManBoolRes { cur: kr.cur, val: false }; }
+    return ManBoolRes { cur: mc_skip_val(c), val: false };
+}
+
 @intent("Skip optional Bitmunk struct type name before an opening brace")
 pub fn mc_enter_brace(c_in: ManCur) -> ManCur {
     var c = mc_skip_ws(c_in);
@@ -320,4 +335,5 @@ test "manifest_scan sorts strings and scans primitives cleanly" {
     assert_eq(man_join_strs(ls.items, ","), "x,y");
     let sk = mc_skip_val(mc_new("{\"a\": [1, \"}\"]} done"));
     assert_eq(mc_read_key(sk).val, "done");
+    assert(mc_read_bool(mc_new(" true ")).val && !mc_read_bool(mc_new("false")).val, "bool parsing");
 }
