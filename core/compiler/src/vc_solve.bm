@@ -1,18 +1,16 @@
 module bitmunk.vc_solve uses {}
 
-import vc_cert
-import vc_solve_lia
 
 @desc("Internal derived equality entry for proof-producing congruence closure")
 struct CongEntry {
     lhs_w: Str,
     rhs_w: Str,
-    step: VcCongStep,
+    step: self.vc_cert.VcCongStep,
 }
 
 @desc("Internal proof search result carrying either a VcProof, counterexample, or unknown reason")
 enum ProofAttempt {
-    PaProved(VcProof),
+    PaProved(self.vc_cert.VcProof),
     PaRefuted(Str),
     PaUnknown(Str),
 }
@@ -20,12 +18,12 @@ enum ProofAttempt {
 @desc("Mutable state for proof-producing congruence closure")
 struct CongCtx {
     entries: List<CongEntry>,
-    terms: List<VcExpr>,
+    terms: List<self.vc_cert.VcExpr>,
     term_wires: List<Str>,
     cap: Int,
 }
 
-fn eval_small_int(e: VcExpr) -> Option<Int> {
+fn eval_small_int(e: self.vc_cert.VcExpr) -> Option<Int> {
     match e {
         .VInt(s) => {
             let n = s.len(); if n == 0 || n > 12 { return .None; }
@@ -68,7 +66,7 @@ fn eval_small_int(e: VcExpr) -> Option<Int> {
     }
 }
 
-fn eval_const_pred(p: VcPred) -> Option<Bool> {
+fn eval_const_pred(p: self.vc_cert.VcPred) -> Option<Bool> {
     match p {
         .VTrue => { return .Some(true); },
         .VFalse => { return .Some(false); },
@@ -94,7 +92,7 @@ fn eval_const_pred(p: VcPred) -> Option<Bool> {
     }
 }
 
-fn eval_const_cmp(op: Str, a: VcExpr, b: VcExpr) -> Option<Bool> {
+fn eval_const_cmp(op: Str, a: self.vc_cert.VcExpr, b: self.vc_cert.VcExpr) -> Option<Bool> {
     var va = 0; var vb = 0;
     match eval_small_int(a) { .Some(v) => { va = v; }, .None => { return .None; }, }
     match eval_small_int(b) { .Some(v) => { vb = v; }, .None => { return .None; }, }
@@ -106,11 +104,11 @@ fn eval_const_cmp(op: Str, a: VcExpr, b: VcExpr) -> Option<Bool> {
     return .Some(va != vb);
 }
 
-fn is_tag_disjoint_pair(a: VcExpr, b: VcExpr) -> Bool {
+fn is_tag_disjoint_pair(a: self.vc_cert.VcExpr, b: self.vc_cert.VcExpr) -> Bool {
     match a {
         .VTag(ea, ena, va) => {
             match b {
-                .VTag(eb, enb, vb) => { return vc_expr_eq(ea, eb) && ena == enb && va != vb; },
+                .VTag(eb, enb, vb) => { return self.vc_cert.vc_expr_eq(ea, eb) && ena == enb && va != vb; },
                 _ => { return false; },
             }
         },
@@ -118,7 +116,7 @@ fn is_tag_disjoint_pair(a: VcExpr, b: VcExpr) -> Bool {
     }
 }
 
-fn is_field_proj_goal(goal: VcPred) -> Bool {
+fn is_field_proj_goal(goal: self.vc_cert.VcPred) -> Bool {
     match goal {
         .VEq(lhs, rhs) => {
             match lhs {
@@ -127,7 +125,7 @@ fn is_field_proj_goal(goal: VcPred) -> Bool {
                         .VCtor(_, keys, vals) => {
                             var i = 1;
                             while i < keys.len() && i < vals.len() {
-                                if keys[i] == k { return vc_expr_eq(vals[i], rhs); }
+                                if keys[i] == k { return self.vc_cert.vc_expr_eq(vals[i], rhs); }
                                 i = i + 1;
                             }
                             return false;
@@ -142,15 +140,15 @@ fn is_field_proj_goal(goal: VcPred) -> Bool {
     }
 }
 
-fn try_direct_rule(known: List<VcPred>, goal: VcPred) -> Option<VcProof> {
+fn try_direct_rule(known: List<self.vc_cert.VcPred>, goal: self.vc_cert.VcPred) -> Option<self.vc_cert.VcProof> {
     match eval_const_pred(goal) {
         .Some(b) => { if b { return .Some(.PTrivialTrue); } },
         .None => {},
     }
     match goal {
-        .VEq(a, b) => { if vc_expr_eq(a, b) { return .Some(.PRefl); } },
-        .VLe(a, b) => { if vc_expr_eq(a, b) { return .Some(.PRefl); } },
-        .VGe(a, b) => { if vc_expr_eq(a, b) { return .Some(.PRefl); } },
+        .VEq(a, b) => { if self.vc_cert.vc_expr_eq(a, b) { return .Some(.PRefl); } },
+        .VLe(a, b) => { if self.vc_cert.vc_expr_eq(a, b) { return .Some(.PRefl); } },
+        .VGe(a, b) => { if self.vc_cert.vc_expr_eq(a, b) { return .Some(.PRefl); } },
         .VNe(a, b) => { if is_tag_disjoint_pair(a, b) { return .Some(.PTagDisjoint); } },
         .VNot(inner) => {
             match inner {
@@ -161,10 +159,10 @@ fn try_direct_rule(known: List<VcPred>, goal: VcPred) -> Option<VcProof> {
         _ => {},
     }
     if is_field_proj_goal(goal) { return .Some(.PFieldProj); }
-    let gw = vc_pred_to_wire(goal);
+    let gw = self.vc_cert.vc_pred_to_wire(goal);
     var i = 1;
     while i < known.len() {
-        let kw = vc_pred_to_wire(known[i]);
+        let kw = self.vc_cert.vc_pred_to_wire(known[i]);
         if kw == gw || kw == "false" { return .Some(.PAssume(i - 1)); }
         i = i + 1;
     }
@@ -188,7 +186,7 @@ fn cong_ensure(ctx: CongCtx, lw: Str, rw: Str) -> CongEnsureRes {
     let rev = cong_find(ctx.entries, rw, lw);
     if rev >= 0 && ctx.entries.len() - 1 < ctx.cap {
         var es = ctx.entries;
-        let st = VcCongStep { kind: "EQ_SYM", a: rev, b: 0, expr: vc_seed_expr(), head: "", args: [0] };
+        let st = self.vc_cert.VcCongStep { kind: "EQ_SYM", a: rev, b: 0, expr: self.vc_cert.vc_seed_expr(), head: "", args: [0] };
         es.push(CongEntry { lhs_w: lw, rhs_w: rw, step: st });
         let nctx = CongCtx { entries: es, terms: ctx.terms, term_wires: ctx.term_wires, cap: ctx.cap };
         return CongEnsureRes { ctx: nctx, id: es.len() - 2 };
@@ -196,8 +194,8 @@ fn cong_ensure(ctx: CongCtx, lw: Str, rw: Str) -> CongEnsureRes {
     return CongEnsureRes { ctx: ctx, id: -1 };
 }
 
-fn cong_add_term(ctx: CongCtx, e: VcExpr) -> CongCtx {
-    let w = vc_expr_to_wire(e); var i = 1;
+fn cong_add_term(ctx: CongCtx, e: self.vc_cert.VcExpr) -> CongCtx {
+    let w = self.vc_cert.vc_expr_to_wire(e); var i = 1;
     while i < ctx.term_wires.len() { if ctx.term_wires[i] == w { return ctx; } i = i + 1; }
     if ctx.terms.len() - 1 >= 64 { return ctx; }
     var ts = ctx.terms; var tw = ctx.term_wires; ts.push(e); tw.push(w);
@@ -216,7 +214,7 @@ fn cong_add_term(ctx: CongCtx, e: VcExpr) -> CongCtx {
     }
 }
 
-fn expr_cong_head(e: VcExpr) -> Str {
+fn expr_cong_head(e: self.vc_cert.VcExpr) -> Str {
     match e {
         .VLen(_) => { return "len"; },
         .VNeg(_) => { return "neg"; },
@@ -236,33 +234,33 @@ fn expr_cong_head(e: VcExpr) -> Str {
     }
 }
 
-fn expr_cong_args(e: VcExpr) -> List<VcExpr> {
+fn expr_cong_args(e: self.vc_cert.VcExpr) -> List<self.vc_cert.VcExpr> {
     match e {
-        .VLen(x) => { return [vc_seed_expr(), x]; },
-        .VNeg(x) => { return [vc_seed_expr(), x]; },
-        .VAdd(a, b) => { return [vc_seed_expr(), a, b]; },
-        .VSub(a, b) => { return [vc_seed_expr(), a, b]; },
-        .VMul(a, b) => { return [vc_seed_expr(), a, b]; },
-        .VField(x, _) => { return [vc_seed_expr(), x]; },
-        .VTag(x, _, _) => { return [vc_seed_expr(), x]; },
+        .VLen(x) => { return [self.vc_cert.vc_seed_expr(), x]; },
+        .VNeg(x) => { return [self.vc_cert.vc_seed_expr(), x]; },
+        .VAdd(a, b) => { return [self.vc_cert.vc_seed_expr(), a, b]; },
+        .VSub(a, b) => { return [self.vc_cert.vc_seed_expr(), a, b]; },
+        .VMul(a, b) => { return [self.vc_cert.vc_seed_expr(), a, b]; },
+        .VField(x, _) => { return [self.vc_cert.vc_seed_expr(), x]; },
+        .VTag(x, _, _) => { return [self.vc_cert.vc_seed_expr(), x]; },
         .VCall(_, args) => { return args; },
         .VCtor(_, _, vals) => { return vals; },
-        _ => { return [vc_seed_expr()]; },
+        _ => { return [self.vc_cert.vc_seed_expr()]; },
     }
 }
 
-fn cong_ensure_refl(ctx: CongCtx, e: VcExpr) -> CongEnsureRes {
-    let w = vc_expr_to_wire(e);
+fn cong_ensure_refl(ctx: CongCtx, e: self.vc_cert.VcExpr) -> CongEnsureRes {
+    let w = self.vc_cert.vc_expr_to_wire(e);
     let existing = cong_find(ctx.entries, w, w);
     if existing >= 0 { return CongEnsureRes { ctx: ctx, id: existing }; }
     if ctx.entries.len() - 1 >= ctx.cap { return CongEnsureRes { ctx: ctx, id: -1 }; }
     var es = ctx.entries;
-    let st = VcCongStep { kind: "EQ_REFL", a: 0, b: 0, expr: e, head: "", args: [0] };
+    let st = self.vc_cert.VcCongStep { kind: "EQ_REFL", a: 0, b: 0, expr: e, head: "", args: [0] };
     es.push(CongEntry { lhs_w: w, rhs_w: w, step: st });
     let nctx = CongCtx { entries: es, terms: ctx.terms, term_wires: ctx.term_wires, cap: ctx.cap };
     return CongEnsureRes { ctx: nctx, id: es.len() - 2 };
 }
-fn cong_try_pair(ctx: CongCtx, e1: VcExpr, e2: VcExpr, w1: Str, w2: Str) -> CongCtx {
+fn cong_try_pair(ctx: CongCtx, e1: self.vc_cert.VcExpr, e2: self.vc_cert.VcExpr, w1: Str, w2: Str) -> CongCtx {
     if w1 == w2 || cong_find(ctx.entries, w1, w2) >= 0 { return ctx; }
     let h1 = expr_cong_head(e1);
     if h1 == "" || h1 != expr_cong_head(e2) { return ctx; }
@@ -270,44 +268,44 @@ fn cong_try_pair(ctx: CongCtx, e1: VcExpr, e2: VcExpr, w1: Str, w2: Str) -> Cong
     if a1.len() != a2.len() { return ctx; }
     var pi = 1;
     while pi < a1.len() {
-        let aw1 = vc_expr_to_wire(a1[pi]); let aw2 = vc_expr_to_wire(a2[pi]);
+        let aw1 = self.vc_cert.vc_expr_to_wire(a1[pi]); let aw2 = self.vc_cert.vc_expr_to_wire(a2[pi]);
         if aw1 != aw2 && cong_find(ctx.entries, aw1, aw2) < 0 && cong_find(ctx.entries, aw2, aw1) < 0 { return ctx; }
         pi = pi + 1;
     }
     var cur = ctx; var ids: List<Int> = [0]; var i = 1;
     while i < a1.len() {
-        let aw1 = vc_expr_to_wire(a1[i]); let aw2 = vc_expr_to_wire(a2[i]);
+        let aw1 = self.vc_cert.vc_expr_to_wire(a1[i]); let aw2 = self.vc_cert.vc_expr_to_wire(a2[i]);
         let r = if aw1 == aw2 { cong_ensure_refl(cur, a1[i]) } else { cong_ensure(cur, aw1, aw2) };
         if r.id < 0 { return r.ctx; }
         cur = r.ctx; ids.push(r.id); i = i + 1;
     }
     if cur.entries.len() - 1 >= cur.cap { return cur; }
-    return cong_push_entry(cur, w1, w2, VcCongStep { kind: "EQ_CONG", a: 0, b: 0, expr: vc_seed_expr(), head: h1, args: ids });
+    return cong_push_entry(cur, w1, w2, self.vc_cert.VcCongStep { kind: "EQ_CONG", a: 0, b: 0, expr: self.vc_cert.vc_seed_expr(), head: h1, args: ids });
 }
-fn cong_push_entry(ctx: CongCtx, lw: Str, rw: Str, st: VcCongStep) -> CongCtx {
+fn cong_push_entry(ctx: CongCtx, lw: Str, rw: Str, st: self.vc_cert.VcCongStep) -> CongCtx {
     var es = ctx.entries; es.push(CongEntry { lhs_w: lw, rhs_w: rw, step: st });
     return CongCtx { entries: es, terms: ctx.terms, term_wires: ctx.term_wires, cap: ctx.cap };
 }
-fn cong_extract(entries: List<CongEntry>, last_id: Int) -> VcProof {
-    var steps: List<VcCongStep> = [vc_seed_cong_step()]; var si = 1;
+fn cong_extract(entries: List<CongEntry>, last_id: Int) -> self.vc_cert.VcProof {
+    var steps: List<self.vc_cert.VcCongStep> = [self.vc_cert.vc_seed_cong_step()]; var si = 1;
     while si <= last_id + 1 { steps.push(entries[si].step); si = si + 1; }
     return .PCong(steps);
 }
-fn try_cong_proof(known: List<VcPred>, goal: VcPred, max_steps: Int) -> Option<VcProof> {
-    var gl = vc_seed_expr(); var gr = vc_seed_expr();
+fn try_cong_proof(known: List<self.vc_cert.VcPred>, goal: self.vc_cert.VcPred, max_steps: Int) -> Option<self.vc_cert.VcProof> {
+    var gl = self.vc_cert.vc_seed_expr(); var gr = self.vc_cert.vc_seed_expr();
     match goal { .VEq(a, b) => { gl = a; gr = b; }, _ => { return .None; }, }
-    let glw = vc_expr_to_wire(gl); let grw = vc_expr_to_wire(gr);
-    let seed_e = CongEntry { lhs_w: "", rhs_w: "", step: vc_seed_cong_step() };
+    let glw = self.vc_cert.vc_expr_to_wire(gl); let grw = self.vc_cert.vc_expr_to_wire(gr);
+    let seed_e = CongEntry { lhs_w: "", rhs_w: "", step: self.vc_cert.vc_seed_cong_step() };
     var cap = max_steps; if cap > 256 { cap = 256; }
-    var ctx = CongCtx { entries: [seed_e], terms: [vc_seed_expr()], term_wires: [""], cap: cap };
+    var ctx = CongCtx { entries: [seed_e], terms: [self.vc_cert.vc_seed_expr()], term_wires: [""], cap: cap };
     ctx = cong_add_term(cong_add_term(ctx, gl), gr);
     var ki = 1;
     while ki < known.len() {
         match known[ki] {
             .VEq(a, b) => {
                 ctx = cong_add_term(cong_add_term(ctx, a), b);
-                let st = VcCongStep { kind: "EQ_HYP", a: ki - 1, b: 0, expr: vc_seed_expr(), head: "", args: [0] };
-                ctx = cong_push_entry(ctx, vc_expr_to_wire(a), vc_expr_to_wire(b), st);
+                let st = self.vc_cert.VcCongStep { kind: "EQ_HYP", a: ki - 1, b: 0, expr: self.vc_cert.vc_seed_expr(), head: "", args: [0] };
+                ctx = cong_push_entry(ctx, self.vc_cert.vc_expr_to_wire(a), self.vc_cert.vc_expr_to_wire(b), st);
             },
             _ => {},
         }
@@ -324,12 +322,12 @@ fn try_cong_proof(known: List<VcPred>, goal: VcPred, max_steps: Int) -> Option<V
             while j < n_before {
                 let e_j = ctx.entries[j];
                 if e_i.rhs_w == e_j.lhs_w && e_i.lhs_w != e_j.rhs_w && cong_find(ctx.entries, e_i.lhs_w, e_j.rhs_w) < 0 && ctx.entries.len() - 1 < ctx.cap {
-                    ctx = cong_push_entry(ctx, e_i.lhs_w, e_j.rhs_w, VcCongStep { kind: "EQ_TRANS", a: i - 1, b: j - 1, expr: vc_seed_expr(), head: "", args: [0] });
+                    ctx = cong_push_entry(ctx, e_i.lhs_w, e_j.rhs_w, self.vc_cert.VcCongStep { kind: "EQ_TRANS", a: i - 1, b: j - 1, expr: self.vc_cert.vc_seed_expr(), head: "", args: [0] });
                 }
                 if e_i.lhs_w == e_j.lhs_w && e_i.rhs_w != e_j.rhs_w && cong_find(ctx.entries, e_i.rhs_w, e_j.rhs_w) < 0 {
                     let sr = cong_ensure(ctx, e_i.rhs_w, e_i.lhs_w); ctx = sr.ctx;
                     if sr.id >= 0 && ctx.entries.len() - 1 < ctx.cap {
-                        ctx = cong_push_entry(ctx, e_i.rhs_w, e_j.rhs_w, VcCongStep { kind: "EQ_TRANS", a: sr.id, b: j - 1, expr: vc_seed_expr(), head: "", args: [0] });
+                        ctx = cong_push_entry(ctx, e_i.rhs_w, e_j.rhs_w, self.vc_cert.VcCongStep { kind: "EQ_TRANS", a: sr.id, b: j - 1, expr: self.vc_cert.vc_seed_expr(), head: "", args: [0] });
                     }
                 }
                 j = j + 1;
@@ -353,21 +351,21 @@ fn try_cong_proof(known: List<VcPred>, goal: VcPred, max_steps: Int) -> Option<V
     return .None;
 }
 
-fn is_valid_unfold_pred(sym: Str, p: VcPred) -> Bool {
+fn is_valid_unfold_pred(sym: Str, p: self.vc_cert.VcPred) -> Bool {
     match p {
         .VEq(lhs, _) => { match lhs { .VCall(fn_name, _) => { return fn_name == sym; }, _ => { return false; }, } },
         _ => { return false; },
     }
 }
 
-fn known_has(known: List<VcPred>, p: VcPred) -> Bool {
-    let pw = vc_pred_to_wire(p); var i = 1;
-    while i < known.len() { if vc_pred_to_wire(known[i]) == pw { return true; } i = i + 1; }
+pub fn known_has(known: List<self.vc_cert.VcPred>, p: self.vc_cert.VcPred) -> Bool {
+    let pw = self.vc_cert.vc_pred_to_wire(p); var i = 1;
+    while i < known.len() { if self.vc_cert.vc_pred_to_wire(known[i]) == pw { return true; } i = i + 1; }
     return false;
 }
 
-fn collect_split_cands(known: List<VcPred>, goal: VcPred) -> List<VcPred> {
-    var out: List<VcPred> = [vc_seed_pred()];
+fn collect_split_cands(known: List<self.vc_cert.VcPred>, goal: self.vc_cert.VcPred) -> List<self.vc_cert.VcPred> {
+    var out: List<self.vc_cert.VcPred> = [self.vc_cert.vc_seed_pred()];
     var ki = 1;
     while ki < known.len() && out.len() <= 6 {
         match known[ki] {
@@ -391,12 +389,12 @@ fn collect_split_cands(known: List<VcPred>, goal: VcPred) -> List<VcPred> {
     return out;
 }
 
-fn prove_attempt(known: List<VcPred>, goal: VcPred, deps: List<VcDep>, unfolds: List<VcSpecUnfold>, depth: Int, budget: Int) -> ProofAttempt {
+fn prove_attempt(known: List<self.vc_cert.VcPred>, goal: self.vc_cert.VcPred, deps: List<self.vc_cert.VcDep>, unfolds: List<self.vc_cert.VcSpecUnfold>, depth: Int, budget: Int) -> ProofAttempt {
     if budget <= 0 { return .PaUnknown("step budget exceeded"); }
     match try_direct_rule(known, goal) { .Some(pr) => { return .PaProved(pr); }, .None => {}, }
     match try_cong_proof(known, goal, budget) { .Some(pr) => { return .PaProved(pr); }, .None => {}, }
     var ce = ""; var unk = "unsolved verification obligation";
-    match vc_lia_solve(known, goal, budget) {
+    match self.vc_solve_lia.vc_lia_solve(known, goal, budget) {
         .LiaUnsat(terms) => { return .PaProved(.PFarkas(terms)); },
         .LiaSat(m) => { ce = m; },
         .LiaUnknown(msg) => { unk = msg; },
@@ -405,11 +403,11 @@ fn prove_attempt(known: List<VcPred>, goal: VcPred, deps: List<VcDep>, unfolds: 
         var ui = 1;
         while ui < unfolds.len() {
             let u = unfolds[ui];
-            if vc_has_body_dep(deps, u.sym, u.body_sha256) && vc_is_valid_sha256(u.body_sha256) && is_valid_unfold_pred(u.sym, u.eq_pred) {
+            if self.vc_cert.vc_has_body_dep(deps, u.sym, u.body_sha256) && self.vc_cert.vc_is_valid_sha256(u.body_sha256) && is_valid_unfold_pred(u.sym, u.eq_pred) {
                 if !known_has(known, u.eq_pred) {
-                    var rest: List<VcSpecUnfold> = [vc_seed_unfold()]; var rj = 1;
+                    var rest: List<self.vc_cert.VcSpecUnfold> = [self.vc_cert.vc_seed_unfold()]; var rj = 1;
                     while rj < unfolds.len() { if rj != ui { rest.push(unfolds[rj]); } rj = rj + 1; }
-                    match prove_attempt(vc_known_with(known, u.eq_pred), goal, deps, rest, depth + 1, budget - 1) {
+                    match prove_attempt(self.vc_cert.vc_known_with(known, u.eq_pred), goal, deps, rest, depth + 1, budget - 1) {
                         .PaProved(sub) => { return .PaProved(.PSpecUnfold(u.sym, u.body_sha256, u.eq_pred, sub)); },
                         _ => {},
                     }
@@ -424,9 +422,9 @@ fn prove_attempt(known: List<VcPred>, goal: VcPred, deps: List<VcDep>, unfolds: 
         while ci < cands.len() {
             let sp = cands[ci];
             let sub_b = budget / 2;
-            match prove_attempt(vc_known_with(known, sp), goal, deps, unfolds, depth + 1, sub_b) {
+            match prove_attempt(self.vc_cert.vc_known_with(known, sp), goal, deps, unfolds, depth + 1, sub_b) {
                 .PaProved(lp) => {
-                    match prove_attempt(vc_known_with(known, .VNot(sp)), goal, deps, unfolds, depth + 1, sub_b) {
+                    match prove_attempt(self.vc_cert.vc_known_with(known, .VNot(sp)), goal, deps, unfolds, depth + 1, sub_b) {
                         .PaProved(rp) => { return .PaProved(.PCaseSplit(sp, lp, rp)); },
                         _ => {},
                     }
@@ -440,7 +438,7 @@ fn prove_attempt(known: List<VcPred>, goal: VcPred, deps: List<VcDep>, unfolds: 
     return .PaUnknown(unk);
 }
 
-fn vc_expr_human(e: VcExpr) -> Str {
+fn vc_expr_human(e: self.vc_cert.VcExpr) -> Str {
     match e {
         .VInt(s) => { return s; },
         .VVar(n) => { return n; },
@@ -451,11 +449,11 @@ fn vc_expr_human(e: VcExpr) -> Str {
         .VMul(a, b) => { return "(" + vc_expr_human(a) + " * " + vc_expr_human(b) + ")"; },
         .VField(x, f) => { return vc_expr_human(x) + "." + f; },
         .VTag(x, en, va) => { return "tag(" + vc_expr_human(x) + ", " + en + "." + va + ")"; },
-        _ => { return vc_expr_to_wire(e); },
+        _ => { return self.vc_cert.vc_expr_to_wire(e); },
     }
 }
 
-fn vc_pred_human(p: VcPred) -> Str {
+fn vc_pred_human(p: self.vc_cert.VcPred) -> Str {
     match p {
         .VTrue => { return "true"; },
         .VFalse => { return "false"; },
@@ -472,10 +470,10 @@ fn vc_pred_human(p: VcPred) -> Str {
 }
 
 @intent("Attempt to prove, refute with counterexample, or bound-abort a single VcGoal")
-pub fn vc_solve_goal(g: VcGoal, step_limit: Int) -> VcSolveRes {
+pub fn vc_solve_goal(g: self.vc_cert.VcGoal, step_limit: Int) -> self.vc_cert.VcSolveRes {
     let lim = if step_limit <= 0 { 1000 } else { step_limit };
     match prove_attempt(g.known, g.goal, g.deps, g.spec_unfolds, 0, lim) {
-        .PaProved(pr) => { return .VsProved(vc_emit_cert(g, pr)); },
+        .PaProved(pr) => { return .VsProved(self.vc_cert.vc_emit_cert(g, pr)); },
         .PaRefuted(ce) => {
             let hint = "Add 'requires " + vc_pred_human(g.goal) + "' or guard with 'if ...' (counterexample: " + ce + ").";
             return .VsRefuted(ce, hint);
@@ -485,13 +483,13 @@ pub fn vc_solve_goal(g: VcGoal, step_limit: Int) -> VcSolveRes {
 }
 
 test "vc_solve emits valid proofs for direct cong farkas unfold and refutations" {
-    var g = vc_seed_goal(); g.fn_key = "m::f"; g.check_id = "m::f#0";
-    g.goal = .VLt(.VAdd(vc_int(1), vc_int(2)), vc_int(5));
+    var g = self.vc_cert.vc_seed_goal(); g.fn_key = "m::f"; g.check_id = "m::f#0";
+    g.goal = .VLt(.VAdd(self.vc_cert.vc_int(1), self.vc_cert.vc_int(2)), self.vc_cert.vc_int(5));
     match vc_solve_goal(g, 500) { .VsProved(c) => assert(c.contains("TRIVIAL_TRUE")), _ => assert(false), }
-    let a: VcExpr = .VVar("a"); let b: VcExpr = .VVar("b"); let c: VcExpr = .VVar("c");
-    g.known = [vc_seed_pred(), .VEq(a, b), .VEq(b, c)];
-    g.goal = .VEq(.VCall("f", [vc_seed_expr(), a]), .VCall("f", [vc_seed_expr(), c]));
+    let a: self.vc_cert.VcExpr = .VVar("a"); let b: self.vc_cert.VcExpr = .VVar("b"); let c: self.vc_cert.VcExpr = .VVar("c");
+    g.known = [self.vc_cert.vc_seed_pred(), .VEq(a, b), .VEq(b, c)];
+    g.goal = .VEq(.VCall("f", [self.vc_cert.vc_seed_expr(), a]), .VCall("f", [self.vc_cert.vc_seed_expr(), c]));
     match vc_solve_goal(g, 500) { .VsProved(cert) => assert(cert.contains("CONG ")), _ => assert(false), }
-    g.known = [vc_seed_pred(), .VLe(a, vc_int(10))]; g.goal = .VLe(a, vc_int(5));
+    g.known = [self.vc_cert.vc_seed_pred(), .VLe(a, self.vc_cert.vc_int(10))]; g.goal = .VLe(a, self.vc_cert.vc_int(5));
     match vc_solve_goal(g, 500) { .VsRefuted(ce, hint) => { assert(ce.contains("a =")); assert(hint.contains("requires")); }, _ => assert(false), }
 }

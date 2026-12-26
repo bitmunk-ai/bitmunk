@@ -1,10 +1,8 @@
 module site.client_js uses {}
-import bm_web_kit.client;
-import bm_web_kit.url;
 
 @intent("Emit site preset definitions for the gate analyzer and AI triage workbench")
 fn cj_presets_js() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "const GATE_PRESETS={",
         "comments:'module demo uses {}\\n'+'/'+'/ prose comments are banned by lexer\\npub fn add(a: Int, b: Int) -> Int {\\n    return a + b;\\n}\\n',",
         "caps:'module missing uses {}\\npub fn load() -> Str {\\n    let r = fs.read_to_str(\"a.txt\");\\n    match r { .Ok(v) => { return v; }, .Err(_) => {} }\\n    todo(\"fallback\");\\n}',",
@@ -25,7 +23,7 @@ fn cj_presets_js() -> Str {
 
 @intent("Emit thin declarative site controller delegating HTML rendering to server fragments")
 fn cj_controller_js() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "const explorerState={q:'',cap:'all',aiFree:false,selected:'bmdock'};\n",
         "function postJson(url,body){return {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};}\n",
         "async function refreshJson(url,body,preEl){if(!preEl||preEl.classList.contains('hidden'))return;try{const r=await fetch(url,postJson(url,body));preEl.textContent=JSON.stringify(await r.json(),null,2);}catch(err){console.warn(err);preEl.textContent='Could not load JSON response.';}}\n",
@@ -59,7 +57,7 @@ fn cj_controller_js() -> Str {
 
 @intent("Combine bm_web_kit declarative browser runtime with the thin site controller")
 pub fn client_core_js() -> Str {
-    return web_kit_client_js() + "\n" + cj_presets_js() + cj_controller_js();
+    return bm_web_kit.client.web_kit_client_js() + "\n" + cj_presets_js() + cj_controller_js();
 }
 
 test "client_core_js embeds web_kit runtime and delegates fragments to server HTML routes" {

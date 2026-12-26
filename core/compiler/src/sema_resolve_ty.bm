@@ -1,0 +1,348 @@
+module bitmunk.sema_resolve_ty uses {}
+
+
+@desc("Symbol table entry for a single resolved package module")
+pub struct SrModEntry {
+    pub pkg_id: Str,
+    pub mod_stem: Str,
+    pub mod_name: Str,
+    pub file: Str,
+    pub is_root: Bool,
+    pub is_direct_dep: Bool,
+    pub aliases: List<Str>,
+    pub structs: List<Str>,
+    pub enums: List<Str>,
+    pub fns: List<Str>,
+    pub pub_fns: List<Str>,
+    pub pub_decls: List<Str>,
+}
+
+@desc("Cross-module resolution context for a single module rewrite")
+pub struct SrCtx {
+    pub pkg_id: Str,
+    pub cur_stem: Str,
+    pub cur_file: Str,
+    pub cur_line: Int,
+    pub is_root: Bool,
+    pub mods: List<SrModEntry>,
+    pub direct_deps: List<Str>,
+    pub trans_deps: List<Str>,
+    pub local_binds: List<Str>,
+    pub edges: List<Str>,
+    pub issues: List<self.sema_types.SemaIssue>,
+    pub allow_legacy: Bool,
+    pub struct_fields: List<Str>,
+}
+
+@desc("SrCtx paired with a rewritten BmType")
+pub struct SrTyRes { pub ctx: SrCtx, pub ty: self.ast.BmType }
+
+@desc("SrCtx paired with a 1-indexed BmType list")
+pub struct SrTysRes { pub ctx: SrCtx, pub tys: List<self.ast.BmType> }
+
+@desc("SrCtx paired with a rewritten BmExpr")
+pub struct SrExprRes { pub ctx: SrCtx, pub expr: self.ast.BmExpr }
+
+@desc("SrCtx paired with a 1-indexed BmExpr list")
+pub struct SrExprsRes { pub ctx: SrCtx, pub exprs: List<self.ast.BmExpr> }
+
+@desc("SrCtx paired with a 1-indexed BmStmt list")
+pub struct SrStmtsRes { pub ctx: SrCtx, pub stmts: List<self.ast.BmStmt> }
+
+@intent("Create a sentinel SrModEntry for 1-indexed list initialization")
+pub fn sr_seed_mod() -> SrModEntry {
+    return SrModEntry {
+        pkg_id: "", mod_stem: "", mod_name: "", file: "", is_root: false, is_direct_dep: false,
+        aliases: [""], structs: [""], enums: [""], fns: [""], pub_fns: [""], pub_decls: [""],
+    };
+}
+
+@intent("Append a resolution diagnostic issue to SrCtx")
+pub fn sr_err(ctx_in: SrCtx, code: Str, msg: Str) -> SrCtx {
+    var ctx = ctx_in;
+    ctx.issues.push(self.sema_types.SemaIssue { code: code, msg: msg, file: ctx.cur_file, line: ctx.cur_line });
+    return ctx;
+}
+
+@intent("Check whether character ch is an ASCII lowercase letter")
+fn sr_is_lower_ch(ch: Str) -> Bool {
+    return "abcdefghijklmnopqrstuvwxyz".contains(ch);
+}
+
+@intent("Check whether character ch is an ASCII uppercase letter")
+fn sr_is_upper_ch(ch: Str) -> Bool {
+    return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(ch);
+}
+
+@intent("Check whether character ch is an ASCII digit")
+fn sr_is_digit_ch(ch: Str) -> Bool {
+    return "0123456789".contains(ch);
+}
+
+@intent("Return true if s is lower_snake_case starting with a lowercase letter")
+pub fn sr_is_snake_strict(s: Str) -> Bool {
+    if s.len() == 0 || !sr_is_lower_ch(s.slice(0, 1)) { return false; }
+    var i = 1;
+    while i < s.len() {
+        let ch = s.slice(i, i + 1);
+        if !sr_is_lower_ch(ch) && !sr_is_digit_ch(ch) && ch != "_" { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+@intent("Return true if s is _ or lower_snake_case with optional leading underscores")
+pub fn sr_is_ident_snake(s: Str) -> Bool {
+    if s == "_" { return true; }
+    var i = 0;
+    while i < s.len() && s.slice(i, i + 1) == "_" { i = i + 1; }
+    if i >= s.len() { return false; }
+    return sr_is_snake_strict(s.slice(i, s.len()));
+}
+
+@intent("Return true if s is PascalCase starting with an ASCII uppercase letter")
+pub fn sr_is_pascal(s: Str) -> Bool {
+    if s.len() == 0 || !sr_is_upper_ch(s.slice(0, 1)) { return false; }
+    var i = 1;
+    while i < s.len() {
+        let ch = s.slice(i, i + 1);
+        if !sr_is_upper_ch(ch) && !sr_is_lower_ch(ch) && !sr_is_digit_ch(ch) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+@intent("Return true if name is a reserved stdlib or prelude namespace root")
+pub fn sr_is_reserved_ns(name: Str) -> Bool {
+    return name == "fs" || name == "io" || name == "env" || name == "proc" || name == "http"
+        || name == "crypto" || name == "cache" || name == "std" || name == "json"
+        || name == "secret" || name == "untrusted" || name == "Tape" || name == "self";
+}
+
+@intent("Return true if name is a built-in scalar, wrapper, or prelude type name")
+pub fn sr_is_prelude_type(name: Str) -> Bool {
+    return name == "Int" || name == "Float" || name == "Bool" || name == "Str" || name == "Bytes"
+        || name == "Char" || name == "Byte" || name == "Unit" || name == "Decimal" || name == "Uuid"
+        || name == "Duration" || name == "Instant" || name == "StrBuf" || name == "ByteBuf"
+        || name == "List" || name == "Map" || name == "Set" || name == "Option" || name == "Result"
+        || name == "Decision" || name == "Untrusted" || name == "Secret" || name == "Score"
+        || name == "Json" || name == "JsonKind" || name == "Interp" || name == "HttpRequest"
+        || name == "HttpResponse" || name == "Dec";
+}
+
+@intent("Validate local binding casing and reject shadowing stdlib namespaces or direct deps")
+pub fn sr_check_shadow(ctx_in: SrCtx, name: Str) -> SrCtx {
+    var ctx = ctx_in;
+    if name == "" || name == "_" || name == "self" { return ctx; }
+    if !sr_is_ident_snake(name) {
+        ctx = sr_err(ctx, "E_INVALID_IDENT_CASE", "identifier `" + name + "` must be lower_snake_case");
+    }
+    if ctx.allow_legacy { return ctx; }
+    if name == "fs" || name == "io" || name == "env" || name == "proc" || name == "http" || name == "crypto" || name == "cache" {
+        return sr_err(ctx, "E_SHADOWS_NAMESPACE", "binding `" + name + "` shadows reserved namespace `" + name + "`");
+    }
+    if self.manifest_scan.man_str_list_has(ctx.direct_deps, name) {
+        return sr_err(ctx, "E_SHADOWS_NAMESPACE", "binding `" + name + "` shadows declared dependency `" + name + "`");
+    }
+    return ctx;
+}
+
+@intent("Split a dot-separated path into a 1-indexed list of segments")
+pub fn sr_split_dots(path: Str) -> List<Str> {
+    var out: List<Str> = [""];
+    var start = 0;
+    var i = 0;
+    let n = path.len();
+    while i < n {
+        if path.slice(i, i + 1) == "." {
+            out.push(path.slice(start, i));
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    out.push(path.slice(start, n));
+    return out;
+}
+
+@intent("Find a module entry index by (pkg_id, mod_stem), or 0 if absent")
+pub fn sr_find_mod(mods: List<SrModEntry>, pkg_id: Str, stem: Str) -> Int {
+    var i = 1;
+    while i < mods.len() {
+        if mods[i].pkg_id == pkg_id && mods[i].mod_stem == stem { return i; }
+        i = i + 1;
+    }
+    return 0;
+}
+
+@intent("Record a directed intra-package module edge when targeting a sibling module")
+fn sr_record_edge(ctx_in: SrCtx, target_pkg: Str, target_stem: Str) -> SrCtx {
+    if !ctx_in.is_root || target_pkg != ctx_in.pkg_id || target_stem == ctx_in.cur_stem { return ctx_in; }
+    let edge = ctx_in.cur_stem + "->" + target_stem;
+    if self.manifest_scan.man_str_list_has(ctx_in.edges, edge) { return ctx_in; }
+    var ctx = ctx_in;
+    ctx.edges.push(edge);
+    return ctx;
+}
+
+@intent("Return true if symbol raw_name should keep its unmangled bare name")
+pub fn sr_keep_bare_fn(pkg_id: Str, stem: Str, raw_name: Str, is_root: Bool) -> Bool {
+    let _p = pkg_id.len();
+    return is_root && stem == "main" && raw_name == "main";
+}
+
+@intent("Verify item existence and pub visibility inside a resolved target module")
+fn sr_check_target_pub(ctx: SrCtx, tm: SrModEntry, root: Str, mod_stem: Str, item: Str, kind: Str) -> SrCtx {
+    let qn = root + "." + mod_stem + "." + item;
+    if kind == "fn" {
+        if !self.manifest_scan.man_str_list_has(tm.fns, item) { return sr_err(ctx, "E_UNKNOWN_FUNCTION", "unknown function `" + qn + "`"); }
+        if !self.manifest_scan.man_str_list_has(tm.pub_fns, item) { return sr_err(ctx, "E_PRIVATE_SYMBOL", "`" + qn + "` is private; add `pub` to `" + item + "` in `" + tm.file + "`"); }
+        return ctx;
+    }
+    if kind == "enum" {
+        if !self.manifest_scan.man_str_list_has(tm.enums, item) { return sr_err(ctx, "E_UNKNOWN_NAMESPACE", "unknown enum `" + qn + "`"); }
+        if !self.manifest_scan.man_str_list_has(tm.pub_decls, "enum:" + item) { return sr_err(ctx, "E_PRIVATE_SYMBOL", "`" + qn + "` is private; add `pub` to `" + item + "` in `" + tm.file + "`"); }
+        return ctx;
+    }
+    if kind == "struct" {
+        if !self.manifest_scan.man_str_list_has(tm.structs, item) { return sr_err(ctx, "E_UNKNOWN_NAMESPACE", "unknown struct `" + qn + "`"); }
+        if !self.manifest_scan.man_str_list_has(tm.pub_decls, "struct:" + item) { return sr_err(ctx, "E_PRIVATE_SYMBOL", "`" + qn + "` is private; add `pub` to `" + item + "` in `" + tm.file + "`"); }
+        return ctx;
+    }
+    let is_st = self.manifest_scan.man_str_list_has(tm.structs, item);
+    let is_en = self.manifest_scan.man_str_list_has(tm.enums, item);
+    let is_al = self.manifest_scan.man_str_list_has(tm.aliases, item);
+    if !is_st && !is_en && !is_al { return sr_err(ctx, "E_TYPE_MISMATCH", "unknown type `" + qn + "`"); }
+    let pub_ok = (is_st && self.manifest_scan.man_str_list_has(tm.pub_decls, "struct:" + item))
+        || (is_en && self.manifest_scan.man_str_list_has(tm.pub_decls, "enum:" + item))
+        || (is_al && self.manifest_scan.man_str_list_has(tm.pub_decls, "alias:" + item));
+    if !pub_ok { return sr_err(ctx, "E_PRIVATE_SYMBOL", "`" + qn + "` is private; add `pub` to `" + item + "` in `" + tm.file + "`"); }
+    return ctx;
+}
+
+@intent("Resolve a 3-segment rooted reference root.mod.item verifying access and pub visibility")
+pub fn sr_resolve_target(ctx_in: SrCtx, root: Str, mod_stem: Str, item: Str, kind: Str) -> SrCtx {
+    var ctx = ctx_in;
+    var midx = 0;
+    if root == "self" {
+        midx = sr_find_mod(ctx.mods, ctx.pkg_id, mod_stem);
+        if midx == 0 {
+            return sr_err(ctx, "E_UNKNOWN_NAMESPACE", "unknown sibling module `self." + mod_stem + "` in package `" + ctx.pkg_id + "`");
+        }
+        ctx = sr_record_edge(ctx, ctx.pkg_id, mod_stem);
+    } else if self.manifest_scan.man_str_list_has(ctx.direct_deps, root) {
+        midx = sr_find_mod(ctx.mods, root, mod_stem);
+        if midx == 0 {
+            return sr_err(ctx, "E_UNKNOWN_NAMESPACE", "unknown module `" + mod_stem + "` in dependency `" + root + "`");
+        }
+    } else if self.manifest_scan.man_str_list_has(ctx.trans_deps, root) {
+        return sr_err(ctx, "E_UNDECLARED_DEPENDENCY", "dependency `" + root + "` is transitive and not declared in acorn.bm; add Dep { name: \"" + root + "\", ... } to acorn.bm");
+    } else {
+        return sr_err(ctx, "E_UNKNOWN_NAMESPACE", "unknown namespace root `" + root + "` in `" + root + "." + mod_stem + "." + item + "`; use `self.<mod>." + item + "` for sibling modules or declare `" + root + "` in acorn.bm");
+    }
+    return sr_check_target_pub(ctx, ctx.mods[midx], root, mod_stem, item, kind);
+}
+
+@intent("Check whether a local bare type belongs to the current module and qualify it if so")
+pub fn sr_qual_local_type(ctx: SrCtx, name: Str) -> Str {
+    if name.contains("_BM_") || sr_is_prelude_type(name) { return name; }
+    let midx = sr_find_mod(ctx.mods, ctx.pkg_id, ctx.cur_stem);
+    if midx > 0 {
+        let cm = ctx.mods[midx];
+        if self.manifest_scan.man_str_list_has(cm.structs, name) || self.manifest_scan.man_str_list_has(cm.enums, name) || self.manifest_scan.man_str_list_has(cm.aliases, name) {
+            return self.ast.ast_qual_sym(ctx.pkg_id, ctx.cur_stem, name);
+        }
+    }
+    return name;
+}
+
+@intent("Resolve and qualify a local bare function name if declared in the current module")
+pub fn sr_qual_local_fn(ctx: SrCtx, name: Str) -> Str {
+    if name.contains("_BM_") || name.starts_with(".") || name == "Ok" || name == "Err" || name == "Some" || name == "None" || name == "println" || name == "eprintln" || name == "assert" || name == "assert_eq" { return name; }
+    if sr_keep_bare_fn(ctx.pkg_id, ctx.cur_stem, name, ctx.is_root) { return name; }
+    let midx = sr_find_mod(ctx.mods, ctx.pkg_id, ctx.cur_stem);
+    if midx > 0 && self.manifest_scan.man_str_list_has(ctx.mods[midx].fns, name) { return self.ast.ast_qual_sym(ctx.pkg_id, ctx.cur_stem, name); }
+    return name;
+}
+
+@intent("Resolve and qualify a named or applied type path string")
+fn sr_resolve_ty_name(ctx_in: SrCtx, n: Str) -> SrCtx {
+    if !n.contains(".") { return ctx_in; }
+    let segs = sr_split_dots(n);
+    if segs.len() != 4 {
+        return sr_err(ctx_in, "E_UNKNOWN_NAMESPACE", "invalid type path `" + n + "`; use `self.<mod>.<Type>` or `<dep>.<mod>.<Type>`");
+    }
+    return sr_resolve_target(ctx_in, segs[1], segs[2], segs[3], "type");
+}
+
+@intent("Rewrite a named or applied type string to canonical _BM_ form")
+fn sr_map_ty_name(ctx: SrCtx, n: Str) -> Str {
+    if !n.contains(".") { return sr_qual_local_type(ctx, n); }
+    let segs = sr_split_dots(n);
+    if segs.len() != 4 { return n; }
+    let tpkg = if segs[1] == "self" { ctx.pkg_id } else { segs[1] };
+    return self.ast.ast_qual_sym(tpkg, segs[2], segs[3]);
+}
+
+@intent("Resolve and qualify a BmType expression checking visibility and rooted paths")
+pub fn sr_rewrite_ty(ctx_in: SrCtx, ty: self.ast.BmType) -> SrTyRes {
+    var ctx = ctx_in;
+    return match ty {
+        .TyNamed(n) => SrTyRes { ctx: sr_resolve_ty_name(ctx, n), ty: .TyNamed(sr_map_ty_name(ctx, n)) },
+        .TyApp(n, args) => {
+            let ra = sr_rewrite_tys(ctx, args);
+            let c2 = sr_resolve_ty_name(ra.ctx, n);
+            yield SrTyRes { ctx: c2, ty: .TyApp(sr_map_ty_name(c2, n), ra.tys) };
+        },
+        .TyList(a) => { let r = sr_rewrite_ty(ctx, a); yield SrTyRes { ctx: r.ctx, ty: .TyList(r.ty) }; },
+        .TySet(a) => { let r = sr_rewrite_ty(ctx, a); yield SrTyRes { ctx: r.ctx, ty: .TySet(r.ty) }; },
+        .TyOption(a) => { let r = sr_rewrite_ty(ctx, a); yield SrTyRes { ctx: r.ctx, ty: .TyOption(r.ty) }; },
+        .TyUntrusted(a) => { let r = sr_rewrite_ty(ctx, a); yield SrTyRes { ctx: r.ctx, ty: .TyUntrusted(r.ty) }; },
+        .TySecret(a) => { let r = sr_rewrite_ty(ctx, a); yield SrTyRes { ctx: r.ctx, ty: .TySecret(r.ty) }; },
+        .TyDecision(a) => { let r = sr_rewrite_ty(ctx, a); yield SrTyRes { ctx: r.ctx, ty: .TyDecision(r.ty) }; },
+        .TyMap(k, v) => { let rk = sr_rewrite_ty(ctx, k); let rv = sr_rewrite_ty(rk.ctx, v); yield SrTyRes { ctx: rv.ctx, ty: .TyMap(rk.ty, rv.ty) }; },
+        .TyResult(o, e) => { let ro = sr_rewrite_ty(ctx, o); let re = sr_rewrite_ty(ro.ctx, e); yield SrTyRes { ctx: re.ctx, ty: .TyResult(ro.ty, re.ty) }; },
+        .TyFn(ps, r) => { let rp = sr_rewrite_tys(ctx, ps); let rr = sr_rewrite_ty(rp.ctx, r); yield SrTyRes { ctx: rr.ctx, ty: .TyFn(rp.tys, rr.ty) }; },
+        _ => SrTyRes { ctx: ctx, ty: ty },
+    };
+}
+
+@intent("Resolve and qualify a 1-indexed list of BmTypes")
+pub fn sr_rewrite_tys(ctx_in: SrCtx, ts: List<self.ast.BmType>) -> SrTysRes {
+    var ctx = ctx_in; var out: List<self.ast.BmType> = [.TyUnit]; var i = 1;
+    while i < ts.len() { let r = sr_rewrite_ty(ctx, ts[i]); ctx = r.ctx; out.push(r.ty); i = i + 1; }
+    return SrTysRes { ctx: ctx, tys: out };
+}
+
+test "sema_resolve_ty validates casing, namespaces, shadowing, visibility, and rooted types" {
+    assert(sr_is_snake_strict("foo_bar2") && !sr_is_snake_strict("FooBar") && !sr_is_snake_strict("_x"));
+    assert(sr_is_ident_snake("_tmp") && sr_is_ident_snake("_") && !sr_is_ident_snake("BadVar"));
+    assert(sr_is_pascal("Ticket") && !sr_is_pascal("ticket") && !sr_is_pascal("My_Type"));
+    assert(sr_is_reserved_ns("http") && sr_is_prelude_type("HttpRequest") && !sr_is_reserved_ns("orders"));
+    var tm = sr_seed_mod(); tm.pkg_id = "app"; tm.mod_stem = "types"; tm.file = "src/types.bm"; tm.is_root = true;
+    tm.structs.push("Ticket"); tm.pub_decls.push("struct:Ticket"); tm.pub_decls.push("field:Ticket.id");
+    tm.fns.push("priv_fn");
+    var cm = sr_seed_mod(); cm.pkg_id = "app"; cm.mod_stem = "main"; cm.file = "src/main.bm"; cm.is_root = true;
+    cm.fns.push("helper");
+    let ctx = SrCtx {
+        pkg_id: "app", cur_stem: "main", cur_file: "src/main.bm", cur_line: 1, is_root: true,
+        mods: [sr_seed_mod(), tm, cm], direct_deps: ["", "bm_json"], trans_deps: ["", "hidden_dep"],
+        local_binds: [""], edges: [""], issues: [self.sema_types.st_seed_issue()], allow_legacy: false, struct_fields: [""],
+    };
+    let rt = sr_rewrite_ty(ctx, .TyNamed("self.types.Ticket"));
+    assert_eq(self.ast.ast_type_key(rt.ty), "app_BM_types_BM_Ticket");
+    assert(self.manifest_scan.man_str_list_has(rt.ctx.edges, "main->types"), "sibling edge recorded");
+    assert_eq(sr_qual_local_fn(rt.ctx, "helper"), "app_BM_main_BM_helper");
+    assert_eq(sr_qual_local_fn(rt.ctx, "main"), "main");
+    let i1 = sr_resolve_target(rt.ctx, "self", "types", "priv_fn", "fn").issues;
+    assert_eq(i1[i1.len() - 1].code, "E_PRIVATE_SYMBOL");
+    let i2 = sr_resolve_target(rt.ctx, "hidden_dep", "m", "f", "fn").issues;
+    assert_eq(i2[i2.len() - 1].code, "E_UNDECLARED_DEPENDENCY");
+    let i3 = sr_check_shadow(rt.ctx, "http").issues;
+    assert_eq(i3[i3.len() - 1].code, "E_SHADOWS_NAMESPACE");
+    let i4 = sr_check_shadow(rt.ctx, "bm_json").issues;
+    assert_eq(i4[i4.len() - 1].code, "E_SHADOWS_NAMESPACE");
+    let i5 = sr_check_shadow(rt.ctx, "BadName").issues;
+    assert_eq(i5[i5.len() - 1].code, "E_INVALID_IDENT_CASE");
+    let i6 = sr_rewrite_ty(ctx, .TyNamed("bad.path")).ctx.issues;
+    assert_eq(i6[i6.len() - 1].code, "E_UNKNOWN_NAMESPACE");
+}

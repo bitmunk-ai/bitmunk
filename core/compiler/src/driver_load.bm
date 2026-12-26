@@ -1,0 +1,263 @@
+module bitmunk.driver_load uses { env, fs }
+
+
+@intent("Find a declared AcornDep by name in manifest, or empty-name seed if absent")
+pub fn drv_find_dep(m: self.manifest.AcornManifest, name: Str) -> self.manifest.AcornDep {
+    var i = 1;
+    while i < m.deps.len() {
+        if m.deps[i].name == name { return m.deps[i]; }
+        i = i + 1;
+    }
+    return self.manifest.manifest_seed_dep();
+}
+
+@intent("Look up a lockfile entry index by dependency name, or -1 if absent")
+pub fn drv_find_lock_idx(entries: List<self.manifest.AcornLockEntry>, dep_name: Str) -> Int {
+    var i = 1;
+    while i < entries.len() {
+        if entries[i].name == dep_name { return i; }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+@intent("Resolve the local content-addressable Acorn store root directory")
+pub fn drv_store_root() -> Str {
+    var sdir = "";
+    match env.get("ACORN_STORE_DIR") { .Some(v) => { sdir = v; }, .None => { sdir = ""; }, }
+    if sdir != "" { return self.driver_opts.drv_strip_slash(sdir); }
+    var home = "";
+    match env.get("HOME") { .Some(v) => { home = v; }, .None => { home = ""; }, }
+    if home != "" { return self.driver_opts.drv_strip_slash(home) + "/.acorn/store/v1"; }
+    return ".acorn/store/v1";
+}
+
+@intent("Resolve a dependency directory from path, lockfile source, or local content-addressable store")
+pub fn drv_resolve_dep_root(proj_dir: Str, dep: self.manifest.AcornDep, lock: List<self.manifest.AcornLockEntry>) -> Str {
+    if dep.path != "" { return self.manifest.manifest_resolve_dep_dir(proj_dir, dep.path); }
+    let lidx = drv_find_lock_idx(lock, dep.name);
+    if lidx < 1 { return ""; }
+    let entry = lock[lidx];
+    if entry.source != "" && !entry.source.starts_with("registry:") && !entry.source.starts_with("http") && !entry.source.starts_with("store:") {
+        return self.manifest.manifest_resolve_dep_dir(proj_dir, entry.source);
+    }
+    if entry.merkle_sha256 != "" {
+        return drv_store_root() + "/" + entry.merkle_sha256;
+    }
+    return "";
+}
+
+@intent("Load and parse acorn.lock.json from proj_dir if present")
+pub fn drv_read_lock(proj_dir: Str) -> List<self.manifest.AcornLockEntry> {
+    let lock_path = proj_dir + "/acorn.lock.json";
+    if !fs.exists(lock_path) { return [self.manifest.manifest_seed_lock()]; }
+    var raw = "";
+    match fs.read_to_str(lock_path) { .Ok(s) => { raw = s; }, .Err(e) => { let _d = e.len(); raw = ""; }, }
+    if raw == "" { return [self.manifest.manifest_seed_lock()]; }
+    return self.manifest.manifest_parse_lock_json(raw);
+}
+
+@intent("Sort a 1-indexed Str list lexicographically using insertion sort")
+pub fn drv_sort_strs(xs: List<Str>) -> List<Str> {
+    var out: List<Str> = [""]; var i = 1;
+    while i < xs.len() { if xs[i] != "" { out.push(xs[i]); } i = i + 1; }
+    return self.manifest_scan.man_sort_dedup_strs(out);
+}
+
+@intent("Check whether nested subdirectories inside src/ contain .bm files and report E_NESTED_MODULE_DIR")
+fn drv_check_nested_src(st_in: self.driver_opts.LoadRes, dir: Str) -> self.driver_opts.LoadRes {
+    var st = st_in;
+    var entries: List<Str> = [""]; var ok = false;
+    match fs.read_dir(dir) { .Ok(es) => { entries = es; ok = true; }, .Err(e) => { let _d = e.len(); }, }
+    if !ok { return st; }
+    var i = 0;
+    while i < entries.len() {
+        let nm = entries[i];
+        if nm != "" && !nm.starts_with(".") {
+            let full = dir + "/" + nm;
+            if fs.is_dir(full) {
+                st = drv_check_nested_src(st, full);
+            } else if nm.ends_with(".bm") {
+                st.diags.push(self.sema.sema_err("E_NESTED_MODULE_DIR", "nested module file `" + full + "` is forbidden; Bitmunk requires flat 1-level `src/<mod>.bm` files", full, 1, 1));
+                st.ok = false;
+            }
+        }
+        i = i + 1;
+    }
+    return st;
+}
+
+@intent("Parse one .bm file and append it to root_mods or dep_mods")
+fn drv_load_file(st_in: self.driver_opts.LoadRes, file_path: Str, cur_dep: Str) -> self.driver_opts.LoadRes {
+    let canon = self.driver_opts.drv_resolve_canon(file_path);
+    let key = if canon == "" { file_path } else { canon };
+    if self.manifest_scan.man_str_list_has(st_in.loaded, key) { return st_in; }
+    var st = st_in;
+    st.loaded.push(key);
+    var src = ""; var read_ok = false; var read_err = "";
+    match fs.read_to_str(file_path) { .Ok(content) => { src = content; read_ok = true; }, .Err(e) => { read_err = e; }, }
+    if !read_ok {
+        st.diags.push(self.sema.sema_err("E_IO_ERROR", "failed to read " + file_path + ": " + read_err, file_path, 1, 1));
+        st.ok = false;
+        return st;
+    }
+    let pr = self.parser_items.parse_source(src, file_path);
+    if !pr.ok {
+        st.diags.push(self.sema.sema_err(pr.err_code, pr.err_msg, file_path, pr.err_line, pr.err_col));
+        st.ok = false;
+        return st;
+    }
+    st.all_mods.push(pr.mod_val);
+    if cur_dep == "" { st.root_mods.push(pr.mod_val); }
+    else { st.dep_mods.push(pr.mod_val); st.dep_names.push(cur_dep); }
+    return st;
+}
+
+@intent("Auto-discover and load all flat src/*.bm files in sorted order, rejecting nested dirs")
+fn drv_load_src_dir(st_in: self.driver_opts.LoadRes, src_dir: Str, cur_dep: Str) -> self.driver_opts.LoadRes {
+    var st = st_in;
+    var entries: List<Str> = [""]; var ok = false;
+    match fs.read_dir(src_dir) { .Ok(es) => { entries = es; ok = true; }, .Err(e) => { let _d = e.len(); }, }
+    if !ok {
+        st.diags.push(self.sema.sema_err("E_IO_ERROR", "failed to read source directory " + src_dir, src_dir, 1, 1));
+        st.ok = false;
+        return st;
+    }
+    var files: List<Str> = [""];
+    var i = 0;
+    while i < entries.len() {
+        let nm = entries[i];
+        if nm != "" && !nm.starts_with(".") {
+            let full = src_dir + "/" + nm;
+            if fs.is_dir(full) {
+                st = drv_check_nested_src(st, full);
+            } else if nm.ends_with(".bm") {
+                files.push(full);
+            }
+        }
+        i = i + 1;
+    }
+    let sorted = drv_sort_strs(files);
+    var fi = 1;
+    while fi < sorted.len() {
+        st = drv_load_file(st, sorted[fi], cur_dep);
+        fi = fi + 1;
+    }
+    return st;
+}
+
+@intent("Recursively load all declared direct and transitive dependencies for a package directory")
+fn drv_load_pkg_deps(st_in: self.driver_opts.LoadRes, pkg_dir: Str, man: self.manifest.AcornManifest, lock: List<self.manifest.AcornLockEntry>, is_root: Bool, visited_in: List<Str>) -> self.driver_opts.LoadRes {
+    var st = st_in;
+    var visited = visited_in;
+    var di = 1;
+    while di < man.deps.len() {
+        let dep = man.deps[di];
+        if is_root && !self.manifest_scan.man_str_list_has(st.direct_dep_names, dep.name) {
+            st.direct_dep_names.push(dep.name);
+        }
+        let dep_root = drv_resolve_dep_root(pkg_dir, dep, lock);
+        if dep_root != "" && fs.is_dir(dep_root) {
+            let canon = self.driver_opts.drv_resolve_canon(dep_root);
+            let pkey = "pkg:" + dep.name + ":" + (if canon == "" { dep_root } else { canon });
+            if !self.manifest_scan.man_str_list_has(visited, pkey) {
+                visited.push(pkey);
+                st = drv_load_src_dir(st, dep_root + "/src", dep.name);
+                let dman = self.manifest.manifest_load(dep_root);
+                let dlock = drv_read_lock(dep_root);
+                if dman.found && dman.deps.len() > 1 {
+                    st = drv_load_pkg_deps(st, dep_root, dman, dlock, false, visited);
+                }
+            }
+        }
+        di = di + 1;
+    }
+    return st;
+}
+
+@intent("Resolve entry path, load manifest/lockfile, auto-discover src/*.bm and deps, resolve, and monomorphize")
+pub fn drv_load_project(input_path: Str) -> self.driver_opts.LoadRes {
+    let clean = self.driver_opts.drv_strip_slash(input_path);
+    let proj_dir = self.driver_opts.drv_resolve_proj_dir(clean);
+    let man = self.manifest.manifest_load(proj_dir);
+    let lock = drv_read_lock(proj_dir);
+    var is_lib = clean.ends_with("/lib.bm") || clean == "lib.bm";
+    var init = self.driver_opts.LoadRes {
+        all_mods: [self.ast.ast_empty_module("", "")],
+        root_mods: [self.ast.ast_empty_module("", "")],
+        dep_mods: [self.ast.ast_empty_module("", "")],
+        dep_names: [""],
+        direct_dep_names: [""],
+        loaded: [""],
+        diags: [self.sema.sema_seed_diag()],
+        mono_untested: [self.sema.sema_seed_diag()],
+        ok: true,
+        proj_dir: proj_dir,
+        is_lib: is_lib,
+        manifest: man,
+        lock: lock,
+    };
+    if clean.ends_with(".bm") {
+        init = drv_load_file(init, clean, "");
+    } else {
+        let src_dir = clean + "/src";
+        if !fs.exists(src_dir + "/main.bm") { init.is_lib = true; }
+        else { init.is_lib = self.manifest.manifest_is_lib(proj_dir); }
+        init = drv_load_src_dir(init, src_dir, "");
+    }
+    if man.found && man.deps.len() > 1 {
+        init = drv_load_pkg_deps(init, proj_dir, man, lock, true, [""]);
+    }
+    if !init.ok { return init; }
+    let sres = self.sema_resolve.sema_resolve_project(proj_dir, init.root_mods, init.dep_mods, init.dep_names, init.direct_dep_names, man, init.is_lib);
+    if !sres.ok {
+        var si = 1;
+        while si < sres.issues.len() {
+            let it = sres.issues[si];
+            init.diags.push(self.sema.sema_err(it.code, it.msg, it.file, it.line, 1));
+            si = si + 1;
+        }
+        init.ok = false;
+        return init;
+    }
+    init.root_mods = sres.root_mods;
+    init.dep_mods = sres.dep_mods;
+    init.all_mods = sres.all_mods;
+    var rfiles: List<Str> = [""]; var ri = 1;
+    while ri < init.root_mods.len() { rfiles.push(init.root_mods[ri].file); ri = ri + 1; }
+    let mr = self.sema_mono.mono_specialize_mods(init.all_mods, rfiles);
+    init.all_mods = mr.mods;
+    init.root_mods = self.sema_mono.mono_remap_subset(init.root_mods, mr.mods);
+    init.dep_mods = self.sema_mono.mono_remap_subset(init.dep_mods, mr.mods);
+    var ui = 1;
+    while ui < mr.uninst_fns.len() { init.mono_untested.push(self.sema.sema_err("E_UNTESTED_FUNCTION", "fn `" + mr.uninst_fns[ui] + "` is not called by any test", mr.uninst_files[ui], mr.uninst_lines[ui], 1)); ui = ui + 1; }
+    return init;
+}
+
+test "driver_load resolves path and store deps, sorts files, and checks nested src directories" {
+    let dep_p = self.manifest.AcornDep { name: "kit", version: "0.1.0", path: "../kit", git: "", allow_uses: [""] };
+    assert_eq(drv_resolve_dep_root("/app", dep_p, [self.manifest.manifest_seed_lock()]), "/app/../kit");
+    let dep_s = self.manifest.AcornDep { name: "kit", version: "0.1.0", path: "", git: "", allow_uses: [""] };
+    var lck: List<self.manifest.AcornLockEntry> = [self.manifest.manifest_seed_lock()];
+    lck.push(self.manifest.AcornLockEntry { name: "kit", version: "0.1.0", source: "store:abc123", merkle_sha256: "abc123", allow_uses: [""] });
+    assert(drv_resolve_dep_root("/app", dep_s, lck).ends_with("/abc123"), "store dep resolved");
+    assert_eq(drv_find_lock_idx(lck, "kit"), 1);
+    assert(drv_store_root().contains("acorn"), "store root resolved");
+    var man = self.manifest.manifest_default("app"); man.deps.push(dep_p);
+    assert_eq(drv_find_dep(man, "kit").path, "../kit");
+    assert_eq(drv_read_lock("/tmp/nonexistent_bm_lock_dir").len(), 1);
+    let sorted = drv_sort_strs(["", "src/z.bm", "src/a.bm", "src/m.bm"]);
+    assert_eq(sorted[1], "src/a.bm");
+    assert_eq(sorted[3], "src/z.bm");
+    let miss = drv_load_project("/tmp/nonexistent_bm_proj_dir");
+    assert(!miss.ok, "missing project dir reports error");
+    let nd = "/tmp/bm_nested_test";
+    match fs.mkdir_all(nd + "/src/sub") { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+    match fs.write_str(nd + "/src/sub/x.bm", "module x uses {}\n") { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+    let nres = drv_load_project(nd);
+    assert(!nres.ok, "nested module dir rejected");
+    var has_nested = false; var di = 1;
+    while di < nres.diags.len() { if nres.diags[di].code == "E_NESTED_MODULE_DIR" { has_nested = true; } di = di + 1; }
+    assert(has_nested, "E_NESTED_MODULE_DIR emitted");
+    match fs.remove_file(nd + "/src/sub/x.bm") { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+}

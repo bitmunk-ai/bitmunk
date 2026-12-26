@@ -1,19 +1,17 @@
 module bitmunk.emit_c_ctx uses {}
 
-import ast
-import emit_c_types
 
 @desc("Mutable-style C11 emitter context passed through expression and statement emission")
 pub struct CEmit {
     pub sb: StrBuf,
     pub hoist_sb: StrBuf,
-    pub tab: SymTab,
+    pub tab: self.emit_c_types.SymTab,
     pub tmp_id: Int,
     pub fn_id: Int,
     pub var_names: List<Str>,
     pub var_cnames: List<Str>,
-    pub var_types: List<BmType>,
-    pub cur_ret: BmType,
+    pub var_types: List<self.ast.BmType>,
+    pub cur_ret: self.ast.BmType,
     pub cur_file: Str,
     pub in_test: Bool,
 }
@@ -22,7 +20,7 @@ pub struct CEmit {
 pub struct EVal {
     pub ce: CEmit,
     pub code: Str,
-    pub ty: BmType,
+    pub ty: self.ast.BmType,
 }
 
 @desc("Helper pair holding a CEmit context and allocated temp name")
@@ -61,7 +59,7 @@ pub fn ec_with_tmp_id(ce: CEmit, tid: Int) -> CEmit {
 }
 
 @intent("Bind a local variable name to its C identifier and BmType")
-pub fn ec_bind_var(ce_in: CEmit, name: Str, cname: Str, ty: BmType) -> CEmit {
+pub fn ec_bind_var(ce_in: CEmit, name: Str, cname: Str, ty: self.ast.BmType) -> CEmit {
     var ns = ce_in.var_names;
     var cs = ce_in.var_cnames;
     var ts = ce_in.var_types;
@@ -113,7 +111,7 @@ pub fn ec_emit_defers_to_loop(ce: CEmit) {
 }
 
 @intent("Register a field type for an anonymous par result struct inside CEmit")
-pub fn ec_bind_par_field(ce_in: CEmit, sname: Str, fname: Str, fty: BmType) -> CEmit {
+pub fn ec_bind_par_field(ce_in: CEmit, sname: Str, fname: Str, fty: self.ast.BmType) -> CEmit {
     return ec_bind_var(ce_in, "__parf::" + sname + "::" + fname, "", fty);
 }
 
@@ -121,7 +119,7 @@ pub fn ec_bind_par_field(ce_in: CEmit, sname: Str, fname: Str, fty: BmType) -> C
 pub fn ec_restore_scope(ce_in: CEmit, saved_len: Int) -> CEmit {
     var ns: List<Str> = [""];
     var cs: List<Str> = [""];
-    var ts: List<BmType> = [.TyUnit];
+    var ts: List<self.ast.BmType> = [.TyUnit];
     var i = 1;
     while i < ce_in.var_names.len() {
         let nm = ce_in.var_names[i];
@@ -148,7 +146,7 @@ pub fn ec_find_var(ce: CEmit, name: Str) -> Int {
 }
 
 @intent("Look up a function return type in SymTab")
-pub fn ec_lookup_fn_ret(tab: SymTab, name: Str) -> BmType {
+pub fn ec_lookup_fn_ret(tab: self.emit_c_types.SymTab, name: Str) -> self.ast.BmType {
     var i = 1;
     while i < tab.fns.len() {
         if tab.fns[i].name == name { return tab.fns[i].ret_ty; }
@@ -158,7 +156,7 @@ pub fn ec_lookup_fn_ret(tab: SymTab, name: Str) -> BmType {
 }
 
 @intent("Look up a function parameter type by 0-based index in SymTab")
-pub fn ec_lookup_fn_param_ty(tab: SymTab, fn_name: Str, idx: Int) -> BmType {
+pub fn ec_lookup_fn_param_ty(tab: self.emit_c_types.SymTab, fn_name: Str, idx: Int) -> self.ast.BmType {
     var i = 1;
     while i < tab.fns.len() {
         let fd = tab.fns[i];
@@ -169,7 +167,7 @@ pub fn ec_lookup_fn_param_ty(tab: SymTab, fn_name: Str, idx: Int) -> BmType {
 }
 
 @intent("Check whether named enum defines variant vname in SymTab")
-pub fn ec_enum_has_variant(tab: SymTab, ename: Str, vname: Str) -> Bool {
+pub fn ec_enum_has_variant(tab: self.emit_c_types.SymTab, ename: Str, vname: Str) -> Bool {
     var i = 1;
     while i < tab.enums.len() {
         let en = tab.enums[i];
@@ -186,8 +184,8 @@ pub fn ec_enum_has_variant(tab: SymTab, ename: Str, vname: Str) -> Bool {
 }
 
 @intent("Resolve enum name for a leading-dot variant using expected type or unique SymTab lookup")
-pub fn ec_resolve_dot_enum(tab: SymTab, vname: Str, exp_ty: BmType) -> Str {
-    let en = match ec_peel_alias(tab, exp_ty) { .TyNamed(n) => n, _ => "" };
+pub fn ec_resolve_dot_enum(tab: self.emit_c_types.SymTab, vname: Str, exp_ty: self.ast.BmType) -> Str {
+    let en = match self.emit_c_types.ec_peel_alias(tab, exp_ty) { .TyNamed(n) => n, _ => "" };
     if en != "" && ec_enum_has_variant(tab, en, vname) { return en; }
     var i = 1;
     while i < tab.enums.len() {
@@ -203,7 +201,7 @@ pub fn ec_resolve_dot_enum(tab: SymTab, vname: Str, exp_ty: BmType) -> Str {
 }
 
 @intent("Look up a struct field type in SymTab")
-pub fn ec_lookup_field_ty(tab: SymTab, sname: Str, fname: Str) -> BmType {
+pub fn ec_lookup_field_ty(tab: self.emit_c_types.SymTab, sname: Str, fname: Str) -> self.ast.BmType {
     var i = 1;
     while i < tab.structs.len() {
         let st = tab.structs[i];
@@ -220,8 +218,8 @@ pub fn ec_lookup_field_ty(tab: SymTab, sname: Str, fname: Str) -> BmType {
 }
 
 @intent("Look up field type on structs, Decision<T>, Untrusted<T>, Secret<T>, and par structs")
-pub fn ec_lookup_field_ty_ce(ce: CEmit, obj_ty: BmType, fname: Str) -> BmType {
-    return match ec_peel_alias(ce.tab, obj_ty) {
+pub fn ec_lookup_field_ty_ce(ce: CEmit, obj_ty: self.ast.BmType, fname: Str) -> self.ast.BmType {
+    return match self.emit_c_types.ec_peel_alias(ce.tab, obj_ty) {
         .TyDecision(inner) => match fname {
             "value" => inner,
             "confidence" => .TyNamed("Float"),
@@ -243,7 +241,7 @@ pub fn ec_lookup_field_ty_ce(ce: CEmit, obj_ty: BmType, fname: Str) -> BmType {
 }
 
 @intent("Look up whether a struct has a where refinement clause")
-pub fn ec_struct_has_where(tab: SymTab, sname: Str) -> Bool {
+pub fn ec_struct_has_where(tab: self.emit_c_types.SymTab, sname: Str) -> Bool {
     var i = 1;
     while i < tab.structs.len() {
         if tab.structs[i].name == sname { return tab.structs[i].has_where; }
@@ -253,7 +251,7 @@ pub fn ec_struct_has_where(tab: SymTab, sname: Str) -> Bool {
 }
 
 @intent("Check whether an enum variant field index is directly recursive (ARC-boxed)")
-pub fn ec_variant_field_boxed(tab: SymTab, ename: Str, vname: Str, fidx: Int) -> Bool {
+pub fn ec_variant_field_boxed(tab: self.emit_c_types.SymTab, ename: Str, vname: Str, fidx: Int) -> Bool {
     var i = 1;
     while i < tab.enums.len() {
         let en = tab.enums[i];
@@ -262,7 +260,7 @@ pub fn ec_variant_field_boxed(tab: SymTab, ename: Str, vname: Str, fidx: Int) ->
             while vi < en.variants.len() {
                 let v = en.variants[vi];
                 if v.name == vname && fidx + 1 < v.fields.len() {
-                    return match ec_peel_alias(tab, v.fields[fidx + 1]) { .TyNamed(n) => n == ename, _ => false };
+                    return match self.emit_c_types.ec_peel_alias(tab, v.fields[fidx + 1]) { .TyNamed(n) => n == ename, _ => false };
                 }
                 vi = vi + 1;
             }
@@ -273,7 +271,7 @@ pub fn ec_variant_field_boxed(tab: SymTab, ename: Str, vname: Str, fidx: Int) ->
 }
 
 @intent("Look up the BmType of a specific enum variant field")
-pub fn ec_variant_field_ty(tab: SymTab, ename: Str, vname: Str, fidx: Int) -> BmType {
+pub fn ec_variant_field_ty(tab: self.emit_c_types.SymTab, ename: Str, vname: Str, fidx: Int) -> self.ast.BmType {
     var i = 1;
     while i < tab.enums.len() {
         let en = tab.enums[i];
@@ -291,16 +289,16 @@ pub fn ec_variant_field_ty(tab: SymTab, ename: Str, vname: Str, fidx: Int) -> Bm
 }
 
 @intent("Return true if BmType represents Unit")
-pub fn ec_is_unit(ty: BmType) -> Bool {
+pub fn ec_is_unit(ty: self.ast.BmType) -> Bool {
     return match ty { .TyUnit => true, .TyNamed(n) => n == "Unit", _ => false };
 }
 
 @intent("Return C condition expression matching Str/Int/Bool/Char/variant pattern")
-pub fn ec_pat_cond(pat: BmPat, scr_name: Str) -> Str {
-    if pat.kind == "str" { return "bm_str_eq(" + scr_name + ", " + ec_bm_str(pat.name) + ")"; }
+pub fn ec_pat_cond(pat: self.ast.BmPat, scr_name: Str) -> Str {
+    if pat.kind == "str" { return "bm_str_eq(" + scr_name + ", " + self.emit_c_types.ec_bm_str(pat.name) + ")"; }
     if pat.kind == "int" { return "(" + scr_name + " == " + pat.name + "LL)"; }
     if pat.kind == "bool" { return "(" + scr_name + " == " + pat.name + ")"; }
-    if pat.kind == "char" { return "(" + scr_name + " == " + ec_c_str(pat.name) + "[0])"; }
+    if pat.kind == "char" { return "(" + scr_name + " == " + self.emit_c_types.ec_c_str(pat.name) + "[0])"; }
     if pat.kind == "builtin_var" {
         if pat.var_name == "Ok" { return scr_name + ".is_ok"; }
         if pat.var_name == "Err" { return "!" + scr_name + ".is_ok"; }
@@ -308,7 +306,7 @@ pub fn ec_pat_cond(pat: BmPat, scr_name: Str) -> Str {
         if pat.var_name == "None" { return "!" + scr_name + ".is_some"; }
     }
     if pat.kind == "variant" {
-        return "(" + scr_name + ".tag == " + ec_mangle(pat.name) + "_TAG_" + ec_mangle(pat.var_name) + ")";
+        return "(" + scr_name + ".tag == " + self.emit_c_types.ec_mangle(pat.name) + "_TAG_" + self.emit_c_types.ec_mangle(pat.var_name) + ")";
     }
     return "true";
 }
@@ -355,16 +353,16 @@ pub fn ec_emit_proc_run(ce_in: CEmit, cmd_code: Str, args_code: Str) -> EVal {
 }
 
 @intent("Resolve C function symbol for an http.serve handler expression")
-pub fn ec_handler_sym(e: BmExpr) -> Str {
+pub fn ec_handler_sym(e: self.ast.BmExpr) -> Str {
     return match e {
-        .EIdent(n) => "__bm_fn_" + ec_mangle(n),
-        .EPath(_, fn_name) => "__bm_fn_" + ec_mangle(fn_name),
+        .EIdent(n) => "__bm_fn_" + self.emit_c_types.ec_mangle(n),
+        .EPath(_, fn_name) => "__bm_fn_" + self.emit_c_types.ec_mangle(fn_name),
         _ => "__bm_fn_unknown",
     };
 }
 
 @intent("Emit hoisted C11 trampoline and bm_http_serve call returning Result<Unit, Str>")
-pub fn ec_emit_http_serve(ce_in: CEmit, host_code: Str, port_code: Str, handler_expr: BmExpr) -> EVal {
+pub fn ec_emit_http_serve(ce_in: CEmit, host_code: Str, port_code: Str, handler_expr: self.ast.BmExpr) -> EVal {
     let tr = ec_fresh_tmp(ce_in, "hsrv");
     let ce = tr.ce;
     let hsym = ec_handler_sym(handler_expr);
@@ -379,7 +377,7 @@ pub fn ec_emit_http_serve(ce_in: CEmit, host_code: Str, port_code: Str, handler_
 }
 
 @intent("Return true if a 1-indexed statement list contains yield targeting this block")
-pub fn ec_stmts_has_yield(stmts: List<BmStmt>) -> Bool {
+pub fn ec_stmts_has_yield(stmts: List<self.ast.BmStmt>) -> Bool {
     let multi = stmts.len() > 2; var i = 1;
     while i < stmts.len() {
         let hit = match stmts[i] {
@@ -407,8 +405,8 @@ pub fn ec_find_yield_idx(ce: CEmit) -> Int {
 }
 
 @intent("Return CEmit with var_types[idx] replaced by ty without indexed assignment")
-pub fn ec_set_var_ty(ce_in: CEmit, idx: Int, ty: BmType) -> CEmit {
-    var nt: List<BmType> = [.TyUnit]; var i = 1;
+pub fn ec_set_var_ty(ce_in: CEmit, idx: Int, ty: self.ast.BmType) -> CEmit {
+    var nt: List<self.ast.BmType> = [.TyUnit]; var i = 1;
     while i < ce_in.var_types.len() { nt.push(if i == idx { ty } else { ce_in.var_types[i] }); i = i + 1; }
     return CEmit {
         sb: ce_in.sb, hoist_sb: ce_in.hoist_sb, tab: ce_in.tab, tmp_id: ce_in.tmp_id, fn_id: ce_in.fn_id,
@@ -418,9 +416,9 @@ pub fn ec_set_var_ty(ce_in: CEmit, idx: Int, ty: BmType) -> CEmit {
 }
 
 @intent("Compute contextual expected BmType for argument arg_idx of a call")
-pub fn ec_call_arg_exp_ty(ce: CEmit, name: Str, arg_idx: Int, exp_ty: BmType) -> BmType {
-    let pexp = ec_peel_alias(ce.tab, exp_ty);
-    let target = match pexp { .TyResult(_, _) => pexp, .TyOption(_) => pexp, _ => ec_peel_alias(ce.tab, ce.cur_ret) };
+pub fn ec_call_arg_exp_ty(ce: CEmit, name: Str, arg_idx: Int, exp_ty: self.ast.BmType) -> self.ast.BmType {
+    let pexp = self.emit_c_types.ec_peel_alias(ce.tab, exp_ty);
+    let target = match pexp { .TyResult(_, _) => pexp, .TyOption(_) => pexp, _ => self.emit_c_types.ec_peel_alias(ce.tab, ce.cur_ret) };
     if name == "Ok" && arg_idx == 0 { return match target { .TyResult(o, _) => o, _ => .TyUnit }; }
     if name == "Err" && arg_idx == 0 { return match target { .TyResult(_, e) => e, _ => .TyUnit }; }
     if name == "Some" && arg_idx == 0 { return match target { .TyOption(o) => o, _ => .TyUnit }; }
@@ -446,18 +444,18 @@ pub fn ec_cur_line_str(ce: CEmit) -> Str {
 }
 
 test "emit_c_ctx manages temps scopes defers par fields yield markers and dot enum resolution" {
-    var m = ast_empty_module("q", "q.bm");
-    var en = ast_seed_enum(); en.name = "Queue";
-    en.variants.push(BmVariant { name: "Billing", fields: [.TyUnit], desc: "" });
+    var m = self.ast.ast_empty_module("q", "q.bm");
+    var en = self.ast.ast_seed_enum(); en.name = "Queue";
+    en.variants.push(self.ast.BmVariant { name: "Billing", fields: [.TyUnit], desc: "" });
     m.enums.push(en);
-    var fd = ast_seed_fn(); fd.name = "route";
-    fd.params.push(BmParam { name: "q", ty: .TyNamed("Queue") });
+    var fd = self.ast.ast_seed_fn(); fd.name = "route";
+    fd.params.push(self.ast.BmParam { name: "q", ty: .TyNamed("Queue") });
     m.fns.push(fd);
-    let tab = ec_build_symtab([ast_empty_module("", ""), m]);
+    let tab = self.emit_c_types.ec_build_symtab([self.ast.ast_empty_module("", ""), m]);
     assert(ec_enum_has_variant(tab, "Queue", "Billing"), "enum variant found");
     assert(!ec_struct_has_where(tab, "Missing"), "missing struct has no where");
     assert_eq(ec_resolve_dot_enum(tab, "Billing", .TyUnit), "Queue");
-    assert_eq(ast_type_key(ec_lookup_fn_param_ty(tab, "route", 0)), "Queue");
+    assert_eq(self.ast.ast_type_key(ec_lookup_fn_param_ty(tab, "route", 0)), "Queue");
     let ce = CEmit {
         sb: StrBuf.new(), hoist_sb: StrBuf.new(), tab: tab, tmp_id: 0, fn_id: 1,
         var_names: [""], var_cnames: [""], var_types: [.TyUnit],
@@ -476,18 +474,18 @@ test "emit_c_ctx manages temps scopes defers par fields yield markers and dot en
     let cy = ec_bind_var(ce6, "__yield__", "b0", .TyUnit);
     assert(ec_find_yield_idx(cy) >= 1, "yield idx found");
     let cy2 = ec_set_var_ty(cy, ec_find_yield_idx(cy), .TyNamed("Int"));
-    assert_eq(ast_type_key(cy2.var_types[ec_find_yield_idx(cy2)]), "Int");
+    assert_eq(self.ast.ast_type_key(cy2.var_types[ec_find_yield_idx(cy2)]), "Int");
     assert(ec_stmts_has_yield([.SBreak, .SYield(.ELitInt(1))]), "has yield");
-    assert_eq(ast_type_key(ec_call_arg_exp_ty(cy2, "Ok", 0, .TyUnit)), "Queue");
-    assert_eq(ast_type_key(ec_call_arg_exp_ty(cy2, "route", 0, .TyUnit)), "Queue");
+    assert_eq(self.ast.ast_type_key(ec_call_arg_exp_ty(cy2, "Ok", 0, .TyUnit)), "Queue");
+    assert_eq(self.ast.ast_type_key(ec_call_arg_exp_ty(cy2, "route", 0, .TyUnit)), "Queue");
     let ce7 = ec_restore_scope(cy2, 1);
     assert_eq(ec_find_var(ce7, "a"), 0 - 1);
-    assert_eq(ast_type_key(ec_lookup_field_ty_ce(ce7, .TyNamed("__bm_par_1"), "route")), "Bool");
-    assert_eq(ast_type_key(ec_lookup_field_ty_ce(ce7, .TyDecision(.TyNamed("Bool")), "confidence")), "Float");
-    assert_eq(ast_type_key(ec_lookup_field_ty_ce(ce7, .TyDecision(.TyNamed("Bool")), "value")), "Bool");
+    assert_eq(self.ast.ast_type_key(ec_lookup_field_ty_ce(ce7, .TyNamed("__bm_par_1"), "route")), "Bool");
+    assert_eq(self.ast.ast_type_key(ec_lookup_field_ty_ce(ce7, .TyDecision(.TyNamed("Bool")), "confidence")), "Float");
+    assert_eq(self.ast.ast_type_key(ec_lookup_field_ty_ce(ce7, .TyDecision(.TyNamed("Bool")), "value")), "Bool");
     assert(ec_is_unit(.TyUnit), "is_unit");
     let empty_binds: List<Str> = [""];
-    assert(ec_pat_cond(BmPat { kind: "int", name: "7", var_name: "", binds: empty_binds }, "s").contains("7LL"), "pat cond");
+    assert(ec_pat_cond(self.ast.BmPat { kind: "int", name: "7", var_name: "", binds: empty_binds }, "s").contains("7LL"), "pat cond");
     let ev = ec_emit_env_get(ce7, "bm_str_lit(\"BITMUNK_HOME\")");
     let hs = ec_emit_http_serve(ev.ce, "bm_str_lit(\"127.0.0.1\")", "8080", .EIdent("handle_req"));
     let scode = hs.ce.sb.finish();

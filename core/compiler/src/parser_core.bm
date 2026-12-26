@@ -1,11 +1,9 @@
 module bitmunk.parser_core uses {}
 
-import token
-import ast
 
 @desc("Immutable-style parser state passed explicitly between parse functions")
 pub struct Parser {
-    pub tokens: List<Token>,
+    pub tokens: List<self.token.Token>,
     pub pos: Int,
     pub count: Int,
     pub ok: Bool,
@@ -30,13 +28,13 @@ pub struct PTpListRes {
 @desc("Parser paired with a parsed type")
 pub struct PTypeRes {
     pub p: Parser,
-    pub ty: BmType,
+    pub ty: self.ast.BmType,
 }
 
 @desc("Parser paired with a parsed type list (1-indexed sentinel list)")
 pub struct PTypeListRes {
     pub p: Parser,
-    pub types: List<BmType>,
+    pub types: List<self.ast.BmType>,
 }
 
 @desc("Parser paired with extracted attribute metadata")
@@ -52,17 +50,17 @@ pub struct PAttrInfo {
 @desc("Parser paired with a parsed expression")
 pub struct PExprRes {
     pub p: Parser,
-    pub expr: BmExpr,
+    pub expr: self.ast.BmExpr,
 }
 
 @desc("Parser paired with a parsed statement list")
 pub struct PStmtsRes {
     pub p: Parser,
-    pub stmts: List<BmStmt>,
+    pub stmts: List<self.ast.BmStmt>,
 }
 
 @intent("Create a new parser starting at index 1 past the sentinel EOF token")
-pub fn p_new(tokens: List<Token>) -> Parser {
+pub fn p_new(tokens: List<self.token.Token>) -> Parser {
     return Parser {
         tokens: tokens, pos: 1, count: tokens.len(),
         ok: true, err_code: "", err_msg: "", err_line: 0, err_col: 0,
@@ -70,15 +68,15 @@ pub fn p_new(tokens: List<Token>) -> Parser {
 }
 
 @intent("Peek the current token or EOF if past end")
-pub fn p_peek(p: Parser) -> Token {
-    if p.pos >= p.count { return tok_eof(0, 0); }
+pub fn p_peek(p: Parser) -> self.token.Token {
+    if p.pos >= p.count { return self.token.tok_eof(0, 0); }
     return p.tokens[p.pos];
 }
 
 @intent("Peek a token at relative offset from current position")
-pub fn p_peek_at(p: Parser, off: Int) -> Token {
+pub fn p_peek_at(p: Parser, off: Int) -> self.token.Token {
     let idx = p.pos + off;
-    if idx < 1 || idx >= p.count { return tok_eof(0, 0); }
+    if idx < 1 || idx >= p.count { return self.token.tok_eof(0, 0); }
     return p.tokens[idx];
 }
 
@@ -112,21 +110,21 @@ pub fn p_bump(p: Parser) -> Parser {
 }
 
 @intent("Check if current token matches kind without consuming")
-pub fn p_at(p: Parser, kind: TokKind) -> Bool {
-    return tok_is(p_peek(p), kind);
+pub fn p_at(p: Parser, kind: self.token.TokKind) -> Bool {
+    return self.token.tok_is(p_peek(p), kind);
 }
 
 @intent("Consume current token if it matches kind, returning updated parser")
-pub fn p_eat(p: Parser, kind: TokKind) -> Parser {
+pub fn p_eat(p: Parser, kind: self.token.TokKind) -> Parser {
     if p_at(p, kind) { return p_bump(p); }
     return p;
 }
 
 @intent("Require current token to match kind, advancing or setting parse error")
-pub fn p_expect(p: Parser, kind: TokKind, label: Str) -> Parser {
+pub fn p_expect(p: Parser, kind: self.token.TokKind, label: Str) -> Parser {
     if !p.ok { return p; }
     if p_at(p, kind) { return p_bump(p); }
-    let got = tok_kind_name(p_peek(p).kind);
+    let got = self.token.tok_kind_name(p_peek(p).kind);
     return p_fail(p, "expected " + label + ", found " + got);
 }
 
@@ -140,7 +138,7 @@ pub fn p_expect_name(p: Parser, label: Str) -> PStrRes {
     if t.kind == .KwType || t.kind == .KwMock || t.kind == .KwTimeout || t.kind == .KwDecide || t.kind == .KwAnswer {
         return PStrRes { p: p_bump(p), val: t.lexeme };
     }
-    return PStrRes { p: p_fail(p, "expected " + label + ", found " + tok_kind_name(t.kind)), val: "" };
+    return PStrRes { p: p_fail(p, "expected " + label + ", found " + self.token.tok_kind_name(t.kind)), val: "" };
 }
 
 @intent("Parse zero or more @attr or @attr(...) annotations and extract metadata flags")
@@ -244,7 +242,7 @@ pub fn p_looks_like_struct_targs(p: Parser) -> Bool {
 @intent("Parse a generic type argument list <T1, T2, ...> into a 1-indexed sentinel BmType list")
 pub fn p_parse_type_args(p_in: Parser) -> PTypeListRes {
     var p = p_expect(p_in, .Lt, "`<`");
-    var tys: List<BmType> = [.TyUnit];
+    var tys: List<self.ast.BmType> = [.TyUnit];
     while p.ok && !p_at(p, .Gt) && !p_at(p, .Eof) {
         let tr = p_parse_type(p);
         p = tr.p;
@@ -256,7 +254,7 @@ pub fn p_parse_type_args(p_in: Parser) -> PTypeListRes {
 }
 
 @intent("Format a 1-indexed sentinel BmType list as comma-separated Bitmunk type syntax")
-pub fn p_format_type_args(ts: List<BmType>) -> Str {
+pub fn p_format_type_args(ts: List<self.ast.BmType>) -> Str {
     let sb = StrBuf.new();
     var i = 1;
     while i < ts.len() {
@@ -268,7 +266,7 @@ pub fn p_format_type_args(ts: List<BmType>) -> Str {
 }
 
 @intent("Format a BmType back into valid parseable Bitmunk type syntax")
-pub fn p_format_type(ty: BmType) -> Str {
+pub fn p_format_type(ty: self.ast.BmType) -> Str {
     return match ty {
         .TyNamed(n) => n,
         .TyList(a) => "List<" + p_format_type(a) + ">",
@@ -323,7 +321,7 @@ fn p_parse_paren_type(p_in: Parser) -> PTypeRes {
 @intent("Parse a function type expression fn(A, B) -> R")
 fn p_parse_fn_type(p_in: Parser) -> PTypeRes {
     var p = p_expect(p_bump(p_in), .LParen, "`(`");
-    var ps: List<BmType> = [.TyUnit];
+    var ps: List<self.ast.BmType> = [.TyUnit];
     while p.ok && !p_at(p, .RParen) && !p_at(p, .Eof) {
         let pt = p_parse_type(p);
         p = pt.p;
@@ -349,9 +347,16 @@ pub fn p_parse_type(p_in: Parser) -> PTypeRes {
         let p = p_expect(inner.p, .RBracket, "`]`");
         return PTypeRes { p: p, ty: .TyList(inner.ty) };
     }
-    let nr = p_expect_name(p_in, "type name");
-    var p = nr.p;
-    var name = nr.val;
+    var p = p_in;
+    var name = "";
+    if p_at(p, .KwSelf) && p_peek_at(p, 1).kind == .Dot {
+        name = "self";
+        p = p_bump(p);
+    } else {
+        let nr = p_expect_name(p, "type name");
+        p = nr.p;
+        name = nr.val;
+    }
     while p.ok && (p_at(p, .Dot) || p_at(p, .ColonColon)) {
         if p_at(p, .ColonColon) {
             return PTypeRes { p: p_fail_code(p, "E_RUST_SYNTAX", "use '.' instead of '::' in type paths"), ty: .TyUnit };
@@ -359,7 +364,7 @@ pub fn p_parse_type(p_in: Parser) -> PTypeRes {
         p = p_bump(p);
         let seg = p_expect_name(p, "type segment");
         p = seg.p;
-        name = seg.val;
+        name = name + "." + seg.val;
     }
     if name == "StrBuf" { return PTypeRes { p: p, ty: .TyStrBuf }; }
     if name == "ByteBuf" { return PTypeRes { p: p, ty: .TyByteBuf }; }
@@ -400,43 +405,43 @@ pub fn p_is_upper_ident(s: Str) -> Bool {
 }
 
 test "parser_core parses generic types wrappers fn types and rejects Rust syntax" {
-    let lex = lex_source("@intent(\"demo\") @desc(\"hi\") @live_ai @allow_untested @verified @spec Result<List<Str>, Int>");
+    let lex = self.lexer.lex_source("@intent(\"demo\") @desc(\"hi\") @live_ai @allow_untested @verified @spec Result<List<Str>, Int>");
     assert(lex.ok, "lex ok");
     let ar = p_parse_attrs(p_new(lex.tokens));
     assert_eq(ar.desc, "hi");
     assert(ar.is_live_ai, "live_ai attr parsed");
     assert(ar.allow_untested, "allow_untested attr parsed");
     assert(ar.is_verified && ar.is_spec, "verified and spec attrs parsed");
-    let ar2 = p_skip_attrs(p_new(lex_source("@desc(\"x\") Str").tokens));
+    let ar2 = p_skip_attrs(p_new(self.lexer.lex_source("@desc(\"x\") Str").tokens));
     assert_eq(ar2.val, "x");
     assert(p_peek_at(ar.p, 0).kind == .Ident, "type starts with ident");
     assert(!p_done(ar.p), "not done");
     let tr = p_parse_type(ar.p);
     assert(tr.p.ok, "type parsed");
-    assert_eq(ast_type_key(tr.ty), "Result_List_Str_Int");
-    assert_eq(ast_type_key(p_parse_type(p_new(lex_source("Untrusted<Str>").tokens)).ty), "Untrusted_Str");
-    assert_eq(ast_type_key(p_parse_type(p_new(lex_source("Secret<Str>").tokens)).ty), "Secret_Str");
-    assert_eq(ast_type_key(p_parse_type(p_new(lex_source("ByteBuf").tokens)).ty), "ByteBuf");
-    assert_eq(ast_type_key(p_parse_type(p_new(lex_source("fn(Str, Int) -> Bool").tokens)).ty), "Fn_Str_Int_Bool");
-    assert_eq(ast_type_key(p_parse_type(p_new(lex_source("Score<1, 5>").tokens)).ty), "Score_1_5");
-    let uty = p_parse_type(p_new(lex_source("OdmDoc<List<Str>>").tokens)).ty;
-    assert_eq(ast_type_key(uty), "OdmDoc__List_Str");
+    assert_eq(self.ast.ast_type_key(tr.ty), "Result_List_Str_Int");
+    assert_eq(self.ast.ast_type_key(p_parse_type(p_new(self.lexer.lex_source("Untrusted<Str>").tokens)).ty), "Untrusted_Str");
+    assert_eq(self.ast.ast_type_key(p_parse_type(p_new(self.lexer.lex_source("Secret<Str>").tokens)).ty), "Secret_Str");
+    assert_eq(self.ast.ast_type_key(p_parse_type(p_new(self.lexer.lex_source("ByteBuf").tokens)).ty), "ByteBuf");
+    assert_eq(self.ast.ast_type_key(p_parse_type(p_new(self.lexer.lex_source("fn(Str, Int) -> Bool").tokens)).ty), "Fn_Str_Int_Bool");
+    assert_eq(self.ast.ast_type_key(p_parse_type(p_new(self.lexer.lex_source("Score<1, 5>").tokens)).ty), "Score_1_5");
+    let uty = p_parse_type(p_new(self.lexer.lex_source("OdmDoc<List<Str>>").tokens)).ty;
+    assert_eq(self.ast.ast_type_key(uty), "OdmDoc__List_Str");
     assert_eq(p_format_type(uty), "OdmDoc<List<Str>>");
-    assert_eq(ast_type_key(p_parse_type(p_new(lex_source("Tri<Int, Str, Bool>").tokens)).ty), "Tri__Int_Str_Bool");
-    assert_eq(p_parse_type(p_new(lex_source("()").tokens)).p.err_code, "E_RUST_SYNTAX");
-    assert_eq(p_parse_type(p_new(lex_source("(Int, Str)").tokens)).p.err_code, "E_RUST_SYNTAX");
-    assert_eq(p_parse_type(p_new(lex_source("&Str").tokens)).p.err_code, "E_RUST_SYNTAX");
-    assert_eq(p_parse_type(p_new(lex_source("pkg::Type").tokens)).p.err_code, "E_RUST_SYNTAX");
-    let tas = p_parse_type_args(p_new(lex_source("<OrderRequest, Str>").tokens));
+    assert_eq(self.ast.ast_type_key(p_parse_type(p_new(self.lexer.lex_source("Tri<Int, Str, Bool>").tokens)).ty), "Tri__Int_Str_Bool");
+    assert_eq(p_parse_type(p_new(self.lexer.lex_source("()").tokens)).p.err_code, "E_RUST_SYNTAX");
+    assert_eq(p_parse_type(p_new(self.lexer.lex_source("(Int, Str)").tokens)).p.err_code, "E_RUST_SYNTAX");
+    assert_eq(p_parse_type(p_new(self.lexer.lex_source("&Str").tokens)).p.err_code, "E_RUST_SYNTAX");
+    assert_eq(p_parse_type(p_new(self.lexer.lex_source("pkg::Type").tokens)).p.err_code, "E_RUST_SYNTAX");
+    let tas = p_parse_type_args(p_new(self.lexer.lex_source("<OrderRequest, Str>").tokens));
     assert(tas.p.ok && tas.types.len() == 3, "type args parsed");
     assert(p_is_upper_ident("Token"), "upper ident");
     assert(!p_is_upper_ident("token"), "lower ident");
-    let p1 = p_skip_type_params(p_new(lex_source("<T, U>").tokens));
+    let p1 = p_skip_type_params(p_new(self.lexer.lex_source("<T, U>").tokens));
     assert(p_done(p1), "type params skipped");
-    let tpr = p_parse_type_params(p_new(lex_source("<P, C>").tokens));
+    let tpr = p_parse_type_params(p_new(self.lexer.lex_source("<P, C>").tokens));
     assert(tpr.p.ok && tpr.items.len() == 3 && tpr.items[1] == "P" && tpr.items[2] == "C", "type params parsed");
-    assert(!p_looks_like_call_targs(p_new(lex_source("< 5").tokens)), "comparison not generic");
-    assert(!p_looks_like_call_targs(p_new(lex_source("< b + f(x)").tokens)), "add expr not generic");
-    assert(p_looks_like_call_targs(p_new(lex_source("<OrderRequest>(raw)").tokens)), "generic call detected");
-    assert(p_looks_like_struct_targs(p_new(lex_source("<Wallet> { id: \"w\" }").tokens)), "generic struct lit detected");
+    assert(!p_looks_like_call_targs(p_new(self.lexer.lex_source("< 5").tokens)), "comparison not generic");
+    assert(!p_looks_like_call_targs(p_new(self.lexer.lex_source("< b + f(x)").tokens)), "add expr not generic");
+    assert(p_looks_like_call_targs(p_new(self.lexer.lex_source("<OrderRequest>(raw)").tokens)), "generic call detected");
+    assert(p_looks_like_struct_targs(p_new(self.lexer.lex_source("<Wallet> { id: \"w\" }").tokens)), "generic struct lit detected");
 }

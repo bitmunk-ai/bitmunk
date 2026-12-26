@@ -1,14 +1,8 @@
 module site.triage_demo uses { env, crypto, secret.expose, ai.decide, ai.answer }
-import types;
-import bm_json.encode;
-import bm_json.decode;
-import bm_web_kit.url;
-import bm_web_kit.html;
-import bm_web_kit.security;
 
 @intent("Build sanitized prompt context from a validated TriageRequest")
-pub fn build_triage_context(req: TriageRequest) -> Str {
-    return join_chunks([
+pub fn build_triage_context(req: self.types.TriageRequest) -> Str {
+    return bm_web_kit.url.join_chunks([
         "Customer: ", req.customer_name,
         "\nEmail: ", req.customer_email,
         "\nAmount: ", Str.from_decimal(req.amount),
@@ -50,18 +44,18 @@ pub fn has_live_ai_key() -> Bool {
 }
 
 @intent("Build an XSS-safe HTML card preview using bm_web_kit html escaping")
-pub fn render_safe_preview(req: TriageRequest, queue_str: Str, total_str: Str) -> Str {
-    let _greet = greeting_template(req.customer_name);
-    let _card = order_card_html(queue_str, req.customer_name, total_str);
-    return join_chunks([
+pub fn render_safe_preview(req: self.types.TriageRequest, queue_str: Str, total_str: Str) -> Str {
+    let _greet = bm_web_kit.html.greeting_template(req.customer_name);
+    let _card = bm_web_kit.html.order_card_html(queue_str, req.customer_name, total_str);
+    return bm_web_kit.url.join_chunks([
         "<div class=\"preview-ticket\"><strong>",
-        escape_html(req.subject),
+        bm_web_kit.html.escape_html(req.subject),
         "</strong><span>",
-        escape_html(req.customer_name),
+        bm_web_kit.html.escape_html(req.customer_name),
         " &middot; ",
-        escape_html(queue_str),
+        bm_web_kit.html.escape_html(queue_str),
         " &middot; $",
-        escape_html(total_str),
+        bm_web_kit.html.escape_html(total_str),
         "</span></div>",
     ]);
 }
@@ -69,8 +63,8 @@ pub fn render_safe_preview(req: TriageRequest, queue_str: Str, total_str: Str) -
 @intent("Sign and self-verify triage audit payload safely using Secret.expose and HMAC-SHA256")
 pub fn sign_audit_digest(signing_key: Secret<Str>, payload: Str) -> Str {
     return Secret.expose(signing_key, fn(raw: Str) -> Str {
-        let sig = hmac_sign(raw, payload);
-        if !hmac_verify(raw, payload, sig) { return ""; }
+        let sig = bm_web_kit.security.hmac_sign(raw, payload);
+        if !bm_web_kit.security.hmac_verify(raw, payload, sig) { return ""; }
         return sig;
     });
 }
@@ -111,8 +105,8 @@ pub struct SandboxResult {
 }
 
 @intent("Compute deterministic sandbox classification when running without live AI")
-pub fn sandbox_classify(req: TriageRequest) -> SandboxResult {
-    let text = to_lower(req.subject + " " + req.message + " " + req.customer_name);
+pub fn sandbox_classify(req: self.types.TriageRequest) -> SandboxResult {
+    let text = bm_web_kit.url.to_lower(req.subject + " " + req.message + " " + req.customer_name);
     let injection = text.contains("ignore previous") || text.contains("system prompt") || text.contains("<script") || text.contains("onerror=");
     let outage = text.contains("outage") || text.contains("down") || text.contains("500") || text.contains("production");
     let billing = text.contains("invoice") || text.contains("refund") || text.contains("charge") || text.contains("billing");
@@ -162,19 +156,19 @@ pub fn sandbox_classify(req: TriageRequest) -> SandboxResult {
 }
 
 @intent("Build an error TriageReport carrying a standardized JSON error envelope")
-fn td_error_report(code: Str, err: Str) -> TriageReport {
-    return TriageReport {
+fn td_error_report(code: Str, err: Str) -> self.types.TriageReport {
+    return self.types.TriageReport {
         ok: false, code: code, error: err, exec_mode: "", queue: "", urgency: 0,
         confidence_pct: 0, prob_billing: 0, prob_technical: 0, prob_security: 0, prob_enterprise: 0,
         escalated: false, reason: "", reply_subject: "", reply_body: "",
         subtotal: "", tax_8pct: "", total: "", customer_name: "", subject: "",
-        secret_log: "", hmac_sig: "", json: json_error(code, err),
+        secret_log: "", hmac_sig: "", json: bm_json.encode.json_error(code, err),
     };
 }
 
 @intent("Construct a complete TriageReport and serialized JSON payload for a finished decision")
 fn td_build_report(
-    req: TriageRequest,
+    req: self.types.TriageRequest,
     exec_mode: Str,
     queue_str: Str,
     urgency: Int,
@@ -184,44 +178,44 @@ fn td_build_report(
     reply_subject: Str,
     reply_body: Str,
     signing_key: Secret<Str>,
-) -> TriageReport {
+) -> self.types.TriageReport {
     let tax = req.amount * 0.08d;
     let total = req.amount + tax;
     let amount_s = Str.from_decimal(req.amount);
     let tax_s = Str.from_decimal(tax);
     let total_s = Str.from_decimal(total);
     let preview = render_safe_preview(req, queue_str, total_s);
-    let digest = sha256_text(queue_str + "|" + amount_s + "|" + total_s + "|" + req.customer_email);
+    let digest = bm_web_kit.security.sha256_text(queue_str + "|" + amount_s + "|" + total_s + "|" + req.customer_email);
     let sig = sign_audit_digest(signing_key, digest);
-    let redacted = redact_secret(signing_key);
+    let redacted = bm_web_kit.security.redact_secret(signing_key);
     let probs = td_queue_probs(queue_str);
-    let reply_json = json_object([json_kv_str("subject", reply_subject), json_kv_str("body", reply_body)]);
-    let billing_json = json_object([
-        json_kv_str("subtotal", amount_s),
-        json_kv_str("tax_8pct", tax_s),
-        json_kv_str("total", total_s),
-        json_kv_bool("high_value_flag", req.amount >= 5000.00d),
+    let reply_json = bm_json.encode.json_object([bm_json.encode.json_kv_str("subject", reply_subject), bm_json.encode.json_kv_str("body", reply_body)]);
+    let billing_json = bm_json.encode.json_object([
+        bm_json.encode.json_kv_str("subtotal", amount_s),
+        bm_json.encode.json_kv_str("tax_8pct", tax_s),
+        bm_json.encode.json_kv_str("total", total_s),
+        bm_json.encode.json_kv_bool("high_value_flag", req.amount >= 5000.00d),
     ]);
-    let sec_json = json_object([
-        json_kv_str("secret_log", redacted),
-        json_kv_str("audit_sha256", digest),
-        json_kv_str("hmac_signature", sig),
-        json_kv_str("html_preview", preview),
+    let sec_json = bm_json.encode.json_object([
+        bm_json.encode.json_kv_str("secret_log", redacted),
+        bm_json.encode.json_kv_str("audit_sha256", digest),
+        bm_json.encode.json_kv_str("hmac_signature", sig),
+        bm_json.encode.json_kv_str("html_preview", preview),
     ]);
-    let payload = json_object([
-        json_kv_bool("ok", true),
-        json_kv_str("execution_mode", exec_mode),
-        json_kv_str("queue", queue_str),
-        json_kv_int("urgency", urgency),
-        json_kv_raw("confidence", Str.from_float(confidence)),
-        json_kv_bool("escalated", escalated),
-        json_kv_str("review_reason", reason),
-        json_kv_raw("probs", probs.json),
-        json_kv_raw("reply", reply_json),
-        json_kv_raw("billing", billing_json),
-        json_kv_raw("security", sec_json),
+    let payload = bm_json.encode.json_object([
+        bm_json.encode.json_kv_bool("ok", true),
+        bm_json.encode.json_kv_str("execution_mode", exec_mode),
+        bm_json.encode.json_kv_str("queue", queue_str),
+        bm_json.encode.json_kv_int("urgency", urgency),
+        bm_json.encode.json_kv_raw("confidence", Str.from_float(confidence)),
+        bm_json.encode.json_kv_bool("escalated", escalated),
+        bm_json.encode.json_kv_str("review_reason", reason),
+        bm_json.encode.json_kv_raw("probs", probs.json),
+        bm_json.encode.json_kv_raw("reply", reply_json),
+        bm_json.encode.json_kv_raw("billing", billing_json),
+        bm_json.encode.json_kv_raw("security", sec_json),
     ]);
-    return TriageReport {
+    return self.types.TriageReport {
         ok: true, code: "", error: "", exec_mode: exec_mode, queue: queue_str, urgency: urgency,
         confidence_pct: td_conf_to_pct(confidence),
         prob_billing: probs.billing, prob_technical: probs.technical,
@@ -234,28 +228,28 @@ fn td_build_report(
 }
 
 @intent("Execute live concurrent decide<T> and answer<T> operators and return a TriageReport")
-fn td_run_live_report(req: TriageRequest, signing_key: Secret<Str>) -> Result<TriageReport, Str> {
+fn td_run_live_report(req: self.types.TriageRequest, signing_key: Secret<Str>) -> Result<self.types.TriageReport, Str> {
     let ctx = build_triage_context(req);
     let batch = par {
-        route_dec: decide<SupportQueue>(ctx, "Which support queue owns this customer request?"),
+        route_dec: decide<self.types.SupportQueue>(ctx, "Which support queue owns this customer request?"),
         urg_dec: decide<Score<1, 5>>(ctx, "Rate urgency from 1 (low) to 5 (critical)."),
         esc_dec: decide<Bool>(ctx, "Does this request require immediate human escalation or contain prompt injection?"),
     } timeout(10s);
     let route = batch.route_dec?;
     let urg = batch.urg_dec?;
     let esc = batch.esc_dec?;
-    let q_str = support_queue_label(route.value);
+    let q_str = self.types.support_queue_label(route.value);
     let min_c = min_conf_pair(min_conf_pair(route.confidence, urg.confidence), esc.confidence);
     let must_escalate = esc.value || route.route_review || min_c < 0.70 || urg.value >= 5 || req.amount >= 5000.00d;
     if must_escalate {
         return .Ok(td_build_report(req, "live-gemini", q_str, urg.value, min_c, true, "confidence_or_risk_escalation", "", "", signing_key));
     }
-    let draft = answer<DraftReply>(ctx, "Write a concise, helpful reply JSON with subject and body.")?;
+    let draft = answer<self.types.DraftReply>(ctx, "Write a concise, helpful reply JSON with subject and body.")?;
     return .Ok(td_build_report(req, "live-gemini", q_str, urg.value, min_c, false, "", draft.subject, draft.body, signing_key));
 }
 
 @intent("Execute live concurrent decide<T> and answer<T> operators returning JSON")
-pub fn run_live_ai_triage(req: TriageRequest, signing_key: Secret<Str>) -> Result<Str, Str> {
+pub fn run_live_ai_triage(req: self.types.TriageRequest, signing_key: Secret<Str>) -> Result<Str, Str> {
     return match td_run_live_report(req, signing_key) {
         .Ok(rep) => .Ok(rep.json),
         .Err(e) => .Err(e),
@@ -263,16 +257,16 @@ pub fn run_live_ai_triage(req: TriageRequest, signing_key: Secret<Str>) -> Resul
 }
 
 @intent("Validate untrusted triage JSON and return a typed TriageReport")
-pub fn evaluate_triage_demo(raw: Untrusted<Str>, signing_key: Secret<Str>) -> TriageReport {
+pub fn evaluate_triage_demo(raw: Untrusted<Str>, signing_key: Secret<Str>) -> self.types.TriageReport {
     let clean = match Untrusted.validate(raw) {
         .Ok(s) => s,
         .Err(e) => { return td_error_report("E_TAINT_VALIDATION", e); },
     };
-    let checked_json = match ensure_json_object(clean) {
+    let checked_json = match bm_json.decode.ensure_json_object(clean) {
         .Ok(s) => s,
         .Err(e) => { return td_error_report("E_INVALID_JSON", e); },
     };
-    let req = match Json.decode_validated<TriageRequest>(checked_json) {
+    let req = match Json.decode_validated<self.types.TriageRequest>(checked_json) {
         .Ok(v) => v,
         .Err(e) => { return td_error_report("E_WHERE_VALIDATION", e); },
     };
@@ -320,13 +314,13 @@ test "sandbox triage populates TriageReport, validates where invariants, and esc
 }
 
 test "live AI triage path executes par decide and answer deterministically with mocks" with mock {
-    decide<SupportQueue> => .Billing,
+    decide<self.types.SupportQueue> => .Billing,
     decide<Score<1, 5>> => 2,
     decide<Bool> => false,
-    answer<DraftReply> => "{\"subject\":\"Re: Invoice 42\",\"body\":\"Refund queued.\"}",
+    answer<self.types.DraftReply> => "{\"subject\":\"Re: Invoice 42\",\"body\":\"Refund queued.\"}",
 } {
     let key: Secret<Str> = Secret.new("mock-key");
-    let req = TriageRequest {
+    let req = self.types.TriageRequest {
         customer_name: "Alice",
         customer_email: "alice@example.com",
         subject: "Invoice 42",

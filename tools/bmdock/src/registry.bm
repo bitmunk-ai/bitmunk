@@ -1,5 +1,4 @@
 module bmdock.registry uses { net, secret.expose }
-import types;
 
 @desc("Parsed OAuth2 Bearer challenge token response")
 struct TokenResponse {
@@ -31,13 +30,13 @@ pub fn resolve_upload_url(base_url: Str, location: Str, digest: Str) -> Str {
 @intent("Extract a quoted key=value parameter from a WWW-Authenticate Bearer header")
 pub fn parse_bearer_param(header: Str, key: Str) -> Str {
     let pat = key + "=\"";
-    let idx = str_find(header, pat);
+    let idx = self.types.str_find(header, pat);
     if idx < 0 {
         return "";
     }
     let start = idx + pat.len();
     let rest = header.slice(start, header.len());
-    let end_rel = str_find(rest, "\"");
+    let end_rel = self.types.str_find(rest, "\"");
     if end_rel < 0 {
         return "";
     }
@@ -124,12 +123,12 @@ fn push_blob(
 
 @intent("Push an OCI bundle (config blob, layer blob, and manifest) directly to a registry")
 pub fn push_oci_bundle(
-    img_ref: ImageRef,
-    bundle: OciBundle,
+    img_ref: self.types.ImageRef,
+    bundle: self.types.OciBundle,
     insecure: Bool,
     initial_token: Secret<Str>,
 ) -> Result<Str, Str> {
-    let base_url = registry_base_url(img_ref.registry, insecure);
+    let base_url = registry_base_url(img_ref.reg_host, insecure);
     var active_token = initial_token;
 
     let ping = authed_http_request("GET", base_url + "/v2/", Map.new<Str, Str>(), Bytes.from_str(""), active_token)?;
@@ -149,7 +148,7 @@ pub fn push_oci_bundle(
         return .Err("manifest PUT failed (HTTP " + Str.from_int(man_resp.status) + "): " + man_resp.body);
     }
 
-    return .Ok(img_ref.registry + "/" + img_ref.repository + "@sha256:" + bundle.manifest_digest);
+    return .Ok(img_ref.reg_host + "/" + img_ref.repository + "@sha256:" + bundle.manifest_digest);
 }
 
 test "registry URL, upload Location resolution, and Bearer header parsing work" {
@@ -171,11 +170,11 @@ test "registry URL, upload Location resolution, and Bearer header parsing work" 
 }
 
 test "push_oci_bundle reports connection failure cleanly on unreachable port" {
-    let r = parse_image_ref("127.0.0.1:1/test/app:v0");
+    let r = self.types.parse_image_ref("127.0.0.1:1/test/app:v0");
     match r {
         .Ok(ir) => {
             let empty_b = Bytes.from_str("{}");
-            let dummy = OciBundle {
+            let dummy = self.types.OciBundle {
                 layer_tar_gz: empty_b,
                 layer_diff_id: "00",
                 layer_digest: "11",

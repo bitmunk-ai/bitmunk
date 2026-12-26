@@ -1,85 +1,84 @@
 module bm_odm.query_lint uses {}
-import types;
 
 @intent("Convert a list of Str values into a list of OdmVal.StrVal items")
-fn odm_ql_str_vals(vs: List<Str>) -> List<OdmVal> {
-    var out = List.new<OdmVal>();
+fn odm_ql_str_vals(vs: List<Str>) -> List<self.types.OdmVal> {
+    var out = List.new<self.types.OdmVal>();
     var i = 0;
     while i < vs.len() { out.push(.StrVal(vs[i])); i = i + 1; }
     return out;
 }
 
 @intent("Build an equality filter on a Str or unit-enum field")
-pub fn odm_eq_str(field: Str, v: Str) -> OdmFilter { return OdmFilter { field: field, op: .Eq, val: .StrVal(v) }; }
+pub fn odm_eq_str(field: Str, v: Str) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Eq, val: .StrVal(v) }; }
 
 @intent("Build an equality filter on an Int field")
-pub fn odm_eq_int(field: Str, v: Int) -> OdmFilter { return OdmFilter { field: field, op: .Eq, val: .IntVal(v) }; }
+pub fn odm_eq_int(field: Str, v: Int) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Eq, val: .IntVal(v) }; }
 
 @intent("Build an equality filter on a Bool field")
-pub fn odm_eq_bool(field: Str, v: Bool) -> OdmFilter { return OdmFilter { field: field, op: .Eq, val: .BoolVal(v) }; }
+pub fn odm_eq_bool(field: Str, v: Bool) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Eq, val: .BoolVal(v) }; }
 
 @intent("Build an equality filter on an exact Decimal field")
-pub fn odm_eq_dec(field: Str, v: Decimal) -> OdmFilter { return OdmFilter { field: field, op: .Eq, val: .DecVal(v) }; }
+pub fn odm_eq_dec(field: Str, v: Decimal) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Eq, val: .DecVal(v) }; }
 
 @intent("Build a not-equal filter on a Str field")
-pub fn odm_not_eq_str(field: Str, v: Str) -> OdmFilter { return OdmFilter { field: field, op: .NotEq, val: .StrVal(v) }; }
+pub fn odm_not_eq_str(field: Str, v: Str) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .NotEq, val: .StrVal(v) }; }
 
 @intent("Build a strictly-less-than filter on an Int field")
-pub fn odm_lt_int(field: Str, v: Int) -> OdmFilter { return OdmFilter { field: field, op: .Lt, val: .IntVal(v) }; }
+pub fn odm_lt_int(field: Str, v: Int) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Lt, val: .IntVal(v) }; }
 
 @intent("Build a less-than-or-equal filter on an Int field")
-pub fn odm_lte_int(field: Str, v: Int) -> OdmFilter { return OdmFilter { field: field, op: .Lte, val: .IntVal(v) }; }
+pub fn odm_lte_int(field: Str, v: Int) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Lte, val: .IntVal(v) }; }
 
 @intent("Build a strictly-greater-than filter on an Int field")
-pub fn odm_gt_int(field: Str, v: Int) -> OdmFilter { return OdmFilter { field: field, op: .Gt, val: .IntVal(v) }; }
+pub fn odm_gt_int(field: Str, v: Int) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Gt, val: .IntVal(v) }; }
 
 @intent("Build a greater-than-or-equal filter on an Int field")
-pub fn odm_gte_int(field: Str, v: Int) -> OdmFilter { return OdmFilter { field: field, op: .Gte, val: .IntVal(v) }; }
+pub fn odm_gte_int(field: Str, v: Int) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Gte, val: .IntVal(v) }; }
 
 @intent("Build a strictly-less-than filter on an exact Decimal field")
-pub fn odm_lt_dec(field: Str, v: Decimal) -> OdmFilter { return OdmFilter { field: field, op: .Lt, val: .DecVal(v) }; }
+pub fn odm_lt_dec(field: Str, v: Decimal) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Lt, val: .DecVal(v) }; }
 
 @intent("Build a less-than-or-equal filter on an exact Decimal field")
-pub fn odm_lte_dec(field: Str, v: Decimal) -> OdmFilter { return OdmFilter { field: field, op: .Lte, val: .DecVal(v) }; }
+pub fn odm_lte_dec(field: Str, v: Decimal) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Lte, val: .DecVal(v) }; }
 
 @intent("Build a strictly-greater-than filter on an exact Decimal field")
-pub fn odm_gt_dec(field: Str, v: Decimal) -> OdmFilter { return OdmFilter { field: field, op: .Gt, val: .DecVal(v) }; }
+pub fn odm_gt_dec(field: Str, v: Decimal) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Gt, val: .DecVal(v) }; }
 
 @intent("Build a greater-than-or-equal filter on an exact Decimal field")
-pub fn odm_gte_dec(field: Str, v: Decimal) -> OdmFilter { return OdmFilter { field: field, op: .Gte, val: .DecVal(v) }; }
+pub fn odm_gte_dec(field: Str, v: Decimal) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Gte, val: .DecVal(v) }; }
 
 @intent("Build a greater-than-or-equal filter on a TimestampMs field")
-pub fn odm_gte_time(field: Str, v: TimestampMs) -> OdmFilter { return OdmFilter { field: field, op: .Gte, val: .TimeMsVal(v) }; }
+pub fn odm_gte_time(field: Str, v: self.types.TimestampMs) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Gte, val: .TimeMsVal(v) }; }
 
 @intent("Build a less-than-or-equal filter on a TimestampMs field")
-pub fn odm_lte_time(field: Str, v: TimestampMs) -> OdmFilter { return OdmFilter { field: field, op: .Lte, val: .TimeMsVal(v) }; }
+pub fn odm_lte_time(field: Str, v: self.types.TimestampMs) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .Lte, val: .TimeMsVal(v) }; }
 
 @intent("Build an IN membership filter over up to 30 Str values")
-pub fn odm_in_str(field: Str, vs: List<Str>) -> OdmFilter { return OdmFilter { field: field, op: .InList, val: .ListVal(odm_ql_str_vals(vs)) }; }
+pub fn odm_in_str(field: Str, vs: List<Str>) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .InList, val: .ListVal(odm_ql_str_vals(vs)) }; }
 
 @intent("Build a NOT_IN exclusion filter over up to 10 Str values")
-pub fn odm_not_in_str(field: Str, vs: List<Str>) -> OdmFilter { return OdmFilter { field: field, op: .NotInList, val: .ListVal(odm_ql_str_vals(vs)) }; }
+pub fn odm_not_in_str(field: Str, vs: List<Str>) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .NotInList, val: .ListVal(odm_ql_str_vals(vs)) }; }
 
 @intent("Build an ARRAY_CONTAINS membership filter on a List<Str> field")
-pub fn odm_array_contains_str(field: Str, v: Str) -> OdmFilter { return OdmFilter { field: field, op: .ArrayContains, val: .StrVal(v) }; }
+pub fn odm_array_contains_str(field: Str, v: Str) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .ArrayContains, val: .StrVal(v) }; }
 
 @intent("Build an ARRAY_CONTAINS_ANY filter on a List<Str> field")
-pub fn odm_array_contains_any_str(field: Str, vs: List<Str>) -> OdmFilter { return OdmFilter { field: field, op: .ArrayContainsAny, val: .ListVal(odm_ql_str_vals(vs)) }; }
+pub fn odm_array_contains_any_str(field: Str, vs: List<Str>) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .ArrayContainsAny, val: .ListVal(odm_ql_str_vals(vs)) }; }
 
 @intent("Build a unary IS_NULL filter matching explicit null/None fields")
-pub fn odm_is_null(field: Str) -> OdmFilter { return OdmFilter { field: field, op: .IsNull, val: .NullVal }; }
+pub fn odm_is_null(field: Str) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .IsNull, val: .NullVal }; }
 
 @intent("Build a unary IS_NOT_NULL filter matching present non-null fields")
-pub fn odm_is_not_null(field: Str) -> OdmFilter { return OdmFilter { field: field, op: .IsNotNull, val: .NullVal }; }
+pub fn odm_is_not_null(field: Str) -> self.types.OdmFilter { return self.types.OdmFilter { field: field, op: .IsNotNull, val: .NullVal }; }
 
 @intent("Build an ascending sort clause")
-pub fn odm_asc(field: Str) -> OdmOrder { return OdmOrder { field: field, dir: .Asc }; }
+pub fn odm_asc(field: Str) -> self.types.OdmOrder { return self.types.OdmOrder { field: field, dir: .Asc }; }
 
 @intent("Build a descending sort clause")
-pub fn odm_desc(field: Str) -> OdmOrder { return OdmOrder { field: field, dir: .Desc }; }
+pub fn odm_desc(field: Str) -> self.types.OdmOrder { return self.types.OdmOrder { field: field, dir: .Desc }; }
 
 @intent("Return true if op is a Firestore range or inequality operator")
-fn odm_ql_is_ineq(op: OdmFilterOp) -> Bool {
+fn odm_ql_is_ineq(op: self.types.OdmFilterOp) -> Bool {
     return match op {
         .Lt => true, .Lte => true, .Gt => true, .Gte => true,
         .NotEq => true, .NotInList => true, .IsNotNull => true,
@@ -88,57 +87,57 @@ fn odm_ql_is_ineq(op: OdmFilterOp) -> Bool {
 }
 
 @intent("Build a Convex-style index-bound query over a named composite OdmIndex")
-pub fn odm_on_index(index_name: Str, filters: List<OdmFilter>, range_dir: OdmDir, page_size: Int) -> OdmQuery {
-    var ords = List.new<OdmOrder>();
+pub fn odm_on_index(index_name: Str, filters: List<self.types.OdmFilter>, range_dir: self.types.OdmDir, page_size: Int) -> self.types.OdmQuery {
+    var ords = List.new<self.types.OdmOrder>();
     var i = 0;
     while i < filters.len() {
         if odm_ql_is_ineq(filters[i].op) && ords.is_empty() {
-            ords.push(OdmOrder { field: filters[i].field, dir: range_dir });
+            ords.push(self.types.OdmOrder { field: filters[i].field, dir: range_dir });
         }
         i = i + 1;
     }
-    return OdmQuery { index_name: .Some(index_name), filters: filters, orders: ords, page_size: page_size, after_cursor: .None };
+    return self.types.OdmQuery { index_name: .Some(index_name), filters: filters, orders: ords, page_size: page_size, after_cursor: .None };
 }
 
 @intent("Build a filtered and ordered bounded query without an explicit index name")
-pub fn odm_where(filters: List<OdmFilter>, orders: List<OdmOrder>, page_size: Int) -> OdmQuery {
-    return OdmQuery { index_name: .None, filters: filters, orders: orders, page_size: page_size, after_cursor: .None };
+pub fn odm_where(filters: List<self.types.OdmFilter>, orders: List<self.types.OdmOrder>, page_size: Int) -> self.types.OdmQuery {
+    return self.types.OdmQuery { index_name: .None, filters: filters, orders: orders, page_size: page_size, after_cursor: .None };
 }
 
 @intent("Return a copy of OdmQuery with after_cursor updated for pagination")
-pub fn odm_with_cursor(q: OdmQuery, cursor: Option<Str>) -> OdmQuery {
-    return OdmQuery { index_name: q.index_name, filters: q.filters, orders: q.orders, page_size: q.page_size, after_cursor: cursor };
+pub fn odm_with_cursor(q: self.types.OdmQuery, cursor: Option<Str>) -> self.types.OdmQuery {
+    return self.types.OdmQuery { index_name: q.index_name, filters: q.filters, orders: q.orders, page_size: q.page_size, after_cursor: cursor };
 }
 
 @intent("Build a SetStr field transform")
-pub fn odm_set_str(field: Str, v: Str) -> OdmTransform { return .SetStr(field, v); }
+pub fn odm_set_str(field: Str, v: Str) -> self.types.OdmTransform { return .SetStr(field, v); }
 
 @intent("Build a SetInt field transform")
-pub fn odm_set_int(field: Str, v: Int) -> OdmTransform { return .SetInt(field, v); }
+pub fn odm_set_int(field: Str, v: Int) -> self.types.OdmTransform { return .SetInt(field, v); }
 
 @intent("Build a SetDec exact Decimal field transform")
-pub fn odm_set_dec(field: Str, v: Decimal) -> OdmTransform { return .SetDec(field, v); }
+pub fn odm_set_dec(field: Str, v: Decimal) -> self.types.OdmTransform { return .SetDec(field, v); }
 
 @intent("Build a SetBool field transform")
-pub fn odm_set_bool(field: Str, v: Bool) -> OdmTransform { return .SetBool(field, v); }
+pub fn odm_set_bool(field: Str, v: Bool) -> self.types.OdmTransform { return .SetBool(field, v); }
 
 @intent("Build an Unset field transform setting an optional field to null")
-pub fn odm_unset(field: Str) -> OdmTransform { return .Unset(field); }
+pub fn odm_unset(field: Str) -> self.types.OdmTransform { return .Unset(field); }
 
 @intent("Build an atomic integer increment field transform")
-pub fn odm_inc_int(field: Str, delta: Int) -> OdmTransform { return .IncInt(field, delta); }
+pub fn odm_inc_int(field: Str, delta: Int) -> self.types.OdmTransform { return .IncInt(field, delta); }
 
 @intent("Build an atomic exact Decimal increment field transform")
-pub fn odm_inc_dec(field: Str, delta: Decimal) -> OdmTransform { return .IncDec(field, delta); }
+pub fn odm_inc_dec(field: Str, delta: Decimal) -> self.types.OdmTransform { return .IncDec(field, delta); }
 
 @intent("Build a server REQUEST_TIME timestamp field transform")
-pub fn odm_server_time(field: Str) -> OdmTransform { return .ServerTimeMs(field); }
+pub fn odm_server_time(field: Str) -> self.types.OdmTransform { return .ServerTimeMs(field); }
 
 @intent("Build an atomic appendMissingElements array_union field transform")
-pub fn odm_array_union_str(field: Str, items: List<Str>) -> OdmTransform { return .ArrayUnionStr(field, items); }
+pub fn odm_array_union_str(field: Str, items: List<Str>) -> self.types.OdmTransform { return .ArrayUnionStr(field, items); }
 
 @intent("Build an atomic removeAllFromArray array_remove field transform")
-pub fn odm_array_remove_str(field: Str, items: List<Str>) -> OdmTransform { return .ArrayRemoveStr(field, items); }
+pub fn odm_array_remove_str(field: Str, items: List<Str>) -> self.types.OdmTransform { return .ArrayRemoveStr(field, items); }
 
 @intent("Check whether list xs contains exact string target")
 fn odm_ql_has_str(xs: List<Str>, target: Str) -> Bool {
@@ -155,9 +154,9 @@ fn odm_ql_push_unique_field(xs_in: List<Str>, s: Str) -> List<Str> {
 }
 
 @intent("Resolve effective sort clauses from explicit orders, named index trailing fields, or leading inequality")
-pub fn odm_effective_orders(indexes: List<OdmIndex>, q: OdmQuery) -> List<OdmOrder> {
+pub fn odm_effective_orders(indexes: List<self.types.OdmIndex>, q: self.types.OdmQuery) -> List<self.types.OdmOrder> {
     if !q.orders.is_empty() { return q.orders; }
-    var out = List.new<OdmOrder>();
+    var out = List.new<self.types.OdmOrder>();
     match q.index_name {
         .Some(iname) => {
             var eqs = List.new<Str>();
@@ -169,10 +168,10 @@ pub fn odm_effective_orders(indexes: List<OdmIndex>, q: OdmQuery) -> List<OdmOrd
             var ii = 0;
             while ii < indexes.len() {
                 if indexes[ii].name == iname {
-                    let fs = indexes[ii].fields;
+                    let flds = indexes[ii].fields;
                     var k = 0;
-                    while k < fs.len() {
-                        if !odm_ql_has_str(eqs, fs[k].field) { out.push(OdmOrder { field: fs[k].field, dir: fs[k].dir }); }
+                    while k < flds.len() {
+                        if !odm_ql_has_str(eqs, flds[k].field) { out.push(self.types.OdmOrder { field: flds[k].field, dir: flds[k].dir }); }
                         k = k + 1;
                     }
                 }
@@ -185,7 +184,7 @@ pub fn odm_effective_orders(indexes: List<OdmIndex>, q: OdmQuery) -> List<OdmOrd
     var j = 0;
     while j < q.filters.len() {
         if odm_ql_is_ineq(q.filters[j].op) {
-            out.push(OdmOrder { field: q.filters[j].field, dir: .Asc });
+            out.push(self.types.OdmOrder { field: q.filters[j].field, dir: .Asc });
             return out;
         }
         j = j + 1;
@@ -208,7 +207,7 @@ fn odm_ql_schema_allows(schema_json: Str, field: Str) -> Bool {
 }
 
 @intent("Check whether declared composite index idx satisfies equality prefix and trailing orders of query")
-fn odm_ql_index_matches(idx: OdmIndex, eq_fields: List<Str>, ineq_fields: List<Str>, orders: List<OdmOrder>) -> Bool {
+fn odm_ql_index_matches(idx: self.types.OdmIndex, eq_fields: List<Str>, ineq_fields: List<Str>, orders: List<self.types.OdmOrder>) -> Bool {
     let k = eq_fields.len();
     if idx.fields.len() < k { return false; }
     var pfx = List.new<Str>();
@@ -247,7 +246,7 @@ fn odm_ql_index_matches(idx: OdmIndex, eq_fields: List<Str>, ineq_fields: List<S
 }
 
 @intent("Export declared composite indexes as a Firebase firestore.indexes.json manifest string")
-pub fn odm_export_indexes_json(collection_id: Str, indexes: List<OdmIndex>) -> Str {
+pub fn odm_export_indexes_json(collection_id: Str, indexes: List<self.types.OdmIndex>) -> Str {
     let segs = collection_id.split("/");
     let col_group = if segs.is_empty() { collection_id } else { segs[segs.len() - 1] };
     let sb = StrBuf.new();
@@ -256,12 +255,12 @@ pub fn odm_export_indexes_json(collection_id: Str, indexes: List<OdmIndex>) -> S
     while i < indexes.len() {
         if i > 0 { sb.push(","); }
         sb.push("{\"collectionGroup\":" + col_group.json_quote() + ",\"queryScope\":\"COLLECTION\",\"fields\":[");
-        let fs = indexes[i].fields;
+        let flds = indexes[i].fields;
         var j = 0;
-        while j < fs.len() {
+        while j < flds.len() {
             if j > 0 { sb.push(","); }
-            let d_str = match fs[j].dir { .Asc => "ASCENDING", .Desc => "DESCENDING" };
-            sb.push("{\"fieldPath\":" + fs[j].field.json_quote() + ",\"order\":\"" + d_str + "\"}");
+            let d_str = match flds[j].dir { .Asc => "ASCENDING", .Desc => "DESCENDING" };
+            sb.push("{\"fieldPath\":" + flds[j].field.json_quote() + ",\"order\":\"" + d_str + "\"}");
             j = j + 1;
         }
         sb.push("]}");
@@ -272,24 +271,24 @@ pub fn odm_export_indexes_json(collection_id: Str, indexes: List<OdmIndex>) -> S
 }
 
 @intent("Synthesize a suggested OdmIndex for actionable E_ODM_INDEX_REQUIRED diagnostics")
-fn odm_ql_suggest_index(eq_fields: List<Str>, orders: List<OdmOrder>) -> OdmIndex {
-    var fs = List.new<OdmIndexField>();
+fn odm_ql_suggest_index(eq_fields: List<Str>, orders: List<self.types.OdmOrder>) -> self.types.OdmIndex {
+    var flds = List.new<self.types.OdmIndexField>();
     var i = 0;
-    while i < eq_fields.len() { fs.push(OdmIndexField { field: eq_fields[i], dir: .Asc }); i = i + 1; }
+    while i < eq_fields.len() { flds.push(self.types.OdmIndexField { field: eq_fields[i], dir: .Asc }); i = i + 1; }
     var j = 0;
     while j < orders.len() {
         if orders[j].field != "__name__" && !odm_ql_has_str(eq_fields, orders[j].field) {
-            fs.push(OdmIndexField { field: orders[j].field, dir: orders[j].dir });
+            flds.push(self.types.OdmIndexField { field: orders[j].field, dir: orders[j].dir });
         }
         j = j + 1;
     }
-    if fs.is_empty() { fs.push(OdmIndexField { field: "__name__", dir: .Asc }); }
-    return OdmIndex { name: "suggested_composite", fields: fs };
+    if flds.is_empty() { flds.push(self.types.OdmIndexField { field: "__name__", dir: .Asc }); }
+    return self.types.OdmIndex { name: "suggested_composite", fields: flds };
 }
 
 @intent("Validate query fields, FirestoreStrict operator rules, cursor integrity, and declared composite indexes")
 pub fn odm_validate_query(
-    db: OdmDb, col_path: Str, schema_json: Str, indexes: List<OdmIndex>, q: OdmQuery,
+    db: self.types.OdmDb, col_path: Str, schema_json: Str, indexes: List<self.types.OdmIndex>, q: self.types.OdmQuery,
 ) -> Result<Unit, Str> {
     match q.after_cursor { .Some(cur) => { let _chk = odm_cursor_decode(cur)?; }, .None => {} }
     var eq_fields = List.new<Str>();
@@ -435,16 +434,16 @@ pub fn odm_cursor_decode(cursor: Str) -> Result<Str, Str> {
 }
 
 test "query_lint builds filters/transforms, validates FirestoreStrict vs MongoFlexible, exports indexes, and round-trips cursors" {
-    let strict_db = OdmDb {
+    let strict_db = self.types.OdmDb {
         project_id: "p", database_id: "d", backend: .Memory, dialect: .FirestoreStrict,
         base_url: "", namespace: "ql", strict_indexes: true, bearer_override: .None,
     };
-    let mongo_db = OdmDb {
+    let mongo_db = self.types.OdmDb {
         project_id: "p", database_id: "d", backend: .Memory, dialect: .MongoFlexible,
         base_url: "", namespace: "ql", strict_indexes: false, bearer_override: .None,
     };
     let schema = "{\"type\":\"object\",\"properties\":{\"org\":{\"type\":\"string\"},\"status\":{\"type\":\"string\"},\"amt\":{\"type\":\"string\"},\"qty\":{\"type\":\"integer\"},\"ok\":{\"type\":\"boolean\"},\"ts\":{\"type\":\"integer\"},\"tags\":{\"type\":\"array\"},\"note\":{\"type\":\"string\"}}}";
-    let idx = odm_index3("by_org_status_ts", "org", .Asc, "status", .Asc, "ts", .Desc);
+    let idx = self.types.odm_index3("by_org_status_ts", "org", .Asc, "status", .Asc, "ts", .Desc);
 
     let q_ok = odm_on_index("by_org_status_ts", [odm_eq_str("org", "acme"), odm_eq_str("status", "Open")], .Desc, 10);
     assert(odm_validate_query(strict_db, "invoices", schema, [idx], q_ok).is_ok());

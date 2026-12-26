@@ -1,12 +1,7 @@
 module main uses { io, env, fs, net, crypto, secret.expose }
-import bm_odm.odm;
-import bm_web_kit.http;
-import models;
-import ledger;
-import router;
 
 @intent("Format the startup discovery banner with database ID and Typed RPC endpoints")
-fn startup_banner(host: Str, port: Int, db: OdmDb) -> Str {
+fn startup_banner(host: Str, port: Int, db: bm_odm.types.OdmDb) -> Str {
     let base = "http://" + host + ":" + Str.from_int(port);
     return "firestore_odm_service listening on "
         + base
@@ -23,15 +18,15 @@ fn startup_banner(host: Str, port: Int, db: OdmDb) -> Str {
 
 @intent("Start the Firestore ODM Typed RPC server or exit cleanly under BM_DRY_RUN=1")
 pub fn main() -> Int {
-    let host = resolve_host_opt(env.get("HOST"), "0.0.0.0");
-    let port = resolve_port_opt(env.get("PORT"), 8080);
-    let db = resolve_service_db();
+    let host = bm_web_kit.http.resolve_host_opt(env.get("HOST"), "0.0.0.0");
+    let port = bm_web_kit.http.resolve_port_opt(env.get("PORT"), 8080);
+    let db = self.ledger.resolve_service_db();
     println(startup_banner(host, port, db));
     if env.get("BM_DRY_RUN").unwrap_or("") == "1" {
         println("BM_DRY_RUN=1: startup self-check passed");
         return 0;
     }
-    return match http.serve(host, port, handle_request) {
+    return match http.serve(host, port, self.router.handle_request) {
         .Ok(_) => 0,
         .Err(err) => {
             eprintln("server error: " + err);
@@ -41,24 +36,24 @@ pub fn main() -> Int {
 }
 
 test "ledger service offline end-to-end: exact Decimal math, CAS conflict, cursor pagination, batch lookup, and Typed RPC" {
-    let db = odm_memory("ledger-db", "service_unit_suite");
-    odm_reset_memory(db);
-    odm_test_set_clock_ms(db, 1700000000000);
+    let db = bm_odm.env_auth.odm_memory("ledger-db", "service_unit_suite");
+    bm_odm.memory_engine.odm_reset_memory(db);
+    bm_odm.memory_engine.odm_test_set_clock_ms(db, 1700000000000);
 
     let banner = startup_banner("127.0.0.1", 8080, db);
     assert(banner.contains("db=ledger-db") && banner.contains("/rpc/schema.json"));
 
-    let h_resp = handle_request(http_test_req("GET", "/healthz", ""));
+    let h_resp = self.router.handle_request(bm_web_kit.http.http_test_req("GET", "/healthz", ""));
     assert(h_resp.status == 200 && h_resp.body.contains("firestore_odm_service"));
-    assert_eq(dispatch_ledger_http(db, http_test_req("OPTIONS", "/rpc/pay_order", "")).status, 204);
-    assert(dispatch_ledger_http(db, http_test_req("GET", "/rpc/schema.json", "")).body.contains("\"protocol\":\"bitmunk-rpc/1.0\""));
-    assert(dispatch_ledger_http(db, http_test_req("GET", "/rpc/client.js", "")).body.contains("window.rpc="));
-    assert_eq(dispatch_ledger_http(db, http_test_req("GET", "/unknown", "")).status, 404);
-    assert_eq(dispatch_ledger_http(db, http_test_req("POST", "/rpc/unknown_op", "{}")).status, 404);
+    assert_eq(self.router.dispatch_ledger_http(db, bm_web_kit.http.http_test_req("OPTIONS", "/rpc/pay_order", "")).status, 204);
+    assert(self.router.dispatch_ledger_http(db, bm_web_kit.http.http_test_req("GET", "/rpc/schema.json", "")).body.contains("\"protocol\":\"bitmunk-rpc/1.0\""));
+    assert(self.router.dispatch_ledger_http(db, bm_web_kit.http.http_test_req("GET", "/rpc/client.js", "")).body.contains("window.rpc="));
+    assert_eq(self.router.dispatch_ledger_http(db, bm_web_kit.http.http_test_req("GET", "/unknown", "")).status, 404);
+    assert_eq(self.router.dispatch_ledger_http(db, bm_web_kit.http.http_test_req("POST", "/rpc/unknown_op", "{}")).status, 404);
 
-    let cw_resp = dispatch_ledger_http(
+    let cw_resp = self.router.dispatch_ledger_http(
         db,
-        http_test_req(
+        bm_web_kit.http.http_test_req(
             "POST",
             "/rpc/create_wallet",
             "{\"wallet_id\":\"w_acme\",\"tenant_id\":\"acme\",\"owner_name\":\"Acme Treasury\",\"initial_balance\":\"100.00\"}",
@@ -66,9 +61,9 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
     );
     assert(cw_resp.status == 200 && cw_resp.body.contains("\"balance\":\"100.00\""));
 
-    let dup_w = dispatch_ledger_http(
+    let dup_w = self.router.dispatch_ledger_http(
         db,
-        http_test_req(
+        bm_web_kit.http.http_test_req(
             "POST",
             "/rpc/create_wallet",
             "{\"wallet_id\":\"w_acme\",\"tenant_id\":\"acme\",\"owner_name\":\"Acme Treasury\",\"initial_balance\":\"50.00\"}",
@@ -76,9 +71,9 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
     );
     assert(dup_w.status == 409 && dup_w.body.contains("E_ODM_ALREADY_EXISTS"));
 
-    let over_debit = dispatch_ledger_http(
+    let over_debit = self.router.dispatch_ledger_http(
         db,
-        http_test_req(
+        bm_web_kit.http.http_test_req(
             "POST",
             "/rpc/adjust_wallet",
             "{\"wallet_id\":\"w_acme\",\"delta\":\"-250.00\"}",
@@ -86,9 +81,9 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
     );
     assert_eq(over_debit.status, 422);
 
-    let credit_ok = dispatch_ledger_http(
+    let credit_ok = self.router.dispatch_ledger_http(
         db,
-        http_test_req(
+        bm_web_kit.http.http_test_req(
             "POST",
             "/rpc/adjust_wallet",
             "{\"wallet_id\":\"w_acme\",\"delta\":\"25.50\"}",
@@ -96,17 +91,17 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
     );
     assert(credit_ok.status == 200 && credit_ok.body.contains("\"125.50\""));
 
-    let o1_resp = dispatch_ledger_http(
+    let o1_resp = self.router.dispatch_ledger_http(
         db,
-        http_test_req(
+        bm_web_kit.http.http_test_req(
             "POST",
             "/rpc/place_order",
             "{\"order_id\":\"ord_1\",\"tenant_id\":\"acme\",\"wallet_id\":\"w_acme\",\"total\":\"19.99\",\"tags\":[\"q4\"]}",
         ),
     );
-    let o2_resp = dispatch_ledger_http(
+    let o2_resp = self.router.dispatch_ledger_http(
         db,
-        http_test_req(
+        bm_web_kit.http.http_test_req(
             "POST",
             "/rpc/place_order",
             "{\"order_id\":\"ord_2\",\"tenant_id\":\"acme\",\"wallet_id\":\"w_acme\",\"total\":\"30.51\",\"tags\":[\"q4\",\"priority\"]}",
@@ -115,7 +110,7 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
     assert(o1_resp.status == 200 && o2_resp.status == 200);
     assert(o2_resp.body.contains("\"wallet_owner\":\"Acme Treasury\""));
 
-    let p1 = list_orders(db, ListOrdersReq {
+    let p1 = self.ledger.list_orders(db, self.models.ListOrdersReq {
         tenant_id: "acme",
         status: "Pending",
         page_size: 1,
@@ -128,9 +123,9 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
             assert_eq(page1.items[0].order_id, "ord_2");
             assert_eq(page1.items[0].wallet_owner, "Acme Treasury");
             assert(page1.has_more);
-            let p2_rpc = dispatch_ledger_http(
+            let p2_rpc = self.router.dispatch_ledger_http(
                 db,
-                http_test_req(
+                bm_web_kit.http.http_test_req(
                     "POST",
                     "/rpc/list_orders",
                     "{\"tenant_id\":\"acme\",\"status\":\"Pending\",\"page_size\":1,\"cursor\":"
@@ -143,10 +138,10 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
         .Err(e) => { assert(false, e); },
     }
 
-    odm_test_inject_conflict_once(db);
-    let conf_pay = dispatch_ledger_http(
+    bm_odm.memory_engine.odm_test_inject_conflict_once(db);
+    let conf_pay = self.router.dispatch_ledger_http(
         db,
-        http_test_req(
+        bm_web_kit.http.http_test_req(
             "POST",
             "/rpc/pay_order",
             "{\"order_id\":\"ord_1\",\"wallet_id\":\"w_acme\"}",
@@ -154,9 +149,9 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
     );
     assert(conf_pay.status == 409 && conf_pay.body.contains("E_ODM_CONFLICT"));
 
-    let ok_pay = dispatch_ledger_http(
+    let ok_pay = self.router.dispatch_ledger_http(
         db,
-        http_test_req(
+        bm_web_kit.http.http_test_req(
             "POST",
             "/rpc/pay_order",
             "{\"order_id\":\"ord_1\",\"wallet_id\":\"w_acme\"}",
@@ -166,9 +161,9 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
     assert(ok_pay.body.contains("\"wallet_balance\":\"105.51\""));
     assert(ok_pay.body.contains("\"settled\""));
 
-    let ok_cancel = dispatch_ledger_http(
+    let ok_cancel = self.router.dispatch_ledger_http(
         db,
-        http_test_req(
+        bm_web_kit.http.http_test_req(
             "POST",
             "/rpc/cancel_order",
             "{\"order_id\":\"ord_2\"}",

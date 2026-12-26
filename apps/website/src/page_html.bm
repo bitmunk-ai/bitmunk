@@ -1,18 +1,10 @@
 module site.page_html uses {}
-import bm_web_kit.url;
-import bm_web_kit.ui;
-import brand_art;
-import page_hero;
-import page_manifesto;
-import page_workbench;
-import page_sections;
-import page_benchmarks;
 
 @intent("Render the centered site footer with Bitmunk mark, live server provenance, and docs links")
 fn pt_footer_html() -> Str {
     let parts: List<Str> = [
         "<footer class=\"site-footer\"><div class=\"wrap\">",
-        "<div class=\"footer-brand\"><span class=\"inline-mark\">" + bitmunk_logo_svg() + "</span><strong>Bitmunk</strong></div>",
+        "<div class=\"footer-brand\"><span class=\"inline-mark\">" + self.brand_art.bitmunk_logo_svg() + "</span><strong>Bitmunk</strong></div>",
         "<div class=\"footer-meta\"><span id=\"footer-runtime\">Served live by Bitmunk.</span></div>",
         "<div class=\"footer-links\">",
         "<a href=\"https://github.com/bitmunk-ai/bitmunk\" target=\"_blank\" rel=\"noopener\">GitHub</a>",
@@ -26,38 +18,38 @@ fn pt_footer_html() -> Str {
         "<a href=\"/llms.txt\">llms.txt</a>",
         "</div></div></footer>",
     ];
-    return join_chunks(parts);
+    return bm_web_kit.url.join_chunks(parts);
 }
 
 @intent("Assemble the complete dual-mode bitmunk.ai HTML5 document")
 pub fn render_index_html() -> Str {
-    let meta = PageMeta {
+    let meta = bm_web_kit.ui.PageMeta {
         title: "Bitmunk — The programming language built for vibe coding",
         description: "Bitmunk is the self-hosted native programming language built for vibe coding and autonomous agents. Catch AI mistakes statically, prove @verified contracts, and ship ~3.5 MB FROM scratch containers.",
-        favicon_uri: bitmunk_favicon_uri(),
+        favicon_uri: self.brand_art.bitmunk_favicon_uri(),
         fonts_url: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap",
         css_path: "/styles.css",
         js_path: "/app.js",
         default_mode: "human",
     };
-    let body = join_chunks([
+    let body = bm_web_kit.url.join_chunks([
         "<main>",
-        hero_section_html(),
-        quickstart_section_html(),
-        manifesto_section_html(),
-        footprint_section_html(),
-        workbench_section_html(),
-        pillars_section_html(),
-        comparison_section_html(),
-        benchmarks_section_html(),
-        architecture_section_html(),
-        api_section_html(),
-        security_section_html(),
-        collab_section_html(),
+        self.page_hero.hero_section_html(),
+        self.page_hero.quickstart_section_html(),
+        self.page_manifesto.manifesto_section_html(),
+        self.page_hero.footprint_section_html(),
+        self.page_workbench.workbench_section_html(),
+        self.page_sections.pillars_section_html(),
+        self.page_sections.comparison_section_html(),
+        self.page_benchmarks.benchmarks_section_html(),
+        self.page_sections.architecture_section_html(),
+        self.page_sections.api_section_html(),
+        self.page_sections.security_section_html(),
+        self.page_sections.collab_section_html(),
         "</main>",
         pt_footer_html(),
     ]);
-    return render_html_document(meta, body);
+    return bm_web_kit.ui.render_html_document(meta, body);
 }
 
 @intent("Render the machine-readable llms.txt index describing Bitmunk, Manifesto, SKILL.md, gates, CLI, and live routes")
@@ -72,7 +64,7 @@ pub fn render_site_llms_txt() -> Str {
         "## Live Website API (JSON or `?format=html` fragments)\n- `GET /health`: liveness check.\n- `GET /api/runtime`: engine provenance and build metadata.\n- `POST /api/demo/check`: run 10-gate analyzer (`{\"code\":\"...\"}`; add `?format=html` for escaped fragment).\n- `POST /api/demo/triage`: run validated AI operator triage (`?format=html` supported).\n- `GET /api/acorn/packages`: search/filter Acorn catalog (`q`, `cap`, `ai_free`, `selected`, `format=html`).\n- `GET /api/acorn/package`: inspect single package (`name`, `format=html`).\n- `POST /api/acorn/verify`: check capability policy and Merkle hash (`?format=html` supported).\n- `GET /llms.txt`: this document.",
         "## Documentation\n- Repo: https://github.com/bitmunk-ai/bitmunk\n- Manifesto: https://github.com/bitmunk-ai/bitmunk/blob/main/MANIFESTO.md\n- Acorn Registry: https://acorns.bitmunk.ai\n- Language Reference: https://github.com/bitmunk-ai/bitmunk/blob/main/docs/language-reference.md\n- Acorn Package Manager: https://github.com/bitmunk-ai/bitmunk/blob/main/docs/acorn-package-manager.md\n- AI Operators: https://github.com/bitmunk-ai/bitmunk/blob/main/docs/ai-operators.md\n- Threat Model & TCB: https://github.com/bitmunk-ai/bitmunk/blob/main/docs/THREAT_MODEL.md",
     ];
-    return render_llms_txt(
+    return bm_web_kit.ui.render_llms_txt(
         "Bitmunk",
         "Self-hosted native programming language built for vibe coding and autonomous agents.",
         sections,
@@ -92,10 +84,10 @@ test "page_html renders full dual-mode HTML5 document with Manifesto and llms.tx
     assert(html.contains("id=\"manifesto\""));
     assert(html.contains("id=\"footprint\""));
     assert(html.contains("id=\"demo\""));
-    let pos_features = str_find(html, "id=\"features\"");
-    let pos_why = str_find(html, "id=\"why\"");
-    let pos_bench = str_find(html, "id=\"benchmarks\"");
-    let pos_arch = str_find(html, "id=\"architecture\"");
+    let pos_features = bm_web_kit.url.str_find(html, "id=\"features\"");
+    let pos_why = bm_web_kit.url.str_find(html, "id=\"why\"");
+    let pos_bench = bm_web_kit.url.str_find(html, "id=\"benchmarks\"");
+    let pos_arch = bm_web_kit.url.str_find(html, "id=\"architecture\"");
     assert(pos_features >= 0 && pos_why > pos_features && pos_bench > pos_why && pos_arch > pos_bench);
     assert(html.contains("943,410"));
     assert(html.contains("id=\"api\""));

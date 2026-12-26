@@ -1,5 +1,4 @@
 module site.styles_base uses {}
-import bm_web_kit.url;
 
 @intent("Emit dark obsidian tokens, dual-mode accent palettes, browser surface styling, and shared layout primitives")
 fn sb_tokens_and_surfaces() -> Str {
@@ -46,7 +45,7 @@ fn sb_tokens_and_surfaces() -> Str {
         "html[data-site-mode=\"agent\"] #security{background:var(--ground);}",
         "html[data-site-mode=\"agent\"] #built-for{background:#11161b;}",
     ];
-    return join_chunks(chunks);
+    return bm_web_kit.url.join_chunks(chunks);
 }
 
 @intent("Emit floating top-right Humans versus Agents tactile mode switch styles")
@@ -64,7 +63,7 @@ fn sb_mode_dock() -> Str {
         "html[data-site-mode=\"agent\"] .bm-mode-label.is-human{color:var(--ink-2);}",
         "html[data-site-mode=\"agent\"] .bm-mode-label.is-agent{color:var(--accent-ink);}",
     ];
-    return join_chunks(chunks);
+    return bm_web_kit.url.join_chunks(chunks);
 }
 
 @intent("Emit centered hero, dual-mode mascot stage, typography, buttons, install bar, and footer styles")
@@ -109,12 +108,12 @@ fn sb_hero_and_footer() -> Str {
         ".footer-meta{color:var(--ink-2);font-size:12.5px;line-height:1.6;font-variant-numeric:tabular-nums;}",
         ".footer-meta strong{color:var(--ink);font-weight:600;}",
     ];
-    return join_chunks(chunks);
+    return bm_web_kit.url.join_chunks(chunks);
 }
 
 @intent("Combine base CSS modules into a single stylesheet chunk")
 pub fn styles_base_css() -> Str {
-    return join_chunks([sb_tokens_and_surfaces(), sb_mode_dock(), sb_hero_and_footer()]);
+    return bm_web_kit.url.join_chunks([sb_tokens_and_surfaces(), sb_mode_dock(), sb_hero_and_footer()]);
 }
 
 test "styles_base_css emits obsidian dual-mode tokens, switch, mascot stage, hero, and footer" {

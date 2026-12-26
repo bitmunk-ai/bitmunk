@@ -1,6 +1,4 @@
 module auth uses { cache, crypto, secret.expose }
-import http;
-import security;
 
 @intent("Parse a named cookie value from an HTTP Cookie header string")
 pub fn parse_cookie(cookie_header: Str, cookie_name: Str) -> Option<Str> {
@@ -11,9 +9,9 @@ pub fn parse_cookie(cookie_header: Str, cookie_name: Str) -> Option<Str> {
     let n = cookie_header.len();
     var pos = 0;
     while pos <= n {
-        let semi = str_find(cookie_header.slice(pos, n), ";");
+        let semi = self.url.str_find(cookie_header.slice(pos, n), ";");
         let seg = (if semi < 0 { cookie_header.slice(pos, n) } else { cookie_header.slice(pos, pos + semi) }).trim();
-        let eq = str_find(seg, "=");
+        let eq = self.url.str_find(seg, "=");
         if eq > 0 && seg.slice(0, eq).trim() == want {
             return .Some(seg.slice(eq + 1, seg.len()).trim());
         }
@@ -27,7 +25,7 @@ pub fn parse_cookie(cookie_header: Str, cookie_name: Str) -> Option<Str> {
 
 @intent("Read a named request cookie from HttpRequest wrapped as Secret<Str>")
 pub fn req_cookie_secret(req: HttpRequest, cookie_name: Str) -> Option<Secret<Str>> {
-    let hdr = match req_header(req, "cookie") {
+    let hdr = match self.http.req_header(req, "cookie") {
         .Some(u) => Untrusted.validate(u).unwrap_or(""),
         .None => "",
     };
@@ -39,14 +37,14 @@ pub fn req_cookie_secret(req: HttpRequest, cookie_name: Str) -> Option<Secret<St
 
 @intent("Read a bearer token from the Authorization header of HttpRequest wrapped as Secret<Str>")
 pub fn req_bearer_token(req: HttpRequest) -> Option<Secret<Str>> {
-    let hdr = (match req_header(req, "authorization") {
+    let hdr = (match self.http.req_header(req, "authorization") {
         .Some(u) => Untrusted.validate(u).unwrap_or(""),
         .None => "",
     }).trim();
     if hdr.len() <= 7 {
         return .None;
     }
-    let pfx = to_lower(hdr.slice(0, 7));
+    let pfx = self.url.to_lower(hdr.slice(0, 7));
     if pfx != "bearer " {
         return .None;
     }
@@ -86,7 +84,7 @@ pub fn sign_session(signing_key: Secret<Str>, subject: Str, exp_unix_sec: Int) -
     let clean_sub = subject.replace("|", "_").replace("\r", "").replace("\n", "");
     let payload = clean_sub + "|" + Str.from_int(exp_unix_sec);
     let sig = Secret.expose(signing_key, fn(key_raw: Str) -> Str {
-        return hmac_sign(key_raw, payload).slice(0, 32);
+        return self.security.hmac_sign(key_raw, payload).slice(0, 32);
     });
     return Secret.new(payload + "." + sig);
 }
@@ -103,12 +101,12 @@ pub fn verify_session(signing_key: Secret<Str>, token: Secret<Str>, now_unix_sec
     let payload = tok_raw.slice(0, dot);
     let sig = tok_raw.slice(dot + 1, tok_raw.len());
     let sig_ok = Secret.expose(signing_key, fn(key_raw: Str) -> Bool {
-        return hmac_sign(key_raw, payload).slice(0, 32) == sig;
+        return self.security.hmac_sign(key_raw, payload).slice(0, 32) == sig;
     });
     if !sig_ok {
         return .None;
     }
-    let bar = str_find(payload, "|");
+    let bar = self.url.str_find(payload, "|");
     if bar <= 0 || bar + 1 >= payload.len() {
         return .None;
     }
@@ -134,7 +132,7 @@ pub fn http_response_set_secret_cookie(
     let clean_name = cookie_name.replace("\r", "").replace("\n", "");
     let age = if max_age_sec < 0 { 0 } else { max_age_sec };
     let cookie_val = clean_name + "=" + tok_val + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + Str.from_int(age);
-    return http_with_header(http_response(status, content_type, body), "set-cookie", cookie_val);
+    return self.http.http_with_header(self.http.http_response(status, content_type, body), "set-cookie", cookie_val);
 }
 
 @intent("Issue a signed API key formatted as <prefix>_<key_id>_<sig16> wrapped in Secret<Str>")
@@ -143,7 +141,7 @@ pub fn issue_signed_api_key(prefix: Str, signing_key: Secret<Str>, key_id: Str) 
     let clean_id = key_id.replace("_", "-").replace("\r", "").replace("\n", "");
     let payload = clean_pfx + "_" + clean_id;
     let sig16 = Secret.expose(signing_key, fn(key_raw: Str) -> Str {
-        return hmac_sign(key_raw, payload).slice(0, 16);
+        return self.security.hmac_sign(key_raw, payload).slice(0, 16);
     });
     return Secret.new(payload + "_" + sig16);
 }
@@ -159,7 +157,7 @@ pub fn verify_signed_api_key(prefix: Str, signing_key: Secret<Str>, token: Secre
         return .None;
     }
     let rest = raw.slice(head.len(), raw.len());
-    let sep = str_find(rest, "_");
+    let sep = self.url.str_find(rest, "_");
     if sep <= 0 || sep + 1 >= rest.len() {
         return .None;
     }
@@ -167,7 +165,7 @@ pub fn verify_signed_api_key(prefix: Str, signing_key: Secret<Str>, token: Secre
     let sig = rest.slice(sep + 1, rest.len());
     let payload = clean_pfx + "_" + key_id;
     let ok = Secret.expose(signing_key, fn(key_raw: Str) -> Bool {
-        return hmac_sign(key_raw, payload).slice(0, 16) == sig;
+        return self.security.hmac_sign(key_raw, payload).slice(0, 16) == sig;
     });
     if !ok {
         return .None;
@@ -216,7 +214,7 @@ pub fn rate_limit_check(
         cache.unlock_key(lk);
     }
     let cur_raw = cache.get(tbl, actor_key).unwrap_or("");
-    let bar = str_find(cur_raw, "|");
+    let bar = self.url.str_find(cur_raw, "|");
     var start_sec = now_unix_sec;
     var count = 0;
     if bar > 0 && bar + 1 < cur_raw.len() {
@@ -241,11 +239,11 @@ test "auth cookies, bearer headers, sessions, API keys, previews, and rate limit
     var hdrs: Map<Str, Str> = Map.new<Str, Str>();
     hdrs.insert("cookie", "bm_sess=cookie_tok_99");
     hdrs.insert("authorization", "Bearer api_tok_88");
-    let treq = http_test_req_hdrs("GET", "/", hdrs, "");
+    let treq = self.http.http_test_req_hdrs("GET", "/", hdrs, "");
     assert(req_cookie_secret(treq, "bm_sess").is_some());
     assert(req_cookie_secret(treq, "missing").is_none());
     assert(req_bearer_token(treq).is_some());
-    assert(req_bearer_token(http_test_req("GET", "/", "")).is_none());
+    assert(req_bearer_token(self.http.http_test_req("GET", "/", "")).is_none());
 
     let sk = load_signing_secret(.Some("  prod-key  "), "dev-key");
     let sk_dev = load_signing_secret(.None, "dev-key");

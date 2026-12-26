@@ -1,31 +1,27 @@
 module bitmunk.sema_flow uses {}
 
-import ast
-import manifest_scan
-import sema_types
-import builtins
 
 @desc("Local binding entry for immutability and contextual enum checking")
-struct SfBind { name: Str, is_var: Bool, is_buf: Bool, ty: BmType }
+struct SfBind { name: Str, is_var: Bool, is_buf: Bool, ty: self.ast.BmType }
 
 @desc("Walk context for mutability, yield/return, canonical type, and enum variant checks")
 struct SfCtx {
-    file: Str, line: Int, all_mods: List<BmModule>, aliases: List<BmAliasDecl>,
-    binds: List<SfBind>, issues: List<SemaIssue>, fn_ret: BmType, in_val_blk: Bool, blk_exp: BmType,
+    file: Str, line: Int, all_mods: List<self.ast.BmModule>, aliases: List<self.ast.BmAliasDecl>,
+    binds: List<SfBind>, issues: List<self.sema_types.SemaIssue>, fn_ret: self.ast.BmType, in_val_blk: Bool, blk_exp: self.ast.BmType,
 }
 
 @intent("Create a sentinel SfBind for 1-indexed list initialization")
 fn sf_seed_bind() -> SfBind { return SfBind { name: "", is_var: false, is_buf: false, ty: .TyUnit }; }
 @intent("Append a semantic issue to SfCtx")
-fn sf_err(ctx_in: SfCtx, code: Str, msg: Str) -> SfCtx { var ctx = ctx_in; ctx.issues.push(SemaIssue { code: code, msg: msg, file: ctx.file, line: ctx.line }); return ctx; }
+fn sf_err(ctx_in: SfCtx, code: Str, msg: Str) -> SfCtx { var ctx = ctx_in; ctx.issues.push(self.sema_types.SemaIssue { code: code, msg: msg, file: ctx.file, line: ctx.line }); return ctx; }
 @intent("Truncate lexical binding stack to saved length")
 fn sf_pop_binds(ctx_in: SfCtx, saved: Int) -> SfCtx { var ctx = ctx_in; var kept: List<SfBind> = [sf_seed_bind()]; var k = 1; while k < saved { kept.push(ctx.binds[k]); k = k + 1; } ctx.binds = kept; return ctx; }
 @intent("Return true if s begins with an ASCII uppercase letter")
 fn sf_is_upper(s: Str) -> Bool { if s.len() == 0 { return false; } return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(s.slice(0, 1)); }
 @intent("Return true if a BmType is Unit after alias resolution")
-fn sf_is_unit(aliases: List<BmAliasDecl>, ty: BmType) -> Bool { return match st_peel_alias(aliases, ty) { .TyUnit => true, .TyNamed(n) => n == "Unit", _ => false }; }
+fn sf_is_unit(aliases: List<self.ast.BmAliasDecl>, ty: self.ast.BmType) -> Bool { return match self.sema_types.st_peel_alias(aliases, ty) { .TyUnit => true, .TyNamed(n) => n == "Unit", _ => false }; }
 @intent("Return true if a BmType is an appendable builder handle (StrBuf or ByteBuf)")
-fn sf_is_buf_ty(aliases: List<BmAliasDecl>, ty: BmType) -> Bool { return match st_peel_alias(aliases, ty) { .TyStrBuf => true, .TyByteBuf => true, .TyNamed(n) => n == "StrBuf" || n == "ByteBuf", _ => false }; }
+fn sf_is_buf_ty(aliases: List<self.ast.BmAliasDecl>, ty: self.ast.BmType) -> Bool { return match self.sema_types.st_peel_alias(aliases, ty) { .TyStrBuf => true, .TyByteBuf => true, .TyNamed(n) => n == "StrBuf" || n == "ByteBuf", _ => false }; }
 @intent("Map non-canonical Rust primitive or std type names to canonical Bitmunk names")
 fn sf_rust_type_repl(name: Str) -> Str {
     return match name {
@@ -38,7 +34,7 @@ fn sf_rust_type_repl(name: Str) -> Str {
     };
 }
 @intent("Validate a BmType tree against non-canonical Rust type names")
-fn sf_check_ty(ctx_in: SfCtx, ty: BmType) -> SfCtx {
+fn sf_check_ty(ctx_in: SfCtx, ty: self.ast.BmType) -> SfCtx {
     var ctx = ctx_in;
     return match ty {
         .TyNamed(n) => { let repl = sf_rust_type_repl(n); if repl != "" { return sf_err(ctx, "E_NONCANONICAL_TYPE", "Rust type '" + n + "' is not used in Bitmunk; use '" + repl + "'"); } yield ctx; },
@@ -54,13 +50,13 @@ fn sf_check_ty(ctx_in: SfCtx, ty: BmType) -> SfCtx {
 @intent("Look up active local binding by name searching from innermost scope")
 fn sf_find_bind_idx(binds: List<SfBind>, name: Str) -> Int { var i = binds.len() - 1; while i >= 1 { if binds[i].name == name { return i; } i = i - 1; } return 0; }
 @intent("Return true if named enum defines variant vname across all loaded modules")
-fn sf_enum_has_var(mods: List<BmModule>, ename: Str, vname: Str) -> Bool {
+fn sf_enum_has_var(mods: List<self.ast.BmModule>, ename: Str, vname: Str) -> Bool {
     var mi = 1;
     while mi < mods.len() { var ei = 1; while ei < mods[mi].enums.len() { let en = mods[mi].enums[ei]; if en.name == ename { var vi = 1; while vi < en.variants.len() { if en.variants[vi].name == vname { return true; } vi = vi + 1; } } ei = ei + 1; } mi = mi + 1; }
     return false;
 }
 @intent("Look up field type idx (0-based) on enum variant ename.vname across loaded modules")
-fn sf_enum_var_field_ty(mods: List<BmModule>, ename: Str, vname: Str, idx: Int) -> BmType {
+fn sf_enum_var_field_ty(mods: List<self.ast.BmModule>, ename: Str, vname: Str, idx: Int) -> self.ast.BmType {
     if ename == "" { return .TyUnit; }
     var mi = 1;
     while mi < mods.len() {
@@ -75,14 +71,14 @@ fn sf_enum_var_field_ty(mods: List<BmModule>, ename: Str, vname: Str, idx: Int) 
     return .TyUnit;
 }
 @intent("Count enums declaring vname across all loaded modules")
-fn sf_count_enums_for_var(mods: List<BmModule>, vname: Str) -> Int {
+fn sf_count_enums_for_var(mods: List<self.ast.BmModule>, vname: Str) -> Int {
     var cnt = 0; var mi = 1;
     while mi < mods.len() { var ei = 1; while ei < mods[mi].enums.len() { let en = mods[mi].enums[ei]; var vi = 1; while vi < en.variants.len() { if en.variants[vi].name == vname { cnt = cnt + 1; break; } vi = vi + 1; } ei = ei + 1; } mi = mi + 1; }
     return cnt;
 }
 @intent("Resolve enum name for leading-dot variant using expected type or uniqueness")
-fn sf_resolve_enum_name(ctx: SfCtx, vname: Str, exp_ty: BmType) -> Str {
-    let en = match st_peel_alias(ctx.aliases, exp_ty) { .TyNamed(n) => n, _ => "" };
+fn sf_resolve_enum_name(ctx: SfCtx, vname: Str, exp_ty: self.ast.BmType) -> Str {
+    let en = match self.sema_types.st_peel_alias(ctx.aliases, exp_ty) { .TyNamed(n) => n, _ => "" };
     if en != "" && sf_enum_has_var(ctx.all_mods, en, vname) { return en; }
     var found = ""; var cnt = 0; var mi = 1;
     while mi < ctx.all_mods.len() { var ei = 1; while ei < ctx.all_mods[mi].enums.len() { let ed = ctx.all_mods[mi].enums[ei]; var vi = 1; while vi < ed.variants.len() { if ed.variants[vi].name == vname { found = ed.name; cnt = cnt + 1; break; } vi = vi + 1; } ei = ei + 1; } mi = mi + 1; }
@@ -90,30 +86,30 @@ fn sf_resolve_enum_name(ctx: SfCtx, vname: Str, exp_ty: BmType) -> Str {
     return "";
 }
 @intent("Look up struct field type across loaded modules")
-fn sf_struct_field_ty(mods: List<BmModule>, sname: Str, fname: Str) -> BmType {
+fn sf_struct_field_ty(mods: List<self.ast.BmModule>, sname: Str, fname: Str) -> self.ast.BmType {
     var mi = 1;
     while mi < mods.len() { var si = 1; while si < mods[mi].structs.len() { let sd = mods[mi].structs[si]; if sd.name == sname { var fi = 1; while fi < sd.fields.len() { if sd.fields[fi].name == fname { return sd.fields[fi].ty; } fi = fi + 1; } } si = si + 1; } mi = mi + 1; }
     return .TyUnit;
 }
 @intent("Look up function return type across loaded modules")
-fn sf_fn_ret_ty(mods: List<BmModule>, fname: Str) -> BmType {
+fn sf_fn_ret_ty(mods: List<self.ast.BmModule>, fname: Str) -> self.ast.BmType {
     var mi = 1;
     while mi < mods.len() { var fi = 1; while fi < mods[mi].fns.len() { if mods[mi].fns[fi].name == fname { return mods[mi].fns[fi].ret_ty; } fi = fi + 1; } mi = mi + 1; }
     return .TyUnit;
 }
 @intent("Look up function parameter type by 0-based index across loaded modules")
-fn sf_fn_param_ty(mods: List<BmModule>, fname: Str, idx: Int) -> BmType {
+fn sf_fn_param_ty(mods: List<self.ast.BmModule>, fname: Str, idx: Int) -> self.ast.BmType {
     var mi = 1;
     while mi < mods.len() { var fi = 1; while fi < mods[mi].fns.len() { let fd = mods[mi].fns[fi]; if fd.name == fname && idx + 1 < fd.params.len() { return fd.params[idx + 1].ty; } fi = fi + 1; } mi = mi + 1; }
     return .TyUnit;
 }
 @intent("Infer contextual type across bindings, indexing, try, fields, enums, and calls")
-fn sf_infer_ty(ctx: SfCtx, e: BmExpr) -> BmType {
+fn sf_infer_ty(ctx: SfCtx, e: self.ast.BmExpr) -> self.ast.BmType {
     return match e {
         .EIdent(nm) => { if nm == "Unit" { return .TyUnit; } let ix = sf_find_bind_idx(ctx.binds, nm); if ix >= 1 { return ctx.binds[ix].ty; } yield .TyUnit; },
-        .EField(obj, f) => match st_peel_alias(ctx.aliases, sf_infer_ty(ctx, obj)) { .TyNamed(sn) => sf_struct_field_ty(ctx.all_mods, sn, f), _ => .TyUnit },
-        .EIndex(obj, _) => match st_peel_alias(ctx.aliases, sf_infer_ty(ctx, obj)) { .TyList(t) => t, _ => .TyUnit },
-        .ETry(inner) => match st_peel_alias(ctx.aliases, sf_infer_ty(ctx, inner)) { .TyResult(o, _) => o, .TyOption(o) => o, _ => .TyUnit },
+        .EField(obj, f) => match self.sema_types.st_peel_alias(ctx.aliases, sf_infer_ty(ctx, obj)) { .TyNamed(sn) => sf_struct_field_ty(ctx.all_mods, sn, f), _ => .TyUnit },
+        .EIndex(obj, _) => match self.sema_types.st_peel_alias(ctx.aliases, sf_infer_ty(ctx, obj)) { .TyList(t) => t, _ => .TyUnit },
+        .ETry(inner) => match self.sema_types.st_peel_alias(ctx.aliases, sf_infer_ty(ctx, inner)) { .TyResult(o, _) => o, .TyOption(o) => o, _ => .TyUnit },
         .EMethod(recv, meth, _) => {
             let ns = match recv { .EIdent(n) => n, _ => "" };
             if ns == "StrBuf" && meth == "new" { return .TyStrBuf; }
@@ -137,11 +133,11 @@ fn sf_infer_ty(ctx: SfCtx, e: BmExpr) -> BmType {
     };
 }
 @intent("Extract root identifier name from an assignment target expression")
-fn sf_lvalue_root(lhs: BmExpr) -> Str { return match lhs { .EIdent(n) => n, .EField(obj, _) => sf_lvalue_root(obj), .EIndex(obj, _) => sf_lvalue_root(obj), _ => "" }; }
+fn sf_lvalue_root(lhs: self.ast.BmExpr) -> Str { return match lhs { .EIdent(n) => n, .EField(obj, _) => sf_lvalue_root(obj), .EIndex(obj, _) => sf_lvalue_root(obj), _ => "" }; }
 
 @intent("Validate a leading-dot enum variant reference against loaded enums and expected type")
-fn sf_check_dot_variant(ctx: SfCtx, vname: Str, exp_ty: BmType) -> SfCtx {
-    let en = match st_peel_alias(ctx.aliases, exp_ty) { .TyNamed(n) => n, _ => "" };
+fn sf_check_dot_variant(ctx: SfCtx, vname: Str, exp_ty: self.ast.BmType) -> SfCtx {
+    let en = match self.sema_types.st_peel_alias(ctx.aliases, exp_ty) { .TyNamed(n) => n, _ => "" };
     if en != "" && sf_enum_has_var(ctx.all_mods, en, vname) { return ctx; }
     let cnt = sf_count_enums_for_var(ctx.all_mods, vname);
     if cnt == 0 { return sf_err(ctx, "E_UNKNOWN_VARIANT", "no enum declares variant '." + vname + "'"); }
@@ -150,7 +146,7 @@ fn sf_check_dot_variant(ctx: SfCtx, vname: Str, exp_ty: BmType) -> SfCtx {
 }
 
 @intent("Return true if an expression definitely executes a value return on all paths")
-fn sf_expr_returns(e: BmExpr) -> Bool {
+fn sf_expr_returns(e: self.ast.BmExpr) -> Bool {
     return match e {
         .EIf(_, th, he, el) => he && sf_stmts_return(th) && sf_stmts_return(el),
         .EBlock(ss) => sf_stmts_return(ss),
@@ -164,7 +160,7 @@ fn sf_expr_returns(e: BmExpr) -> Bool {
 }
 
 @intent("Return true if a 1-indexed statement list definitely returns a value on all paths")
-fn sf_stmts_return(ss: List<BmStmt>) -> Bool {
+fn sf_stmts_return(ss: List<self.ast.BmStmt>) -> Bool {
     var i = 1;
     while i < ss.len() {
         if (match ss[i] { .SReturn(has_v, _) => has_v, .SExpr(ex, _) => sf_expr_returns(ex), _ => false }) { return true; }
@@ -174,7 +170,7 @@ fn sf_stmts_return(ss: List<BmStmt>) -> Bool {
 }
 
 @intent("Return true if an expression definitely exits or yields on all paths")
-fn sf_expr_yields_or_exits(e: BmExpr) -> Bool {
+fn sf_expr_yields_or_exits(e: self.ast.BmExpr) -> Bool {
     return match e {
         .EIf(_, th, he, el) => he && sf_stmts_yield_or_exit(th) && sf_stmts_yield_or_exit(el),
         .EBlock(ss) => sf_stmts_yield_or_exit(ss),
@@ -188,7 +184,7 @@ fn sf_expr_yields_or_exits(e: BmExpr) -> Bool {
 }
 
 @intent("Return true if a 1-indexed statement list yields, returns, breaks, or continues on all paths")
-fn sf_stmts_yield_or_exit(ss: List<BmStmt>) -> Bool {
+fn sf_stmts_yield_or_exit(ss: List<self.ast.BmStmt>) -> Bool {
     var i = 1;
     while i < ss.len() {
         let hit = match ss[i] { .SYield(_) => true, .SReturn(_, _) => true, .SBreak => true, .SContinue => true, .SExpr(ex, _) => sf_expr_yields_or_exits(ex), _ => false };
@@ -199,28 +195,28 @@ fn sf_stmts_yield_or_exit(ss: List<BmStmt>) -> Bool {
 }
 
 @intent("Walk a value-position expression with expected type exp_ty")
-fn sf_val_expr(ctx: SfCtx, e: BmExpr, exp_ty: BmType) -> SfCtx { return sf_walk_expr(ctx, e, true, exp_ty); }
+fn sf_val_expr(ctx: SfCtx, e: self.ast.BmExpr, exp_ty: self.ast.BmType) -> SfCtx { return sf_walk_expr(ctx, e, true, exp_ty); }
 
 @intent("Check expression list against a uniform expected type")
-fn sf_walk_exprs(ctx_in: SfCtx, es: List<BmExpr>, exp_ty: BmType) -> SfCtx {
+fn sf_walk_exprs(ctx_in: SfCtx, es: List<self.ast.BmExpr>, exp_ty: self.ast.BmType) -> SfCtx {
     var ctx = ctx_in; var i = 1;
     while i < es.len() { ctx = sf_val_expr(ctx, es[i], exp_ty); i = i + 1; }
     return ctx;
 }
 
 @intent("Validate a call expression including .Ok(), wrapper inner types, and .Variant args")
-fn sf_check_call(ctx_in: SfCtx, name: Str, args: List<BmExpr>, exp_ty: BmType) -> SfCtx {
+fn sf_check_call(ctx_in: SfCtx, name: Str, args: List<self.ast.BmExpr>, exp_ty: self.ast.BmType) -> SfCtx {
     var ctx = ctx_in;
     if name.starts_with(".") { ctx = sf_check_dot_variant(ctx, name.slice(1, name.len()), exp_ty); }
-    let pexp = st_peel_alias(ctx.aliases, exp_ty);
-    let wtarget = match pexp { .TyResult(_, _) => pexp, .TyOption(_) => pexp, _ => st_peel_alias(ctx.aliases, ctx.fn_ret) };
+    let pexp = self.sema_types.st_peel_alias(ctx.aliases, exp_ty);
+    let wtarget = match pexp { .TyResult(_, _) => pexp, .TyOption(_) => pexp, _ => self.sema_types.st_peel_alias(ctx.aliases, ctx.fn_ret) };
     if name == "Ok" && args.len() == 1 {
         match wtarget { .TyResult(o, _) => if !sf_is_unit(ctx.aliases, o) { ctx = sf_err(ctx, "E_TYPE_MISMATCH", "zero-argument '.Ok()' is only valid for Result<Unit, E>; pass a value '.Ok(val)'"); }, _ => {} }
         return ctx;
     }
     var i = 1;
     while i < args.len() {
-        var ae: BmType = .TyUnit;
+        var ae: self.ast.BmType = .TyUnit;
         if name == "assert_eq" && args.len() >= 3 { ae = sf_infer_ty(ctx, if i == 1 { args[2] } else { args[1] }); }
         else if name == "Ok" && i == 1 { ae = match wtarget { .TyResult(o, _) => o, _ => .TyUnit }; }
         else if name == "Err" && i == 1 { ae = match wtarget { .TyResult(_, e) => e, _ => .TyUnit }; }
@@ -233,7 +229,7 @@ fn sf_check_call(ctx_in: SfCtx, name: Str, args: List<BmExpr>, exp_ty: BmType) -
 }
 
 @intent("Check value-producing block enforcing explicit yield on multi-statement blocks")
-fn sf_walk_val_block(ctx_in: SfCtx, ss: List<BmStmt>, exp_ty: BmType) -> SfCtx {
+fn sf_walk_val_block(ctx_in: SfCtx, ss: List<self.ast.BmStmt>, exp_ty: self.ast.BmType) -> SfCtx {
     var ctx = ctx_in; let prev_in = ctx.in_val_blk; let prev_exp = ctx.blk_exp;
     if ss.len() == 1 { return sf_err(ctx, "E_MISSING_YIELD", "empty block in value position must produce a value with 'yield <expr>;'"); }
     if ss.len() == 2 {
@@ -253,7 +249,7 @@ fn sf_walk_val_block(ctx_in: SfCtx, ss: List<BmStmt>, exp_ty: BmType) -> SfCtx {
 }
 
 @intent("Check expression for immutability, non-canonical types, yield rules, and enum variants")
-fn sf_walk_expr(ctx_in: SfCtx, e: BmExpr, want_val: Bool, exp_ty: BmType) -> SfCtx {
+fn sf_walk_expr(ctx_in: SfCtx, e: self.ast.BmExpr, want_val: Bool, exp_ty: self.ast.BmType) -> SfCtx {
     var ctx = ctx_in;
     return match e {
         .EPath(en, vn) => if en == "" { sf_check_dot_variant(ctx, vn, exp_ty) } else { ctx },
@@ -262,17 +258,17 @@ fn sf_walk_expr(ctx_in: SfCtx, e: BmExpr, want_val: Bool, exp_ty: BmType) -> SfC
         .EMethod(recv, meth, args) => sf_check_method(ctx, recv, meth, args),
         .EMethodGen(recv, meth, targs, args) => { var i = 1; while i < targs.len() { ctx = sf_check_ty(ctx, targs[i]); i = i + 1; } yield sf_check_method(ctx, recv, meth, args); },
         .EBinary(op, l, r) => {
-            var le: BmType = .TyUnit; var re: BmType = .TyUnit;
+            var le: self.ast.BmType = .TyUnit; var re: self.ast.BmType = .TyUnit;
             if op == .Eq || op == .Neq { le = sf_infer_ty(ctx, r); re = sf_infer_ty(ctx, l); }
             yield sf_val_expr(sf_val_expr(ctx, l, le), r, re);
         },
         .EUnary(_, x) => sf_val_expr(ctx, x, .TyUnit), .ETry(x) => sf_val_expr(ctx, x, .TyUnit),
         .EField(o, _) => sf_val_expr(ctx, o, .TyUnit), .EIndex(o, ix) => sf_val_expr(sf_val_expr(ctx, o, .TyUnit), ix, .TyUnit),
-        .EStructLit(sn, fs) => { var i = 1; while i < fs.len() { ctx = sf_val_expr(ctx, fs[i].value, sf_struct_field_ty(ctx.all_mods, sn, fs[i].name)); i = i + 1; } yield ctx; },
-        .EList(es) => sf_walk_exprs(ctx, es, match st_peel_alias(ctx.aliases, exp_ty) { .TyList(t) => t, _ => .TyUnit }),
+        .EStructLit(sn, flds) => { var i = 1; while i < flds.len() { ctx = sf_val_expr(ctx, flds[i].value, sf_struct_field_ty(ctx.all_mods, sn, flds[i].name)); i = i + 1; } yield ctx; },
+        .EList(es) => sf_walk_exprs(ctx, es, match self.sema_types.st_peel_alias(ctx.aliases, exp_ty) { .TyList(t) => t, _ => .TyUnit }),
         .ETaggedStr(_, parts) => { var i = 1; while i < parts.len() { if parts[i].is_expr { ctx = sf_val_expr(ctx, parts[i].expr, .TyUnit); } i = i + 1; } yield ctx; },
         .EClosure(ps, hr, rt, body) => sf_check_closure(ctx, ps, hr, rt, body),
-        .EPar(fs, hto, to) => { var i = 1; while i < fs.len() { ctx = sf_val_expr(ctx, fs[i].expr, .TyUnit); i = i + 1; } if hto { ctx = sf_val_expr(ctx, to, .TyUnit); } yield ctx; },
+        .EPar(flds, hto, to) => { var i = 1; while i < flds.len() { ctx = sf_val_expr(ctx, flds[i].expr, .TyUnit); i = i + 1; } if hto { ctx = sf_val_expr(ctx, to, .TyUnit); } yield ctx; },
         .EParMap(ls, hl, lm, ht, to, mp) => { ctx = sf_val_expr(ctx, ls, .TyUnit); if hl { ctx = sf_val_expr(ctx, lm, .TyUnit); } if ht { ctx = sf_val_expr(ctx, to, .TyUnit); } yield sf_val_expr(ctx, mp, .TyUnit); },
         .ERace(bs, ht, to) => { ctx = sf_walk_exprs(ctx, bs, .TyUnit); if ht { ctx = sf_val_expr(ctx, to, .TyUnit); } yield ctx; },
         .EIf(c, th, he, el) => {
@@ -290,7 +286,7 @@ fn sf_walk_expr(ctx_in: SfCtx, e: BmExpr, want_val: Bool, exp_ty: BmType) -> SfC
 }
 
 @intent("Verify an http.serve closure body does not capture outer var or StrBuf/ByteBuf bindings")
-fn sf_check_ro_stmts(ctx_in: SfCtx, ol: Int, sh_in: List<Str>, ss: List<BmStmt>) -> SfCtx {
+fn sf_check_ro_stmts(ctx_in: SfCtx, ol: Int, sh_in: List<Str>, ss: List<self.ast.BmStmt>) -> SfCtx {
     var ctx = ctx_in; var sh = sh_in; var i = 1;
     while i < ss.len() {
         match ss[i] {
@@ -307,10 +303,10 @@ fn sf_check_ro_stmts(ctx_in: SfCtx, ol: Int, sh_in: List<Str>, ss: List<BmStmt>)
     return ctx;
 }
 @intent("Reject outer mutable var or builder captures inside http.serve closures")
-fn sf_check_ro_captures(ctx_in: SfCtx, ol: Int, sh: List<Str>, e: BmExpr) -> SfCtx {
+fn sf_check_ro_captures(ctx_in: SfCtx, ol: Int, sh: List<Str>, e: self.ast.BmExpr) -> SfCtx {
     var ctx = ctx_in;
     return match e {
-        .EIdent(nm) => { if !man_str_list_has(sh, nm) { let ix = sf_find_bind_idx(ctx.binds, nm); if ix >= 1 && ix < ol { if ctx.binds[ix].is_var { return sf_err(ctx, "E_IMMUTABLE_BINDING", "closure passed to 'http.serve' cannot capture mutable 'var' binding '" + nm + "'; use a read-only 'let' binding"); } if ctx.binds[ix].is_buf { return sf_err(ctx, "E_IMMUTABLE_BINDING", "closure passed to 'http.serve' cannot capture mutable builder '" + nm + "' ('StrBuf'/'ByteBuf')"); } } } yield ctx; },
+        .EIdent(nm) => { if !self.manifest_scan.man_str_list_has(sh, nm) { let ix = sf_find_bind_idx(ctx.binds, nm); if ix >= 1 && ix < ol { if ctx.binds[ix].is_var { return sf_err(ctx, "E_IMMUTABLE_BINDING", "closure passed to 'http.serve' cannot capture mutable 'var' binding '" + nm + "'; use a read-only 'let' binding"); } if ctx.binds[ix].is_buf { return sf_err(ctx, "E_IMMUTABLE_BINDING", "closure passed to 'http.serve' cannot capture mutable builder '" + nm + "' ('StrBuf'/'ByteBuf')"); } } } yield ctx; },
         .ECall(_, xs) => { var i = 1; while i < xs.len() { ctx = sf_check_ro_captures(ctx, ol, sh, xs[i]); i = i + 1; } yield ctx; },
         .ECallGen(_, _, xs) => { var i = 1; while i < xs.len() { ctx = sf_check_ro_captures(ctx, ol, sh, xs[i]); i = i + 1; } yield ctx; },
         .EMethod(r, _, xs) => { ctx = sf_check_ro_captures(ctx, ol, sh, r); var i = 1; while i < xs.len() { ctx = sf_check_ro_captures(ctx, ol, sh, xs[i]); i = i + 1; } yield ctx; },
@@ -318,7 +314,7 @@ fn sf_check_ro_captures(ctx_in: SfCtx, ol: Int, sh: List<Str>, e: BmExpr) -> SfC
         .EBinary(_, l, r) => sf_check_ro_captures(sf_check_ro_captures(ctx, ol, sh, l), ol, sh, r),
         .EUnary(_, x) => sf_check_ro_captures(ctx, ol, sh, x), .ETry(x) => sf_check_ro_captures(ctx, ol, sh, x), .EProbe(x) => sf_check_ro_captures(ctx, ol, sh, x),
         .EField(o, _) => sf_check_ro_captures(ctx, ol, sh, o), .EIndex(o, ix) => sf_check_ro_captures(sf_check_ro_captures(ctx, ol, sh, o), ol, sh, ix),
-        .EStructLit(_, fs) => { var i = 1; while i < fs.len() { ctx = sf_check_ro_captures(ctx, ol, sh, fs[i].value); i = i + 1; } yield ctx; },
+        .EStructLit(_, flds) => { var i = 1; while i < flds.len() { ctx = sf_check_ro_captures(ctx, ol, sh, flds[i].value); i = i + 1; } yield ctx; },
         .EList(es) => { var i = 1; while i < es.len() { ctx = sf_check_ro_captures(ctx, ol, sh, es[i]); i = i + 1; } yield ctx; },
         .ETaggedStr(_, ps) => { var i = 1; while i < ps.len() { if ps[i].is_expr { ctx = sf_check_ro_captures(ctx, ol, sh, ps[i].expr); } i = i + 1; } yield ctx; },
         .EIf(c, th, he, el) => { ctx = sf_check_ro_stmts(sf_check_ro_captures(ctx, ol, sh, c), ol, sh, th); yield if he { sf_check_ro_stmts(ctx, ol, sh, el) } else { ctx }; },
@@ -329,7 +325,7 @@ fn sf_check_ro_captures(ctx_in: SfCtx, ol: Int, sh: List<Str>, e: BmExpr) -> SfC
     };
 }
 @intent("Check mutating collection methods, http.serve closures, Enum.Variant args, and expected arg types")
-fn sf_check_method(ctx_in: SfCtx, recv: BmExpr, meth: Str, args: List<BmExpr>) -> SfCtx {
+fn sf_check_method(ctx_in: SfCtx, recv: self.ast.BmExpr, meth: Str, args: List<self.ast.BmExpr>) -> SfCtx {
     var ctx = ctx_in; let ns = match recv { .EIdent(n) => n, _ => "" };
     if ns != "" && sf_find_bind_idx(ctx.binds, ns) == 0 && sf_enum_has_var(ctx.all_mods, ns, meth) {
         var i = 1; while i < args.len() { ctx = sf_val_expr(ctx, args[i], sf_enum_var_field_ty(ctx.all_mods, ns, meth, i - 1)); i = i + 1; }
@@ -338,14 +334,14 @@ fn sf_check_method(ctx_in: SfCtx, recv: BmExpr, meth: Str, args: List<BmExpr>) -
     if ns == "http" && meth == "serve" && args.len() >= 4 {
         match args[3] { .EClosure(ps, _, _, b) => { var sh: List<Str> = [""]; var pi = 1; while pi < ps.len() { sh.push(ps[pi].name); pi = pi + 1; } ctx = sf_check_ro_captures(ctx, ctx.binds.len(), sh, b); }, _ => {} }
     }
-    let rty = st_peel_alias(ctx.aliases, sf_infer_ty(ctx, recv));
+    let rty = self.sema_types.st_peel_alias(ctx.aliases, sf_infer_ty(ctx, recv));
     if (meth == "push" || meth == "insert" || meth == "remove" || meth == "set" || meth == "sort" || meth == "extend") && !sf_is_buf_ty(ctx.aliases, rty) {
         let root = sf_lvalue_root(recv); let ix = sf_find_bind_idx(ctx.binds, root);
         if ix >= 1 && !ctx.binds[ix].is_var { ctx = sf_err(ctx, "E_IMMUTABLE_BINDING", "cannot call '." + meth + "(...)' on read-only 'let' binding '" + root + "'; declare with 'var'"); }
     }
     ctx = sf_val_expr(ctx, recv, .TyUnit); var i = 1;
     while i < args.len() {
-        let exp: BmType = match rty {
+        let exp: self.ast.BmType = match rty {
             .TyList(t) => if meth == "push" && i == 1 { t } else { .TyUnit },
             .TySet(k) => if (meth == "insert" || meth == "contains") && i == 1 { k } else { .TyUnit },
             .TyMap(k, v) => if (meth == "insert" || meth == "get" || meth == "contains" || meth == "remove") && i == 1 { k } else if meth == "insert" && i == 2 { v } else { .TyUnit },
@@ -357,7 +353,7 @@ fn sf_check_method(ctx_in: SfCtx, recv: BmExpr, meth: Str, args: List<BmExpr>) -
 }
 
 @intent("Check closure parameter types, mutability scope, and explicit return")
-fn sf_check_closure(ctx_in: SfCtx, ps: List<BmParam>, hr: Bool, rt: BmType, body: BmExpr) -> SfCtx {
+fn sf_check_closure(ctx_in: SfCtx, ps: List<self.ast.BmParam>, hr: Bool, rt: self.ast.BmType, body: self.ast.BmExpr) -> SfCtx {
     var ctx = ctx_in; let saved = ctx.binds.len();
     let pr = ctx.fn_ret; let pi = ctx.in_val_blk; let pe = ctx.blk_exp;
     ctx.fn_ret = rt; ctx.in_val_blk = false; ctx.blk_exp = .TyUnit;
@@ -372,8 +368,8 @@ fn sf_check_closure(ctx_in: SfCtx, ps: List<BmParam>, hr: Bool, rt: BmType, body
 }
 
 @intent("Check match arms for bare uppercase patterns, dot variants, and payload binding types")
-fn sf_check_match(ctx_in: SfCtx, sc: BmExpr, arms: List<BmMatchArm>, want_val: Bool, exp_ty: BmType) -> SfCtx {
-    var ctx = sf_val_expr(ctx_in, sc, .TyUnit); let scr_ty = st_peel_alias(ctx.aliases, sf_infer_ty(ctx, sc)); var i = 1;
+fn sf_check_match(ctx_in: SfCtx, sc: self.ast.BmExpr, arms: List<self.ast.BmMatchArm>, want_val: Bool, exp_ty: self.ast.BmType) -> SfCtx {
+    var ctx = sf_val_expr(ctx_in, sc, .TyUnit); let scr_ty = self.sema_types.st_peel_alias(ctx.aliases, sf_infer_ty(ctx, sc)); var i = 1;
     while i < arms.len() {
         let pat = arms[i].pat; var pen = pat.name;
         if pat.kind == "ident" && pat.name != "_" && sf_is_upper(pat.name) {
@@ -384,7 +380,7 @@ fn sf_check_match(ctx_in: SfCtx, sc: BmExpr, arms: List<BmMatchArm>, want_val: B
         var bi = 1;
         while bi < pat.binds.len() {
             if pat.binds[bi] != "_" {
-                var bty: BmType = .TyUnit;
+                var bty: self.ast.BmType = .TyUnit;
                 if pat.kind == "builtin_var" && bi == 1 {
                     bty = match pat.var_name { "Ok" => match scr_ty { .TyResult(o, _) => o, _ => .TyUnit }, "Err" => match scr_ty { .TyResult(_, e) => e, _ => .TyUnit }, _ => match scr_ty { .TyOption(o) => o, _ => .TyUnit } };
                 } else if pat.kind == "variant" { bty = sf_enum_var_field_ty(ctx.all_mods, pen, pat.var_name, bi - 1); }
@@ -398,13 +394,13 @@ fn sf_check_match(ctx_in: SfCtx, sc: BmExpr, arms: List<BmMatchArm>, want_val: B
 }
 
 @intent("Walk a statement list enforcing read-only let, var, yield placement, and reachability")
-fn sf_walk_stmts(ctx_in: SfCtx, ss: List<BmStmt>) -> SfCtx {
+fn sf_walk_stmts(ctx_in: SfCtx, ss: List<self.ast.BmStmt>) -> SfCtx {
     var ctx = ctx_in; let saved = ctx.binds.len(); var exited = false; var dead_rep = false; var i = 1;
     while i < ss.len() {
         if exited && !dead_rep { ctx = sf_err(ctx, "E_UNREACHABLE_CODE", "unreachable statement after unconditional 'return', 'yield', 'break', or 'continue'"); dead_rep = true; }
         match ss[i] {
             .SLet(is_mut, nm, has_ty, ty, val) => {
-                var exp: BmType = .TyUnit; if has_ty { ctx = sf_check_ty(ctx, ty); exp = ty; }
+                var exp: self.ast.BmType = .TyUnit; if has_ty { ctx = sf_check_ty(ctx, ty); exp = ty; }
                 ctx = sf_val_expr(ctx, val, exp);
                 if sf_expr_returns(val) { ctx = sf_err(ctx, "E_UNREACHABLE_CODE", "all branches of expression exit the enclosing function via 'return'; use 'yield <expr>;' to produce a block value"); exited = true; }
                 let eff = if has_ty { ty } else { sf_infer_ty(ctx, val) };
@@ -423,7 +419,7 @@ fn sf_walk_stmts(ctx_in: SfCtx, ss: List<BmStmt>) -> SfCtx {
             },
             .SWhile(c, _, b) => { ctx = sf_walk_stmts(sf_val_expr(ctx, c, .TyUnit), b); },
             .SFor(vnm, it, b) => {
-                ctx = sf_val_expr(ctx, it, .TyUnit); let ety = match st_peel_alias(ctx.aliases, sf_infer_ty(ctx, it)) { .TyList(t) => t, _ => .TyUnit };
+                ctx = sf_val_expr(ctx, it, .TyUnit); let ety = match self.sema_types.st_peel_alias(ctx.aliases, sf_infer_ty(ctx, it)) { .TyList(t) => t, _ => .TyUnit };
                 let fsaved = ctx.binds.len(); ctx.binds.push(SfBind { name: vnm, is_var: false, is_buf: sf_is_buf_ty(ctx.aliases, ety), ty: ety });
                 ctx = sf_pop_binds(sf_walk_stmts(ctx, b), fsaved);
             },
@@ -437,14 +433,14 @@ fn sf_walk_stmts(ctx_in: SfCtx, ss: List<BmStmt>) -> SfCtx {
 }
 
 @intent("Check non-canonical types, immutability, yield/return, reachability, and enum variants")
-pub fn sf_check_module_flow(m: BmModule, all_mods: List<BmModule>) -> List<SemaIssue> {
-    var aliases: List<BmAliasDecl> = [ast_seed_alias()]; var mi = 1;
+pub fn sf_check_module_flow(m: self.ast.BmModule, all_mods: List<self.ast.BmModule>) -> List<self.sema_types.SemaIssue> {
+    var aliases: List<self.ast.BmAliasDecl> = [self.ast.ast_seed_alias()]; var mi = 1;
     while mi < all_mods.len() { var ai = 1; while ai < all_mods[mi].aliases.len() { aliases.push(all_mods[mi].aliases[ai]); ai = ai + 1; } mi = mi + 1; }
-    var mods_bi: List<BmModule> = [ast_empty_module("", "")];
+    var mods_bi: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     var ci = 1;
     while ci < all_mods.len() { mods_bi.push(all_mods[ci]); ci = ci + 1; }
-    mods_bi.push(bi_builtin_module());
-    var ctx = SfCtx { file: m.file, line: 1, all_mods: mods_bi, aliases: aliases, binds: [sf_seed_bind()], issues: [st_seed_issue()], fn_ret: .TyUnit, in_val_blk: false, blk_exp: .TyUnit };
+    mods_bi.push(self.builtins.bi_builtin_module());
+    var ctx = SfCtx { file: m.file, line: 1, all_mods: mods_bi, aliases: aliases, binds: [sf_seed_bind()], issues: [self.sema_types.st_seed_issue()], fn_ret: .TyUnit, in_val_blk: false, blk_exp: .TyUnit };
     var si = 1; while si < m.structs.len() { ctx.line = m.structs[si].line; var fi = 1; while fi < m.structs[si].fields.len() { ctx = sf_check_ty(ctx, m.structs[si].fields[fi].ty); fi = fi + 1; } si = si + 1; }
     var ei = 1;
     while ei < m.enums.len() {
@@ -470,23 +466,23 @@ pub fn sf_check_module_flow(m: BmModule, all_mods: List<BmModule>) -> List<SemaI
 }
 
 test "sema_flow enforces yield reachability variants Ok() inference and immutability" {
-    var m = ast_empty_module("fl", "fl.bm");
-    var e1 = ast_seed_enum(); e1.name = "Tok"; e1.variants.push(BmVariant { name: "Lt", fields: [.TyUnit], desc: "" }); e1.variants.push(BmVariant { name: "badVar", fields: [.TyUnit], desc: "" }); m.enums.push(e1);
-    var e2 = ast_seed_enum(); e2.name = "Op"; e2.variants.push(BmVariant { name: "Lt", fields: [.TyUnit], desc: "" }); m.enums.push(e2);
-    var f = ast_seed_fn(); f.name = "bad"; f.start_line = 2; f.ret_ty = .TyNamed("i64"); f.params.push(BmParam { name: "xs", ty: .TyList(.TyNamed("Tok")) });
+    var m = self.ast.ast_empty_module("fl", "fl.bm");
+    var e1 = self.ast.ast_seed_enum(); e1.name = "Tok"; e1.variants.push(self.ast.BmVariant { name: "Lt", fields: [.TyUnit], desc: "" }); e1.variants.push(self.ast.BmVariant { name: "badVar", fields: [.TyUnit], desc: "" }); m.enums.push(e1);
+    var e2 = self.ast.ast_seed_enum(); e2.name = "Op"; e2.variants.push(self.ast.BmVariant { name: "Lt", fields: [.TyUnit], desc: "" }); m.enums.push(e2);
+    var f = self.ast.ast_seed_fn(); f.name = "bad"; f.start_line = 2; f.ret_ty = .TyNamed("i64"); f.params.push(self.ast.BmParam { name: "xs", ty: .TyList(.TyNamed("Tok")) });
     f.body.push(.SLet(false, "x", false, .TyUnit, .ELitInt(1))); f.body.push(.SAssign(.EIdent("x"), .ELitInt(2)));
     f.body.push(.SLet(true, "mv", false, .TyUnit, .ELitInt(1))); f.body.push(.SLet(false, "mb", false, .TyUnit, .EMethod(.EIdent("StrBuf"), "new", [.ENone])));
     f.body.push(.SLet(true, "tm", false, .TyUnit, .EMethodGen(.EIdent("Map"), "new", [.TyUnit, .TyNamed("Tok"), .TyNamed("Int")], [.ENone])));
     f.body.push(.SExpr(.EMethod(.EIdent("tm"), "insert", [.ENone, .EPath("", "Lt"), .ELitInt(1)]), true));
-    f.body.push(.SExpr(.EMethod(.EIdent("http"), "serve", [.ENone, .ELitStr("127.0.0.1"), .ELitInt(8080), .EClosure([ast_seed_param(), BmParam { name: "r", ty: .TyNamed("HttpRequest") }], true, .TyNamed("HttpResponse"), .EBlock([.SBreak, .SLet(true, "loc", false, .TyUnit, .EIdent("x")), .SExpr(.EIdent("mv"), true), .SExpr(.EIdent("mb"), true), .SReturn(true, .EIdent("loc"))]))]), true));
+    f.body.push(.SExpr(.EMethod(.EIdent("http"), "serve", [.ENone, .ELitStr("127.0.0.1"), .ELitInt(8080), .EClosure([self.ast.ast_seed_param(), self.ast.BmParam { name: "r", ty: .TyNamed("HttpRequest") }], true, .TyNamed("HttpResponse"), .EBlock([.SBreak, .SLet(true, "loc", false, .TyUnit, .EIdent("x")), .SExpr(.EIdent("mv"), true), .SExpr(.EIdent("mb"), true), .SReturn(true, .EIdent("loc"))]))]), true));
     f.body.push(.SExpr(.EMethod(.EIdent("xs"), "push", [.ENone, .EPath("", "Lt")]), true));
     f.body.push(.SLet(false, "ok_t", false, .TyUnit, .EBinary(.Eq, .EIndex(.EIdent("xs"), .ELitInt(0)), .EPath("", "Lt"))));
     f.body.push(.SLet(false, "no_y", false, .TyUnit, .EBlock([.SBreak, .SLet(false, "a", false, .TyUnit, .ELitInt(1)), .SExpr(.ELitInt(2), false)])));
-    f.body.push(.SExpr(.EClosure([ast_seed_param()], true, .TyNamed("Int"), .EBlock([.SBreak, .SExpr(.ELitInt(1), false)])), true));
-    var arms: List<BmMatchArm> = [ast_seed_arm(), BmMatchArm { pat: BmPat { kind: "ident", name: "Lt", var_name: "", binds: [""] }, body: .ELitInt(1) }];
+    f.body.push(.SExpr(.EClosure([self.ast.ast_seed_param()], true, .TyNamed("Int"), .EBlock([.SBreak, .SExpr(.ELitInt(1), false)])), true));
+    var arms: List<self.ast.BmMatchArm> = [self.ast.ast_seed_arm(), self.ast.BmMatchArm { pat: self.ast.BmPat { kind: "ident", name: "Lt", var_name: "", binds: [""] }, body: .ELitInt(1) }];
     f.body.push(.SExpr(.EMatch(.EPath("", "Ghost"), arms), true)); f.body.push(.SYield(.ELitInt(9))); f.body.push(.SExpr(.ELitInt(0), true)); m.fns.push(f);
-    var f2 = ast_seed_fn(); f2.name = "bad_ok"; f2.start_line = 20; f2.ret_ty = .TyResult(.TyNamed("Int"), .TyNamed("Str")); f2.body.push(.SReturn(true, .ECall("Ok", [.ENone]))); m.fns.push(f2);
-    let iss = sf_check_module_flow(m, [ast_empty_module("", ""), m]);
+    var f2 = self.ast.ast_seed_fn(); f2.name = "bad_ok"; f2.start_line = 20; f2.ret_ty = .TyResult(.TyNamed("Int"), .TyNamed("Str")); f2.body.push(.SReturn(true, .ECall("Ok", [.ENone]))); m.fns.push(f2);
+    let iss = sf_check_module_flow(m, [self.ast.ast_empty_module("", ""), m]);
     let sb = StrBuf.new(); var i = 1; while i < iss.len() { sb.push(iss[i].code + ":" + iss[i].msg + "|"); i = i + 1; } let codes = sb.finish();
     assert(codes.contains("E_NONCANONICAL_TYPE") && codes.contains("E_IMMUTABLE_BINDING") && codes.contains("E_MISSING_RETURN"), "core rules");
     assert(codes.contains("mutable 'var' binding 'mv'") && codes.contains("mutable builder 'mb'") && !codes.contains("'x'; use a read-only"), "http.serve captures");

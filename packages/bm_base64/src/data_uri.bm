@@ -1,5 +1,4 @@
 module data_uri uses {}
-import codec;
 
 @intent("Validated RFC 2397 base64 data URI components")
 pub struct DataUri {
@@ -16,7 +15,7 @@ pub fn format_data_uri_b64(mime_type: Str, b64: Str) -> Str {
 
 @intent("Encode raw Bytes and MIME type as an RFC 2397 base64 data URI")
 pub fn format_data_uri(mime_type: Str, bs: Bytes) -> Str {
-    return format_data_uri_b64(mime_type, base64_encode(bs));
+    return format_data_uri_b64(mime_type, self.codec.base64_encode(bs));
 }
 
 @intent("Parse a data:<mime>;base64,<payload> URI into a validated DataUri struct")
@@ -47,7 +46,7 @@ pub fn parse_data_uri(uri: Str) -> Option<DataUri> {
 @intent("Parse and strictly decode an RFC 2397 base64 data URI into raw Bytes")
 pub fn decode_data_uri(uri: Str) -> Result<Bytes, Str> {
     return match parse_data_uri(uri) {
-        .Some(parsed) => base64_decode_checked(parsed.base64_data),
+        .Some(parsed) => self.codec.base64_decode_checked(parsed.base64_data),
         .None => .Err("invalid base64 data URI"),
     };
 }

@@ -1,9 +1,4 @@
 module site.page_hero uses {}
-import bm_web_kit.url;
-import bm_web_kit.ui;
-import brand_art;
-import mascot_human;
-import mascot_agent;
 
 @intent("Render a single terminal tab button")
 fn ph_term_tab(key: Str, label: Str, active: Bool) -> Str {
@@ -26,24 +21,24 @@ fn ph_bar_col(val: Str, height_pct: Str, accent: Bool, label: Str, sub: Str) -> 
 
 @intent("Render the centered dual-mode hero with Humans/Agents toggle, mascots, spec pills, and CTAs")
 pub fn hero_section_html() -> Str {
-    let h_tag = dual_mode_el(
+    let h_tag = bm_web_kit.ui.dual_mode_el(
         "p",
         "hero-tagline",
         "The programming language built for vibe coding.",
         "The native compiler engineered for autonomous agents.",
     );
-    let h_sub = dual_mode_el(
+    let h_sub = bm_web_kit.ui.dual_mode_el(
         "p",
         "hero-sub",
         "Build real apps with AI without chasing mysterious bugs. Bitmunk catches AI mistakes before your app runs, proves @verified contracts, and packs a ~3.5 MB Docker container with no OS inside.",
         "Deterministic LL(1) grammar, 10 static anti-pitfall gates, structured JSON fix_hints on try one, zero borrow-checker loops, and standalone bitmunk-core proof certificates.",
     );
     let parts: List<Str> = [
-        mode_switch_html("Humans", "Agents"),
+        bm_web_kit.ui.mode_switch_html("Humans", "Agents"),
         "<section id=\"top\" class=\"hero\"><div class=\"hero-aura\" aria-hidden=\"true\"></div><div class=\"wrap hero-inner\">",
         "<div class=\"mascot-stage\">",
-        "<img class=\"mascot-img mascot-human\" data-mascot-human src=\"" + mascot_human_uri() + "\" alt=\"Acorn Bitmunk mascot holding a golden acorn\" width=\"224\" height=\"224\" fetchpriority=\"high\">",
-        "<img class=\"mascot-img mascot-agent\" data-mascot-agent aria-hidden=\"true\" src=\"" + mascot_agent_uri() + "\" alt=\"Verifier Bitmunk cybernetic agent mascot holding a Merkle proof core\" width=\"224\" height=\"224\">",
+        "<img class=\"mascot-img mascot-human\" data-mascot-human src=\"" + self.mascot_human.mascot_human_uri() + "\" alt=\"Acorn Bitmunk mascot holding a golden acorn\" width=\"224\" height=\"224\" fetchpriority=\"high\">",
+        "<img class=\"mascot-img mascot-agent\" data-mascot-agent aria-hidden=\"true\" src=\"" + self.mascot_agent.mascot_agent_uri() + "\" alt=\"Verifier Bitmunk cybernetic agent mascot holding a Merkle proof core\" width=\"224\" height=\"224\">",
         "</div>",
         "<h1>Bitmunk</h1>",
         h_tag,
@@ -62,12 +57,12 @@ pub fn hero_section_html() -> Str {
         "<a class=\"btn btn-ghost\" href=\"/llms.txt\">llms.txt</a>",
         "</div></div></section>",
     ];
-    return join_chunks(parts);
+    return bm_web_kit.url.join_chunks(parts);
 }
 
 @intent("Render the Quick Start terminal section with dual-mode auto-switching tab")
 pub fn quickstart_section_html() -> Str {
-    let lead = dual_mode_el(
+    let lead = bm_web_kit.ui.dual_mode_el(
         "p",
         "",
         "Point your AI editor at SKILL.md — your agent installs Bitmunk, iterates against JSON fix hints, and ships.",
@@ -91,12 +86,12 @@ pub fn quickstart_section_html() -> Str {
         ph_term_pane("qs-dock", "cmd-qs-dock", "bitmunk build . --release --static --docker -t ghcr.io/acme/app:v1 --push", false),
         "</div></div></section>",
     ];
-    return join_chunks(parts);
+    return bm_web_kit.url.join_chunks(parts);
 }
 
 @intent("Render the four-column container footprint comparator section")
 pub fn footprint_section_html() -> Str {
-    let lead = dual_mode_el(
+    let lead = bm_web_kit.ui.dual_mode_el(
         "p",
         "",
         "Ship standalone native machine code with no OS layer — and skip the runtime bloat of interpreted stacks.",
@@ -114,7 +109,7 @@ pub fn footprint_section_html() -> Str {
         ph_bar_col("~3.5 MB", "6%", true, "Bitmunk bmdock scratch", "Static musl ELF, zero OS"),
         "</div></div></div></section>",
     ];
-    return join_chunks(parts);
+    return bm_web_kit.url.join_chunks(parts);
 }
 
 test "page_hero renders dual-mode hero, mascots, quickstart terminal, and footprint bars" {

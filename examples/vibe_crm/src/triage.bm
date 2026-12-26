@@ -1,5 +1,4 @@
 module triage uses { env, ai.decide }
-import types;
 
 @intent("Check whether a live Gemini API key or local Laya AI profile is configured")
 pub fn has_live_ai_config() -> Bool {
@@ -22,7 +21,7 @@ pub fn has_live_ai_config() -> Bool {
 }
 
 @intent("Build sanitized prompt context string from a validated LeadIntakeReq")
-pub fn build_lead_context(req: LeadIntakeReq) -> Str {
+pub fn build_lead_context(req: self.types.LeadIntakeReq) -> Str {
     let sb = StrBuf.new();
     sb.push("Company: ");
     sb.push(req.company);
@@ -46,7 +45,7 @@ pub fn min_confidence(a: Float, b: Float) -> Float {
 }
 
 @intent("Recommend an initial pipeline stage from classified tier and urgency score")
-pub fn suggest_stage(tier: LeadTier, urgency: Int) -> Stage {
+pub fn suggest_stage(tier: self.types.LeadTier, urgency: Int) -> self.types.Stage {
     if tier == .Enterprise && urgency >= 4 {
         return .Qualified;
     }
@@ -57,11 +56,11 @@ pub fn suggest_stage(tier: LeadTier, urgency: Int) -> Stage {
 }
 
 @intent("Deterministic rule-based lead triage fallback used offline or when AI fails")
-pub fn fallback_triage(req: LeadIntakeReq, reason_code: Str) -> TriageResp {
+pub fn fallback_triage(req: self.types.LeadIntakeReq, reason_code: Str) -> self.types.TriageResp {
     let lower_notes = req.notes.to_lower();
     let ent_kw = lower_notes.contains("soc2") || lower_notes.contains("hipaa") || lower_notes.contains("sso") || lower_notes.contains("enterprise") || lower_notes.contains("rfp");
     let urg_kw = lower_notes.contains("urgent") || lower_notes.contains("deadline") || lower_notes.contains("asap") || lower_notes.contains("this week") || lower_notes.contains("cfo");
-    let tier: LeadTier = if req.arr >= 100000.00d || ent_kw {
+    let tier: self.types.LeadTier = if req.arr >= 100000.00d || ent_kw {
         .Enterprise
     } else if req.arr >= 25000.00d {
         .MidMarket
@@ -78,7 +77,7 @@ pub fn fallback_triage(req: LeadIntakeReq, reason_code: Str) -> TriageResp {
         2
     };
     let stage = suggest_stage(tier, urgency);
-    return TriageResp {
+    return self.types.TriageResp {
         tier: tier,
         urgency: urgency,
         confidence: 0.78,
@@ -91,10 +90,10 @@ pub fn fallback_triage(req: LeadIntakeReq, reason_code: Str) -> TriageResp {
 }
 
 @intent("Run concurrent AI lead triage via par decide<LeadTier> and decide<Score<1, 5>> with 8s timeout")
-pub fn run_live_triage(req: LeadIntakeReq) -> Result<TriageResp, Str> {
+pub fn run_live_triage(req: self.types.LeadIntakeReq) -> Result<self.types.TriageResp, Str> {
     let ctx = build_lead_context(req);
     let batch = par {
-        tier: decide<LeadTier>(ctx, "Which buyer segment tier owns this inbound CRM lead?"),
+        tier: decide<self.types.LeadTier>(ctx, "Which buyer segment tier owns this inbound CRM lead?"),
         urgency: decide<Score<1, 5>>(ctx, "Rate inbound sales urgency from 1 (low) to 5 (immediate executive follow-up)."),
     } timeout(8s);
     let tier_dec = batch.tier?;
@@ -107,7 +106,7 @@ pub fn run_live_triage(req: LeadIntakeReq) -> Result<TriageResp, Str> {
     } else {
         "auto_classified: concurrent par decide<LeadTier> + decide<Score<1, 5>>"
     };
-    return .Ok(TriageResp {
+    return .Ok(self.types.TriageResp {
         tier: tier_dec.value,
         urgency: urg_dec.value,
         confidence: conf,
@@ -120,7 +119,7 @@ pub fn run_live_triage(req: LeadIntakeReq) -> Result<TriageResp, Str> {
 }
 
 @intent("Triage an inbound lead using live AI when configured with safe offline rule-based fallback")
-pub fn triage_lead(req: LeadIntakeReq) -> TriageResp {
+pub fn triage_lead(req: self.types.LeadIntakeReq) -> self.types.TriageResp {
     if !has_live_ai_config() {
         return fallback_triage(req, "sandbox_offline");
     }
@@ -131,7 +130,7 @@ pub fn triage_lead(req: LeadIntakeReq) -> TriageResp {
 }
 
 test "deterministic fallback triage classifies Enterprise, MidMarket, and SelfServe" {
-    let ent = LeadIntakeReq {
+    let ent = self.types.LeadIntakeReq {
         company: "Acme Corp",
         contact_name: "Jordan Lee",
         contact_email: "jlee@acme.io",
@@ -145,7 +144,7 @@ test "deterministic fallback triage classifies Enterprise, MidMarket, and SelfSe
     assert_eq(r_ent.mode, "rule-fallback");
     assert(build_lead_context(ent).contains("Acme Corp"));
     assert(min_confidence(0.84, 0.71) == 0.71);
-    let mid = LeadIntakeReq {
+    let mid = self.types.LeadIntakeReq {
         company: "Beacon Labs",
         contact_name: "Samira Rao",
         contact_email: "sam@beacon.dev",
@@ -155,7 +154,7 @@ test "deterministic fallback triage classifies Enterprise, MidMarket, and SelfSe
     let r_mid = fallback_triage(mid, "unit_test");
     assert(r_mid.tier == .MidMarket);
     assert(r_mid.suggested_stage == .Lead);
-    let ss = LeadIntakeReq {
+    let ss = self.types.LeadIntakeReq {
         company: "Tiny Studio",
         contact_name: "Pat Kim",
         contact_email: "pat@tinystudio.co",
@@ -168,10 +167,10 @@ test "deterministic fallback triage classifies Enterprise, MidMarket, and SelfSe
 }
 
 test "concurrent par decide<LeadTier> and decide<Score<1, 5>> executes deterministically under mock" with mock {
-    decide<LeadTier> => .Enterprise,
+    decide<self.types.LeadTier> => .Enterprise,
     decide<Score<1, 5>> => 4,
 } {
-    let req = LeadIntakeReq {
+    let req = self.types.LeadIntakeReq {
         company: "Vertex Cloud",
         contact_name: "Elena Cruz",
         contact_email: "ecruz@vertexcloud.io",

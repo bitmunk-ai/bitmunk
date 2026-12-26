@@ -1,10 +1,8 @@
 module ui uses {}
-import bm_web_kit.html;
-import bm_web_kit.url;
 
 @intent("Emit forest-night responsive stylesheet for Acorn Rush")
 pub fn render_styles_css() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         ":root{--bg:#06101b;--bg2:#0d1f2d;--card:rgba(13,28,42,.88);--line:rgba(148,187,172,.2);--ink:#f1f7f2;--muted:#8fb0a5;--gold:#f6b73c;--amber:#fb923c;--mint:#34d399;--rose:#fb7185;}",
         "*{box-sizing:border-box}html,body{margin:0;padding:0;min-height:100%;background:radial-gradient(circle at 20% 0%,#14333a 0%,#091623 48%,#040a12 100%);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}",
         ".shell{max-width:1180px;margin:0 auto;padding:16px 18px 28px}",
@@ -62,7 +60,7 @@ pub fn render_styles_css() -> Str {
 
 @intent("Emit WebAudio synth, seeded PRNG, and game state bootstrap chunk")
 fn render_js_core() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "(function(){\n",
         "var c=document.getElementById('gameCanvas'),ctx=c.getContext('2d');\n",
         "var elScore=document.getElementById('hudScore'),elCombo=document.getElementById('hudCombo'),elTime=document.getElementById('hudTime'),elAcorns=document.getElementById('hudAcorns'),elDash=document.getElementById('hudDash');\n",
@@ -93,7 +91,7 @@ fn render_js_core() -> Str {
 
 @intent("Emit scenery, spawning, physics simulation, and collision loop chunk")
 fn render_js_sim() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "function initScenery(seed){stars=[];pines=[];fireflies=[];var r=seed||42;for(var i=0;i<58;i++){var a=lcgNext(r,W);var b=lcgNext(a.seed,180);r=b.seed;stars.push({x:a.value,y:b.value,s:0.8+(i%3)*0.65,p:i*0.7});}for(var j=0;j<22;j++){var px=j*46-12;var h=48+(j*37)%56;pines.push({x:px,h:h,w:42+(j%4)*8});}for(var k=0;k<18;k++){var fx=lcgNext(r,W);var fy=lcgNext(fx.seed,H-90);r=fy.seed;fireflies.push({x:fx.value,y:fy.value+60,vx:(k%2?1:-1)*12,vy:(k%3-1)*7,p:k*1.1});}}\n",
         "function txToPx(tx,ty){return {x:(tx+0.5)*(W/GW),y:(ty+0.5)*(H/GH)};}\n",
         "function spawnAcorn(gold){var rx=lcgNext(state.rng,GW-2);var ry=lcgNext(rx.seed,GH-2);state.rng=ry.seed;var pt=txToPx(rx.value+1,ry.value+1);var d=Math.hypot(pt.x-player.x,pt.y-player.y);if(d<95){pt.x=W-pt.x;pt.y=H-pt.y;}acorns.push({x:pt.x,y:pt.y,gold:!!gold,life:gold?11:18,p:acorns.length*1.3});}\n",
@@ -127,7 +125,7 @@ fn render_js_sim() -> Str {
 
 @intent("Emit 60fps HTML5 Canvas forest-night rendering routines chunk")
 fn render_js_draw() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "function drawScene(t){\n",
         "ctx.save();if(state.shake>0.2){ctx.translate((Math.random()-0.5)*state.shake,(Math.random()-0.5)*state.shake);}\n",
         "var bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#071426');bg.addColorStop(0.55,'#0b222c');bg.addColorStop(1,'#102f2b');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);\n",
@@ -151,7 +149,7 @@ fn render_js_draw() -> Str {
 
 @intent("Emit Typed RPC client wiring, HUD updates, controls, and animation loop chunk")
 fn render_js_net() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "function updateHud(){elScore.textContent=String(state.score);elCombo.textContent=state.streak>1?'x'+state.streak:'x1';var rem=Math.max(0,DURATION-state.ticks/60);elTime.textContent=rem.toFixed(1)+'s';elAcorns.textContent=String(state.collected);var ready=Math.max(0,Math.min(1,1-player.dashCd/1.15));elDash.style.width=Math.round(ready*100)+'%';}\n",
         "function renderLeaderboard(data){if(data&&data.day_seed){elSeed.textContent=String(data.day_seed);}elLbCount.textContent=String((data&&data.total_runs)||0)+' runs';elLb.innerHTML='';var rows=(data&&data.entries)||[];for(var i=0;i<rows.length;i++){var r=rows[i];var li=document.createElement('li');li.className='lb-row'+(r.run_id===state.lastRunId?' mine':'');var rk=document.createElement('span');rk.className='lb-rank';rk.textContent=String(i+1);var nm=document.createElement('span');nm.className='lb-name';nm.textContent=r.player;var mt=document.createElement('span');mt.className='lb-meta';mt.textContent=r.collected+' acorns · +'+r.combo_bonus+' combo';nm.appendChild(mt);var sc=document.createElement('span');sc.className='lb-score';sc.textContent=String(r.score);li.appendChild(rk);li.appendChild(nm);li.appendChild(sc);elLb.appendChild(li);}}\n",
         "function loadLeaderboard(){if(!window.rpc){return Promise.resolve();}return window.rpc.call('game.leaderboard',{max_items:10}).then(renderLeaderboard).catch(function(e){elStatus.textContent='Leaderboard error: '+e.message;});}\n",
@@ -178,8 +176,8 @@ pub fn render_app_js() -> Str {
 
 @intent("Render the complete Acorn Rush HTML5 Canvas game page")
 pub fn render_game_page(day_seed: Int) -> Str {
-    let seed_s = escape_html(Str.from_int(day_seed));
-    return join_chunks([
+    let seed_s = bm_web_kit.html.escape_html(Str.from_int(day_seed));
+    return bm_web_kit.url.join_chunks([
         "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
         "<title>Acorn Rush — Daily Bitmunk Arcade</title>",
         "<meta name=\"description\" content=\"60fps forest-night arcade game with daily seeded maps, HMAC challenge tokens, and verified QF-LIA anti-cheat.\">",

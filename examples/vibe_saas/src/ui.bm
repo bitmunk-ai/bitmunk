@@ -1,10 +1,4 @@
-module launchpad_ui uses {}
-import types;
-import billing;
-import bm_web_kit.ui;
-import bm_web_kit.components;
-import bm_web_kit.html;
-import bm_web_kit.client;
+module ui uses {}
 
 @intent("Return the inline SVG favicon data URI for LaunchPad")
 fn launchpad_favicon_uri() -> Str {
@@ -13,7 +7,7 @@ fn launchpad_favicon_uri() -> Str {
 
 @intent("Build the LaunchPad design system CSS extending bm_web_kit vibe_shell_css")
 pub fn render_styles_css() -> Str {
-    let base = vibe_shell_css("#14b8a6", true);
+    let base = bm_web_kit.components.vibe_shell_css("#14b8a6", true);
     let sb = StrBuf.new();
     sb.push(base);
     sb.push(":root{--lp-amber:#f59e0b;--lp-teal-soft:rgba(20,184,166,.12);--lp-amber-soft:rgba(245,158,11,.14);--lp-panel:#0f172a;--lp-code:#020617;--lp-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,monospace;}");
@@ -50,8 +44,8 @@ pub fn render_styles_css() -> Str {
 @intent("Render the LaunchPad top navigation bar with Humans/Agents mode switch")
 fn render_navbar() -> Str {
     let nav_links = "<a href=\"#playground\">Playground</a><a href=\"#keys\">API Keys</a><a href=\"#pricing\">Pricing</a><a href=\"#waitlist\">Waitlist</a><a href=\"/llms.txt\">llms.txt</a><a href=\"/rpc/schema.json\">schema.json</a>";
-    let actions = mode_switch_html("Humans", "Agents");
-    return ui_navbar("LaunchPad", "Release Brief API", nav_links, actions);
+    let actions = bm_web_kit.ui.mode_switch_html("Humans", "Agents");
+    return bm_web_kit.components.ui_navbar("LaunchPad", "Release Brief API", nav_links, actions);
 }
 
 @intent("Render the dual-mode hero section and four KPI summary cards")
@@ -59,19 +53,19 @@ fn render_hero() -> Str {
     let sb = StrBuf.new();
     sb.push("<section class=\"lp-hero\">");
     sb.push("<div class=\"lp-eyebrow\">");
-    sb.push(ui_badge("bitmunk-rpc/1.0", "ok"));
-    sb.push(ui_badge("Secret<Str> API Keys", "warn"));
-    sb.push(ui_badge("128-bit Decimal Billing", "neutral"));
+    sb.push(bm_web_kit.components.ui_badge("bitmunk-rpc/1.0", "ok"));
+    sb.push(bm_web_kit.components.ui_badge("Secret<Str> API Keys", "warn"));
+    sb.push(bm_web_kit.components.ui_badge("128-bit Decimal Billing", "neutral"));
     sb.push("</div>");
-    sb.push(dual_mode_el("h1", "", "Turn raw release notes into launch-ready briefs.", "POST /rpc/saas.generate_brief -> ReleaseBrief"));
-    sb.push(dual_mode_el("p", "lp-lead", "Built natively in Bitmunk for engineering teams. Mint HMAC-signed API keys with one-time reveal, calculate exact seat pricing with zero float drift, and extract validated release briefs with AI or deterministic fallback.", "Machine-readable schema manifest at GET /rpc/schema.json, validating SDK at GET /rpc/client.js, and Authorization: Bearer lp_live_<id>_<sig16> authentication enforced with rate limiting."));
+    sb.push(bm_web_kit.ui.dual_mode_el("h1", "", "Turn raw release notes into launch-ready briefs.", "POST /rpc/saas.generate_brief -> ReleaseBrief"));
+    sb.push(bm_web_kit.ui.dual_mode_el("p", "lp-lead", "Built natively in Bitmunk for engineering teams. Mint HMAC-signed API keys with one-time reveal, calculate exact seat pricing with zero float drift, and extract validated release briefs with AI or deterministic fallback.", "Machine-readable schema manifest at GET /rpc/schema.json, validating SDK at GET /rpc/client.js, and Authorization: Bearer lp_live_<id>_<sig16> authentication enforced with rate limiting."));
     sb.push("<div class=\"lp-cta-row\"><a class=\"lp-btn lp-btn-primary\" href=\"#playground\">Try Brief Generator</a><a class=\"lp-btn\" href=\"#keys\">Mint API Key</a><a class=\"lp-btn\" href=\"/rpc/schema.json\">Inspect RPC Schema</a></div>");
     sb.push("</section>");
     sb.push("<section class=\"lp-stats\">");
-    sb.push(ui_stat_card("Pricing Precision", "128-bit", "Exact Decimal USD", "ok"));
-    sb.push(ui_stat_card("Key Hygiene", "Secret<Str>", "Masked at rest", "ok"));
-    sb.push(ui_stat_card("Verified Bounds", "QF-LIA", "Seats 1..500 proven", "neutral"));
-    sb.push(ui_stat_card("AI Pipeline", "answer<T>", "Offline fallback ready", "warn"));
+    sb.push(bm_web_kit.components.ui_stat_card("Pricing Precision", "128-bit", "Exact Decimal USD", "ok"));
+    sb.push(bm_web_kit.components.ui_stat_card("Key Hygiene", "Secret<Str>", "Masked at rest", "ok"));
+    sb.push(bm_web_kit.components.ui_stat_card("Verified Bounds", "QF-LIA", "Seats 1..500 proven", "neutral"));
+    sb.push(bm_web_kit.components.ui_stat_card("AI Pipeline", "answer<T>", "Offline fallback ready", "warn"));
     sb.push("</section>");
     return sb.finish();
 }
@@ -81,7 +75,7 @@ fn render_agent_panel() -> Str {
     let sb = StrBuf.new();
     sb.push("<section class=\"bm-card lp-agent-panel\">");
     sb.push("<div class=\"lp-section-head\"><div>");
-    sb.push(dual_mode_el("h2", "", "Agent & Automation Endpoints", "Agent Discovery Protocol"));
+    sb.push(bm_web_kit.ui.dual_mode_el("h2", "", "Agent & Automation Endpoints", "Agent Discovery Protocol"));
     sb.push("<p class=\"bm-sub\">Single source of truth generated from compile-time Json.schema&lt;T&gt;() metadata.</p></div>");
     sb.push("<div class=\"lp-row\"><a class=\"lp-btn lp-btn-sm\" href=\"/llms.txt\">/llms.txt</a><a class=\"lp-btn lp-btn-sm\" href=\"/rpc/schema.json\">/rpc/schema.json</a><a class=\"lp-btn lp-btn-sm\" href=\"/rpc/client.js\">/rpc/client.js</a><button type=\"button\" class=\"lp-btn lp-btn-sm\" data-bm-copy=\"#lp-curl-snippet\">Copy curl</button></div></div>");
     sb.push("<pre class=\"lp-code\" id=\"lp-curl-snippet\">curl -sS -X POST http://127.0.0.1:8080/rpc/saas.generate_brief -H \"Content-Type: application/json\" -H \"Authorization: Bearer lp-live_YOUR_KEY\" -d '{\"product_name\":\"LaunchPad\",\"version\":\"v2.4.0\",\"raw_notes\":\"- Added typed RPC schema endpoint\",\"demo_mode\":false}'</pre>");
@@ -94,7 +88,7 @@ fn render_playground_and_keys() -> Str {
     let sb = StrBuf.new();
     sb.push("<section class=\"lp-section\" id=\"playground\">");
     sb.push("<div class=\"lp-section-head\"><div><h2>Release Brief Playground</h2><p class=\"bm-sub\">Calls POST /rpc/saas.generate_brief with your minted Bearer token or sandbox demo mode.</p></div><span id=\"lp-auth-badge\">");
-    sb.push(ui_badge("Auth: demo mode", "neutral"));
+    sb.push(bm_web_kit.components.ui_badge("Auth: demo mode", "neutral"));
     sb.push("</span></div>");
     sb.push("<div class=\"lp-grid-2\"><div class=\"bm-card\"><form id=\"lp-brief-form\">");
     sb.push("<div class=\"lp-grid-2\"><div class=\"lp-field\"><label for=\"lp-product\">Product</label><input class=\"lp-input\" id=\"lp-product\" value=\"LaunchPad\" required></div>");
@@ -115,9 +109,9 @@ fn render_playground_and_keys() -> Str {
 
 @intent("Render the interactive exact Decimal pricing calculator and tier cards")
 fn render_pricing_section() -> Str {
-    let free_q = compute_quote(QuoteRequest { plan: .Free, cycle: .Monthly, seats: 1 });
-    let pro_q = compute_quote(QuoteRequest { plan: .Pro, cycle: .Annual, seats: 1 });
-    let team_q = compute_quote(QuoteRequest { plan: .Team, cycle: .Annual, seats: 1 });
+    let free_q = self.billing.compute_quote(self.types.QuoteRequest { plan: .Free, cycle: .Monthly, seats: 1 });
+    let pro_q = self.billing.compute_quote(self.types.QuoteRequest { plan: .Pro, cycle: .Annual, seats: 1 });
+    let team_q = self.billing.compute_quote(self.types.QuoteRequest { plan: .Team, cycle: .Annual, seats: 1 });
     let sb = StrBuf.new();
     sb.push("<section class=\"lp-section\" id=\"pricing\">");
     sb.push("<div class=\"lp-section-head\"><div><h2>Exact Decimal Pricing</h2><p class=\"bm-sub\">Live quotes computed server-side via POST /rpc/pricing.quote with 20% annual savings.</p></div>");
@@ -126,9 +120,9 @@ fn render_pricing_section() -> Str {
     sb.push("<select class=\"lp-select\" style=\"width:110px\" id=\"lp-quote-plan\"><option value=\"Free\">Free</option><option value=\"Pro\" selected>Pro</option><option value=\"Team\">Team</option></select></div></div>");
     sb.push("<div class=\"lp-quote-banner\" id=\"lp-quote-banner\"><div><div class=\"bm-sub\">Effective Monthly</div><strong id=\"lp-q-monthly\">$116.00</strong></div><div><div class=\"bm-sub\">Annual Total</div><strong id=\"lp-q-annual\">$1392.00</strong></div><div><div class=\"bm-sub\">Yearly Savings</div><strong id=\"lp-q-savings\">$348.00</strong></div><div><div class=\"bm-sub\">Brief Quota / mo</div><strong id=\"lp-q-quota\">2500</strong></div></div>");
     sb.push("<div class=\"lp-grid-3\">");
-    sb.push(ui_pricing_card("Free", free_q.unit_monthly, "/mo", "For solo builders evaluating structured release briefs.", ["25 structured briefs / mo", "Typed RPC schema manifest", "Deterministic offline fallback"], "<a class=\"lp-btn\" href=\"#waitlist\">Start Free</a>", false));
-    sb.push(ui_pricing_card("Pro", pro_q.unit_monthly, "/seat/mo", "For shipping teams automating changelogs in CI.", [Str.from_int(pro_q.monthly_brief_quota) + " briefs / seat / mo", "HMAC-signed Secret<Str> API keys", "20% off billed annually"], "<a class=\"lp-btn lp-btn-primary\" href=\"#waitlist\">Choose Pro</a>", true));
-    sb.push(ui_pricing_card("Team", team_q.unit_monthly, "/seat/mo", "For multi-repo orgs requiring high-volume automation.", [Str.from_int(team_q.monthly_brief_quota) + " briefs / seat / mo", "Priority rate limit windows", "Audit-ready masked key store"], "<a class=\"lp-btn\" href=\"#waitlist\">Talk to Us</a>", false));
+    sb.push(bm_web_kit.components.ui_pricing_card("Free", free_q.unit_monthly, "/mo", "For solo builders evaluating structured release briefs.", ["25 structured briefs / mo", "Typed RPC schema manifest", "Deterministic offline fallback"], "<a class=\"lp-btn\" href=\"#waitlist\">Start Free</a>", false));
+    sb.push(bm_web_kit.components.ui_pricing_card("Pro", pro_q.unit_monthly, "/seat/mo", "For shipping teams automating changelogs in CI.", [Str.from_int(pro_q.monthly_brief_quota) + " briefs / seat / mo", "HMAC-signed Secret<Str> API keys", "20% off billed annually"], "<a class=\"lp-btn lp-btn-primary\" href=\"#waitlist\">Choose Pro</a>", true));
+    sb.push(bm_web_kit.components.ui_pricing_card("Team", team_q.unit_monthly, "/seat/mo", "For multi-repo orgs requiring high-volume automation.", [Str.from_int(team_q.monthly_brief_quota) + " briefs / seat / mo", "Priority rate limit windows", "Audit-ready masked key store"], "<a class=\"lp-btn\" href=\"#waitlist\">Talk to Us</a>", false));
     sb.push("</div></section>");
     return sb.finish();
 }
@@ -158,7 +152,7 @@ pub fn render_landing_page() -> Str {
     body.push(render_pricing_section());
     body.push(render_waitlist_and_footer());
     body.push("</main><script src=\"/rpc/client.js\" defer></script>");
-    let meta = PageMeta {
+    let meta = bm_web_kit.ui.PageMeta {
         title: "LaunchPad — Release Notes to Structured Brief API",
         description: "Dual-mode micro-SaaS built in Bitmunk with exact Decimal billing, Secret<Str> API keys, and Typed RPC.",
         favicon_uri: launchpad_favicon_uri(),
@@ -167,13 +161,13 @@ pub fn render_landing_page() -> Str {
         js_path: "/app.js",
         default_mode: "human",
     };
-    return render_html_document(meta, body.finish());
+    return bm_web_kit.ui.render_html_document(meta, body.finish());
 }
 
 @intent("Emit the browser JS wiring bm_web_kit mode switching with LaunchPad Typed RPC calls")
 pub fn render_app_js() -> Str {
     let sb = StrBuf.new();
-    sb.push(web_kit_client_js());
+    sb.push(bm_web_kit.client.web_kit_client_js());
     sb.push("\n(function(){\n");
     sb.push("function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');}\n");
     sb.push("function byId(id){return document.getElementById(id);}\n");
@@ -206,7 +200,7 @@ pub fn render_app_js() -> Str {
 
 @intent("Render the standard llms.txt document linking schema.json and documenting RPC procs")
 pub fn render_llms_document() -> Str {
-    return render_llms_txt(
+    return bm_web_kit.ui.render_llms_txt(
         "LaunchPad",
         "Release-Notes-to-Structured-Brief micro-SaaS built in Bitmunk with Typed RPC and Secret<Str> API keys.",
         [

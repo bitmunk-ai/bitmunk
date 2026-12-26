@@ -1,26 +1,23 @@
 module main uses { io, env, net, crypto, secret.expose }
-import bm_web_kit.http;
-import firestore;
-import router;
 
 @intent("Resolve bind host from HOST environment variable defaulting to 0.0.0.0")
 fn resolve_host() -> Str {
-    return resolve_host_opt(env.get("HOST"), "0.0.0.0");
+    return bm_web_kit.http.resolve_host_opt(env.get("HOST"), "0.0.0.0");
 }
 
 @intent("Resolve listening port from PORT environment variable defaulting to 8080")
 fn resolve_port() -> Int {
-    return resolve_port_opt(env.get("PORT"), 8080);
+    return bm_web_kit.http.resolve_port_opt(env.get("PORT"), 8080);
 }
 
 @intent("Seed Firestore if empty and start the native Bitmunk Acorn registry HTTP server")
 pub fn main() -> Int {
     let host = resolve_host();
     let port = resolve_port();
-    let cfg = load_fs_config();
-    let synced = fs_sync_seed_packages(cfg);
+    let cfg = self.firestore.load_fs_config();
+    let synced = self.firestore.fs_sync_seed_packages(cfg);
     println(f"acorns.bitmunk.ai listening on http://{host}:{port} (db={cfg.database_id}, synced={synced})");
-    let res = http.serve(host, port, handle_http_request);
+    let res = http.serve(host, port, self.router.handle_http_request);
     return match res {
         .Ok(_) => 0,
         .Err(msg) => {

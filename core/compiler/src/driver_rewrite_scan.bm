@@ -1,0 +1,271 @@
+module bitmunk.driver_rewrite_scan uses {}
+
+
+@desc("Result of rewriting one source file's text")
+pub struct RwTextRes {
+    pub text: Str,
+    pub imports_removed: Int,
+    pub refs_qualified: Int,
+    pub pubs_added: Int,
+}
+
+@intent("Check whether character ch can appear in a Bitmunk identifier")
+pub fn rw_is_ident_ch(ch: Str) -> Bool {
+    return "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_".contains(ch);
+}
+
+@intent("Check whether character ch can start a Bitmunk identifier")
+pub fn rw_is_ident_start(ch: Str) -> Bool {
+    return "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_".contains(ch);
+}
+
+@intent("Look up a qualified prefix (self.<mod> or <dep>.<mod>) for an identifier key in parallel lists")
+pub fn rw_lookup_kv(keys: List<Str>, vals: List<Str>, key: Str) -> Str {
+    var i = 1;
+    while i < keys.len() {
+        if keys[i] == key { return vals[i]; }
+        i = i + 1;
+    }
+    return "";
+}
+
+@intent("Return true if tok is a keyword introducing a declaration name that must not be rewritten")
+fn rw_is_decl_kw(tok: Str) -> Bool {
+    return tok == "fn" || tok == "struct" || tok == "enum" || tok == "type" || tok == "let" || tok == "var" || tok == "for" || tok == "module";
+}
+
+@intent("Skip leading ASCII spaces and tabs at index idx and return the next index")
+fn rw_skip_ws(s: Str, idx_in: Int) -> Int {
+    var idx = idx_in;
+    while idx < s.len() && (s.slice(idx, idx + 1) == " " || s.slice(idx, idx + 1) == "\t") { idx = idx + 1; }
+    return idx;
+}
+
+@intent("Peek the next non-whitespace character at or after idx, or empty string")
+fn rw_peek_nonws(s: Str, idx_in: Int) -> Str {
+    let idx = rw_skip_ws(s, idx_in);
+    if idx >= s.len() { return ""; }
+    return s.slice(idx, idx + 1);
+}
+
+@intent("Return true if the preceding token sequence starts a struct-literal field key or param name")
+fn rw_is_field_or_param_key(s: Str, end_pos: Int, prev_tok: Str) -> Bool {
+    if rw_peek_nonws(s, end_pos) != ":" { return false; }
+    let _p = prev_tok.len();
+    let idx = rw_skip_ws(s, end_pos);
+    if idx + 1 < s.len() && s.slice(idx, idx + 2) == "::" { return false; }
+    return true;
+}
+
+@intent("Check whether line text starts a top-level declaration matching a pub target name")
+fn rw_line_decl_kind(trimmed: Str, pub_fns: List<Str>, pub_types: List<Str>) -> Str {
+    if trimmed.starts_with("pub ") { return ""; }
+    var rest = trimmed;
+    var kind = "";
+    if rest.starts_with("fn ") { rest = rest.slice(3, rest.len()); kind = "fn"; }
+    else if rest.starts_with("struct ") { rest = rest.slice(7, rest.len()); kind = "struct"; }
+    else if rest.starts_with("enum ") { rest = rest.slice(5, rest.len()); kind = "type"; }
+    else if rest.starts_with("type ") { rest = rest.slice(5, rest.len()); kind = "type"; }
+    else { return ""; }
+    var j = 0;
+    while j < rest.len() && rw_is_ident_ch(rest.slice(j, j + 1)) { j = j + 1; }
+    let nm = rest.slice(0, j);
+    if kind == "fn" && self.manifest_scan.man_str_list_has(pub_fns, nm) { return "fn"; }
+    if kind == "struct" && self.manifest_scan.man_str_list_has(pub_types, nm) { return "struct"; }
+    if kind == "type" && self.manifest_scan.man_str_list_has(pub_types, nm) { return "type"; }
+    return "";
+}
+
+@intent("Normalize module header last segment to file stem and strip legacy import lines")
+pub fn rw_strip_imports_and_fix_header(src: Str, stem: Str, pub_fns: List<Str>, pub_types: List<Str>) -> RwTextRes {
+    let out = StrBuf.new();
+    var removed = 0; var pubs = 0; var pos = 0; var n = src.len();
+    var in_struct_pub = false; var struct_depth = 0;
+    while pos < n {
+        var nl = pos;
+        while nl < n && src.slice(nl, nl + 1) != "\n" { nl = nl + 1; }
+        let line = src.slice(pos, nl);
+        let has_nl = nl < n;
+        let trimmed = line.trim();
+        if trimmed.starts_with("import ") || trimmed == "import" {
+            removed = removed + 1;
+        } else if trimmed.starts_with("module ") {
+            let parts = rw_rewrite_mod_line(line, stem);
+            out.push(parts); if has_nl { out.push("\n"); }
+        } else if in_struct_pub {
+            let fixed = rw_promote_struct_fields_line(line, struct_depth);
+            out.push(fixed.text); pubs = pubs + fixed.pubs_added;
+            if has_nl { out.push("\n"); }
+            struct_depth = rw_brace_delta(line, struct_depth);
+            if struct_depth <= 0 { in_struct_pub = false; struct_depth = 0; }
+        } else {
+            let dk = rw_line_decl_kind(trimmed, pub_fns, pub_types);
+            var out_line = line;
+            if dk != "" {
+                let lead = line.len() - trimmed.len();
+                out_line = line.slice(0, lead) + "pub " + trimmed;
+                pubs = pubs + 1;
+            }
+            if trimmed.starts_with("struct ") || trimmed.starts_with("pub struct ") {
+                var srest = if trimmed.starts_with("pub struct ") { trimmed.slice(11, trimmed.len()) } else { trimmed.slice(7, trimmed.len()) };
+                var j = 0; while j < srest.len() && rw_is_ident_ch(srest.slice(j, j + 1)) { j = j + 1; }
+                let snm = srest.slice(0, j);
+                if self.manifest_scan.man_str_list_has(pub_types, snm) {
+                    let pf = rw_promote_struct_fields_line(out_line, 0);
+                    out_line = pf.text; pubs = pubs + pf.pubs_added;
+                    let nd = rw_brace_delta(out_line, 0);
+                    if nd > 0 { in_struct_pub = true; struct_depth = nd; }
+                }
+            }
+            out.push(out_line); if has_nl { out.push("\n"); }
+        }
+        pos = nl + 1;
+    }
+    return RwTextRes { text: out.finish(), imports_removed: removed, refs_qualified: 0, pubs_added: pubs };
+}
+
+@intent("Compute updated brace nesting depth across a line ignoring string literals")
+fn rw_brace_delta(line: Str, depth_in: Int) -> Int {
+    var d = depth_in; var i = 0; var in_str = false;
+    while i < line.len() {
+        let ch = line.slice(i, i + 1);
+        if in_str {
+            if ch == "\\" && i + 1 < line.len() { i = i + 2; continue; }
+            if ch == "\"" { in_str = false; }
+        } else {
+            if ch == "\"" { in_str = true; }
+            else if ch == "{" { d = d + 1; }
+            else if ch == "}" { d = d - 1; }
+        }
+        i = i + 1;
+    }
+    return d;
+}
+
+@intent("Insert pub before unexported field names on a single line of a pub struct")
+fn rw_promote_struct_fields_line(line: Str, depth_before: Int) -> RwTextRes {
+    if depth_before == 0 && !line.contains("{") { return RwTextRes { text: line, imports_removed: 0, refs_qualified: 0, pubs_added: 0 }; }
+    let trimmed = line.trim();
+    if depth_before == 1 && trimmed != "" && !trimmed.starts_with("}") && !trimmed.starts_with("@") && !trimmed.starts_with("pub ") && trimmed.contains(":") {
+        var j = 0;
+        while j < trimmed.len() && rw_is_ident_ch(trimmed.slice(j, j + 1)) { j = j + 1; }
+        if j > 0 && rw_peek_nonws(trimmed, j) == ":" {
+            let lead = line.len() - trimmed.len();
+            return RwTextRes { text: line.slice(0, lead) + "pub " + trimmed, imports_removed: 0, refs_qualified: 0, pubs_added: 1 };
+        }
+    }
+    let out = ByteBuf.new(); var i = 0; var d = depth_before; var pubs = 0; var in_str = false;
+    while i < line.len() {
+        let b = line.byte_at(i).unwrap_or(0);
+        if b >= 128 { out.push_byte(b); i = i + 1; continue; }
+        let ch = line.slice(i, i + 1);
+        if in_str {
+            out.push_byte(b);
+            if ch == "\\" && i + 1 < line.len() { out.push_byte(line.byte_at(i + 1).unwrap_or(0)); i = i + 2; continue; }
+            if ch == "\"" { in_str = false; }
+            i = i + 1; continue;
+        }
+        if ch == "\"" { in_str = true; out.push_byte(b); i = i + 1; continue; }
+        if ch == "{" { d = d + 1; out.push_byte(b); i = i + 1; continue; }
+        if ch == "}" { d = d - 1; out.push_byte(b); i = i + 1; continue; }
+        out.push_byte(b); i = i + 1;
+    }
+    return RwTextRes { text: out.finish().to_str(), imports_removed: 0, refs_qualified: 0, pubs_added: pubs };
+}
+
+@intent("Ensure the module header line ends with the file stem matching src/<stem>.bm")
+fn rw_rewrite_mod_line(line: Str, stem: Str) -> Str {
+    let trimmed = line.trim();
+    if !trimmed.starts_with("module ") { return line; }
+    let lead = line.len() - trimmed.len();
+    var p = 7;
+    while p < trimmed.len() && (trimmed.slice(p, p + 1) == " " || trimmed.slice(p, p + 1) == "\t") { p = p + 1; }
+    var q = p;
+    while q < trimmed.len() && (rw_is_ident_ch(trimmed.slice(q, q + 1)) || trimmed.slice(q, q + 1) == ".") { q = q + 1; }
+    let cur = trimmed.slice(p, q);
+    let segs = self.sema_resolve_ty.sr_split_dots(cur);
+    let last = segs[segs.len() - 1];
+    if last == stem { return line; }
+    var next_mod = stem;
+    if segs.len() > 2 {
+        next_mod = cur.slice(0, cur.len() - last.len()) + stem;
+    }
+    return line.slice(0, lead) + trimmed.slice(0, p) + next_mod + trimmed.slice(q, trimmed.len());
+}
+
+@intent("Check whether identifier token tok at [start, end) should be qualified")
+fn rw_should_qual(src: Str, start: Int, end: Int, prev_tok: Str, prev_ch: Str, keys: List<Str>, vals: List<Str>, locals: List<Str>) -> Str {
+    let tok = src.slice(start, end);
+    if prev_ch == "." || rw_is_decl_kw(prev_tok) || rw_is_field_or_param_key(src, end, prev_tok) { return ""; }
+    if self.manifest_scan.man_str_list_has(locals, tok) { return ""; }
+    if tok == "Ok" || tok == "Err" || tok == "Some" || tok == "None" || tok == "println" || tok == "eprintln" || tok == "assert" || tok == "assert_eq" { return ""; }
+    if tok == "self" || self.sema_resolve_ty.sr_is_reserved_ns(tok) || self.sema_resolve_ty.sr_is_prelude_type(tok) { return ""; }
+    return rw_lookup_kv(keys, vals, tok);
+}
+
+@intent("Rewrite external symbol references across source text preserving multi-byte UTF-8 and tagged-string interpolations")
+pub fn rw_qualify_tokens(src: Str, keys: List<Str>, vals: List<Str>, locals: List<Str>) -> RwTextRes {
+    let out = ByteBuf.new(); var i = 0; let n = src.len(); var count = 0;
+    var in_str = false; var interp_str = false; var brace_stack: List<Int> = [0]; var cur_brace = 0;
+    var prev_tok = ""; var prev_ch = ""; var prev_raw_ch = "";
+    while i < n {
+        let b = src.byte_at(i).unwrap_or(0);
+        if b >= 128 { out.push_byte(b); i = i + 1; continue; }
+        let ch = src.slice(i, i + 1);
+        if in_str {
+            out.push_byte(b);
+            if ch == "\\" && i + 1 < n { out.push_byte(src.byte_at(i + 1).unwrap_or(0)); i = i + 2; continue; }
+            if ch == "\"" { in_str = false; interp_str = false; prev_tok = ""; prev_ch = "\""; prev_raw_ch = "\""; i = i + 1; continue; }
+            if interp_str && ch == "{" {
+                if i + 1 < n && src.slice(i + 1, i + 2) == "{" { out.push_str("{"); i = i + 2; continue; }
+                brace_stack.push(cur_brace); cur_brace = 1; in_str = false; interp_str = false; prev_tok = ""; prev_ch = "{"; prev_raw_ch = "{"; i = i + 1; continue;
+            }
+            if interp_str && ch == "}" && i + 1 < n && src.slice(i + 1, i + 2) == "}" { out.push_str("}"); i = i + 2; continue; }
+            i = i + 1; continue;
+        }
+        if ch == "\"" {
+            let is_tagged = prev_raw_ch != "" && rw_is_ident_ch(prev_raw_ch) && prev_tok != "return" && prev_tok != "yield" && prev_tok != "if" && prev_tok != "while" && prev_tok != "let" && prev_tok != "var" && prev_tok != "in";
+            in_str = true; interp_str = is_tagged; out.push_byte(b); prev_tok = ""; prev_ch = "\""; prev_raw_ch = "\""; i = i + 1; continue;
+        }
+        if ch == "{" && brace_stack.len() > 1 { cur_brace = cur_brace + 1; out.push_byte(b); prev_tok = ""; prev_ch = "{"; prev_raw_ch = "{"; i = i + 1; continue; }
+        if ch == "}" && brace_stack.len() > 1 {
+            cur_brace = cur_brace - 1; out.push_byte(b);
+            if cur_brace == 0 {
+                let top = brace_stack[brace_stack.len() - 1];
+                var nst: List<Int> = [0]; var si = 1;
+                while si < brace_stack.len() - 1 { nst.push(brace_stack[si]); si = si + 1; }
+                brace_stack = nst; cur_brace = top; in_str = true; interp_str = true;
+            }
+            prev_tok = ""; prev_ch = "}"; prev_raw_ch = "}"; i = i + 1; continue;
+        }
+        if rw_is_ident_start(ch) {
+            var j = i + 1;
+            while j < n && src.byte_at(j).unwrap_or(0) < 128 && rw_is_ident_ch(src.slice(j, j + 1)) { j = j + 1; }
+            let tok = src.slice(i, j);
+            let pfx = rw_should_qual(src, i, j, prev_tok, prev_ch, keys, vals, locals);
+            if pfx != "" { out.push_str(pfx + "." + tok); count = count + 1; }
+            else { out.push_str(tok); }
+            prev_tok = tok; prev_ch = tok.slice(tok.len() - 1, tok.len()); prev_raw_ch = prev_ch; i = j; continue;
+        }
+        out.push_byte(b); prev_raw_ch = ch;
+        if ch != " " && ch != "\t" && ch != "\n" && ch != "\r" { prev_ch = ch; if ch != ":" { prev_tok = ""; } }
+        i = i + 1;
+    }
+    return RwTextRes { text: out.finish().to_str(), imports_removed: 0, refs_qualified: count, pubs_added: 0 };
+}
+
+test "driver_rewrite_scan strips imports, fixes headers, promotes pub, and qualifies tagged interpolations" {
+    let src = "module pkg.old uses {}\nimport util;\nstruct Item {\n    id: Int,\n}\nfn helper(x: Item) -> Str { return f\"é 🐿 — ✓ {mk(x.id)}\"; }\n";
+    let h = rw_strip_imports_and_fix_header(src, "app", ["", "helper"], ["", "Item"]);
+    assert_eq(h.imports_removed, 1);
+    assert(h.pubs_added >= 3, "struct, field, and fn promoted");
+    assert(h.text.contains("module pkg.app uses {}"), "module stem fixed");
+    assert(!h.text.contains("import util"), "import stripped");
+    assert(h.text.contains("pub struct Item"), "struct pub added");
+    assert(h.text.contains("pub id: Int"), "field pub added");
+    assert(h.text.contains("pub fn helper"), "fn pub added");
+    let q = rw_qualify_tokens(h.text, ["", "mk", "Other"], ["", "self.util", "self.other"], ["", "x"]);
+    assert_eq(q.refs_qualified, 1);
+    assert(q.text.contains("f\"é 🐿 — ✓ {self.util.mk(x.id)}\""), "tagged string interpolation and UTF-8 preserved");
+    assert(rw_is_ident_ch("a") && !rw_is_ident_start("1") && rw_lookup_kv(["", "k"], ["", "v"], "k") == "v", "helpers work");
+}

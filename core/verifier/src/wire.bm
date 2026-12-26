@@ -1,8 +1,5 @@
 module verifier.wire
 
-import arith
-import expr
-import expr_ops
 
 @desc("Declared dependency entry in a .bmcert v1 header")
 pub struct CertDep {
@@ -17,8 +14,8 @@ pub struct CertBlock {
     pub check_id: Str,
     pub deps: List<CertDep>,
     pub axioms: List<Str>,
-    pub known: List<CertPred>,
-    pub goal: CertPred,
+    pub known: List<self.expr.CertPred>,
+    pub goal: self.expr.CertPred,
     pub proof_lines: List<Str>,
     pub start_line: Int,
 }
@@ -48,16 +45,16 @@ pub fn seed_dep() -> CertDep {
 pub fn seed_cert() -> CertBlock {
     let deps: List<CertDep> = [seed_dep()];
     let axs: List<Str> = [""];
-    let kn: List<CertPred> = [seed_pred()];
+    let kn: List<self.expr.CertPred> = [self.expr.seed_pred()];
     let pl: List<Str> = [""];
     return CertBlock {
         fn_key: "", check_id: "", deps: deps, axioms: axs,
-        known: kn, goal: seed_pred(), proof_lines: pl, start_line: 0,
+        known: kn, goal: self.expr.seed_pred(), proof_lines: pl, start_line: 0,
     };
 }
 
 @intent("Split file text into 1-indexed lines stripping optional CR before LF")
-pub fn split_cert_lines(text: Str) -> Result<List<Str>, VerifErr> {
+pub fn split_cert_lines(text: Str) -> Result<List<Str>, self.expr.VerifErr> {
     var out: List<Str> = [""];
     var start = 0;
     let n = text.len();
@@ -70,7 +67,7 @@ pub fn split_cert_lines(text: Str) -> Result<List<Str>, VerifErr> {
             }
             out.push(text.slice(start, end));
             if out.len() - 1 > max_cert_lines() {
-                return .Err(verif_err(3, "certificate line limit exceeded"));
+                return .Err(self.expr.verif_err(3, "certificate line limit exceeded"));
             }
             start = i + 1;
         }
@@ -83,61 +80,61 @@ pub fn split_cert_lines(text: Str) -> Result<List<Str>, VerifErr> {
         }
         out.push(text.slice(start, end));
         if out.len() - 1 > max_cert_lines() {
-            return .Err(verif_err(3, "certificate line limit exceeded"));
+            return .Err(self.expr.verif_err(3, "certificate line limit exceeded"));
         }
     }
     return .Ok(out);
 }
 
 @intent("Read required next line with expected single-space prefix")
-fn expect_prefix(lines: List<Str>, idx: Int, pfx: Str) -> Result<Str, VerifErr> {
+fn expect_prefix(lines: List<Str>, idx: Int, pfx: Str) -> Result<Str, self.expr.VerifErr> {
     if idx >= lines.len() {
-        return .Err(verif_err(1, "unexpected EOF, expected " + pfx));
+        return .Err(self.expr.verif_err(1, "unexpected EOF, expected " + pfx));
     }
     let line = lines[idx];
     if !line.starts_with(pfx) {
-        return .Err(verif_err(1, "expected line starting with '" + pfx + "'"));
+        return .Err(self.expr.verif_err(1, "expected line starting with '" + pfx + "'"));
     }
     let rest = line.slice(pfx.len(), line.len());
     if rest.len() == 0 {
-        return .Err(verif_err(1, "empty value after '" + pfx + "'"));
+        return .Err(self.expr.verif_err(1, "empty value after '" + pfx + "'"));
     }
     return .Ok(rest);
 }
 
 @intent("Parse a single DEP <sym> <interface|body> <sha256> line")
-fn parse_dep_line(line: Str) -> Result<CertDep, VerifErr> {
+fn parse_dep_line(line: Str) -> Result<CertDep, self.expr.VerifErr> {
     if !line.starts_with("DEP ") {
-        return .Err(verif_err(1, "expected DEP line"));
+        return .Err(self.expr.verif_err(1, "expected DEP line"));
     }
-    let parts = split_single_spaces(line);
+    let parts = self.expr_ops.split_single_spaces(line);
     if parts.len() != 5 {
-        return .Err(verif_err(1, "DEP line must have exactly 4 space-separated tokens"));
+        return .Err(self.expr.verif_err(1, "DEP line must have exactly 4 space-separated tokens"));
     }
     let sym = parts[2];
     let kind = parts[3];
     let sha = parts[4];
-    if !is_valid_ident(sym) {
-        return .Err(verif_err(1, "invalid DEP symbol name"));
+    if !self.expr.is_valid_ident(sym) {
+        return .Err(self.expr.verif_err(1, "invalid DEP symbol name"));
     }
     if kind != "interface" && kind != "body" {
-        return .Err(verif_err(1, "DEP kind must be 'interface' or 'body'"));
+        return .Err(self.expr.verif_err(1, "DEP kind must be 'interface' or 'body'"));
     }
-    if !is_valid_sha256(sha) {
-        return .Err(verif_err(1, "DEP sha256 must be 64 lowercase hex characters"));
+    if !self.expr_ops.is_valid_sha256(sha) {
+        return .Err(self.expr.verif_err(1, "DEP sha256 must be 64 lowercase hex characters"));
     }
     return .Ok(CertDep { sym: sym, kind: kind, sha256: sha });
 }
 
 @intent("Parse DEPS <n> and n DEP lines")
-fn parse_deps_sec(lines: List<Str>, idx: Int) -> Result<List<CertDep>, VerifErr> {
+fn parse_deps_sec(lines: List<Str>, idx: Int) -> Result<List<CertDep>, self.expr.VerifErr> {
     var cnt_str = "";
     match expect_prefix(lines, idx, "DEPS ") {
         .Ok(r) => { cnt_str = r; },
         .Err(e) => { return .Err(e); },
     }
     var cnt = 0;
-    match parse_bounded_int(cnt_str, max_section_items(), 3) {
+    match self.expr_ops.parse_bounded_int(cnt_str, max_section_items(), 3) {
         .Ok(v) => { cnt = v; },
         .Err(e) => { return .Err(e); },
     }
@@ -146,7 +143,7 @@ fn parse_deps_sec(lines: List<Str>, idx: Int) -> Result<List<CertDep>, VerifErr>
     while i < cnt {
         let li = idx + 1 + i;
         if li >= lines.len() {
-            return .Err(verif_err(1, "unexpected EOF inside DEPS section"));
+            return .Err(self.expr.verif_err(1, "unexpected EOF inside DEPS section"));
         }
         match parse_dep_line(lines[li]) {
             .Ok(d) => deps.push(d),
@@ -158,14 +155,14 @@ fn parse_deps_sec(lines: List<Str>, idx: Int) -> Result<List<CertDep>, VerifErr>
 }
 
 @intent("Parse AXIOMS <n> and n AXIOM lines")
-fn parse_axioms_sec(lines: List<Str>, idx: Int) -> Result<List<Str>, VerifErr> {
+fn parse_axioms_sec(lines: List<Str>, idx: Int) -> Result<List<Str>, self.expr.VerifErr> {
     var cnt_str = "";
     match expect_prefix(lines, idx, "AXIOMS ") {
         .Ok(r) => { cnt_str = r; },
         .Err(e) => { return .Err(e); },
     }
     var cnt = 0;
-    match parse_bounded_int(cnt_str, max_section_items(), 3) {
+    match self.expr_ops.parse_bounded_int(cnt_str, max_section_items(), 3) {
         .Ok(v) => { cnt = v; },
         .Err(e) => { return .Err(e); },
     }
@@ -183,48 +180,48 @@ fn parse_axioms_sec(lines: List<Str>, idx: Int) -> Result<List<Str>, VerifErr> {
 }
 
 @intent("Parse a single K <idx> <pred> line checking sequential index")
-fn parse_known_line(line: Str, expected_idx: Int) -> Result<CertPred, VerifErr> {
+fn parse_known_line(line: Str, expected_idx: Int) -> Result<self.expr.CertPred, self.expr.VerifErr> {
     if !line.starts_with("K ") {
-        return .Err(verif_err(1, "expected K line in KNOWN section"));
+        return .Err(self.expr.verif_err(1, "expected K line in KNOWN section"));
     }
     var sp = 2;
     while sp < line.len() && line.slice(sp, sp + 1) != " " {
         sp = sp + 1;
     }
     if sp >= line.len() {
-        return .Err(verif_err(1, "missing predicate after K index"));
+        return .Err(self.expr.verif_err(1, "missing predicate after K index"));
     }
     let idx_str = line.slice(2, sp);
-    match parse_bounded_int(idx_str, max_section_items(), 3) {
+    match self.expr_ops.parse_bounded_int(idx_str, max_section_items(), 3) {
         .Ok(got) => {
             if got != expected_idx {
-                return .Err(verif_err(1, "KNOWN index out of sequence"));
+                return .Err(self.expr.verif_err(1, "KNOWN index out of sequence"));
             }
         },
         .Err(e) => { return .Err(e); },
     }
     let pred_str = line.slice(sp + 1, line.len());
-    return parse_pred_full(pred_str);
+    return self.expr_ops.parse_pred_full(pred_str);
 }
 
 @intent("Parse KNOWN <n> and n sequential K lines")
-fn parse_known_sec(lines: List<Str>, idx: Int) -> Result<List<CertPred>, VerifErr> {
+fn parse_known_sec(lines: List<Str>, idx: Int) -> Result<List<self.expr.CertPred>, self.expr.VerifErr> {
     var cnt_str = "";
     match expect_prefix(lines, idx, "KNOWN ") {
         .Ok(r) => { cnt_str = r; },
         .Err(e) => { return .Err(e); },
     }
     var cnt = 0;
-    match parse_bounded_int(cnt_str, max_section_items(), 3) {
+    match self.expr_ops.parse_bounded_int(cnt_str, max_section_items(), 3) {
         .Ok(v) => { cnt = v; },
         .Err(e) => { return .Err(e); },
     }
-    var kn: List<CertPred> = [seed_pred()];
+    var kn: List<self.expr.CertPred> = [self.expr.seed_pred()];
     var i = 0;
     while i < cnt {
         let li = idx + 1 + i;
         if li >= lines.len() {
-            return .Err(verif_err(1, "unexpected EOF inside KNOWN section"));
+            return .Err(self.expr.verif_err(1, "unexpected EOF inside KNOWN section"));
         }
         match parse_known_line(lines[li], i) {
             .Ok(p) => kn.push(p),
@@ -244,22 +241,22 @@ fn is_valid_key(s: Str) -> Bool {
 }
 
 @intent("Parse one complete BMCERT 1 block starting at start_idx")
-fn parse_one_block(lines: List<Str>, start_idx: Int) -> Result<CertBlock, VerifErr> {
+fn parse_one_block(lines: List<Str>, start_idx: Int) -> Result<CertBlock, self.expr.VerifErr> {
     if lines[start_idx] != "BMCERT 1" {
-        return .Err(verif_err(1, "expected 'BMCERT 1' header"));
+        return .Err(self.expr.verif_err(1, "expected 'BMCERT 1' header"));
     }
     var fn_key = "";
     match expect_prefix(lines, start_idx + 1, "FN ") {
         .Ok(r) => { fn_key = r; },
         .Err(e) => { return .Err(e); },
     }
-    if !is_valid_key(fn_key) { return .Err(verif_err(1, "invalid FN key")); }
+    if !is_valid_key(fn_key) { return .Err(self.expr.verif_err(1, "invalid FN key")); }
     var check_id = "";
     match expect_prefix(lines, start_idx + 2, "CHECK ") {
         .Ok(r) => { check_id = r; },
         .Err(e) => { return .Err(e); },
     }
-    if !is_valid_key(check_id) { return .Err(verif_err(1, "invalid CHECK id")); }
+    if !is_valid_key(check_id) { return .Err(self.expr.verif_err(1, "invalid CHECK id")); }
     var pos = start_idx + 3;
     var deps: List<CertDep> = [seed_dep()];
     match parse_deps_sec(lines, pos) {
@@ -271,7 +268,7 @@ fn parse_one_block(lines: List<Str>, start_idx: Int) -> Result<CertBlock, VerifE
         .Ok(a) => { axs = a; pos = pos + axs.len(); },
         .Err(e) => { return .Err(e); },
     }
-    var kn: List<CertPred> = [seed_pred()];
+    var kn: List<self.expr.CertPred> = [self.expr.seed_pred()];
     match parse_known_sec(lines, pos) {
         .Ok(k) => { kn = k; pos = pos + kn.len(); },
         .Err(e) => { return .Err(e); },
@@ -281,14 +278,14 @@ fn parse_one_block(lines: List<Str>, start_idx: Int) -> Result<CertBlock, VerifE
         .Ok(r) => { goal_str = r; },
         .Err(e) => { return .Err(e); },
     }
-    var goal = seed_pred();
-    match parse_pred_full(goal_str) {
+    var goal = self.expr.seed_pred();
+    match self.expr_ops.parse_pred_full(goal_str) {
         .Ok(gp) => { goal = gp; },
         .Err(e) => { return .Err(e); },
     }
     pos = pos + 1;
     if pos >= lines.len() || lines[pos] != "PROOF_BEGIN" {
-        return .Err(verif_err(1, "expected 'PROOF_BEGIN'"));
+        return .Err(self.expr.verif_err(1, "expected 'PROOF_BEGIN'"));
     }
     pos = pos + 1;
     var plines: List<Str> = [""];
@@ -300,13 +297,13 @@ fn parse_one_block(lines: List<Str>, start_idx: Int) -> Result<CertBlock, VerifE
             break;
         }
         if ln == "" || ln == "BMCERT 1" || ln == "PROOF_BEGIN" {
-            return .Err(verif_err(1, "unexpected line inside PROOF block"));
+            return .Err(self.expr.verif_err(1, "unexpected line inside PROOF block"));
         }
         plines.push(ln);
         pos = pos + 1;
     }
     if !found_end {
-        return .Err(verif_err(1, "missing 'PROOF_END'"));
+        return .Err(self.expr.verif_err(1, "missing 'PROOF_END'"));
     }
     return .Ok(CertBlock {
         fn_key: fn_key, check_id: check_id, deps: deps, axioms: axs,
@@ -320,7 +317,7 @@ fn block_next_idx(b: CertBlock) -> Int {
 }
 
 @intent("Parse a full .bmcert v1 file containing one or more concatenated BMCERT 1 blocks")
-pub fn parse_cert_bundle(text: Str) -> Result<List<CertBlock>, VerifErr> {
+pub fn parse_cert_bundle(text: Str) -> Result<List<CertBlock>, self.expr.VerifErr> {
     var lines: List<Str> = [""];
     match split_cert_lines(text) {
         .Ok(ls) => { lines = ls; },
@@ -344,7 +341,7 @@ pub fn parse_cert_bundle(text: Str) -> Result<List<CertBlock>, VerifErr> {
         }
     }
     if blocks.len() <= 1 {
-        return .Err(verif_err(1, "empty certificate bundle (no BMCERT 1 blocks)"));
+        return .Err(self.expr.verif_err(1, "empty certificate bundle (no BMCERT 1 blocks)"));
     }
     return .Ok(blocks);
 }

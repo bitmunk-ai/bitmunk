@@ -1,31 +1,18 @@
 module bitmunk.report uses { env, fs, proc, crypto, io }
 
-import ast
-import parser_items
-import manifest_scan
-import manifest
-import sema
-import driver_opts
-import mir
-import mir_lower
-import vc_cert
-import vc_gen_expr
-import vc_gen
-import vc_solve
-import vc_cache
 
 @desc("Result of running the full Phase 1-4 verification, certification, and Trust Report pipeline")
 pub struct VerifyRunRes {
-    pub ok: Bool, pub exit_code: Int, pub proved_checks: List<Str>, pub diags: List<Diag>,
+    pub ok: Bool, pub exit_code: Int, pub proved_checks: List<Str>, pub diags: List<self.sema.Diag>,
     pub report_json: Str, pub cached_certs: Int, pub total_checks: Int,
     pub proved_count: Int, pub holes_count: Int, pub world_ops: List<Str>,
 }
 
 struct RptFnTable { keys: List<Str>, ifaces: List<Str>, bodies: List<Str>, files: List<Str>, verified: List<Bool> }
-struct RptPendingStore { fn_key: Str, iface_sha: Str, body_sha: Str, deps: List<VcDep>, checks: List<Str>, cert_bundle: Str }
+struct RptPendingStore { fn_key: Str, iface_sha: Str, body_sha: Str, deps: List<self.vc_cert.VcDep>, checks: List<Str>, cert_bundle: Str }
 
 fn rpt_seed_store() -> RptPendingStore {
-    return RptPendingStore { fn_key: "", iface_sha: "", body_sha: "", deps: [vc_seed_dep()], checks: [""], cert_bundle: "" };
+    return RptPendingStore { fn_key: "", iface_sha: "", body_sha: "", deps: [self.vc_cert.vc_seed_dep()], checks: [""], cert_bundle: "" };
 }
 
 @intent("Check membership in a 1-indexed Str list")
@@ -46,10 +33,10 @@ pub fn rpt_find_core_bin(exe_path: Str) -> Str {
     match env.get("BITMUNK_HOME") { .Some(v) => { env_h = v; }, .None => {}, }
     if env_h != "" && fs.exists(env_h + "/bin/bitmunk-core") { return env_h + "/bin/bitmunk-core"; }
     if exe_path != "" {
-        let sib = drv_dirname(exe_path) + "/bitmunk-core";
+        let sib = self.driver_opts.drv_dirname(exe_path) + "/bitmunk-core";
         if fs.exists(sib) { return sib; }
     }
-    let home = drv_find_home(exe_path);
+    let home = self.driver_opts.drv_find_home(exe_path);
     if home != "" && fs.exists(home + "/bin/bitmunk-core") { return home + "/bin/bitmunk-core"; }
     var found = "";
     match proc.run("which", ["bitmunk-core"]) { .Ok(s) => { found = s.trim(); }, .Err(e) => { let _d = e.len(); }, }
@@ -79,7 +66,7 @@ pub fn rpt_base_check_id(cid: Str) -> Str {
 }
 
 @intent("Collect unique base CheckIds across all goals in a VcBundle")
-fn rpt_unique_bases(bundle: VcBundle) -> List<Str> {
+fn rpt_unique_bases(bundle: self.vc_gen.VcBundle) -> List<Str> {
     var out: List<Str> = [""];
     var i = 1;
     while i < bundle.goals.len() {
@@ -91,7 +78,7 @@ fn rpt_unique_bases(bundle: VcBundle) -> List<Str> {
 }
 
 @intent("Collapse verified sub-goal CheckIds into sound emit_c base CheckIds")
-pub fn rpt_collapse_proved_checks(raw_proved: List<Str>, bundle: VcBundle) -> List<Str> {
+pub fn rpt_collapse_proved_checks(raw_proved: List<Str>, bundle: self.vc_gen.VcBundle) -> List<Str> {
     var bases = rpt_unique_bases(bundle);
     var out: List<Str> = [""];
     var bi = 1;
@@ -122,11 +109,11 @@ pub fn rpt_collapse_proved_checks(raw_proved: List<Str>, bundle: VcBundle) -> Li
 }
 
 @intent("Append info diagnostics for any EHole expressions nested inside a BmExpr")
-fn rpt_scan_expr_holes(e: BmExpr, file: Str, fn_name: Str, line: Int, diags_in: List<Diag>) -> List<Diag> {
+fn rpt_scan_expr_holes(e: self.ast.BmExpr, file: Str, fn_name: Str, line: Int, diags_in: List<self.sema.Diag>) -> List<self.sema.Diag> {
     var ds = diags_in;
     return match e {
         .EHole(nm) => {
-            ds.push(sema_info("I_HOLE", "unsolved hole '" + (if nm == "" { "?" } else { "?" + nm }) + "' in function '" + fn_name + "'", file, line, 1));
+            ds.push(self.sema.sema_info("I_HOLE", "unsolved hole '" + (if nm == "" { "?" } else { "?" + nm }) + "' in function '" + fn_name + "'", file, line, 1));
             yield ds;
         },
         .EUnary(_, x) => rpt_scan_expr_holes(x, file, fn_name, line, ds),
@@ -140,7 +127,7 @@ fn rpt_scan_expr_holes(e: BmExpr, file: Str, fn_name: Str, line: Int, diags_in: 
         .ECallGen(_, _, args) => rpt_scan_list_holes(args, file, fn_name, line, ds),
         .EMethodGen(r, _, _, args) => rpt_scan_list_holes(args, file, fn_name, line, rpt_scan_expr_holes(r, file, fn_name, line, ds)),
         .EList(es) => rpt_scan_list_holes(es, file, fn_name, line, ds),
-        .EStructLit(_, fs) => { var i = 1; while i < fs.len() { ds = rpt_scan_expr_holes(fs[i].value, file, fn_name, line, ds); i = i + 1; } yield ds; },
+        .EStructLit(_, flds) => { var i = 1; while i < flds.len() { ds = rpt_scan_expr_holes(flds[i].value, file, fn_name, line, ds); i = i + 1; } yield ds; },
         .EIf(c, th, he, el) => {
             ds = rpt_scan_stmts_holes(th, file, fn_name, line, rpt_scan_expr_holes(c, file, fn_name, line, ds));
             if he { ds = rpt_scan_stmts_holes(el, file, fn_name, line, ds); }
@@ -157,13 +144,13 @@ fn rpt_scan_expr_holes(e: BmExpr, file: Str, fn_name: Str, line: Int, diags_in: 
     };
 }
 
-fn rpt_scan_list_holes(es: List<BmExpr>, file: Str, fn_name: Str, line: Int, diags_in: List<Diag>) -> List<Diag> {
+fn rpt_scan_list_holes(es: List<self.ast.BmExpr>, file: Str, fn_name: Str, line: Int, diags_in: List<self.sema.Diag>) -> List<self.sema.Diag> {
     var ds = diags_in; var i = 1;
     while i < es.len() { ds = rpt_scan_expr_holes(es[i], file, fn_name, line, ds); i = i + 1; }
     return ds;
 }
 
-fn rpt_scan_stmts_holes(ss: List<BmStmt>, file: Str, fn_name: Str, line: Int, diags_in: List<Diag>) -> List<Diag> {
+fn rpt_scan_stmts_holes(ss: List<self.ast.BmStmt>, file: Str, fn_name: Str, line: Int, diags_in: List<self.sema.Diag>) -> List<self.sema.Diag> {
     var ds = diags_in; var i = 1;
     while i < ss.len() {
         let ln = line + i - 1;
@@ -183,8 +170,8 @@ fn rpt_scan_stmts_holes(ss: List<BmStmt>, file: Str, fn_name: Str, line: Int, di
 }
 
 @intent("Collect info diagnostics for all EHole expressions across loaded modules")
-fn rpt_collect_holes(mods: List<BmModule>) -> List<Diag> {
-    var ds: List<Diag> = [sema_seed_diag()]; var mi = 1;
+fn rpt_collect_holes(mods: List<self.ast.BmModule>) -> List<self.sema.Diag> {
+    var ds: List<self.sema.Diag> = [self.sema.sema_seed_diag()]; var mi = 1;
     while mi < mods.len() {
         let m = mods[mi]; var fi = 1;
         while fi < m.fns.len() { ds = rpt_scan_stmts_holes(m.fns[fi].body, m.file, m.fns[fi].name, m.fns[fi].start_line, ds); fi = fi + 1; }
@@ -194,14 +181,14 @@ fn rpt_collect_holes(mods: List<BmModule>) -> List<Diag> {
 }
 
 @intent("Build parallel tables of interface/body SHA-256 hashes, files, and verified flags")
-fn rpt_build_fn_table(all_mods: List<BmModule>) -> RptFnTable {
+fn rpt_build_fn_table(all_mods: List<self.ast.BmModule>) -> RptFnTable {
     var keys: List<Str> = [""]; var ifaces: List<Str> = [""]; var bodies: List<Str> = [""];
     var files: List<Str> = [""]; var verified: List<Bool> = [false]; var mi = 1;
     while mi < all_mods.len() {
         let m = all_mods[mi]; var fi = 1;
         while fi < m.fns.len() {
             let f = m.fns[fi];
-            keys.push(mir_fn_key(m.name, f.name)); ifaces.push(vcg_hash_interface(f)); bodies.push(vcg_hash_body(f));
+            keys.push(self.mir.mir_fn_key(m.name, f.name)); ifaces.push(self.vc_gen_expr.vcg_hash_interface(f)); bodies.push(self.vc_gen_expr.vcg_hash_body(f));
             files.push(m.file); verified.push(f.is_verified); fi = fi + 1;
         }
         mi = mi + 1;
@@ -211,11 +198,11 @@ fn rpt_build_fn_table(all_mods: List<BmModule>) -> RptFnTable {
 
 @intent("Check whether a function key matches the optional --only prefix filter")
 fn rpt_matches_only(fn_key: Str, prefix: Str) -> Bool {
-    return prefix == "" || fn_key.starts_with(prefix) || fn_key.contains(prefix);
+    return prefix == "" || fn_key.starts_with(prefix) || self.ast.ast_short_name(fn_key).starts_with(prefix) || fn_key.contains(prefix);
 }
 
 @intent("Build list of linked runtime FFI axiom archives from module capabilities")
-fn rpt_ffi_axioms(all_mods: List<BmModule>) -> List<Str> {
+fn rpt_ffi_axioms(all_mods: List<self.ast.BmModule>) -> List<Str> {
     var out: List<Str> = ["", "libbitmunk_core.a"]; var need_rt = false; var need_ai = false; var mi = 1;
     while mi < all_mods.len() {
         var ci = 1;
@@ -235,7 +222,7 @@ fn rpt_ffi_axioms(all_mods: List<BmModule>) -> List<Str> {
 @intent("Serialize a 1-indexed Str list as a JSON string array")
 fn rpt_json_str_arr(xs: List<Str>) -> Str {
     let sb = StrBuf.new(); sb.push("["); var i = 1;
-    while i < xs.len() { if i > 1 { sb.push(","); } sb.push("\"" + sema_json_escape(xs[i]) + "\""); i = i + 1; }
+    while i < xs.len() { if i > 1 { sb.push(","); } sb.push("\"" + self.sema.sema_json_escape(xs[i]) + "\""); i = i + 1; }
     sb.push("]"); return sb.finish();
 }
 
@@ -243,14 +230,14 @@ fn rpt_json_str_arr(xs: List<Str>) -> Str {
 pub fn rpt_build_json(
     ok: Bool, clean: Bool, cached_certs: Int, holes: Int, kernel_sha: Str, kernel_present: Bool,
     fn_total: Int, fn_ver_static: Int, fn_hybrid: Int, chk_total: Int, chk_proved: Int, chk_retained: Int,
-    world_ops: List<Str>, ffi_axioms: List<Str>, diags: List<Diag>,
+    world_ops: List<Str>, ffi_axioms: List<Str>, diags: List<self.sema.Diag>,
 ) -> Str {
     let sb = StrBuf.new();
     sb.push("{\"ok\":" + Str.from_bool(ok) + ",\"trust\":{\"clean\":" + Str.from_bool(clean) + ",\"cached_certs\":" + Str.from_int(cached_certs));
-    sb.push(",\"holes\":" + Str.from_int(holes) + ",\"core_kernel_sha256\":\"" + sema_json_escape(kernel_sha) + "\",\"core_kernel_present\":" + Str.from_bool(kernel_present) + "}");
+    sb.push(",\"holes\":" + Str.from_int(holes) + ",\"core_kernel_sha256\":\"" + self.sema.sema_json_escape(kernel_sha) + "\",\"core_kernel_present\":" + Str.from_bool(kernel_present) + "}");
     sb.push(",\"functions\":{\"total\":" + Str.from_int(fn_total) + ",\"verified_static\":" + Str.from_int(fn_ver_static) + ",\"hybrid_runtime_checked\":" + Str.from_int(fn_hybrid) + "}");
     sb.push(",\"checks\":{\"total\":" + Str.from_int(chk_total) + ",\"proved_and_erased\":" + Str.from_int(chk_proved) + ",\"runtime_retained\":" + Str.from_int(chk_retained) + "}");
-    sb.push(",\"world_boundaries\":" + rpt_json_str_arr(man_sort_dedup_strs(world_ops)) + ",\"ffi_axioms\":" + rpt_json_str_arr(ffi_axioms) + ",\"diagnostics\":" + sema_diags_to_json(diags) + "}");
+    sb.push(",\"world_boundaries\":" + rpt_json_str_arr(self.manifest_scan.man_sort_dedup_strs(world_ops)) + ",\"ffi_axioms\":" + rpt_json_str_arr(ffi_axioms) + ",\"diagnostics\":" + self.sema.sema_diags_to_json(diags) + "}");
     return sb.finish();
 }
 
@@ -268,7 +255,7 @@ fn rpt_run_core_check(core_bin: Str, cert_bundle: Str, tag: Str) -> Str {
 }
 
 @intent("Append unique VcDep entries from one goal into a function-level dep list")
-fn rpt_merge_deps(acc: List<VcDep>, add: List<VcDep>) -> List<VcDep> {
+fn rpt_merge_deps(acc: List<self.vc_cert.VcDep>, add: List<self.vc_cert.VcDep>) -> List<self.vc_cert.VcDep> {
     var out = acc; var i = 1;
     while i < add.len() {
         let d = add[i]; var dup = false; var j = 1;
@@ -279,7 +266,7 @@ fn rpt_merge_deps(acc: List<VcDep>, add: List<VcDep>) -> List<VcDep> {
 }
 
 @intent("Collect unique function keys from a VcBundle")
-fn rpt_collect_fn_keys(bundle: VcBundle) -> List<Str> {
+fn rpt_collect_fn_keys(bundle: self.vc_gen.VcBundle) -> List<Str> {
     var out: List<Str> = [""]; var i = 1;
     while i < bundle.goals.len() {
         let fk = bundle.goals[i].fn_key;
@@ -294,11 +281,11 @@ fn rpt_has_int(xs: List<Int>, v: Int) -> Bool {
 
 struct RptState {
     ok: Bool, exit_code: Int, used_cache: Bool, cached_certs: Int, ver_static: Int, matched_ver: Int,
-    all_certs: List<Str>, solved_gidx: List<Int>, pending: List<RptPendingStore>, diags: List<Diag>,
+    all_certs: List<Str>, solved_gidx: List<Int>, pending: List<RptPendingStore>, diags: List<self.sema.Diag>,
 }
 
 fn rpt_process_fn(
-    st_in: RptState, proj_dir: Str, bundle: VcBundle, ftab: RptFnTable, opts: BuildOpts,
+    st_in: RptState, proj_dir: Str, bundle: self.vc_gen.VcBundle, ftab: RptFnTable, opts: self.driver_opts.BuildOpts,
     allow_cache: Bool, core_present: Bool, kernel_sha: Str, fk: Str,
 ) -> RptState {
     var st = st_in;
@@ -308,7 +295,7 @@ fn rpt_process_fn(
     let fn_file = if ti >= 1 { ftab.files[ti] } else { "" };
     let fi_sha = if ti >= 1 { ftab.ifaces[ti] } else { "" };
     let fb_sha = if ti >= 1 { ftab.bodies[ti] } else { "" };
-    var fn_gidx: List<Int> = [0]; var fn_cids: List<Str> = [""]; var fn_deps: List<VcDep> = [vc_seed_dep()];
+    var fn_gidx: List<Int> = [0]; var fn_cids: List<Str> = [""]; var fn_deps: List<self.vc_cert.VcDep> = [self.vc_cert.vc_seed_dep()];
     var gi = 1;
     while gi < bundle.goals.len() {
         if bundle.goals[gi].fn_key == fk {
@@ -319,7 +306,7 @@ fn rpt_process_fn(
         gi = gi + 1;
     }
     if allow_cache && !opts.no_cache && core_present && ti >= 1 {
-        let ce = vcc_lookup(proj_dir, fk, kernel_sha, fi_sha, fb_sha, ftab.keys, ftab.ifaces, ftab.bodies);
+        let ce = self.vc_cache.vcc_lookup(proj_dir, fk, kernel_sha, fi_sha, fb_sha, ftab.keys, ftab.ifaces, ftab.bodies);
         if ce.hit && ce.status == "proved" && ce.certs.len() > 1 {
             var all_in = true; var ci = 1;
             while ci < fn_cids.len() { if !rpt_has_str(ce.checks, fn_cids[ci]) { all_in = false; } ci = ci + 1; }
@@ -336,19 +323,19 @@ fn rpt_process_fn(
     var fn_certs: List<Str> = [""]; var fn_all_ok = true; var q = 1;
     while q < fn_gidx.len() {
         let g = bundle.goals[fn_gidx[q]];
-        match vc_solve_goal(g, lim) {
+        match self.vc_solve.vc_solve_goal(g, lim) {
             .VsProved(cert) => { fn_certs.push(cert); st.all_certs.push(cert); st.solved_gidx.push(fn_gidx[q]); },
             .VsRefuted(ce, hint) => {
                 fn_all_ok = false;
                 if is_ver {
-                    st.diags.push(sema_err("E_VERIFICATION_FAILED", g.check_id + " refuted (" + ce + "): " + hint, fn_file, g.line, 1));
+                    st.diags.push(self.sema.sema_err("E_VERIFICATION_FAILED", g.check_id + " refuted (" + ce + "): " + hint, fn_file, g.line, 1));
                     st.ok = false; st.exit_code = 1;
                 }
             },
             .VsBudgetExceeded(reason) => {
                 fn_all_ok = false;
                 if is_ver {
-                    st.diags.push(sema_err("E_VERIFICATION_BUDGET", g.check_id + " exceeded step budget: " + reason, fn_file, g.line, 1));
+                    st.diags.push(self.sema.sema_err("E_VERIFICATION_BUDGET", g.check_id + " exceeded step budget: " + reason, fn_file, g.line, 1));
                     st.ok = false; if st.exit_code == 0 { st.exit_code = 3; }
                 }
             },
@@ -356,14 +343,14 @@ fn rpt_process_fn(
         q = q + 1;
     }
     if fn_all_ok && allow_cache && !opts.no_cache && core_present && ti >= 1 && fn_certs.len() > 1 {
-        st.pending.push(RptPendingStore { fn_key: fk, iface_sha: fi_sha, body_sha: fb_sha, deps: fn_deps, checks: fn_cids, cert_bundle: vc_emit_bundle(fn_certs) });
+        st.pending.push(RptPendingStore { fn_key: fk, iface_sha: fi_sha, body_sha: fb_sha, deps: fn_deps, checks: fn_cids, cert_bundle: self.vc_cert.vc_emit_bundle(fn_certs) });
     }
     if is_ver && fn_all_ok { st.ver_static = st.ver_static + 1; }
     return st;
 }
 
 @intent("Build the certified raw_proved CheckId list excluding any CheckId with an unproved goal")
-fn rpt_collect_raw_proved(bundle: VcBundle, solved_gidx: List<Int>, certified: Bool) -> List<Str> {
+fn rpt_collect_raw_proved(bundle: self.vc_gen.VcBundle, solved_gidx: List<Int>, certified: Bool) -> List<Str> {
     var out: List<Str> = [""];
     if !certified { return out; }
     var fail_cids: List<Str> = [""]; var gi = 1;
@@ -381,7 +368,7 @@ fn rpt_collect_raw_proved(bundle: VcBundle, solved_gidx: List<Int>, certified: B
 }
 
 @intent("Determine whether a lowered MirFn requires static verification extraction")
-fn rpt_fn_needs_vc(mf: MirFn, ckeys: List<Str>, only_prefix: Str) -> Bool {
+fn rpt_fn_needs_vc(mf: self.mir.MirFn, ckeys: List<Str>, only_prefix: Str) -> Bool {
     if mf.is_verified || mf.requires_clauses.len() > 1 || mf.ensures_clauses.len() > 1 { return true; }
     if only_prefix != "" && rpt_matches_only(mf.key, only_prefix) { return true; }
     var bi = 1;
@@ -401,23 +388,23 @@ fn rpt_fn_needs_vc(mf: MirFn, ckeys: List<Str>, only_prefix: Str) -> Bool {
 }
 
 @intent("Filter MIR modules to only functions that carry contracts, call contracts, or match --only")
-fn rpt_filter_mirs(mirs: List<MirModule>, only_prefix: Str) -> List<MirModule> {
+fn rpt_filter_mirs(mirs: List<self.mir.MirModule>, only_prefix: Str) -> List<self.mir.MirModule> {
     var ckeys: List<Str> = [""]; var mi = 1;
     while mi < mirs.len() {
         var fi = 1; while fi < mirs[mi].fns.len() { let mf = mirs[mi].fns[fi]; if mf.is_verified || mf.requires_clauses.len() > 1 || mf.ensures_clauses.len() > 1 { ckeys.push(mf.key); } fi = fi + 1; }
         mi = mi + 1;
     }
-    var out: List<MirModule> = [mir_seed_module()]; mi = 1;
+    var out: List<self.mir.MirModule> = [self.mir.mir_seed_module()]; mi = 1;
     while mi < mirs.len() {
-        var keep: List<MirFn> = [mir_seed_fn()]; var fi = 1;
+        var keep: List<self.mir.MirFn> = [self.mir.mir_seed_fn()]; var fi = 1;
         while fi < mirs[mi].fns.len() { if rpt_fn_needs_vc(mirs[mi].fns[fi], ckeys, only_prefix) { keep.push(mirs[mi].fns[fi]); } fi = fi + 1; }
-        out.push(MirModule { name: mirs[mi].name, fns: keep }); mi = mi + 1;
+        out.push(self.mir.MirModule { name: mirs[mi].name, fns: keep }); mi = mi + 1;
     }
     return out;
 }
 
 @intent("Collect deduplicated MWorld boundary operations from all lowered MIR modules")
-fn rpt_collect_world_ops(mirs: List<MirModule>) -> List<Str> {
+fn rpt_collect_world_ops(mirs: List<self.mir.MirModule>) -> List<Str> {
     var out: List<Str> = [""]; var mi = 1;
     while mi < mirs.len() {
         var fi = 1; while fi < mirs[mi].fns.len() {
@@ -429,20 +416,20 @@ fn rpt_collect_world_ops(mirs: List<MirModule>) -> List<Str> {
             } fi = fi + 1;
         } mi = mi + 1;
     }
-    return man_sort_dedup_strs(out);
+    return self.manifest_scan.man_sort_dedup_strs(out);
 }
 
 @intent("Run full MIR lowering, VC extraction, caching, solving, core certification, and Trust Report generation")
-pub fn rpt_verify_project(proj_dir: Str, all_mods: List<BmModule>, opts: BuildOpts, allow_cache: Bool) -> VerifyRunRes {
-    var mirs: List<MirModule> = [mir_seed_module()]; var mi = 1;
-    while mi < all_mods.len() { mirs.push(mir_lower_module(all_mods[mi], all_mods)); mi = mi + 1; }
+pub fn rpt_verify_project(proj_dir: Str, all_mods: List<self.ast.BmModule>, opts: self.driver_opts.BuildOpts, allow_cache: Bool) -> VerifyRunRes {
+    var mirs: List<self.mir.MirModule> = [self.mir.mir_seed_module()]; var mi = 1;
+    while mi < all_mods.len() { mirs.push(self.mir_lower.mir_lower_module(all_mods[mi], all_mods)); mi = mi + 1; }
     let ftab = rpt_build_fn_table(all_mods);
     let all_wops = rpt_collect_world_ops(mirs);
-    let bundle = vc_gen_project(all_mods, rpt_filter_mirs(mirs, opts.only_prefix));
+    let bundle = self.vc_gen.vc_gen_project(all_mods, rpt_filter_mirs(mirs, opts.only_prefix));
     let hole_diags = rpt_collect_holes(all_mods); let holes_count = hole_diags.len() - 1;
     let core_bin = rpt_find_core_bin(opts.exe_path); let core_present = core_bin != "";
-    let kernel_sha = vcc_kernel_sha256(core_bin);
-    var init_diags: List<Diag> = [sema_seed_diag()];
+    let kernel_sha = self.vc_cache.vcc_kernel_sha256(core_bin);
+    var init_diags: List<self.sema.Diag> = [self.sema.sema_seed_diag()];
     if opts.allow_holes { var hi = 1; while hi < hole_diags.len() { init_diags.push(hole_diags[hi]); hi = hi + 1; } }
     var st = RptState {
         ok: true, exit_code: 0, used_cache: false, cached_certs: 0, ver_static: 0, matched_ver: 0,
@@ -456,18 +443,18 @@ pub fn rpt_verify_project(proj_dir: Str, all_mods: List<BmModule>, opts: BuildOp
     }
     var certified = false;
     if st.all_certs.len() > 1 {
-        let bundle_txt = vc_emit_bundle(st.all_certs);
+        let bundle_txt = self.vc_cert.vc_emit_bundle(st.all_certs);
         if opts.emit_cert_path != "" {
-            let pdir = drv_dirname(opts.emit_cert_path);
+            let pdir = self.driver_opts.drv_dirname(opts.emit_cert_path);
             if pdir != "" && pdir != "." { match fs.mkdir_all(pdir) { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, } }
-            match fs.write_str(opts.emit_cert_path, bundle_txt) { .Ok(_) => {}, .Err(e) => { st.diags.push(sema_err("E_IO_ERROR", "failed to write cert: " + e, opts.emit_cert_path, 1, 1)); st.ok = false; st.exit_code = 1; }, }
+            match fs.write_str(opts.emit_cert_path, bundle_txt) { .Ok(_) => {}, .Err(e) => { st.diags.push(self.sema.sema_err("E_IO_ERROR", "failed to write cert: " + e, opts.emit_cert_path, 1, 1)); st.ok = false; st.exit_code = 1; }, }
         }
         if !core_present {
-            if st.matched_ver > 0 { st.diags.push(sema_err("E_VERIFIER_MISSING", "bitmunk-core binary not found; cannot certify @verified functions", proj_dir, 1, 1)); st.ok = false; st.exit_code = 1; st.ver_static = 0; }
+            if st.matched_ver > 0 { st.diags.push(self.sema.sema_err("E_VERIFIER_MISSING", "bitmunk-core binary not found; cannot certify @verified functions", proj_dir, 1, 1)); st.ok = false; st.exit_code = 1; st.ver_static = 0; }
         } else {
             let cerr = rpt_run_core_check(core_bin, bundle_txt, proj_dir);
-            if cerr != "" { st.diags.push(sema_err("E_CERT_INVALID", "bitmunk-core rejected certificates: " + cerr, proj_dir, 1, 1)); st.ok = false; st.exit_code = 1; st.ver_static = 0; }
-            else { certified = true; var pi = 1; while pi < st.pending.len() { let ps = st.pending[pi]; let _s = vcc_store(proj_dir, ps.fn_key, kernel_sha, ps.iface_sha, ps.body_sha, "proved", ps.deps, ps.checks, ps.cert_bundle); pi = pi + 1; } }
+            if cerr != "" { st.diags.push(self.sema.sema_err("E_CERT_INVALID", "bitmunk-core rejected certificates: " + cerr, proj_dir, 1, 1)); st.ok = false; st.exit_code = 1; st.ver_static = 0; }
+            else { certified = true; var pi = 1; while pi < st.pending.len() { let ps = st.pending[pi]; let _s = self.vc_cache.vcc_store(proj_dir, ps.fn_key, kernel_sha, ps.iface_sha, ps.body_sha, "proved", ps.deps, ps.checks, ps.cert_bundle); pi = pi + 1; } }
         }
     }
     let proved_checks = rpt_collapse_proved_checks(rpt_collect_raw_proved(bundle, st.solved_gidx, certified), bundle);
@@ -478,22 +465,22 @@ pub fn rpt_verify_project(proj_dir: Str, all_mods: List<BmModule>, opts: BuildOp
 }
 
 test "report collapses sub-goals soundly and formats trust report json" {
-    var b = VcBundle { goals: [vc_seed_goal()], world_ops: ["", "decide<Score>"], fn_count: 2, verified_fn_count: 1 };
-    var g1 = vc_seed_goal(); g1.fn_key = "m::f"; g1.check_id = "m::f#arith:add:4:lo"; b.goals.push(g1);
-    var g2 = vc_seed_goal(); g2.fn_key = "m::f"; g2.check_id = "m::f#arith:add:4:hi"; b.goals.push(g2);
-    var g3 = vc_seed_goal(); g3.fn_key = "m::f"; g3.check_id = "m::f#div:div:5:nz"; b.goals.push(g3);
-    var g4 = vc_seed_goal(); g4.fn_key = "m::f"; g4.check_id = "m::f#div:div:5:ovf"; b.goals.push(g4);
-    var g5 = vc_seed_goal(); g5.fn_key = "m::f"; g5.check_id = "m::f#inv:6:0"; b.goals.push(g5);
-    var g6 = vc_seed_goal(); g6.fn_key = "m::f"; g6.check_id = "m::f#inv:6:0:pres"; b.goals.push(g6);
-    var g7 = vc_seed_goal(); g7.fn_key = "m::f"; g7.check_id = "m::f#where:Pos:7:0"; b.goals.push(g7);
+    var b = self.vc_gen.VcBundle { goals: [self.vc_cert.vc_seed_goal()], world_ops: ["", "decide<Score>"], fn_count: 2, verified_fn_count: 1 };
+    var g1 = self.vc_cert.vc_seed_goal(); g1.fn_key = "m::f"; g1.check_id = "m::f#arith:add:4:lo"; b.goals.push(g1);
+    var g2 = self.vc_cert.vc_seed_goal(); g2.fn_key = "m::f"; g2.check_id = "m::f#arith:add:4:hi"; b.goals.push(g2);
+    var g3 = self.vc_cert.vc_seed_goal(); g3.fn_key = "m::f"; g3.check_id = "m::f#div:div:5:nz"; b.goals.push(g3);
+    var g4 = self.vc_cert.vc_seed_goal(); g4.fn_key = "m::f"; g4.check_id = "m::f#div:div:5:ovf"; b.goals.push(g4);
+    var g5 = self.vc_cert.vc_seed_goal(); g5.fn_key = "m::f"; g5.check_id = "m::f#inv:6:0"; b.goals.push(g5);
+    var g6 = self.vc_cert.vc_seed_goal(); g6.fn_key = "m::f"; g6.check_id = "m::f#inv:6:0:pres"; b.goals.push(g6);
+    var g7 = self.vc_cert.vc_seed_goal(); g7.fn_key = "m::f"; g7.check_id = "m::f#where:Pos:7:0"; b.goals.push(g7);
     let partial = rpt_collapse_proved_checks(["", "m::f#arith:add:4:lo", "m::f#div:div:5:nz", "m::f#inv:6:0"], b);
     assert_eq(partial.len(), 1);
     let full = rpt_collapse_proved_checks(["", "m::f#arith:add:4:lo", "m::f#arith:add:4:hi", "m::f#div:div:5:nz", "m::f#div:div:5:ovf", "m::f#inv:6:0", "m::f#inv:6:0:pres", "m::f#where:Pos:7:0"], b);
     assert_eq(full.len(), 5);
     assert(rpt_has_str(full, "m::f#arith:add:4") && rpt_has_str(full, "m::f#div:div:5") && rpt_has_str(full, "m::f#inv:6:0") && rpt_has_str(full, "m::f#where:Pos:7"), "all bases collapsed");
-    let js = rpt_build_json(true, true, 0, 0, "abc", true, 2, 1, 1, 4, 4, 0, b.world_ops, ["", "libbitmunk_core.a"], [sema_seed_diag()]);
+    let js = rpt_build_json(true, true, 0, 0, "abc", true, 2, 1, 1, 4, 4, 0, b.world_ops, ["", "libbitmunk_core.a"], [self.sema.sema_seed_diag()]);
     assert(js.contains("\"clean\":true") && js.contains("\"proved_and_erased\":4") && js.contains("\"ffi_axioms\":[\"libbitmunk_core.a\"]"), "json format valid");
-    let pr = parse_source("module m uses {}\npub fn f(x: Int) -> Int { return ?todo; }", "m.bm");
-    let _res = rpt_verify_project("/tmp/bm_rpt_test", [ast_empty_module("", ""), pr.mod_val], drv_parse_args(["bin/bitmunk", "report", "--allow-holes"]), false);
+    let pr = self.parser_items.parse_source("module m uses {}\npub fn f(x: Int) -> Int { return ?todo; }", "m.bm");
+    let _res = rpt_verify_project("/tmp/bm_rpt_test", [self.ast.ast_empty_module("", ""), pr.mod_val], self.driver_opts.drv_parse_args(["bin/bitmunk", "report", "--allow-holes"]), false);
     assert_eq(_res.holes_count, 1);
 }

@@ -1,5 +1,4 @@
 module bm_odm.firestore_json_scan uses {}
-import types;
 
 @intent("Join a list of pre-formatted JSON fragments with commas")
 pub fn fs_join_comma(parts: List<Str>) -> Str {
@@ -178,7 +177,7 @@ pub fn fs_json_arr_items(arr_json: Str) -> List<Str> {
 }
 
 @intent("Return true if ops list contains an exact Decimal IncDec operation")
-pub fn fs_has_inc_dec(ops: List<OdmTransform>) -> Bool {
+pub fn fs_has_inc_dec(ops: List<self.types.OdmTransform>) -> Bool {
     var i = 0;
     while i < ops.len() {
         match ops[i] {
@@ -227,7 +226,7 @@ fn fs_arr_remove_json(cur_arr_json: Str, rem_xs: List<Str>) -> Str {
 }
 
 @intent("Apply OdmTransform mutations locally onto a clean Bitmunk JSON object string")
-pub fn fs_apply_ops_local_json(clean_json: Str, ops: List<OdmTransform>, now_ms: TimestampMs) -> Result<Str, Str> {
+pub fn fs_apply_ops_local_json(clean_json: Str, ops: List<self.types.OdmTransform>, now_ms: self.types.TimestampMs) -> Result<Str, Str> {
     var entries = fs_json_obj_entries(clean_json);
     var i = 0;
     while i < ops.len() {
@@ -246,7 +245,7 @@ pub fn fs_apply_ops_local_json(clean_json: Str, ops: List<OdmTransform>, now_ms:
                 let raw_prev = fs_json_unquote_str(entries.get(f).unwrap_or("\"0\""));
                 let prev_dec = match Decimal.parse(raw_prev) {
                     .Ok(d) => d,
-                    .Err(e) => { return .Err(odm_err_prefix(.Validation) + ": invalid Decimal on `" + f + "`: " + e); },
+                    .Err(e) => { return .Err(self.types.odm_err_prefix(.Validation) + ": invalid Decimal on `" + f + "`: " + e); },
                 };
                 entries.insert(f, (prev_dec + delta).to_str().json_quote());
             },

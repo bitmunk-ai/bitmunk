@@ -1,5 +1,4 @@
 module registry.types uses {}
-import bm_web_kit.url;
 
 @desc("Published package metadata record served by acorns.bitmunk.ai")
 pub struct RegPkg {
@@ -79,7 +78,7 @@ pub fn is_valid_version(ver: Str) -> Bool {
     if !is_digit_char(ver.slice(0, 1)) { return false; }
     var i = 1;
     while i < n {
-        let ch = to_lower(ver.slice(i, i + 1));
+        let ch = bm_web_kit.url.to_lower(ver.slice(i, i + 1));
         if !is_lower_alpha(ch) && !is_digit_char(ch) && ch != "." && ch != "-" && ch != "+" {
             return false;
         }

@@ -1,6 +1,4 @@
 module rpc uses {}
-import http;
-import url;
 
 @intent("Describe a typed Bitmunk RPC procedure with compile-time JSON schemas")
 pub struct RpcProc {
@@ -53,8 +51,8 @@ fn wkr_norm_schema(raw: Str) -> Str {
 
 @intent("Match a typed RPC procedure name from /rpc/<proc> excluding schema and client endpoints")
 pub fn rpc_match_proc(raw_path: Str) -> Option<Str> {
-    let clean = strip_query(raw_path);
-    match match_path_prefix(clean, "/rpc/") {
+    let clean = self.url.strip_query(raw_path);
+    match self.url.match_path_prefix(clean, "/rpc/") {
         .Some(name) => {
             if name == "schema.json" || name == "client.js" || name.contains("/") {
                 return .None;
@@ -70,13 +68,13 @@ pub fn rpc_match_proc(raw_path: Str) -> Option<Str> {
 @intent("Build a 200 OK typed RPC success envelope HttpResponse")
 pub fn rpc_ok(proc_name: Str, data_json: Str) -> HttpResponse {
     let body = "{\"ok\":true,\"proc\":\"" + wkr_json_esc(proc_name) + "\",\"data\":" + data_json + "}";
-    return respond_json(200, body);
+    return self.http.respond_json(200, body);
 }
 
 @intent("Build a structured typed RPC error envelope HttpResponse with explicit HTTP status")
 pub fn rpc_err(status: Int, proc_name: Str, code: Str, msg: Str) -> HttpResponse {
     let body = "{\"ok\":false,\"proc\":\"" + wkr_json_esc(proc_name) + "\",\"error\":{\"code\":\"" + wkr_json_esc(code) + "\",\"message\":\"" + wkr_json_esc(msg) + "\"}}";
-    return respond_json(status, body);
+    return self.http.respond_json(status, body);
 }
 
 @intent("Build a 422 Unprocessable Entity RPC validation error HttpResponse")
@@ -150,7 +148,7 @@ fn wkr_schemas_map_json(procs: List<RpcProc>) -> Str {
 
 @intent("Emit the runtime schema validator helper for the zero-dependency RPC browser client")
 fn wkr_client_validator_js() -> Str {
-    return join_chunks([
+    return self.url.join_chunks([
         "function makeErr(code,msg,path,dir){var e=new Error(code+': '+msg);e.code=code;e.path=path||'$';e.direction=dir||'input';return e;}\n",
         "function checkSchema(s,val,path,dir){\n",
         "if(!s||typeof s!=='object'){return;}\n",
@@ -185,7 +183,7 @@ pub fn rpc_client_js(procs: List<RpcProc>) -> Str {
     sb.push(schemas_json);
     sb.push(";\nvar bearerToken='';\n");
     sb.push(wkr_client_validator_js());
-    sb.push(join_chunks([
+    sb.push(self.url.join_chunks([
         "function setBearerToken(t){bearerToken=(typeof t==='string')?t.trim():'';}\n",
         "function getBearerToken(){return bearerToken;}\n",
         "function validate(schema,val,dir){checkSchema(schema,val,'$',dir||'input');return true;}\n",

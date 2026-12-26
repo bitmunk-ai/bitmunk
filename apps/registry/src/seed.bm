@@ -1,7 +1,4 @@
 module registry.seed uses { crypto }
-import types;
-import bm_web_kit.url;
-import bm_web_kit.security;
 
 @intent("Format a Dep manifest snippet for acorn.bm")
 pub fn mk_dep_snippet(name: Str, caps: Str) -> Str {
@@ -14,7 +11,7 @@ pub fn mk_dep_snippet(name: Str, caps: Str) -> Str {
         var first = true;
         while pos <= caps.len() {
             let tail = caps.slice(pos, caps.len());
-            let c = str_find(tail, ",");
+            let c = bm_web_kit.url.str_find(tail, ",");
             let seg = (if c < 0 { tail } else { tail.slice(0, c) }).trim();
             if seg != "" {
                 if !first { sb.push(", "); }
@@ -45,13 +42,13 @@ pub fn mk_seed_pkg(
     test_count: Int,
     line_count: Int,
     status: Str,
-) -> RegPkg {
-    let digest = if is_sha256_hex(merkle) {
+) -> self.types.RegPkg {
+    let digest = if self.types.is_sha256_hex(merkle) {
         merkle
     } else {
-        sha256_text(name + "@" + version + "|" + capabilities + "|" + ai_profile)
+        bm_web_kit.security.sha256_text(name + "@" + version + "|" + capabilities + "|" + ai_profile)
     };
-    return RegPkg {
+    return self.types.RegPkg {
         name: name,
         version: version,
         summary: summary,
@@ -72,7 +69,7 @@ pub fn mk_seed_pkg(
 }
 
 @intent("Return verified core toolchain and web framework seed records")
-fn seed_core_packages() -> List<RegPkg> {
+fn seed_core_packages() -> List<self.types.RegPkg> {
     let p_wk = mk_seed_pkg(
         "bm_web_kit", "0.4.2",
         "Zero-dependency web framework: Typed RPC (rpc), Secret<Str> auth (auth), durable WAL store (store), UI components (components), URL/query/form parsing, HTTP responses, XSS-safe html, and arcade game helpers (game).",
@@ -117,7 +114,7 @@ fn seed_core_packages() -> List<RegPkg> {
 }
 
 @intent("Return verified data, JSON, Base64, and Gemini Nano Banana 3 package seed records")
-fn seed_data_and_media_packages() -> List<RegPkg> {
+fn seed_data_and_media_packages() -> List<self.types.RegPkg> {
     let p_odm = mk_seed_pkg(
         "bm_odm", "0.2.0",
         "Typed document ODM for GCP Firestore REST v1 (named DBs, Metadata ADC, exact Decimal sort keys, defer transactions) with offline Memory TDD engine and multi-DB-ready core.",
@@ -154,7 +151,7 @@ fn seed_data_and_media_packages() -> List<RegPkg> {
 }
 
 @intent("Return bundled reference apps and planned platform binding seed records")
-fn seed_example_and_planned_packages() -> List<RegPkg> {
+fn seed_example_and_planned_packages() -> List<self.types.RegPkg> {
     let p_poc = mk_seed_pkg(
         "web_primitives_poc", "0.4.1",
         "End-to-end web showcase combining Decimal billing, defer cleanup, par_map, structural equality, generic Map/Set keys, CoW isolation, and http.serve closures.",
@@ -212,7 +209,7 @@ fn seed_example_and_planned_packages() -> List<RegPkg> {
 }
 
 @intent("Return the canonical seed catalog of 16 Bitmunk packages, tools, examples, and planned bindings")
-pub fn seed_packages() -> List<RegPkg> {
+pub fn seed_packages() -> List<self.types.RegPkg> {
     var list = seed_core_packages();
     list.extend(seed_data_and_media_packages());
     list.extend(seed_example_and_planned_packages());
@@ -220,7 +217,7 @@ pub fn seed_packages() -> List<RegPkg> {
 }
 
 @intent("Look up a package by exact name in a list")
-pub fn find_pkg_by_name(pkgs: List<RegPkg>, target: Str) -> Option<RegPkg> {
+pub fn find_pkg_by_name(pkgs: List<self.types.RegPkg>, target: Str) -> Option<self.types.RegPkg> {
     var i = 0;
     while i < pkgs.len() {
         if pkgs[i].name == target { return .Some(pkgs[i]); }
@@ -234,8 +231,8 @@ test "seed catalog provides 16 verified hashes manifests repo URLs and lookups" 
     assert_eq(all.len(), 16);
     var i = 0;
     while i < all.len() {
-        assert(is_valid_pkg_name(all[i].name));
-        assert(is_sha256_hex(all[i].merkle_sha256));
+        assert(self.types.is_valid_pkg_name(all[i].name));
+        assert(self.types.is_sha256_hex(all[i].merkle_sha256));
         assert(all[i].manifest_text.contains(all[i].name));
         assert_eq(all[i].repository, "https://github.com/bitmunk-ai/bitmunk");
         assert_eq(all[i].author, "bitmunk-ai");

@@ -1,5 +1,4 @@
 module billing uses {}
-import types;
 
 @intent("Clamp requested workspace seats to the valid 1..=500 billing range")
 @verified
@@ -18,7 +17,7 @@ pub fn clamp_seats(requested: Int) -> Int
 }
 
 @intent("Map a PlanTier variant to its integer tier code for linear verification")
-pub fn plan_tier_code(plan: PlanTier) -> Int {
+pub fn plan_tier_code(plan: self.types.PlanTier) -> Int {
     return match plan {
         .Free => 0,
         .Pro => 1,
@@ -43,7 +42,7 @@ pub fn monthly_quota(tier_code: Int, seats: Int) -> Int
 }
 
 @intent("Return the exact 128-bit Decimal monthly list price per seat")
-pub fn unit_monthly_price(plan: PlanTier) -> Decimal {
+pub fn unit_monthly_price(plan: self.types.PlanTier) -> Decimal {
     return match plan {
         .Free => 0.00d,
         .Pro => 29.00d,
@@ -72,7 +71,7 @@ pub fn format_usd(amount: Decimal) -> Str {
 }
 
 @intent("Compute an exact 128-bit Decimal pricing quote applying the 20 percent annual discount")
-pub fn compute_quote(req: QuoteRequest) -> QuoteResponse {
+pub fn compute_quote(req: self.types.QuoteRequest) -> self.types.QuoteResponse {
     let seats = clamp_seats(req.seats);
     let tier_code = plan_tier_code(req.plan);
     let quota = monthly_quota(tier_code, seats);
@@ -99,9 +98,9 @@ pub fn compute_quote(req: QuoteRequest) -> QuoteResponse {
     } else {
         0.00d
     };
-    return QuoteResponse {
-        plan: plan_label(req.plan),
-        cycle: cycle_label(req.cycle),
+    return self.types.QuoteResponse {
+        plan: self.types.plan_label(req.plan),
+        cycle: self.types.cycle_label(req.cycle),
         seats: seats,
         unit_monthly: format_usd(unit),
         effective_monthly: format_usd(effective_monthly),
@@ -130,17 +129,17 @@ test "exact Decimal pricing avoids float drift across cycles and tiers" {
     assert_eq(unit_monthly_price(.Team), 99.00d);
     assert_eq(format_usd(0.00d), "$0.00");
     assert_eq(format_usd(23.2000d), "$23.20");
-    let pro_annual = compute_quote(QuoteRequest { plan: .Pro, cycle: .Annual, seats: 5 });
+    let pro_annual = compute_quote(self.types.QuoteRequest { plan: .Pro, cycle: .Annual, seats: 5 });
     assert_eq(pro_annual.unit_monthly, "$29.00");
     assert_eq(pro_annual.effective_monthly, "$116.00");
     assert_eq(pro_annual.annual_total, "$1392.00");
     assert_eq(pro_annual.savings_yearly, "$348.00");
     assert_eq(pro_annual.monthly_brief_quota, 2500);
-    let team_monthly = compute_quote(QuoteRequest { plan: .Team, cycle: .Monthly, seats: 2 });
+    let team_monthly = compute_quote(self.types.QuoteRequest { plan: .Team, cycle: .Monthly, seats: 2 });
     assert_eq(team_monthly.effective_monthly, "$198.00");
     assert_eq(team_monthly.annual_total, "$2376.00");
     assert_eq(team_monthly.savings_yearly, "$0.00");
-    let free_q = compute_quote(QuoteRequest { plan: .Free, cycle: .Annual, seats: 10 });
+    let free_q = compute_quote(self.types.QuoteRequest { plan: .Free, cycle: .Annual, seats: 10 });
     assert_eq(free_q.effective_monthly, "$0.00");
     assert_eq(free_q.monthly_brief_quota, 25);
 }

@@ -1,5 +1,4 @@
 module registry.ui_html uses {}
-import bm_web_kit.url;
 
 @intent("Return the inline Option 5 faceted teal-and-gold Acorn SVG mark")
 pub fn acorn_mark_svg() -> Str {
@@ -14,7 +13,7 @@ pub fn acorn_mark_svg() -> Str {
         "<path d=\"M6.6 15.0L8.8 10.8L17.8 8.2L12.6 13.2L8.4 17.6Z\" fill=\"#2DD4BF\" opacity=\"0.65\"/>",
         "</svg>",
     ];
-    return join_chunks(parts);
+    return bm_web_kit.url.join_chunks(parts);
 }
 
 @intent("Render the full acorns.bitmunk.ai package registry HTML document")
@@ -58,7 +57,7 @@ pub fn render_registry_html() -> Str {
         "<footer><div class=\"wrap foot-row\"><span>Built 100% in Bitmunk &middot; Deployed via bmdock FROM scratch on Cloud Run + Firestore</span><span><a href=\"https://github.com/bitmunk-ai/bitmunk/blob/main/MANIFESTO.md\">Manifesto</a> &middot; <a href=\"https://github.com/bitmunk-ai/bitmunk/blob/main/docs/THREAT_MODEL.md\">Threat Model</a> &middot; <a href=\"/llms.txt\">/llms.txt</a> &middot; <a href=\"/health\">/health</a> &middot; <a href=\"https://bitmunk.ai\">bitmunk.ai</a></span></div></footer>",
         "<script src=\"/app.js\" defer></script></body></html>",
     ];
-    return join_chunks(parts);
+    return bm_web_kit.url.join_chunks(parts);
 }
 
 @intent("Render a concise machine-readable llms.txt index for the Acorn package registry")

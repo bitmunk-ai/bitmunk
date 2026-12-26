@@ -1,5 +1,4 @@
 module components uses {}
-import html;
 
 @intent("Clamp a progress percentage into the closed range 0..=100")
 @verified
@@ -33,7 +32,7 @@ fn wkcp_tone(raw: Str) -> Str {
 
 @intent("Return a cohesive responsive CSS design system for Bitmunk web apps")
 pub fn vibe_shell_css(accent_hex: Str, dark_mode: Bool) -> Str {
-    let accent = if accent_hex.trim() == "" { "#0f766e" } else { escape_attr(accent_hex.trim()) };
+    let accent = if accent_hex.trim() == "" { "#0f766e" } else { self.html.escape_attr(accent_hex.trim()) };
     let bg = if dark_mode { "#0b1120" } else { "#f8fafc" };
     let surface = if dark_mode { "#111827" } else { "#ffffff" };
     let ink = if dark_mode { "#f1f5f9" } else { "#0f172a" };
@@ -69,11 +68,11 @@ pub fn vibe_shell_css(accent_hex: Str, dark_mode: Bool) -> Str {
 pub fn ui_navbar(brand: Str, subtitle: Str, nav_html: Str, actions_html: Str) -> Str {
     let sb = StrBuf.new();
     sb.push("<header class=\"bm-nav\"><div><span class=\"bm-brand\">");
-    sb.push(escape_html(brand));
+    sb.push(self.html.escape_html(brand));
     sb.push("</span>");
     if subtitle.trim() != "" {
         sb.push(" <span class=\"bm-sub\">");
-        sb.push(escape_html(subtitle));
+        sb.push(self.html.escape_html(subtitle));
         sb.push("</span>");
     }
     sb.push("</div><nav>");
@@ -88,15 +87,15 @@ pub fn ui_navbar(brand: Str, subtitle: Str, nav_html: Str, actions_html: Str) ->
 pub fn ui_stat_card(label: Str, value: Str, delta: Str, tone: Str) -> Str {
     let sb = StrBuf.new();
     sb.push("<div class=\"bm-card bm-stat\"><div class=\"bm-sub\">");
-    sb.push(escape_html(label));
+    sb.push(self.html.escape_html(label));
     sb.push("</div><div class=\"bm-stat-val\">");
-    sb.push(escape_html(value));
+    sb.push(self.html.escape_html(value));
     sb.push("</div>");
     if delta.trim() != "" {
         sb.push("<div class=\"bm-stat-delta ");
         sb.push(wkcp_tone(tone));
         sb.push("\">");
-        sb.push(escape_html(delta));
+        sb.push(self.html.escape_html(delta));
         sb.push("</div>");
     }
     sb.push("</div>");
@@ -105,7 +104,7 @@ pub fn ui_stat_card(label: Str, value: Str, delta: Str, tone: Str) -> Str {
 
 @intent("Render an escaped status badge pill with semantic tone styling")
 pub fn ui_badge(label: Str, tone: Str) -> Str {
-    return "<span class=\"bm-badge " + wkcp_tone(tone) + "\">" + escape_html(label) + "</span>";
+    return "<span class=\"bm-badge " + wkcp_tone(tone) + "\">" + self.html.escape_html(label) + "</span>";
 }
 
 @intent("Render an accessible progress bar clamped to 0..=100 percent")
@@ -116,7 +115,7 @@ pub fn ui_progress_bar(pct: Int, label: Str) -> Str {
     sb.push("<div class=\"bm-progress-wrap\" role=\"progressbar\" aria-valuenow=\"");
     sb.push(pct_s);
     sb.push("\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-label=\"");
-    sb.push(escape_attr(label));
+    sb.push(self.html.escape_attr(label));
     sb.push("\"><div class=\"bm-progress\"><div class=\"bm-progress-fill\" style=\"width:");
     sb.push(pct_s);
     sb.push("%\"></div></div></div>");
@@ -130,7 +129,7 @@ pub fn ui_data_table(headers: List<Str>, rows_html: List<Str>, empty_text: Str) 
     var hi = 0;
     while hi < headers.len() {
         sb.push("<th>");
-        sb.push(escape_html(headers[hi]));
+        sb.push(self.html.escape_html(headers[hi]));
         sb.push("</th>");
         hi = hi + 1;
     }
@@ -139,7 +138,7 @@ pub fn ui_data_table(headers: List<Str>, rows_html: List<Str>, empty_text: Str) 
         sb.push("<tr><td colspan=\"");
         sb.push(Str.from_int(if headers.len() > 0 { headers.len() } else { 1 }));
         sb.push("\" class=\"bm-sub\">");
-        sb.push(escape_html(empty_text));
+        sb.push(self.html.escape_html(empty_text));
         sb.push("</td></tr>");
     } else {
         var ri = 0;
@@ -156,13 +155,13 @@ pub fn ui_data_table(headers: List<Str>, rows_html: List<Str>, empty_text: Str) 
 pub fn ui_kanban_column(stage_id: Str, title: Str, count: Int, summary: Str, cards_html: List<Str>) -> Str {
     let sb = StrBuf.new();
     sb.push("<section class=\"bm-kanban-col\" data-stage=\"");
-    sb.push(escape_attr(stage_id));
+    sb.push(self.html.escape_attr(stage_id));
     sb.push("\"><header><strong>");
-    sb.push(escape_html(title));
+    sb.push(self.html.escape_html(title));
     sb.push("</strong> ");
     sb.push(ui_badge(Str.from_int(count), "neutral"));
     sb.push("<div class=\"bm-sub\">");
-    sb.push(escape_html(summary));
+    sb.push(self.html.escape_html(summary));
     sb.push("</div></header>");
     var i = 0;
     while i < cards_html.len() {
@@ -189,18 +188,18 @@ pub fn ui_pricing_card(
         sb.push(" is-featured");
     }
     sb.push("\"><h3>");
-    sb.push(escape_html(tier));
+    sb.push(self.html.escape_html(tier));
     sb.push("</h3><div class=\"bm-stat-val\">");
-    sb.push(escape_html(price));
+    sb.push(self.html.escape_html(price));
     sb.push(" <span class=\"bm-sub\">");
-    sb.push(escape_html(period));
+    sb.push(self.html.escape_html(period));
     sb.push("</span></div><p class=\"bm-sub\">");
-    sb.push(escape_html(desc));
+    sb.push(self.html.escape_html(desc));
     sb.push("</p><ul>");
     var i = 0;
     while i < features.len() {
         sb.push("<li>");
-        sb.push(escape_html(features[i]));
+        sb.push(self.html.escape_html(features[i]));
         sb.push("</li>");
         i = i + 1;
     }

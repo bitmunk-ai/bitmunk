@@ -1,26 +1,24 @@
 module bitmunk.typecheck_expr uses {}
 
-import ast
-import manifest_scan
-import sema_types
-import builtins
 
 @desc("Single-pass cross-module index for type checking and exhaustiveness")
 pub struct TcIndex {
-    pub aliases: List<BmAliasDecl>,
+    pub aliases: List<self.ast.BmAliasDecl>,
     pub struct_names: List<Str>,
-    pub structs: List<BmStructDecl>,
+    pub struct_mods: List<Str>,
+    pub structs: List<self.ast.BmStructDecl>,
     pub enum_names: List<Str>,
-    pub enums: List<BmEnumDecl>,
+    pub enums: List<self.ast.BmEnumDecl>,
     pub fn_names: List<Str>,
     pub fn_mods: List<Str>,
-    pub fn_decls: List<BmFnDecl>,
+    pub fn_decls: List<self.ast.BmFnDecl>,
+    pub pub_decls: List<Str>,
 }
 
 @desc("Local binding name and inferred/declared type")
 pub struct TcBind {
     pub name: Str,
-    pub ty: BmType,
+    pub ty: self.ast.BmType,
 }
 
 @desc("Type checker walker context for a single module")
@@ -30,14 +28,14 @@ pub struct TcCtx {
     pub line: Int,
     pub idx: TcIndex,
     pub binds: List<TcBind>,
-    pub ret_ty: BmType,
-    pub issues: List<SemaIssue>,
+    pub ret_ty: self.ast.BmType,
+    pub issues: List<self.sema_types.SemaIssue>,
 }
 
 @desc("Result of unambiguous function lookup")
 pub struct TcFnLookup {
     pub found: Bool,
-    pub decl: BmFnDecl,
+    pub decl: self.ast.BmFnDecl,
 }
 
 @intent("Create a sentinel TcBind for 1-indexed list initialization")
@@ -46,7 +44,7 @@ pub fn tc_seed_bind() -> TcBind {
 }
 
 @intent("Return the sentinel unknown BmType")
-pub fn tc_unknown() -> BmType {
+pub fn tc_unknown() -> self.ast.BmType {
     return .TyNamed("__unknown__");
 }
 
@@ -59,32 +57,29 @@ pub fn tc_is_upper(s: Str) -> Bool {
 @intent("Append a diagnostic issue to TcCtx")
 pub fn tc_err(ctx_in: TcCtx, code: Str, msg: Str) -> TcCtx {
     var ctx = ctx_in;
-    ctx.issues.push(SemaIssue { code: code, msg: msg, file: ctx.file, line: ctx.line });
+    ctx.issues.push(self.sema_types.SemaIssue { code: code, msg: msg, file: ctx.file, line: ctx.line });
     return ctx;
 }
 
-@intent("Build cross-module index of aliases, structs, enums, and functions")
-pub fn tc_build_index(all_mods: List<BmModule>) -> TcIndex {
+@intent("Build cross-module index of aliases, structs, enums, functions, and pub exports")
+pub fn tc_build_index(all_mods: List<self.ast.BmModule>) -> TcIndex {
     var idx = TcIndex {
-        aliases: [ast_seed_alias()],
-        struct_names: ["", "HttpRequest", "HttpResponse"],
-        structs: [ast_seed_struct(), bi_http_request_decl(), bi_http_response_decl()],
-        enum_names: ["", "JsonKind"],
-        enums: [ast_seed_enum(), bi_json_kind_decl()],
-        fn_names: [""], fn_mods: [""], fn_decls: [ast_seed_fn()],
+        aliases: [self.ast.ast_seed_alias()],
+        struct_names: ["", "HttpRequest", "HttpResponse"], struct_mods: ["", "", ""],
+        structs: [self.ast.ast_seed_struct(), self.builtins.bi_http_request_decl(), self.builtins.bi_http_response_decl()],
+        enum_names: ["", "JsonKind"], enums: [self.ast.ast_seed_enum(), self.builtins.bi_json_kind_decl()],
+        fn_names: [""], fn_mods: [""], fn_decls: [self.ast.ast_seed_fn()], pub_decls: [""],
     };
     var mi = 1;
     while mi < all_mods.len() {
         let m = all_mods[mi];
         var ai = 1; while ai < m.aliases.len() { idx.aliases.push(m.aliases[ai]); ai = ai + 1; }
-        var si = 1; while si < m.structs.len() { idx.struct_names.push(m.structs[si].name); idx.structs.push(m.structs[si]); si = si + 1; }
+        var si = 1; while si < m.structs.len() { idx.struct_names.push(m.structs[si].name); idx.struct_mods.push(m.name); idx.structs.push(m.structs[si]); si = si + 1; }
         var ei = 1; while ei < m.enums.len() { idx.enum_names.push(m.enums[ei].name); idx.enums.push(m.enums[ei]); ei = ei + 1; }
+        var pi = 1; while pi < m.pub_decls.len() { idx.pub_decls.push(m.pub_decls[pi]); pi = pi + 1; }
         var fi = 1;
         while fi < m.fns.len() {
-            idx.fn_names.push(m.fns[fi].name);
-            idx.fn_mods.push(m.name);
-            idx.fn_decls.push(m.fns[fi]);
-            fi = fi + 1;
+            idx.fn_names.push(m.fns[fi].name); idx.fn_mods.push(m.name); idx.fn_decls.push(m.fns[fi]); fi = fi + 1;
         }
         mi = mi + 1;
     }
@@ -92,12 +87,12 @@ pub fn tc_build_index(all_mods: List<BmModule>) -> TcIndex {
 }
 
 @intent("Return true if ty is an unresolved placeholder or generic type parameter name")
-pub fn tc_is_unknown(idx: TcIndex, ty: BmType) -> Bool {
+pub fn tc_is_unknown(idx: TcIndex, ty: self.ast.BmType) -> Bool {
     return match ty {
         .TyNamed(n) => {
             if n == "" || n == "__unknown__" { return true; }
             if n.len() == 1 && tc_is_upper(n) {
-                if man_str_list_has(idx.struct_names, n) || man_str_list_has(idx.enum_names, n) { return false; }
+                if self.manifest_scan.man_str_list_has(idx.struct_names, n) || self.manifest_scan.man_str_list_has(idx.enum_names, n) { return false; }
                 var ai = 1;
                 while ai < idx.aliases.len() { if idx.aliases[ai].name == n { return false; } ai = ai + 1; }
                 return true;
@@ -109,23 +104,23 @@ pub fn tc_is_unknown(idx: TcIndex, ty: BmType) -> Bool {
 }
 
 @intent("Return true if ty is Unit after alias peeling")
-pub fn tc_is_unit(idx: TcIndex, ty: BmType) -> Bool {
-    return match st_peel_alias(idx.aliases, ty) { .TyUnit => true, .TyNamed(n) => n == "Unit", _ => false };
+pub fn tc_is_unit(idx: TcIndex, ty: self.ast.BmType) -> Bool {
+    return match self.sema_types.st_peel_alias(idx.aliases, ty) { .TyUnit => true, .TyNamed(n) => n == "Unit", _ => false };
 }
 
 @intent("Return true if ty is Bool after alias peeling")
-pub fn tc_is_bool(idx: TcIndex, ty: BmType) -> Bool {
-    return match st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Bool", _ => false };
+pub fn tc_is_bool(idx: TcIndex, ty: self.ast.BmType) -> Bool {
+    return match self.sema_types.st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Bool", _ => false };
 }
 
 @intent("Return true if ty is Str after alias peeling")
-pub fn tc_is_str(idx: TcIndex, ty: BmType) -> Bool {
-    return match st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Str", _ => false };
+pub fn tc_is_str(idx: TcIndex, ty: self.ast.BmType) -> Bool {
+    return match self.sema_types.st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Str", _ => false };
 }
 
 @intent("Return true if ty is an integer-like scalar (Int or Score)")
-pub fn tc_is_int_like(idx: TcIndex, ty: BmType) -> Bool {
-    return match st_peel_alias(idx.aliases, ty) {
+pub fn tc_is_int_like(idx: TcIndex, ty: self.ast.BmType) -> Bool {
+    return match self.sema_types.st_peel_alias(idx.aliases, ty) {
         .TyScore(_, _) => true,
         .TyNamed(n) => n == "Int",
         _ => false,
@@ -133,23 +128,23 @@ pub fn tc_is_int_like(idx: TcIndex, ty: BmType) -> Bool {
 }
 
 @intent("Return true if ty is a Float scalar")
-pub fn tc_is_float(idx: TcIndex, ty: BmType) -> Bool {
-    return match st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Float", _ => false };
+pub fn tc_is_float(idx: TcIndex, ty: self.ast.BmType) -> Bool {
+    return match self.sema_types.st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Float", _ => false };
 }
 
 @intent("Return true if ty is a Duration scalar")
-pub fn tc_is_dur(idx: TcIndex, ty: BmType) -> Bool {
-    return match st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Duration", _ => false };
+pub fn tc_is_dur(idx: TcIndex, ty: self.ast.BmType) -> Bool {
+    return match self.sema_types.st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Duration", _ => false };
 }
 
 @intent("Return true if ty is a Byte scalar")
-pub fn tc_is_byte(idx: TcIndex, ty: BmType) -> Bool {
-    return match st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Byte", _ => false };
+pub fn tc_is_byte(idx: TcIndex, ty: self.ast.BmType) -> Bool {
+    return match self.sema_types.st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Byte", _ => false };
 }
 
 @intent("Return true if ty is a numeric scalar (Int, Byte, Float, Dec, Decimal, Score, Duration)")
-pub fn tc_is_num(idx: TcIndex, ty: BmType) -> Bool {
-    return match st_peel_alias(idx.aliases, ty) {
+pub fn tc_is_num(idx: TcIndex, ty: self.ast.BmType) -> Bool {
+    return match self.sema_types.st_peel_alias(idx.aliases, ty) {
         .TyScore(_, _) => true,
         .TyNamed(n) => n == "Int" || n == "Byte" || n == "Float" || n == "Dec" || n == "Decimal" || n == "Duration",
         _ => false,
@@ -157,8 +152,8 @@ pub fn tc_is_num(idx: TcIndex, ty: BmType) -> Bool {
 }
 
 @intent("Return 'untrusted', 'secret', or '' for wrapper types after alias peeling")
-pub fn tc_ty_wrapper_kind(idx: TcIndex, ty: BmType) -> Str {
-    return match st_peel_alias(idx.aliases, ty) {
+pub fn tc_ty_wrapper_kind(idx: TcIndex, ty: self.ast.BmType) -> Str {
+    return match self.sema_types.st_peel_alias(idx.aliases, ty) {
         .TyUntrusted(_) => "untrusted",
         .TySecret(_) => "secret",
         _ => "",
@@ -166,17 +161,17 @@ pub fn tc_ty_wrapper_kind(idx: TcIndex, ty: BmType) -> Str {
 }
 
 @intent("Return true if ty is a decimal scalar (Dec or Decimal)")
-pub fn tc_is_dec(idx: TcIndex, ty: BmType) -> Bool {
-    return match st_peel_alias(idx.aliases, ty) {
+pub fn tc_is_dec(idx: TcIndex, ty: self.ast.BmType) -> Bool {
+    return match self.sema_types.st_peel_alias(idx.aliases, ty) {
         .TyNamed(n) => n == "Dec" || n == "Decimal",
         _ => false,
     };
 }
 
 @intent("Return true if two resolved types are definitely compatible")
-pub fn tc_types_compat(idx: TcIndex, exp_in: BmType, act_in: BmType) -> Bool {
-    let exp = st_peel_alias(idx.aliases, exp_in);
-    let act = st_peel_alias(idx.aliases, act_in);
+pub fn tc_types_compat(idx: TcIndex, exp_in: self.ast.BmType, act_in: self.ast.BmType) -> Bool {
+    let exp = self.sema_types.st_peel_alias(idx.aliases, exp_in);
+    let act = self.sema_types.st_peel_alias(idx.aliases, act_in);
     if tc_is_unknown(idx, exp) || tc_is_unknown(idx, act) { return true; }
     if tc_is_unit(idx, exp) && tc_is_unit(idx, act) { return true; }
     if tc_is_int_like(idx, exp) && tc_is_int_like(idx, act) { return true; }
@@ -213,7 +208,7 @@ pub fn tc_types_compat(idx: TcIndex, exp_in: BmType, act_in: BmType) -> Bool {
 }
 
 @intent("Look up a local binding type from innermost lexical scope")
-fn tc_lookup_bind(binds: List<TcBind>, name: Str) -> BmType {
+fn tc_lookup_bind(binds: List<TcBind>, name: Str) -> self.ast.BmType {
     var i = binds.len() - 1;
     while i >= 1 {
         if binds[i].name == name { return binds[i].ty; }
@@ -233,12 +228,12 @@ pub fn tc_pop_binds(ctx_in: TcCtx, saved: Int) -> TcCtx {
 }
 
 @intent("Look up struct field type by struct name and field name")
-fn tc_struct_field_ty(idx: TcIndex, sname: Str, fname: Str) -> BmType {
+fn tc_struct_field_ty(idx: TcIndex, sname: Str, fname: Str) -> self.ast.BmType {
     var si = 1;
     while si < idx.structs.len() {
         if idx.struct_names[si] == sname {
-            let fs = idx.structs[si].fields; var fi = 1;
-            while fi < fs.len() { if fs[fi].name == fname { return fs[fi].ty; } fi = fi + 1; }
+            let flds = idx.structs[si].fields; var fi = 1;
+            while fi < flds.len() { if flds[fi].name == fname { return flds[fi].ty; } fi = fi + 1; }
             return tc_unknown();
         }
         si = si + 1;
@@ -254,7 +249,7 @@ pub fn tc_find_enum_idx(idx: TcIndex, ename: Str) -> Int {
 }
 
 @intent("Look up field type (0-based) for enum variant")
-pub fn tc_enum_var_field_ty(idx: TcIndex, ename: Str, vname: Str, fidx: Int) -> BmType {
+pub fn tc_enum_var_field_ty(idx: TcIndex, ename: Str, vname: Str, fidx: Int) -> self.ast.BmType {
     let ei = tc_find_enum_idx(idx, ename);
     if ei == 0 { return tc_unknown(); }
     let vs = idx.enums[ei].variants; var vi = 1;
@@ -280,11 +275,11 @@ pub fn tc_lookup_fn(idx: TcIndex, cur_mod: Str, name: Str) -> TcFnLookup {
         i = i + 1;
     }
     if cnt == 1 { return TcFnLookup { found: true, decl: idx.fn_decls[last] }; }
-    return TcFnLookup { found: false, decl: ast_seed_fn() };
+    return TcFnLookup { found: false, decl: self.ast.ast_seed_fn() };
 }
 
 @intent("Infer the tail expression type of a statement list with bounded depth")
-pub fn tc_infer_tail_stmts(ctx: TcCtx, ss: List<BmStmt>, d: Int) -> BmType {
+pub fn tc_infer_tail_stmts(ctx: TcCtx, ss: List<self.ast.BmStmt>, d: Int) -> self.ast.BmType {
     if ss.len() <= 1 || d >= 16 { return .TyUnit; }
     return match ss[ss.len() - 1] {
         .SYield(v) => tc_infer_expr_d(ctx, v, d + 1),
@@ -294,9 +289,9 @@ pub fn tc_infer_tail_stmts(ctx: TcCtx, ss: List<BmStmt>, d: Int) -> BmType {
 }
 
 @intent("Infer return type of a known static stdlib namespace call")
-fn tc_infer_static_method(ctx: TcCtx, ns: Str, meth: Str, args: List<BmExpr>) -> BmType {
-    let str_ty: BmType = .TyNamed("Str");
-    let unit_ty: BmType = .TyUnit;
+fn tc_infer_static_method(ctx: TcCtx, ns: Str, meth: Str, args: List<self.ast.BmExpr>) -> self.ast.BmType {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    let unit_ty: self.ast.BmType = .TyUnit;
     if ns == "Str" && (meth == "from_int" || meth == "from_bool" || meth == "from_float" || meth == "from_decimal" || meth == "from_uuid" || meth == "from_codepoint") { return str_ty; }
     if ns == "StrBuf" && meth == "new" { return .TyStrBuf; }
     if ns == "ByteBuf" && meth == "new" { return .TyByteBuf; }
@@ -362,13 +357,13 @@ fn tc_infer_static_method(ctx: TcCtx, ns: Str, meth: Str, args: List<BmExpr>) ->
 }
 
 @intent("Infer return type of a known stdlib or instance method call")
-fn tc_infer_method(ctx: TcCtx, recv: BmExpr, meth: Str, args: List<BmExpr>) -> BmType {
+fn tc_infer_method(ctx: TcCtx, recv: self.ast.BmExpr, meth: Str, args: List<self.ast.BmExpr>) -> self.ast.BmType {
     let ns = match recv { .EIdent(n) => n, _ => "" };
     if ns != "" {
         let st_ty = tc_infer_static_method(ctx, ns, meth, args);
         if !tc_is_unknown(ctx.idx, st_ty) { return st_ty; }
     }
-    let rty = st_peel_alias(ctx.idx.aliases, tc_infer_expr(ctx, recv));
+    let rty = self.sema_types.st_peel_alias(ctx.idx.aliases, tc_infer_expr(ctx, recv));
     if meth == "get" {
         return match rty { .TyList(el) => .TyOption(el), .TyMap(_, v) => .TyOption(v), _ => tc_unknown() };
     }
@@ -407,7 +402,7 @@ fn tc_infer_method(ctx: TcCtx, recv: BmExpr, meth: Str, args: List<BmExpr>) -> B
 }
 
 @intent("Infer the BmType of an expression with bounded depth to prevent exponential blowup")
-fn tc_infer_expr_d(ctx: TcCtx, e: BmExpr, d: Int) -> BmType {
+fn tc_infer_expr_d(ctx: TcCtx, e: self.ast.BmExpr, d: Int) -> self.ast.BmType {
     if d >= 16 { return tc_unknown(); }
     let nd = d + 1;
     return match e {
@@ -417,8 +412,8 @@ fn tc_infer_expr_d(ctx: TcCtx, e: BmExpr, d: Int) -> BmType {
         .ELitBool(_) => .TyNamed("Bool"),
         .ETaggedStr(tag, _) => match tag == "f" { true => .TyNamed("Str"), false => .TyNamed("Interp") },
         .EIdent(nm) => if nm == "None" { .TyOption(tc_unknown()) } else { tc_lookup_bind(ctx.binds, nm) },
-        .EPath(ns, _) => match man_str_list_has(ctx.idx.enum_names, ns) { true => .TyNamed(ns), false => tc_unknown() },
-        .EStructLit(nm, _) => match man_str_list_has(ctx.idx.struct_names, nm) { true => .TyNamed(nm), false => tc_unknown() },
+        .EPath(ns, _) => match self.manifest_scan.man_str_list_has(ctx.idx.enum_names, ns) { true => .TyNamed(ns), false => tc_unknown() },
+        .EStructLit(nm, _) => match self.manifest_scan.man_str_list_has(ctx.idx.struct_names, nm) { true => .TyNamed(nm), false => tc_unknown() },
         .EList(es) => match es.len() > 1 { true => .TyList(tc_infer_expr_d(ctx, es[1], nd)), false => .TyList(tc_unknown()) },
         .EUnary(op, x) => match op { .Not => .TyNamed("Bool"), .Neg => tc_infer_expr_d(ctx, x, nd) },
         .EBinary(op, l, r) => match op {
@@ -428,7 +423,7 @@ fn tc_infer_expr_d(ctx: TcCtx, e: BmExpr, d: Int) -> BmType {
             _ => {
                 let lt = tc_infer_expr_d(ctx, l, nd);
                 if !tc_is_unknown(ctx.idx, lt) {
-                    return match st_peel_alias(ctx.idx.aliases, lt) { .TyScore(_, _) => .TyNamed("Int"), _ => lt };
+                    return match self.sema_types.st_peel_alias(ctx.idx.aliases, lt) { .TyScore(_, _) => .TyNamed("Int"), _ => lt };
                 }
                 yield tc_infer_expr_d(ctx, r, nd);
             },
@@ -457,16 +452,16 @@ fn tc_infer_expr_d(ctx: TcCtx, e: BmExpr, d: Int) -> BmType {
             yield tc_unknown();
         },
         .EField(obj, fname) => {
-            let en = match obj { .EIdent(n) => if tc_is_unknown(ctx.idx, tc_lookup_bind(ctx.binds, n)) && man_str_list_has(ctx.idx.enum_names, n) { n } else { "" }, _ => "" };
+            let en = match obj { .EIdent(n) => if tc_is_unknown(ctx.idx, tc_lookup_bind(ctx.binds, n)) && self.manifest_scan.man_str_list_has(ctx.idx.enum_names, n) { n } else { "" }, _ => "" };
             if en != "" { return .TyNamed(en); }
-            yield match st_peel_alias(ctx.idx.aliases, tc_infer_expr_d(ctx, obj, nd)) {
+            yield match self.sema_types.st_peel_alias(ctx.idx.aliases, tc_infer_expr_d(ctx, obj, nd)) {
                 .TyNamed(sn) => if sn == "Interp" && fname == "tag" { .TyNamed("Str") } else { tc_struct_field_ty(ctx.idx, sn, fname) },
                 .TyDecision(inner) => match fname { "value" => inner, "confidence" => .TyNamed("Float"), "expected" => .TyNamed("Float"), "probs" => .TyMap(.TyNamed("Str"), .TyNamed("Float")), "route_review" => .TyNamed("Bool"), "model_used" => .TyNamed("Str"), _ => tc_unknown() },
                 _ => tc_unknown(),
             };
         },
-        .EIndex(obj, _) => match st_peel_alias(ctx.idx.aliases, tc_infer_expr_d(ctx, obj, nd)) { .TyList(it) => it, .TyMap(_, vt) => vt, _ => tc_unknown() },
-        .ETry(x) => match st_peel_alias(ctx.idx.aliases, tc_infer_expr_d(ctx, x, nd)) { .TyResult(ok, _) => ok, .TyOption(it) => it, _ => tc_unknown() },
+        .EIndex(obj, _) => match self.sema_types.st_peel_alias(ctx.idx.aliases, tc_infer_expr_d(ctx, obj, nd)) { .TyList(it) => it, .TyMap(_, vt) => vt, _ => tc_unknown() },
+        .ETry(x) => match self.sema_types.st_peel_alias(ctx.idx.aliases, tc_infer_expr_d(ctx, x, nd)) { .TyResult(ok, _) => ok, .TyOption(it) => it, _ => tc_unknown() },
         .EDecide(ty, _, _) => .TyResult(.TyDecision(ty), .TyNamed("Str")),
         .EAnswer(ty, _, _) => .TyResult(ty, .TyNamed("Str")),
         .EIf(_, th, he, _) => match he { true => tc_infer_tail_stmts(ctx, th, nd), false => tc_unknown() },
@@ -486,6 +481,6 @@ fn tc_infer_expr_d(ctx: TcCtx, e: BmExpr, d: Int) -> BmType {
 }
 
 @intent("Infer the BmType of an expression conservatively (unknown on ambiguity)")
-pub fn tc_infer_expr(ctx: TcCtx, e: BmExpr) -> BmType {
+pub fn tc_infer_expr(ctx: TcCtx, e: self.ast.BmExpr) -> self.ast.BmType {
     return tc_infer_expr_d(ctx, e, 0);
 }

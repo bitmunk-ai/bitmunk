@@ -1,151 +1,145 @@
 module router uses { env, fs, net, secret.expose }
-import bm_odm.odm;
-import bm_web_kit.http;
-import bm_web_kit.rpc;
-import bm_web_kit.url;
-import models;
-import ledger;
 
 @intent("Return all registered Typed RPC procedure descriptors with compile-time JSON Schemas")
-pub fn ledger_rpc_procs() -> List<RpcProc> {
+pub fn ledger_rpc_procs() -> List<bm_web_kit.rpc.RpcProc> {
     return [
-        rpc_proc(
+        bm_web_kit.rpc.rpc_proc(
             "create_wallet",
             "Create a new tenant ledger wallet with exact Decimal balance",
             false,
-            Json.schema<CreateWalletReq>(),
-            Json.schema<WalletView>(),
+            Json.schema<self.models.CreateWalletReq>(),
+            Json.schema<self.models.WalletView>(),
         ),
-        rpc_proc(
+        bm_web_kit.rpc.rpc_proc(
             "adjust_wallet",
             "Atomically credit or debit a tenant wallet enforcing non-negative balance invariant",
             false,
-            Json.schema<AdjustWalletReq>(),
-            Json.schema<WalletView>(),
+            Json.schema<self.models.AdjustWalletReq>(),
+            Json.schema<self.models.WalletView>(),
         ),
-        rpc_proc(
+        bm_web_kit.rpc.rpc_proc(
             "place_order",
             "Create a new Pending customer order",
             false,
-            Json.schema<PlaceOrderReq>(),
-            Json.schema<EnrichedOrderView>(),
+            Json.schema<self.models.PlaceOrderReq>(),
+            Json.schema<self.models.EnrichedOrderView>(),
         ),
-        rpc_proc(
+        bm_web_kit.rpc.rpc_proc(
             "pay_order",
             "Atomically debit wallet and mark order Paid in a serializable Firestore transaction",
             false,
-            Json.schema<PayOrderReq>(),
-            Json.schema<EnrichedOrderView>(),
+            Json.schema<self.models.PayOrderReq>(),
+            Json.schema<self.models.EnrichedOrderView>(),
         ),
-        rpc_proc(
+        bm_web_kit.rpc.rpc_proc(
             "cancel_order",
             "Cancel a Pending order using optimistic CAS update_token verification",
             false,
-            Json.schema<CancelOrderReq>(),
-            Json.schema<EnrichedOrderView>(),
+            Json.schema<self.models.CancelOrderReq>(),
+            Json.schema<self.models.EnrichedOrderView>(),
         ),
-        rpc_proc(
+        bm_web_kit.rpc.rpc_proc(
             "list_orders",
             "Paginate tenant orders by status on composite index with batchGet wallet enrichment",
             false,
-            Json.schema<ListOrdersReq>(),
-            Json.schema<EnrichedOrdersPage>(),
+            Json.schema<self.models.ListOrdersReq>(),
+            Json.schema<self.models.EnrichedOrdersPage>(),
         ),
     ];
 }
 
 @intent("Execute one Typed RPC procedure call against db returning a typed HttpResponse")
-fn dispatch_rpc_proc(db: OdmDb, proc_name: Str, untrusted: Untrusted<Str>) -> HttpResponse {
-    let now_ms = odm_now_ms();
+fn dispatch_rpc_proc(db: bm_odm.types.OdmDb, proc_name: Str, untrusted: Untrusted<Str>) -> HttpResponse {
+    let now_ms = bm_odm.types.odm_now_ms();
     if proc_name == "create_wallet" {
-        return match Json.decode_validated<CreateWalletReq>(untrusted) {
-            .Ok(req) => match create_wallet(db, req, now_ms) {
-                .Ok(view) => rpc_ok(proc_name, f"{view}"),
-                .Err(err) => odm_rpc_err(proc_name, err),
+        return match Json.decode_validated<self.models.CreateWalletReq>(untrusted) {
+            .Ok(req) => match self.ledger.create_wallet(db, req, now_ms) {
+                .Ok(view) => bm_web_kit.rpc.rpc_ok(proc_name, f"{view}"),
+                .Err(err) => bm_odm.types.odm_rpc_err(proc_name, err),
             },
-            .Err(verr) => rpc_validation_err(proc_name, verr),
+            .Err(verr) => bm_web_kit.rpc.rpc_validation_err(proc_name, verr),
         };
     }
     if proc_name == "adjust_wallet" {
-        return match Json.decode_validated<AdjustWalletReq>(untrusted) {
-            .Ok(req) => match adjust_wallet_balance(db, req) {
-                .Ok(view) => rpc_ok(proc_name, f"{view}"),
-                .Err(err) => odm_rpc_err(proc_name, err),
+        return match Json.decode_validated<self.models.AdjustWalletReq>(untrusted) {
+            .Ok(req) => match self.ledger.adjust_wallet_balance(db, req) {
+                .Ok(view) => bm_web_kit.rpc.rpc_ok(proc_name, f"{view}"),
+                .Err(err) => bm_odm.types.odm_rpc_err(proc_name, err),
             },
-            .Err(verr) => rpc_validation_err(proc_name, verr),
+            .Err(verr) => bm_web_kit.rpc.rpc_validation_err(proc_name, verr),
         };
     }
     if proc_name == "place_order" {
-        return match Json.decode_validated<PlaceOrderReq>(untrusted) {
-            .Ok(req) => match place_order(db, req, now_ms) {
-                .Ok(odoc) => match get_orders_with_wallets(db, [odoc]) {
-                    .Ok(views) => rpc_ok(proc_name, f"{views[0]}"),
-                    .Err(err) => odm_rpc_err(proc_name, err),
+        return match Json.decode_validated<self.models.PlaceOrderReq>(untrusted) {
+            .Ok(req) => match self.ledger.place_order(db, req, now_ms) {
+                .Ok(odoc) => match self.ledger.get_orders_with_wallets(db, [odoc]) {
+                    .Ok(views) => bm_web_kit.rpc.rpc_ok(proc_name, f"{views[0]}"),
+                    .Err(err) => bm_odm.types.odm_rpc_err(proc_name, err),
                 },
-                .Err(err) => odm_rpc_err(proc_name, err),
+                .Err(err) => bm_odm.types.odm_rpc_err(proc_name, err),
             },
-            .Err(verr) => rpc_validation_err(proc_name, verr),
+            .Err(verr) => bm_web_kit.rpc.rpc_validation_err(proc_name, verr),
         };
     }
     if proc_name == "pay_order" {
-        return match Json.decode_validated<PayOrderReq>(untrusted) {
-            .Ok(req) => match pay_order(db, req, now_ms) {
-                .Ok(view) => rpc_ok(proc_name, f"{view}"),
-                .Err(err) => odm_rpc_err(proc_name, err),
+        return match Json.decode_validated<self.models.PayOrderReq>(untrusted) {
+            .Ok(req) => match self.ledger.pay_order(db, req, now_ms) {
+                .Ok(view) => bm_web_kit.rpc.rpc_ok(proc_name, f"{view}"),
+                .Err(err) => bm_odm.types.odm_rpc_err(proc_name, err),
             },
-            .Err(verr) => rpc_validation_err(proc_name, verr),
+            .Err(verr) => bm_web_kit.rpc.rpc_validation_err(proc_name, verr),
         };
     }
     if proc_name == "cancel_order" {
-        return match Json.decode_validated<CancelOrderReq>(untrusted) {
-            .Ok(req) => match cancel_order(db, req) {
-                .Ok(view) => rpc_ok(proc_name, f"{view}"),
-                .Err(err) => odm_rpc_err(proc_name, err),
+        return match Json.decode_validated<self.models.CancelOrderReq>(untrusted) {
+            .Ok(req) => match self.ledger.cancel_order(db, req) {
+                .Ok(view) => bm_web_kit.rpc.rpc_ok(proc_name, f"{view}"),
+                .Err(err) => bm_odm.types.odm_rpc_err(proc_name, err),
             },
-            .Err(verr) => rpc_validation_err(proc_name, verr),
+            .Err(verr) => bm_web_kit.rpc.rpc_validation_err(proc_name, verr),
         };
     }
     if proc_name == "list_orders" {
-        return match Json.decode_validated<ListOrdersReq>(untrusted) {
-            .Ok(req) => match list_orders(db, req) {
-                .Ok(page) => rpc_ok(proc_name, f"{page}"),
-                .Err(err) => odm_rpc_err(proc_name, err),
+        return match Json.decode_validated<self.models.ListOrdersReq>(untrusted) {
+            .Ok(req) => match self.ledger.list_orders(db, req) {
+                .Ok(page) => bm_web_kit.rpc.rpc_ok(proc_name, f"{page}"),
+                .Err(err) => bm_odm.types.odm_rpc_err(proc_name, err),
             },
-            .Err(verr) => rpc_validation_err(proc_name, verr),
+            .Err(verr) => bm_web_kit.rpc.rpc_validation_err(proc_name, verr),
         };
     }
-    return rpc_err(404, proc_name, "E_RPC_UNKNOWN_PROC", "Unknown procedure `" + proc_name + "`");
+    return bm_web_kit.rpc.rpc_err(404, proc_name, "E_RPC_UNKNOWN_PROC", "Unknown procedure `" + proc_name + "`");
 }
 
 @intent("Route HTTP requests for healthz, Typed RPC schema/client discovery, and POST /rpc/<proc>")
-pub fn dispatch_ledger_http(db: OdmDb, req: HttpRequest) -> HttpResponse {
-    let clean = strip_query(req.path);
+pub fn dispatch_ledger_http(db: bm_odm.types.OdmDb, req: HttpRequest) -> HttpResponse {
+    let clean = bm_web_kit.url.strip_query(req.path);
     if req.method == "OPTIONS" {
-        return respond_no_content();
+        return bm_web_kit.http.respond_no_content();
     }
-    if is_get_or_head(req.method) && clean == "/healthz" {
+    if bm_web_kit.http.is_get_or_head(req.method) && clean == "/healthz" {
         let hjson = "{\"ok\":true,\"service\":\"firestore_odm_service\",\"database_id\":" + db.database_id.json_quote() + "}";
-        return respond_json(200, hjson);
+        return bm_web_kit.http.respond_json(200, hjson);
     }
-    if is_get_or_head(req.method) && clean == "/rpc/schema.json" {
-        return respond_json(200, rpc_schema_manifest_json("firestore_odm_service", ledger_rpc_procs()));
+    if bm_web_kit.http.is_get_or_head(req.method) && clean == "/rpc/schema.json" {
+        return bm_web_kit.http.respond_json(200, bm_web_kit.rpc.rpc_schema_manifest_json("firestore_odm_service", ledger_rpc_procs()));
     }
-    if is_get_or_head(req.method) && clean == "/rpc/client.js" {
-        return respond_js(rpc_client_js(ledger_rpc_procs()));
+    if bm_web_kit.http.is_get_or_head(req.method) && clean == "/rpc/client.js" {
+        return bm_web_kit.http.respond_js(bm_web_kit.rpc.rpc_client_js(ledger_rpc_procs()));
     }
     if req.method == "POST" {
-        match rpc_match_proc(req.path) {
+        match bm_web_kit.rpc.rpc_match_proc(req.path) {
             .Some(proc_name) => {
                 return dispatch_rpc_proc(db, proc_name, req.body);
             },
             .None => {},
         }
     }
-    return respond_not_found("Route not found: " + clean);
+    return bm_web_kit.http.respond_not_found("Route not found: " + clean);
 }
 
 @intent("Top-level named http.serve request handler resolving active OdmDb")
 pub fn handle_request(req: HttpRequest) -> HttpResponse {
-    let db = resolve_service_db();
+    let db = self.ledger.resolve_service_db();
     return dispatch_ledger_http(db, req);
 }

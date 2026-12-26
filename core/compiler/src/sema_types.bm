@@ -1,8 +1,5 @@
 module bitmunk.sema_types uses {}
 
-import ast
-import manifest_scan
-import builtins
 
 @desc("Structured semantic issue collected by type, capability, and arch checkers")
 pub struct SemaIssue {
@@ -30,7 +27,7 @@ struct StWalk {
     untrusted_vars: List<Str>,
     secret_vars: List<Str>,
     unit_enums: List<Str>,
-    aliases: List<BmAliasDecl>,
+    aliases: List<self.ast.BmAliasDecl>,
 }
 
 @intent("Create a sentinel empty SemaIssue for 1-indexed typed lists")
@@ -47,12 +44,12 @@ fn st_push_err(st_in: StWalk, code: Str, msg: Str) -> StWalk {
 
 @intent("Require a module capability in uses header unless already declared")
 fn st_req_cap(st_in: StWalk, cap: Str, why: Str) -> StWalk {
-    if man_str_list_has(st_in.caps, cap) { return st_in; }
+    if self.manifest_scan.man_str_list_has(st_in.caps, cap) { return st_in; }
     return st_push_err(st_in, "E_MISSING_CAPABILITY", why + " requires capability `" + cap + "`");
 }
 
 @intent("Resolve type aliases up to 8 hops to inspect underlying type")
-pub fn st_peel_alias(aliases: List<BmAliasDecl>, ty_in: BmType) -> BmType {
+pub fn st_peel_alias(aliases: List<self.ast.BmAliasDecl>, ty_in: self.ast.BmType) -> self.ast.BmType {
     var cur = ty_in;
     var hop = 0;
     while hop < 8 {
@@ -71,7 +68,7 @@ pub fn st_peel_alias(aliases: List<BmAliasDecl>, ty_in: BmType) -> BmType {
 }
 
 @intent("Check whether a BmType is Untrusted<T> or Secret<T> after alias resolution")
-fn st_ty_wrapper_kind(aliases: List<BmAliasDecl>, ty: BmType) -> Str {
+fn st_ty_wrapper_kind(aliases: List<self.ast.BmAliasDecl>, ty: self.ast.BmType) -> Str {
     return match st_peel_alias(aliases, ty) {
         .TyUntrusted(_) => "untrusted",
         .TySecret(_) => "secret",
@@ -80,9 +77,9 @@ fn st_ty_wrapper_kind(aliases: List<BmAliasDecl>, ty: BmType) -> Str {
 }
 
 @intent("Check whether an expression references an Untrusted variable or constructor")
-fn st_expr_is_untrusted(st: StWalk, e: BmExpr) -> Bool {
+fn st_expr_is_untrusted(st: StWalk, e: self.ast.BmExpr) -> Bool {
     return match e {
-        .EIdent(nm) => man_str_list_has(st.untrusted_vars, nm),
+        .EIdent(nm) => self.manifest_scan.man_str_list_has(st.untrusted_vars, nm),
         .EMethod(recv, meth, _) => {
             let ns = match recv { .EIdent(n) => n, _ => "" };
             return ns == "Untrusted" && meth == "new";
@@ -92,9 +89,9 @@ fn st_expr_is_untrusted(st: StWalk, e: BmExpr) -> Bool {
 }
 
 @intent("Check whether an expression references a Secret variable or constructor")
-fn st_expr_is_secret(st: StWalk, e: BmExpr) -> Bool {
+fn st_expr_is_secret(st: StWalk, e: self.ast.BmExpr) -> Bool {
     return match e {
-        .EIdent(nm) => man_str_list_has(st.secret_vars, nm),
+        .EIdent(nm) => self.manifest_scan.man_str_list_has(st.secret_vars, nm),
         .EMethod(recv, meth, _) => {
             let ns = match recv { .EIdent(n) => n, _ => "" };
             return ns == "Secret" && meth == "new";
@@ -104,7 +101,7 @@ fn st_expr_is_secret(st: StWalk, e: BmExpr) -> Bool {
 }
 
 @intent("Check whether two expressions are syntactically identical trivial operands")
-fn st_expr_same_trivial(a: BmExpr, b: BmExpr) -> Bool {
+fn st_expr_same_trivial(a: self.ast.BmExpr, b: self.ast.BmExpr) -> Bool {
     return match a {
         .ELitInt(x) => match b { .ELitInt(y) => x == y, _ => false },
         .ELitStr(x) => match b { .ELitStr(y) => x == y, _ => false },
@@ -115,16 +112,16 @@ fn st_expr_same_trivial(a: BmExpr, b: BmExpr) -> Bool {
 }
 
 @intent("Check whether a decide<T> target type is finite (Bool, Score, or unit enum)")
-fn st_valid_decide_ty(st: StWalk, ty: BmType) -> Bool {
+fn st_valid_decide_ty(st: StWalk, ty: self.ast.BmType) -> Bool {
     return match st_peel_alias(st.aliases, ty) {
         .TyScore(_, _) => true,
-        .TyNamed(n) => n == "Bool" || man_str_list_has(st.unit_enums, n),
+        .TyNamed(n) => n == "Bool" || self.manifest_scan.man_str_list_has(st.unit_enums, n),
         _ => false,
     };
 }
 
 @intent("Check capability, taint, and secret rules for a direct function or builtin call")
-fn st_check_call(st_in: StWalk, name: Str, args: List<BmExpr>) -> StWalk {
+fn st_check_call(st_in: StWalk, name: Str, args: List<self.ast.BmExpr>) -> StWalk {
     var st = st_in;
     if name == "todo" || name == "unimplemented" {
         st = st_push_err(st, "E_STUB_FORBIDDEN", "stub call `" + name + "` is forbidden");
@@ -169,7 +166,7 @@ fn st_is_stdlib_meth(ns: Str, meth: Str) -> Bool {
 }
 
 @intent("Check capability, taint, secret, and Rust method traps for a method or module-qualified call")
-fn st_check_method(st_in: StWalk, recv: BmExpr, meth: Str, args: List<BmExpr>) -> StWalk {
+fn st_check_method(st_in: StWalk, recv: self.ast.BmExpr, meth: Str, args: List<self.ast.BmExpr>) -> StWalk {
     var st = st_in;
     if meth == "unwrap" || meth == "expect" {
         st = st_push_err(st, "E_RUST_SYNTAX", "avoid Rust '." + meth + "()'; propagate with '?' or handle with '.unwrap_or(...)' / 'match'");
@@ -205,7 +202,7 @@ fn st_check_method(st_in: StWalk, recv: BmExpr, meth: Str, args: List<BmExpr>) -
 }
 
 @intent("Walk a 1-indexed list of expressions updating walker state")
-fn st_walk_exprs(st_in: StWalk, xs: List<BmExpr>) -> StWalk {
+fn st_walk_exprs(st_in: StWalk, xs: List<self.ast.BmExpr>) -> StWalk {
     var st = st_in;
     var i = 1;
     while i < xs.len() { st = st_walk_expr(st, xs[i]); i = i + 1; }
@@ -213,7 +210,7 @@ fn st_walk_exprs(st_in: StWalk, xs: List<BmExpr>) -> StWalk {
 }
 
 @intent("Walk match arms checking for silent Err(_) swallowing and inner expressions")
-fn st_walk_arms(st_in: StWalk, arms: List<BmMatchArm>) -> StWalk {
+fn st_walk_arms(st_in: StWalk, arms: List<self.ast.BmMatchArm>) -> StWalk {
     var st = st_in;
     var i = 1;
     while i < arms.len() {
@@ -231,7 +228,7 @@ fn st_walk_arms(st_in: StWalk, arms: List<BmMatchArm>) -> StWalk {
 }
 
 @intent("Walk a single expression checking capabilities, AI types, taint, and secrets")
-fn st_walk_expr(st_in: StWalk, e: BmExpr) -> StWalk {
+fn st_walk_expr(st_in: StWalk, e: self.ast.BmExpr) -> StWalk {
     return match e {
         .EDecide(ty, ctx, q) => {
             var st = st_req_cap(st_in, "ai.decide", "decide<T>");
@@ -262,10 +259,10 @@ fn st_walk_expr(st_in: StWalk, e: BmExpr) -> StWalk {
         .EIndex(obj, ix) => st_walk_expr(st_walk_expr(st_in, obj), ix),
         .EBinary(_, l, r) => st_walk_expr(st_walk_expr(st_in, l), r),
         .EList(es) => st_walk_exprs(st_in, es),
-        .EStructLit(_, fs) => {
+        .EStructLit(_, flds) => {
             var st = st_in;
             var i = 1;
-            while i < fs.len() { st = st_walk_expr(st, fs[i].value); i = i + 1; }
+            while i < flds.len() { st = st_walk_expr(st, flds[i].value); i = i + 1; }
             return st;
         },
         .ETaggedStr(tag, parts) => {
@@ -296,10 +293,10 @@ fn st_walk_expr(st_in: StWalk, e: BmExpr) -> StWalk {
             }
             return st_walk_expr(st, body);
         },
-        .EPar(fs, has_to, to) => {
+        .EPar(flds, has_to, to) => {
             var st = st_in;
             var i = 1;
-            while i < fs.len() { st = st_walk_expr(st, fs[i].expr); i = i + 1; }
+            while i < flds.len() { st = st_walk_expr(st, flds[i].expr); i = i + 1; }
             if has_to { st = st_walk_expr(st, to); }
             return st;
         },
@@ -326,7 +323,7 @@ fn st_walk_expr(st_in: StWalk, e: BmExpr) -> StWalk {
 }
 
 @intent("Walk a 1-indexed statement list tracking Untrusted and Secret bindings")
-fn st_walk_stmts(st_in: StWalk, ss: List<BmStmt>) -> StWalk {
+fn st_walk_stmts(st_in: StWalk, ss: List<self.ast.BmStmt>) -> StWalk {
     var st = st_in;
     var i = 1;
     while i < ss.len() {
@@ -354,7 +351,7 @@ fn st_walk_stmts(st_in: StWalk, ss: List<BmStmt>) -> StWalk {
 }
 
 @intent("Collect unit-only enum names across all loaded modules")
-fn st_collect_unit_enums(all_mods: List<BmModule>) -> List<Str> {
+fn st_collect_unit_enums(all_mods: List<self.ast.BmModule>) -> List<Str> {
     var out: List<Str> = [""];
     var mi = 1;
     while mi < all_mods.len() {
@@ -376,8 +373,8 @@ fn st_collect_unit_enums(all_mods: List<BmModule>) -> List<Str> {
 }
 
 @intent("Collect all BmAliasDecl entries across loaded modules")
-fn st_collect_aliases(all_mods: List<BmModule>) -> List<BmAliasDecl> {
-    var out: List<BmAliasDecl> = [ast_seed_alias()];
+fn st_collect_aliases(all_mods: List<self.ast.BmModule>) -> List<self.ast.BmAliasDecl> {
+    var out: List<self.ast.BmAliasDecl> = [self.ast.ast_seed_alias()];
     var mi = 1;
     while mi < all_mods.len() {
         var ai = 1;
@@ -388,10 +385,10 @@ fn st_collect_aliases(all_mods: List<BmModule>) -> List<BmAliasDecl> {
 }
 
 @intent("Run capability, AI, taint, secret, silent-error, and tautological-test checks on a module")
-pub fn st_check_module_types(m: BmModule, all_mods: List<BmModule>) -> SemaModTypesRes {
+pub fn st_check_module_types(m: self.ast.BmModule, all_mods: List<self.ast.BmModule>) -> SemaModTypesRes {
     let unit_enums = st_collect_unit_enums(all_mods);
     let aliases = st_collect_aliases(all_mods);
-    let hdr_ai = man_str_list_has(m.uses_caps, "ai.decide") || man_str_list_has(m.uses_caps, "ai.answer");
+    let hdr_ai = self.manifest_scan.man_str_list_has(m.uses_caps, "ai.decide") || self.manifest_scan.man_str_list_has(m.uses_caps, "ai.answer");
     var st = StWalk {
         caps: m.uses_caps, issues: [st_seed_issue()], uses_ai: hdr_ai,
         in_test: false, has_assert: false, file: m.file, line: 1,
@@ -399,7 +396,7 @@ pub fn st_check_module_types(m: BmModule, all_mods: List<BmModule>) -> SemaModTy
     };
     var ci = 1;
     while ci < m.uses_caps.len() {
-        let cerr = bi_cap_err(m.uses_caps[ci]);
+        let cerr = self.builtins.bi_cap_err(m.uses_caps[ci]);
         if cerr != "" { st = st_push_err(st, "E_MISSING_CAPABILITY", cerr); }
         ci = ci + 1;
     }
@@ -445,11 +442,11 @@ pub fn st_check_module_types(m: BmModule, all_mods: List<BmModule>) -> SemaModTy
 }
 
 test "sema_types enforces capabilities, taint, secrets, f-strings, unwrap, decide, and tests" {
-    var m = ast_empty_module("sec", "sec.bm"); m.uses_caps.push("http"); m.uses_caps.push("bogus");
-    var f = ast_seed_fn();
+    var m = self.ast.ast_empty_module("sec", "sec.bm"); m.uses_caps.push("http"); m.uses_caps.push("bogus");
+    var f = self.ast.ast_seed_fn();
     f.name = "bad"; f.start_line = 5;
-    f.params.push(BmParam { name: "raw", ty: .TyUntrusted(.TyNamed("Str")) });
-    f.params.push(BmParam { name: "tok", ty: .TySecret(.TyNamed("Str")) });
+    f.params.push(self.ast.BmParam { name: "raw", ty: .TyUntrusted(.TyNamed("Str")) });
+    f.params.push(self.ast.BmParam { name: "tok", ty: .TySecret(.TyNamed("Str")) });
     f.body.push(.SExpr(.EMethod(.EIdent("fs"), "read_to_str", [.ENone, .EIdent("raw")]), true));
     f.body.push(.SExpr(.EMethod(.EIdent("fs"), "rename", [.ENone, .ELitStr("a"), .EIdent("raw")]), true));
     f.body.push(.SExpr(.ECall("println", [.ENone, .EIdent("tok")]), true));
@@ -457,14 +454,14 @@ test "sema_types enforces capabilities, taint, secrets, f-strings, unwrap, decid
     f.body.push(.SExpr(.EMethod(.EIdent("cache"), "get", [.ENone, .ELitStr("t"), .ELitStr("k")]), true));
     f.body.push(.SExpr(.EMethod(.EIdent("Instant"), "now", [.ENone]), true));
     f.body.push(.SExpr(.EMethod(.EIdent("Uuid"), "v4", [.ENone]), true));
-    f.body.push(.SExpr(.ETaggedStr("f", [ast_seed_tagged_part(), BmTaggedPart { is_expr: true, text: "", expr: .EIdent("raw") }, BmTaggedPart { is_expr: true, text: "", expr: .EIdent("tok") }]), true));
+    f.body.push(.SExpr(.ETaggedStr("f", [self.ast.ast_seed_tagged_part(), self.ast.BmTaggedPart { is_expr: true, text: "", expr: .EIdent("raw") }, self.ast.BmTaggedPart { is_expr: true, text: "", expr: .EIdent("tok") }]), true));
     f.body.push(.SExpr(.EDecide(.TyNamed("Str"), .ELitStr("c"), .ELitStr("q")), true));
-    let empty_ss: List<BmStmt> = [.SBreak];
-    f.body.push(.SExpr(.EMatch(.EIdent("r"), [ast_seed_arm(), BmMatchArm { pat: BmPat { kind: "builtin_var", name: "Err", var_name: "Err", binds: ["", "_"] }, body: .EBlock(empty_ss) }]), true));
+    let empty_ss: List<self.ast.BmStmt> = [.SBreak];
+    f.body.push(.SExpr(.EMatch(.EIdent("r"), [self.ast.ast_seed_arm(), self.ast.BmMatchArm { pat: self.ast.BmPat { kind: "builtin_var", name: "Err", var_name: "Err", binds: ["", "_"] }, body: .EBlock(empty_ss) }]), true));
     m.fns.push(f);
-    var td = ast_seed_test(); td.name = "taut"; td.line = 20; td.body.push(.SExpr(.ECall("assert", [.ENone, .ELitBool(true)]), true));
+    var td = self.ast.ast_seed_test(); td.name = "taut"; td.line = 20; td.body.push(.SExpr(.ECall("assert", [.ENone, .ELitBool(true)]), true));
     m.tests.push(td);
-    let res = st_check_module_types(m, [ast_empty_module("", ""), m]);
+    let res = st_check_module_types(m, [self.ast.ast_empty_module("", ""), m]);
     let sb = StrBuf.new(); var i = 1;
     while i < res.issues.len() { sb.push(res.issues[i].code + ":" + res.issues[i].msg + "|"); i = i + 1; }
     let codes = sb.finish();
@@ -472,12 +469,12 @@ test "sema_types enforces capabilities, taint, secrets, f-strings, unwrap, decid
     assert(codes.contains("capability `cache`") && codes.contains("capability `clock`") && codes.contains("capability `rand`"), "pure gates");
     assert(codes.contains("E_TAINT_VIOLATION") && codes.contains("E_SECRET_LEAK") && codes.contains("E_RUST_SYNTAX"), "taint/secret/unwrap");
     assert(codes.contains("E_INVALID_DECIDE_TYPE") && codes.contains("E_SILENT_ERROR_SWALLOW") && codes.contains("E_TAUTOLOGICAL_TEST"), "decide/swallow/test");
-    var m2 = ast_empty_module("fs2", "fs2.bm"); m2.uses_caps.push("fs");
-    var f2 = ast_seed_fn(); f2.name = "rn"; f2.start_line = 2;
-    f2.params.push(BmParam { name: "dst", ty: .TyUntrusted(.TyNamed("Str")) }); f2.params.push(BmParam { name: "sec", ty: .TySecret(.TyNamed("Str")) });
+    var m2 = self.ast.ast_empty_module("fs2", "fs2.bm"); m2.uses_caps.push("fs");
+    var f2 = self.ast.ast_seed_fn(); f2.name = "rn"; f2.start_line = 2;
+    f2.params.push(self.ast.BmParam { name: "dst", ty: .TyUntrusted(.TyNamed("Str")) }); f2.params.push(self.ast.BmParam { name: "sec", ty: .TySecret(.TyNamed("Str")) });
     f2.body.push(.SExpr(.EMethod(.EIdent("fs"), "rename", [.ENone, .ELitStr("a"), .EIdent("dst")]), true));
     f2.body.push(.SExpr(.EMethod(.EIdent("fs"), "append_str", [.ENone, .ELitStr("a"), .EIdent("sec")]), true));
     m2.fns.push(f2);
-    let r2 = st_check_module_types(m2, [ast_empty_module("", ""), m2]);
+    let r2 = st_check_module_types(m2, [self.ast.ast_empty_module("", ""), m2]);
     assert(r2.issues.len() == 3 && r2.issues[1].code == "E_TAINT_VIOLATION" && r2.issues[2].code == "E_SECRET_LEAK", "fs taint/secret");
 }

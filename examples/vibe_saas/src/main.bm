@@ -1,10 +1,4 @@
 module main uses { io, env, net, fs, crypto, secret.expose, ai.answer }
-import types;
-import billing;
-import extractor;
-import ui;
-import router;
-import bm_web_kit.http;
 
 @intent("Format the LaunchPad startup banner including discovery URLs")
 fn startup_banner(host: Str, port: Int) -> Str {
@@ -22,14 +16,14 @@ fn startup_banner(host: Str, port: Int) -> Str {
 
 @intent("Launch the LaunchPad dual-mode SaaS server or exit cleanly when BM_DRY_RUN=1")
 pub fn main() -> Int {
-    let host = resolve_host_opt(env.get("HOST"), "0.0.0.0");
-    let port = resolve_port_opt(env.get("PORT"), 8080);
+    let host = bm_web_kit.http.resolve_host_opt(env.get("HOST"), "0.0.0.0");
+    let port = bm_web_kit.http.resolve_port_opt(env.get("PORT"), 8080);
     println(startup_banner(host, port));
     if env.get("BM_DRY_RUN").unwrap_or("") == "1" {
         println("BM_DRY_RUN=1: startup self-check passed");
         return 0;
     }
-    let res = http.serve(host, port, handle_request);
+    let res = http.serve(host, port, self.router.handle_request);
     return match res {
         .Ok(_) => 0,
         .Err(err) => {

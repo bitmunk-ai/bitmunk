@@ -1,0 +1,321 @@
+module bitmunk.driver_rewrite uses { env, fs, io }
+
+
+@desc("Indexed symbol table for one parsed legacy module")
+struct RwModInfo {
+    pkg_root: Str,
+    mod_stem: Str,
+    file: Str,
+    is_root: Bool,
+    imports: List<Str>,
+    decls: List<Str>,
+    struct_names: List<Str>,
+    fn_names: List<Str>,
+    locals: List<Str>,
+}
+
+@intent("Collect all local binding names inside a statement list conservatively")
+fn rw_locals_stmts(ss: List<self.ast.BmStmt>, acc_in: List<Str>) -> List<Str> {
+    var acc = acc_in; var i = 1;
+    while i < ss.len() {
+        match ss[i] {
+            .SLet(_, nm, _, _, v) => { if nm != "" && nm != "_" { acc.push(nm); } acc = rw_locals_expr(v, acc); },
+            .SAssign(l, v) => { acc = rw_locals_expr(l, acc); acc = rw_locals_expr(v, acc); },
+            .SReturn(hv, v) => { if hv { acc = rw_locals_expr(v, acc); } },
+            .SYield(v) => { acc = rw_locals_expr(v, acc); },
+            .SWhile(c, _, b) => { acc = rw_locals_expr(c, acc); acc = rw_locals_stmts(b, acc); },
+            .SFor(nm, it, b) => { if nm != "" && nm != "_" { acc.push(nm); } acc = rw_locals_expr(it, acc); acc = rw_locals_stmts(b, acc); },
+            .SDefer(b) => { acc = rw_locals_stmts(b, acc); },
+            .SExpr(e, _) => { acc = rw_locals_expr(e, acc); },
+            _ => {},
+        }
+        i = i + 1;
+    }
+    return acc;
+}
+
+@intent("Collect closure and match-arm local binding names inside an expression")
+fn rw_locals_expr(e: self.ast.BmExpr, acc_in: List<Str>) -> List<Str> {
+    var acc = acc_in;
+    match e {
+        .EClosure(ps, _, _, b) => {
+            var pi = 1; while pi < ps.len() { acc.push(ps[pi].name); pi = pi + 1; }
+            acc = rw_locals_expr(b, acc);
+        },
+        .EIf(c, th, he, el) => {
+            acc = rw_locals_expr(c, acc); acc = rw_locals_stmts(th, acc);
+            if he { acc = rw_locals_stmts(el, acc); }
+        },
+        .EMatch(sc, arms) => {
+            acc = rw_locals_expr(sc, acc); var ai = 1;
+            while ai < arms.len() {
+                let p = arms[ai].pat;
+                if p.kind == "ident" && p.name != "_" { acc.push(p.name); }
+                var bi = 1; while bi < p.binds.len() { acc.push(p.binds[bi]); bi = bi + 1; }
+                acc = rw_locals_expr(arms[ai].body, acc); ai = ai + 1;
+            }
+        },
+        .EBlock(ss) => { acc = rw_locals_stmts(ss, acc); },
+        .EBinary(_, l, r) => { acc = rw_locals_expr(l, acc); acc = rw_locals_expr(r, acc); },
+        .ECall(_, args) => { var i = 1; while i < args.len() { acc = rw_locals_expr(args[i], acc); i = i + 1; } },
+        .EMethod(o, _, args) => { acc = rw_locals_expr(o, acc); var i = 1; while i < args.len() { acc = rw_locals_expr(args[i], acc); i = i + 1; } },
+        .EStructLit(_, flds) => { var i = 1; while i < flds.len() { acc = rw_locals_expr(flds[i].value, acc); i = i + 1; } },
+        .EPar(flds, _, _) => { var i = 1; while i < flds.len() { acc = rw_locals_expr(flds[i].expr, acc); i = i + 1; } },
+        _ => {},
+    }
+    return acc;
+}
+
+@intent("Build RwModInfo metadata from a parsed legacy BmModule")
+fn rw_build_info(pkg_root: Str, m: self.ast.BmModule, is_root: Bool) -> RwModInfo {
+    var decls: List<Str> = [""]; var snames: List<Str> = [""]; var fnames: List<Str> = [""]; var locals: List<Str> = [""];
+    var i = 1; while i < m.aliases.len() { decls.push(m.aliases[i].name); i = i + 1; }
+    i = 1; while i < m.structs.len() { decls.push(m.structs[i].name); snames.push(m.structs[i].name); i = i + 1; }
+    i = 1; while i < m.enums.len() { decls.push(m.enums[i].name); i = i + 1; }
+    i = 1;
+    while i < m.fns.len() {
+        let fd = m.fns[i]; decls.push(fd.name); fnames.push(fd.name);
+        var pi = 1; while pi < fd.params.len() { locals.push(fd.params[pi].name); pi = pi + 1; }
+        locals = rw_locals_stmts(fd.body, locals); i = i + 1;
+    }
+    i = 1; while i < m.tests.len() { locals = rw_locals_stmts(m.tests[i].body, locals); i = i + 1; }
+    return RwModInfo {
+        pkg_root: pkg_root, mod_stem: self.ast.ast_mod_stem(m.name, m.file), file: m.file,
+        is_root: is_root, imports: m.imports, decls: decls, struct_names: snames, fn_names: fnames, locals: locals,
+    };
+}
+
+@intent("List flat .bm files inside src_dir sorted lexicographically")
+fn rw_list_src_bm(src_dir: Str) -> List<Str> {
+    var files: List<Str> = [""]; var entries: List<Str> = [""];
+    match fs.read_dir(src_dir) { .Ok(es) => { entries = es; }, .Err(e) => { let _d = e.len(); return files; }, }
+    var i = 0;
+    while i < entries.len() {
+        let nm = entries[i];
+        if nm != "" && !nm.starts_with(".") && nm.ends_with(".bm") { files.push(src_dir + "/" + nm); }
+        i = i + 1;
+    }
+    return self.driver_load.drv_sort_strs(files);
+}
+
+@intent("Return true if legacy import imp targets module info ent")
+fn rw_imp_matches(imp: Str, ent: RwModInfo) -> Bool {
+    if ent.is_root {
+        let segs = self.sema_resolve_ty.sr_split_dots(imp);
+        return segs[segs.len() - 1] == ent.mod_stem;
+    }
+    if imp == ent.pkg_root { return true; }
+    if imp.starts_with(ent.pkg_root + ".") {
+        let segs = self.sema_resolve_ty.sr_split_dots(imp);
+        return segs[segs.len() - 1] == ent.mod_stem;
+    }
+    return false;
+}
+
+@intent("Load and index all root and direct-dependency .bm files using parse_source_legacy")
+fn rw_load_infos(proj_dir: Str, man: self.manifest.AcornManifest, lock: List<self.manifest.AcornLockEntry>) -> List<RwModInfo> {
+    var infos: List<RwModInfo> = [RwModInfo { pkg_root: "", mod_stem: "", file: "", is_root: false, imports: [""], decls: [""], struct_names: [""], fn_names: [""], locals: [""] }];
+    let rfiles = rw_list_src_bm(proj_dir + "/src");
+    var i = 1;
+    while i < rfiles.len() {
+        var src = "";
+        match fs.read_to_str(rfiles[i]) { .Ok(s) => { src = s; }, .Err(e) => { let _d = e.len(); }, }
+        let pr = self.parser_items.parse_source_legacy(src, rfiles[i]);
+        if pr.ok { infos.push(rw_build_info("self", pr.mod_val, true)); }
+        i = i + 1;
+    }
+    var di = 1;
+    while di < man.deps.len() {
+        let dep = man.deps[di];
+        let droot = self.driver_load.drv_resolve_dep_root(proj_dir, dep, lock);
+        if droot != "" && fs.is_dir(droot + "/src") {
+            let dfiles = rw_list_src_bm(droot + "/src");
+            var fi = 1;
+            while fi < dfiles.len() {
+                var src = "";
+                match fs.read_to_str(dfiles[fi]) { .Ok(s) => { src = s; }, .Err(e) => { let _d = e.len(); }, }
+                let pr = self.parser_items.parse_source_legacy(src, dfiles[fi]);
+                if pr.ok { infos.push(rw_build_info(dep.name, pr.mod_val, false)); }
+                fi = fi + 1;
+            }
+        }
+        di = di + 1;
+    }
+    return infos;
+}
+
+@intent("Build external symbol -> root.mod lookup lists for one root module based on its imports plus sibling fallback")
+fn rw_build_extern_map(cur: RwModInfo, infos: List<RwModInfo>) -> List<Str> {
+    var out: List<Str> = [""]; var seen: List<Str> = [""]; var ii = 1;
+    while ii < cur.imports.len() {
+        let imp = cur.imports[ii];
+        if !imp.starts_with("std") {
+            var ei = 1;
+            while ei < infos.len() {
+                let ent = infos[ei];
+                if ent.file != cur.file && rw_imp_matches(imp, ent) {
+                    var di = 1;
+                    while di < ent.decls.len() {
+                        let d = ent.decls[di];
+                        if d != "" && d != "main" && !self.manifest_scan.man_str_list_has(cur.decls, d) && !self.manifest_scan.man_str_list_has(seen, d) {
+                            seen.push(d);
+                            out.push(d + "=" + ent.pkg_root + "." + ent.mod_stem);
+                        }
+                        di = di + 1;
+                    }
+                }
+                ei = ei + 1;
+            }
+        }
+        ii = ii + 1;
+    }
+    var si = 1;
+    while si < infos.len() {
+        let ent = infos[si];
+        if ent.file != cur.file {
+            var di = 1;
+            while di < ent.decls.len() {
+                let d = ent.decls[di];
+                if d != "" && d != "main" && !self.manifest_scan.man_str_list_has(cur.decls, d) && !self.manifest_scan.man_str_list_has(seen, d) {
+                    seen.push(d);
+                    out.push(d + "=" + ent.pkg_root + "." + ent.mod_stem);
+                }
+                di = di + 1;
+            }
+        }
+        si = si + 1;
+    }
+    return out;
+}
+
+@intent("Split parallel key=val list into keys and vals 1-indexed Str lists")
+fn rw_split_keys(kvs: List<Str>) -> List<Str> {
+    var out: List<Str> = [""]; var i = 1;
+    while i < kvs.len() {
+        let s = kvs[i]; var eq = 0;
+        while eq < s.len() && s.slice(eq, eq + 1) != "=" { eq = eq + 1; }
+        out.push(s.slice(0, eq)); i = i + 1;
+    }
+    return out;
+}
+
+@intent("Extract values from key=val 1-indexed Str list")
+fn rw_split_vals(kvs: List<Str>) -> List<Str> {
+    var out: List<Str> = [""]; var i = 1;
+    while i < kvs.len() {
+        let s = kvs[i]; var eq = 0;
+        while eq < s.len() && s.slice(eq, eq + 1) != "=" { eq = eq + 1; }
+        out.push(s.slice(eq + 1, s.len())); i = i + 1;
+    }
+    return out;
+}
+
+@intent("Collect cross-module referenced symbols inside root package for pub promotion")
+fn rw_collect_pub_refs(infos: List<RwModInfo>, target_stem: Str) -> List<Str> {
+    var refs: List<Str> = [""]; var i = 1;
+    while i < infos.len() {
+        let cur = infos[i];
+        if cur.is_root && cur.mod_stem != target_stem {
+            var src = "";
+            match fs.read_to_str(cur.file) { .Ok(s) => { src = s; }, .Err(e) => { let _d = e.len(); }, }
+            let kvs = rw_build_extern_map(cur, infos);
+            let ks = rw_split_keys(kvs); let vs = rw_split_vals(kvs);
+            var ki = 1;
+            while ki < ks.len() {
+                if vs[ki] == "self." + target_stem && src.contains(ks[ki]) && !self.manifest_scan.man_str_list_has(refs, ks[ki]) {
+                    refs.push(ks[ki]);
+                }
+                ki = ki + 1;
+            }
+        }
+        i = i + 1;
+    }
+    return refs;
+}
+
+@intent("Execute bitmunk rewrite [path] [--dry-run] [--json] across a package directory")
+pub fn drv_rewrite(opts: self.driver_opts.BuildOpts) -> Int {
+    let proj_dir = self.driver_opts.drv_resolve_proj_dir(opts.input_path);
+    if !fs.is_dir(proj_dir + "/src") {
+        self.driver_build.db_emit_err("E_IO_ERROR", "no src/ directory under `" + proj_dir + "`", proj_dir, opts.json);
+        return 1;
+    }
+    let man = self.manifest.manifest_load(proj_dir);
+    let lock = self.driver_load.drv_read_lock(proj_dir);
+    let infos = rw_load_infos(proj_dir, man, lock);
+    var files_rw = 0; var imp_rm = 0; var refs_q = 0; var pubs_a = 0;
+    var i = 1;
+    while i < infos.len() {
+        let cur = infos[i];
+        if cur.is_root {
+            var src = "";
+            match fs.read_to_str(cur.file) { .Ok(s) => { src = s; }, .Err(e) => { let _d = e.len(); }, }
+            let refs = rw_collect_pub_refs(infos, cur.mod_stem);
+            var pub_fns: List<Str> = [""]; var pub_types: List<Str> = [""]; var ri = 1;
+            while ri < refs.len() {
+                if self.manifest_scan.man_str_list_has(cur.fn_names, refs[ri]) { pub_fns.push(refs[ri]); }
+                else { pub_types.push(refs[ri]); }
+                ri = ri + 1;
+            }
+            let r1 = self.driver_rewrite_scan.rw_strip_imports_and_fix_header(src, cur.mod_stem, pub_fns, pub_types);
+            let kvs = rw_build_extern_map(cur, infos);
+            let r2 = self.driver_rewrite_scan.rw_qualify_tokens(r1.text, rw_split_keys(kvs), rw_split_vals(kvs), cur.locals);
+            if r2.text != src {
+                files_rw = files_rw + 1;
+                imp_rm = imp_rm + r1.imports_removed;
+                refs_q = refs_q + r2.refs_qualified;
+                pubs_a = pubs_a + r1.pubs_added;
+                if !opts.dry_run {
+                    match fs.write_str(cur.file, r2.text) {
+                        .Ok(_) => {},
+                        .Err(e) => { self.driver_build.db_emit_err("E_IO_ERROR", "failed to write `" + cur.file + "`: " + e, cur.file, opts.json); return 1; },
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+    if opts.json {
+        println("{\"ok\":true,\"dry_run\":" + Str.from_bool(opts.dry_run) + ",\"files_rewritten\":" + Str.from_int(files_rw) + ",\"imports_removed\":" + Str.from_int(imp_rm) + ",\"refs_qualified\":" + Str.from_int(refs_q) + ",\"pubs_added\":" + Str.from_int(pubs_a) + "}");
+    } else {
+        println("rewrite: " + Str.from_int(files_rw) + " files, " + Str.from_int(imp_rm) + " imports removed, " + Str.from_int(refs_q) + " refs qualified, " + Str.from_int(pubs_a) + " pub added");
+    }
+    return 0;
+}
+
+test "driver_rewrite indexes legacy imports, skips local shadows, and reports missing src dirs" {
+    let ma = self.parser_items.parse_source_legacy("module a uses {}\nimport b;\nfn main() -> Int { let y = helper(1); return y; }", "src/a.bm");
+    let mb = self.parser_items.parse_source_legacy("module b uses {}\nfn helper(x: Int) -> Int { return x; }", "src/b.bm");
+    assert(ma.ok && mb.ok, "legacy fixtures parse");
+    let ia = rw_build_info("self", ma.mod_val, true);
+    let ib = rw_build_info("self", mb.mod_val, true);
+    assert(self.manifest_scan.man_str_list_has(ia.locals, "y"), "local binding captured");
+    assert(rw_imp_matches("b", ib), "sibling import matches");
+    let kvs = rw_build_extern_map(ia, [ia, ia, ib]);
+    assert_eq(rw_split_keys(kvs)[1], "helper");
+    assert_eq(rw_split_vals(kvs)[1], "self.b");
+    assert_eq(drv_rewrite(self.driver_opts.drv_parse_args(["bin/bitmunk", "rewrite", "/tmp/nonexistent_bm_rw_dir", "--dry-run", "--json"])), 1);
+    let miss_infos = rw_load_infos("/tmp/nonexistent_bm_rw_dir", self.manifest.manifest_default("x"), [self.manifest.manifest_seed_lock()]);
+    assert_eq(miss_infos.len(), 1);
+    assert_eq(rw_collect_pub_refs(miss_infos, "b").len(), 1);
+    let td = "/tmp/bm_rw_rt_test";
+    match fs.mkdir_all(td + "/src") { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+    let raw_main = "module main uses {}\nimport helper;\nfn main() -> Int { let msg = \"café — ✓\"; let _n = msg.len(); return inc(1); }\n";
+    let raw_helper = "module helper uses {}\nfn inc(x: Int) -> Int { return x + 1; }\n";
+    match fs.write_str(td + "/src/main.bm", raw_main) { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+    match fs.write_str(td + "/src/helper.bm", raw_helper) { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+    match fs.write_str(td + "/acorn.bm", "package \"rw_rt\" version \"0.1.0\"\n") { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+    assert_eq(drv_rewrite(self.driver_opts.drv_parse_args(["bin/bitmunk", "rewrite", td, "--dry-run", "--json"])), 0);
+    var after_dry = "";
+    match fs.read_to_str(td + "/src/main.bm") { .Ok(s) => { after_dry = s; }, .Err(e) => { let _d = e.len(); }, }
+    assert_eq(after_dry, raw_main);
+    assert_eq(drv_rewrite(self.driver_opts.drv_parse_args(["bin/bitmunk", "rewrite", td, "--json"])), 0);
+    var after_m = ""; var after_h = "";
+    match fs.read_to_str(td + "/src/main.bm") { .Ok(s) => { after_m = s; }, .Err(e) => { let _d = e.len(); }, }
+    match fs.read_to_str(td + "/src/helper.bm") { .Ok(s) => { after_h = s; }, .Err(e) => { let _d = e.len(); }, }
+    assert(after_m.contains("self.helper.inc(1)") && !after_m.contains("import helper;") && after_m.contains("café — ✓"), "live rewrite qualifies ref, strips import, preserves UTF-8");
+    assert(after_h.contains("pub fn inc("), "live rewrite promotes referenced fn to pub");
+    match fs.remove_file(td + "/src/main.bm") { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+    match fs.remove_file(td + "/src/helper.bm") { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+    match fs.remove_file(td + "/acorn.bm") { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+}

@@ -1,291 +1,284 @@
 module bitmunk.emit_c_stdlib uses {}
 
-import ast
-import emit_c_types
-import emit_c_wrappers
-import emit_c_ctx
-import emit_c_eq
-import emit_c_stdlib_ext
-import emit_c_schema
 
 @intent("Emit C11 code for fs.* static namespace calls")
-fn ec_static_fs(ce_in: CEmit, meth: Str, args: List<EVal>) -> StdRes {
-    let str_ty: BmType = .TyNamed("Str");
-    let unit_ty: BmType = .TyUnit;
-    let bool_ty: BmType = .TyNamed("Bool");
-    let int_ty: BmType = .TyNamed("Int");
-    let bytes_ty: BmType = .TyNamed("Bytes");
-    if meth == "exists" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_fs_exists(" + args[1].code + ")", ty: bool_ty }); }
-    if meth == "is_dir" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_fs_is_dir(" + args[1].code + ")", ty: bool_ty }); }
+fn ec_static_fs(ce_in: self.emit_c_ctx.CEmit, meth: Str, args: List<self.emit_c_ctx.EVal>) -> self.emit_c_stdlib_ext.StdRes {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    let unit_ty: self.ast.BmType = .TyUnit;
+    let bool_ty: self.ast.BmType = .TyNamed("Bool");
+    let int_ty: self.ast.BmType = .TyNamed("Int");
+    let bytes_ty: self.ast.BmType = .TyNamed("Bytes");
+    if meth == "exists" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_fs_exists(" + args[1].code + ")", ty: bool_ty }); }
+    if meth == "is_dir" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_fs_is_dir(" + args[1].code + ")", ty: bool_ty }); }
     if meth == "mtime_ms" && args.len() >= 2 {
-        let tm = ec_fresh_tmp(ce_in, "fmt"); let te = ec_fresh_tmp(tm.ce, "fmte"); let ce = te.ce;
-        let rk = ec_res_key(ce.tab, int_ty, str_ty);
+        let tm = self.emit_c_ctx.ec_fresh_tmp(ce_in, "fmt"); let te = self.emit_c_ctx.ec_fresh_tmp(tm.ce, "fmte"); let ce = te.ce;
+        let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, int_ty, str_ty);
         ce.sb.push("    int64_t " + tm.name + " = 0; BmStr " + te.name + " = {0};\n");
         ce.sb.push("    bool " + tm.name + "_ok = bm_fs_mtime_ms(" + args[1].code + ", &" + tm.name + ", &" + te.name + ");\n");
-        return ec_std_ok(EVal { ce: ce, code: "(" + tm.name + "_ok ? __bm_ok_" + rk + "(" + tm.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(int_ty, str_ty) });
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + tm.name + "_ok ? __bm_ok_" + rk + "(" + tm.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(int_ty, str_ty) });
     }
-    if meth == "read_to_str" && args.len() >= 2 { return ec_std_ok(ec_emit_fs_read(ce_in, args[1].code)); }
-    if meth == "write_str" && args.len() >= 3 { return ec_std_ok(ec_emit_fs_write(ce_in, args[1].code, args[2].code)); }
+    if meth == "read_to_str" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.ec_emit_fs_read(ce_in, args[1].code)); }
+    if meth == "write_str" && args.len() >= 3 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.ec_emit_fs_write(ce_in, args[1].code, args[2].code)); }
     if meth == "append_str" && args.len() >= 3 {
-        let te = ec_fresh_tmp(ce_in, "fap");
+        let te = self.emit_c_ctx.ec_fresh_tmp(ce_in, "fap");
         let ce = te.ce;
-        let rk = ec_res_key(ce.tab, unit_ty, str_ty);
+        let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, unit_ty, str_ty);
         ce.sb.push("    BmStr " + te.name + " = {0};\n");
         ce.sb.push("    bool " + te.name + "_ok = bm_fs_append_str(" + args[1].code + ", " + args[2].code + ", &" + te.name + ");\n");
-        return ec_std_ok(EVal { ce: ce, code: "(" + te.name + "_ok ? __bm_ok_" + rk + "(BM_UNIT) : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(unit_ty, str_ty) });
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + te.name + "_ok ? __bm_ok_" + rk + "(BM_UNIT) : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(unit_ty, str_ty) });
     }
     if meth == "read_bytes" && args.len() >= 2 {
-        let tb = ec_fresh_tmp(ce_in, "fsb");
-        let te = ec_fresh_tmp(tb.ce, "fsbe");
+        let tb = self.emit_c_ctx.ec_fresh_tmp(ce_in, "fsb");
+        let te = self.emit_c_ctx.ec_fresh_tmp(tb.ce, "fsbe");
         let ce = te.ce;
-        let rk = ec_res_key(ce.tab, bytes_ty, str_ty);
+        let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, bytes_ty, str_ty);
         ce.sb.push("    BmBytes " + tb.name + " = {0}; BmStr " + te.name + " = {0};\n");
         ce.sb.push("    bool " + tb.name + "_ok = bm_fs_read_bytes(" + args[1].code + ", &" + tb.name + ", &" + te.name + ");\n");
-        return ec_std_ok(EVal { ce: ce, code: "(" + tb.name + "_ok ? __bm_ok_" + rk + "(" + tb.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(bytes_ty, str_ty) });
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + tb.name + "_ok ? __bm_ok_" + rk + "(" + tb.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(bytes_ty, str_ty) });
     }
     if meth == "write_bytes" && args.len() >= 3 {
-        let te = ec_fresh_tmp(ce_in, "fwb");
+        let te = self.emit_c_ctx.ec_fresh_tmp(ce_in, "fwb");
         let ce = te.ce;
-        let rk = ec_res_key(ce.tab, unit_ty, str_ty);
+        let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, unit_ty, str_ty);
         ce.sb.push("    BmStr " + te.name + " = {0};\n");
         ce.sb.push("    bool " + te.name + "_ok = bm_fs_write_bytes(" + args[1].code + ", " + args[2].code + ", &" + te.name + ");\n");
-        return ec_std_ok(EVal { ce: ce, code: "(" + te.name + "_ok ? __bm_ok_" + rk + "(BM_UNIT) : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(unit_ty, str_ty) });
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + te.name + "_ok ? __bm_ok_" + rk + "(BM_UNIT) : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(unit_ty, str_ty) });
     }
     if (meth == "mkdir_all" || meth == "remove_file") && args.len() >= 2 {
-        let te = ec_fresh_tmp(ce_in, "fop");
+        let te = self.emit_c_ctx.ec_fresh_tmp(ce_in, "fop");
         let ce = te.ce;
-        let rk = ec_res_key(ce.tab, unit_ty, str_ty);
+        let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, unit_ty, str_ty);
         let cfn = match meth == "mkdir_all" { true => "bm_fs_mkdir_all", false => "bm_fs_remove_file" };
         ce.sb.push("    BmStr " + te.name + " = {0};\n");
         ce.sb.push("    bool " + te.name + "_ok = " + cfn + "(" + args[1].code + ", &" + te.name + ");\n");
-        return ec_std_ok(EVal { ce: ce, code: "(" + te.name + "_ok ? __bm_ok_" + rk + "(BM_UNIT) : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(unit_ty, str_ty) });
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + te.name + "_ok ? __bm_ok_" + rk + "(BM_UNIT) : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(unit_ty, str_ty) });
     }
     if (meth == "rename" || meth == "link") && args.len() >= 3 {
-        let te = ec_fresh_tmp(ce_in, "fop2");
+        let te = self.emit_c_ctx.ec_fresh_tmp(ce_in, "fop2");
         let ce = te.ce;
-        let rk = ec_res_key(ce.tab, unit_ty, str_ty);
+        let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, unit_ty, str_ty);
         let cfn = match meth == "rename" { true => "bm_fs_rename", false => "bm_fs_hard_link" };
         ce.sb.push("    BmStr " + te.name + " = {0};\n");
         ce.sb.push("    bool " + te.name + "_ok = " + cfn + "(" + args[1].code + ", " + args[2].code + ", &" + te.name + ");\n");
-        return ec_std_ok(EVal { ce: ce, code: "(" + te.name + "_ok ? __bm_ok_" + rk + "(BM_UNIT) : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(unit_ty, str_ty) });
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + te.name + "_ok ? __bm_ok_" + rk + "(BM_UNIT) : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(unit_ty, str_ty) });
     }
     if meth == "read_dir" && args.len() >= 2 {
-        let tl = ec_fresh_tmp(ce_in, "frd");
-        let te = ec_fresh_tmp(tl.ce, "frde");
+        let tl = self.emit_c_ctx.ec_fresh_tmp(ce_in, "frd");
+        let te = self.emit_c_ctx.ec_fresh_tmp(tl.ce, "frde");
         let ce = te.ce;
-        let l_ty: BmType = .TyList(str_ty);
-        let rk = ec_res_key(ce.tab, l_ty, str_ty);
+        let l_ty: self.ast.BmType = .TyList(str_ty);
+        let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, l_ty, str_ty);
         ce.sb.push("    BmList* " + tl.name + " = NULL; BmStr " + te.name + " = {0};\n");
         ce.sb.push("    bool " + tl.name + "_ok = bm_fs_read_dir(" + args[1].code + ", &" + tl.name + ", &" + te.name + ");\n");
-        return ec_std_ok(EVal { ce: ce, code: "(" + tl.name + "_ok ? __bm_ok_" + rk + "(" + tl.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(l_ty, str_ty) });
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + tl.name + "_ok ? __bm_ok_" + rk + "(" + tl.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(l_ty, str_ty) });
     }
     if meth == "canonicalize" && args.len() >= 2 {
-        let ts = ec_fresh_tmp(ce_in, "fcan");
-        let te = ec_fresh_tmp(ts.ce, "fcane");
+        let ts = self.emit_c_ctx.ec_fresh_tmp(ce_in, "fcan");
+        let te = self.emit_c_ctx.ec_fresh_tmp(ts.ce, "fcane");
         let ce = te.ce;
-        let rk = ec_res_key(ce.tab, str_ty, str_ty);
+        let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, str_ty, str_ty);
         ce.sb.push("    BmStr " + ts.name + " = {0}; BmStr " + te.name + " = {0};\n");
         ce.sb.push("    bool " + ts.name + "_ok = bm_fs_canonicalize(" + args[1].code + ", &" + ts.name + ", &" + te.name + ");\n");
-        return ec_std_ok(EVal { ce: ce, code: "(" + ts.name + "_ok ? __bm_ok_" + rk + "(" + ts.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(str_ty, str_ty) });
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + ts.name + "_ok ? __bm_ok_" + rk + "(" + ts.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(str_ty, str_ty) });
     }
-    return ec_std_none(ce_in);
+    return self.emit_c_stdlib_ext.ec_std_none(ce_in);
 }
 
 @intent("Emit C11 status+newline+body Result<Str, Str> packing without JSON double-escaping")
-fn ec_emit_http_status_body(ce_in: CEmit, fn_call_pfx: Str) -> StdRes {
-    let str_ty: BmType = .TyNamed("Str");
-    let rk = ec_res_key(ce_in.tab, str_ty, str_ty);
-    let ts = ec_fresh_tmp(ce_in, "hrs");
-    let tb = ec_fresh_tmp(ts.ce, "hrb");
-    let te = ec_fresh_tmp(tb.ce, "hre");
-    let to = ec_fresh_tmp(te.ce, "hro");
+fn ec_emit_http_status_body(ce_in: self.emit_c_ctx.CEmit, fn_call_pfx: Str) -> self.emit_c_stdlib_ext.StdRes {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    let rk = self.emit_c_stdlib_ext.ec_res_key(ce_in.tab, str_ty, str_ty);
+    let ts = self.emit_c_ctx.ec_fresh_tmp(ce_in, "hrs");
+    let tb = self.emit_c_ctx.ec_fresh_tmp(ts.ce, "hrb");
+    let te = self.emit_c_ctx.ec_fresh_tmp(tb.ce, "hre");
+    let to = self.emit_c_ctx.ec_fresh_tmp(te.ce, "hro");
     let ce = to.ce;
     ce.sb.push("    int32_t " + ts.name + " = 0; BmStr " + tb.name + " = {0}, " + te.name + " = {0}, " + to.name + " = {0};\n");
     ce.sb.push("    bool " + tb.name + "_ok = " + fn_call_pfx + ", &" + ts.name + ", &" + tb.name + ", &" + te.name + ");\n");
     ce.sb.push("    if (" + tb.name + "_ok) { BmStrBuf* _hsb = bm_strbuf_with_cap(bm_str_len(" + tb.name + ") + 16ULL); bm_strbuf_push_i64(_hsb, (int64_t)" + ts.name + "); bm_strbuf_push_cstr(_hsb, \"\\n\"); bm_strbuf_push_str(_hsb, " + tb.name + "); " + to.name + " = bm_strbuf_finish(_hsb); bm_strbuf_free(_hsb); bm_str_release(" + tb.name + "); }\n");
-    return ec_std_ok(EVal { ce: ce, code: "(" + tb.name + "_ok ? __bm_ok_" + rk + "(" + to.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(str_ty, str_ty) });
+    return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + tb.name + "_ok ? __bm_ok_" + rk + "(" + to.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(str_ty, str_ty) });
 }
 
 @intent("Emit C11 code for proc.* and http.* static namespace calls")
-fn ec_static_proc_http(ce_in: CEmit, ns: Str, meth: Str, args: List<EVal>) -> StdRes {
-    let str_ty: BmType = .TyNamed("Str");
-    let int_ty: BmType = .TyNamed("Int");
+fn ec_static_proc_http(ce_in: self.emit_c_ctx.CEmit, ns: Str, meth: Str, args: List<self.emit_c_ctx.EVal>) -> self.emit_c_stdlib_ext.StdRes {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    let int_ty: self.ast.BmType = .TyNamed("Int");
     if ns == "proc" {
         if meth == "run" && args.len() >= 3 {
-            return ec_std_ok(ec_emit_proc_run(ce_in, args[1].code, args[2].code));
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.ec_emit_proc_run(ce_in, args[1].code, args[2].code));
         }
         if meth == "exec_inherit" && args.len() >= 3 {
-            let trc = ec_fresh_tmp(ce_in, "pxrc");
-            let te = ec_fresh_tmp(trc.ce, "pxe");
+            let trc = self.emit_c_ctx.ec_fresh_tmp(ce_in, "pxrc");
+            let te = self.emit_c_ctx.ec_fresh_tmp(trc.ce, "pxe");
             let ce = te.ce;
-            let rk = ec_res_key(ce.tab, int_ty, str_ty);
+            let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, int_ty, str_ty);
             ce.sb.push("    int64_t " + trc.name + " = 0; BmStr " + te.name + " = {0};\n");
             ce.sb.push("    bool " + trc.name + "_ok = bm_proc_exec_inherit(" + args[1].code + ", " + args[2].code + ", &" + trc.name + ", &" + te.name + ");\n");
-            return ec_std_ok(EVal { ce: ce, code: "(" + trc.name + "_ok ? __bm_ok_" + rk + "(" + trc.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(int_ty, str_ty) });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + trc.name + "_ok ? __bm_ok_" + rk + "(" + trc.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(int_ty, str_ty) });
         }
-        return ec_std_none(ce_in);
+        return self.emit_c_stdlib_ext.ec_std_none(ce_in);
     }
     if ns == "http" {
-        let rk = ec_res_key(ce_in.tab, str_ty, str_ty);
-        let hr_ty: BmType = .TyNamed("HttpResponse");
-        let hrk = ec_res_key(ce_in.tab, hr_ty, str_ty);
+        let rk = self.emit_c_stdlib_ext.ec_res_key(ce_in.tab, str_ty, str_ty);
+        let hr_ty: self.ast.BmType = .TyNamed("HttpResponse");
+        let hrk = self.emit_c_stdlib_ext.ec_res_key(ce_in.tab, hr_ty, str_ty);
         if meth == "get" && args.len() >= 2 {
-            let tr = ec_fresh_tmp(ce_in, "hgr"); let te = ec_fresh_tmp(tr.ce, "hge"); let ce = te.ce;
+            let tr = self.emit_c_ctx.ec_fresh_tmp(ce_in, "hgr"); let te = self.emit_c_ctx.ec_fresh_tmp(tr.ce, "hge"); let ce = te.ce;
             ce.sb.push("    BmHttpResp " + tr.name + " = {0}; BmStr " + te.name + " = {0};\n");
             ce.sb.push("    bool " + tr.name + "_ok = bm_http_get(" + args[1].code + ", &" + tr.name + ", &" + te.name + ");\n");
             ce.sb.push("    HttpResponse " + tr.name + "_hr = { " + tr.name + ".status, " + tr.name + ".headers, " + tr.name + ".body };\n");
-            return ec_std_ok(EVal { ce: ce, code: "(" + tr.name + "_ok ? __bm_ok_" + hrk + "(" + tr.name + "_hr) : __bm_err_" + hrk + "(" + te.name + "))", ty: .TyResult(hr_ty, str_ty) });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + tr.name + "_ok ? __bm_ok_" + hrk + "(" + tr.name + "_hr) : __bm_err_" + hrk + "(" + te.name + "))", ty: .TyResult(hr_ty, str_ty) });
         }
         if meth == "post_json" && args.len() >= 3 {
-            let tr = ec_fresh_tmp(ce_in, "hpr"); let te = ec_fresh_tmp(tr.ce, "hpe"); let ce = te.ce;
+            let tr = self.emit_c_ctx.ec_fresh_tmp(ce_in, "hpr"); let te = self.emit_c_ctx.ec_fresh_tmp(tr.ce, "hpe"); let ce = te.ce;
             let hdrs = match args.len() >= 4 { true => args[3].code, false => "NULL" };
             ce.sb.push("    BmHttpResp " + tr.name + " = {0}; BmStr " + te.name + " = {0};\n");
             ce.sb.push("    bool " + tr.name + "_ok = bm_http_post_json(" + args[1].code + ", " + args[2].code + ", " + hdrs + ", &" + tr.name + ", &" + te.name + ");\n");
             ce.sb.push("    HttpResponse " + tr.name + "_hr = { " + tr.name + ".status, " + tr.name + ".headers, " + tr.name + ".body };\n");
-            return ec_std_ok(EVal { ce: ce, code: "(" + tr.name + "_ok ? __bm_ok_" + hrk + "(" + tr.name + "_hr) : __bm_err_" + hrk + "(" + te.name + "))", ty: .TyResult(hr_ty, str_ty) });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + tr.name + "_ok ? __bm_ok_" + hrk + "(" + tr.name + "_hr) : __bm_err_" + hrk + "(" + te.name + "))", ty: .TyResult(hr_ty, str_ty) });
         }
         if meth == "request" && args.len() >= 5 {
-            let tr = ec_fresh_tmp(ce_in, "hrr"); let te = ec_fresh_tmp(tr.ce, "hre"); var ce = te.ce;
-            let is_str = match ec_peel_alias(ce.tab, args[4].ty) { .TyNamed(n) => n == "Str", _ => false };
+            let tr = self.emit_c_ctx.ec_fresh_tmp(ce_in, "hrr"); let te = self.emit_c_ctx.ec_fresh_tmp(tr.ce, "hre"); var ce = te.ce;
+            let is_str = match self.emit_c_types.ec_peel_alias(ce.tab, args[4].ty) { .TyNamed(n) => n == "Str", _ => false };
             var body_expr = args[4].code;
             if is_str {
-                let tb = ec_fresh_tmp(ce, "hrbs"); ce = tb.ce;
+                let tb = self.emit_c_ctx.ec_fresh_tmp(ce, "hrbs"); ce = tb.ce;
                 ce.sb.push("    BmStr " + tb.name + " = " + args[4].code + ";\n");
                 body_expr = "(BmBytes){ .ptr = " + tb.name + ".ptr, .len = " + tb.name + ".len, .arc = NULL }";
             }
             ce.sb.push("    BmHttpResp " + tr.name + " = {0}; BmStr " + te.name + " = {0};\n");
             ce.sb.push("    bool " + tr.name + "_ok = bm_http_request(" + args[1].code + ", " + args[2].code + ", " + args[3].code + ", " + body_expr + ", &" + tr.name + ", &" + te.name + ");\n");
             ce.sb.push("    HttpResponse " + tr.name + "_hr = { " + tr.name + ".status, " + tr.name + ".headers, " + tr.name + ".body };\n");
-            return ec_std_ok(EVal { ce: ce, code: "(" + tr.name + "_ok ? __bm_ok_" + hrk + "(" + tr.name + "_hr) : __bm_err_" + hrk + "(" + te.name + "))", ty: .TyResult(hr_ty, str_ty) });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + tr.name + "_ok ? __bm_ok_" + hrk + "(" + tr.name + "_hr) : __bm_err_" + hrk + "(" + te.name + "))", ty: .TyResult(hr_ty, str_ty) });
         }
         if meth == "call_raw" && args.len() >= 5 {
             return ec_emit_http_status_body(ce_in, "bm_http_call_raw(" + args[1].code + ", " + args[2].code + ", " + args[3].code + ", " + args[4].code);
         }
         if meth == "gcp_project_id" {
-            let tp = ec_fresh_tmp(ce_in, "gpid"); let te = ec_fresh_tmp(tp.ce, "gpide"); let ce = te.ce;
+            let tp = self.emit_c_ctx.ec_fresh_tmp(ce_in, "gpid"); let te = self.emit_c_ctx.ec_fresh_tmp(tp.ce, "gpide"); let ce = te.ce;
             ce.sb.push("    BmStr " + tp.name + " = {0}, " + te.name + " = {0};\n    bool " + tp.name + "_ok = bm_gcp_metadata_project_id(&" + tp.name + ", &" + te.name + ");\n");
-            return ec_std_ok(EVal { ce: ce, code: "(" + tp.name + "_ok ? __bm_ok_" + rk + "(" + tp.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(str_ty, str_ty) });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + tp.name + "_ok ? __bm_ok_" + rk + "(" + tp.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(str_ty, str_ty) });
         }
         if meth == "gcp_firestore" && args.len() >= 8 {
             return ec_emit_http_status_body(ce_in, "bm_gcp_firestore_request(" + args[1].code + ", " + args[2].code + ", " + args[3].code + ", " + args[4].code + ", " + args[5].code + ", " + args[6].code + ", " + args[7].code);
         }
     }
-    return ec_std_none(ce_in);
+    return self.emit_c_stdlib_ext.ec_std_none(ce_in);
 }
 
 @intent("Emit C11 code for crypto.*, Json.*, Uuid.*, and Decimal.* static calls")
-fn ec_static_data(ce_in: CEmit, ns: Str, meth: Str, targs: List<BmType>, args: List<EVal>) -> StdRes {
-    let str_ty: BmType = .TyNamed("Str");
+fn ec_static_data(ce_in: self.emit_c_ctx.CEmit, ns: Str, meth: Str, targs: List<self.ast.BmType>, args: List<self.emit_c_ctx.EVal>) -> self.emit_c_stdlib_ext.StdRes {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
     if ns == "crypto" {
         if meth == "sha256_hex" && args.len() >= 2 {
-            let is_s = match ec_peel_alias(ce_in.tab, args[1].ty) { .TyNamed(n) => n == "Str", _ => false };
+            let is_s = match self.emit_c_types.ec_peel_alias(ce_in.tab, args[1].ty) { .TyNamed(n) => n == "Str", _ => false };
             if is_s {
-                let ts = ec_fresh_tmp(ce_in, "shas");
+                let ts = self.emit_c_ctx.ec_fresh_tmp(ce_in, "shas");
                 let ce = ts.ce;
                 ce.sb.push("    BmStr " + ts.name + " = " + args[1].code + ";\n");
-                return ec_std_ok(EVal { ce: ce, code: "bm_crypto_sha256_hex((BmBytes){ .ptr = " + ts.name + ".ptr, .len = " + ts.name + ".len, .arc = NULL })", ty: str_ty });
+                return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_crypto_sha256_hex((BmBytes){ .ptr = " + ts.name + ".ptr, .len = " + ts.name + ".len, .arc = NULL })", ty: str_ty });
             }
-            return ec_std_ok(EVal { ce: ce_in, code: "bm_crypto_sha256_hex(" + args[1].code + ")", ty: str_ty });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_crypto_sha256_hex(" + args[1].code + ")", ty: str_ty });
         }
         if meth == "hmac_sha256_hex" && args.len() >= 3 {
-            return ec_std_ok(EVal { ce: ce_in, code: "bm_crypto_hmac_sha256_hex(" + args[1].code + ", " + args[2].code + ")", ty: str_ty });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_crypto_hmac_sha256_hex(" + args[1].code + ", " + args[2].code + ")", ty: str_ty });
         }
         if meth == "argon2_hash" && args.len() >= 2 {
-            let th = ec_fresh_tmp(ce_in, "a2h");
+            let th = self.emit_c_ctx.ec_fresh_tmp(ce_in, "a2h");
             let ce = th.ce;
-            let rk = ec_res_key(ce.tab, str_ty, str_ty);
+            let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, str_ty, str_ty);
             ce.sb.push("    BmStr " + th.name + " = bm_crypto_argon2_hash(" + args[1].code + ");\n");
-            return ec_std_ok(EVal { ce: ce, code: "(bm_str_len(" + th.name + ") > 0 ? __bm_ok_" + rk + "(" + th.name + ") : __bm_err_" + rk + "(" + ec_bm_str("argon2 hash failed") + "))", ty: .TyResult(str_ty, str_ty) });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(bm_str_len(" + th.name + ") > 0 ? __bm_ok_" + rk + "(" + th.name + ") : __bm_err_" + rk + "(" + self.emit_c_types.ec_bm_str("argon2 hash failed") + "))", ty: .TyResult(str_ty, str_ty) });
         }
         if meth == "argon2_verify" && args.len() >= 3 {
-            return ec_std_ok(EVal { ce: ce_in, code: "bm_crypto_argon2_verify(" + args[1].code + ", " + args[2].code + ")", ty: .TyNamed("Bool") });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_crypto_argon2_verify(" + args[1].code + ", " + args[2].code + ")", ty: .TyNamed("Bool") });
         }
-        return ec_std_none(ce_in);
+        return self.emit_c_stdlib_ext.ec_std_none(ce_in);
     }
     if ns == "Json" {
         if meth == "schema" && targs.len() >= 2 {
-            let target = ec_peel_alias(ce_in.tab, targs[1]);
-            return ec_std_ok(EVal { ce: ce_in, code: ec_bm_str(sc_type_schema(ce_in.tab, target, 0)), ty: str_ty });
+            let target = self.emit_c_types.ec_peel_alias(ce_in.tab, targs[1]);
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: self.emit_c_types.ec_bm_str(self.emit_c_schema.sc_type_schema(ce_in.tab, target, 0)), ty: str_ty });
         }
         if meth == "decode_validated" && targs.len() >= 2 && args.len() >= 2 {
-            let target = ec_peel_alias(ce_in.tab, targs[1]);
-            let cname = ec_mangle(ast_type_key(target));
-            let is_u = match ec_peel_alias(ce_in.tab, args[1].ty) { .TyUntrusted(_) => true, _ => false };
+            let target = self.emit_c_types.ec_peel_alias(ce_in.tab, targs[1]);
+            let cname = self.emit_c_types.ec_mangle(self.ast.ast_type_key(target));
+            let is_u = match self.emit_c_types.ec_peel_alias(ce_in.tab, args[1].ty) { .TyUntrusted(_) => true, _ => false };
             let raw = match is_u { true => "(" + args[1].code + ").value", false => args[1].code };
-            return ec_std_ok(EVal { ce: ce_in, code: "__bm_decode_validated_" + cname + "(" + raw + ")", ty: .TyResult(target, str_ty) });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "__bm_decode_validated_" + cname + "(" + raw + ")", ty: .TyResult(target, str_ty) });
         }
         if meth == "parse" && args.len() >= 2 {
-            let tj = ec_fresh_tmp(ce_in, "jp");
-            let te = ec_fresh_tmp(tj.ce, "je");
+            let tj = self.emit_c_ctx.ec_fresh_tmp(ce_in, "jp");
+            let te = self.emit_c_ctx.ec_fresh_tmp(tj.ce, "je");
             let ce = te.ce;
-            let j_ty: BmType = .TyNamed("Json");
-            let rk = ec_res_key(ce.tab, j_ty, str_ty);
+            let j_ty: self.ast.BmType = .TyNamed("Json");
+            let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, j_ty, str_ty);
             ce.sb.push("    BmStr " + te.name + " = {0};\n");
             ce.sb.push("    BmJson* " + tj.name + " = bm_json_parse(" + args[1].code + ", &" + te.name + ");\n");
-            return ec_std_ok(EVal { ce: ce, code: "(" + tj.name + " ? __bm_ok_" + rk + "(" + tj.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(j_ty, str_ty) });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(" + tj.name + " ? __bm_ok_" + rk + "(" + tj.name + ") : __bm_err_" + rk + "(" + te.name + "))", ty: .TyResult(j_ty, str_ty) });
         }
         if meth == "stringify" && args.len() >= 2 {
-            let ptn = match ec_peel_alias(ce_in.tab, args[1].ty) { .TyNamed(n) => n, _ => "" };
-            if ptn == "Json" { return ec_std_ok(EVal { ce: ce_in, code: "bm_json_stringify(" + args[1].code + ")", ty: str_ty }); }
-            if ptn == "Str" { return ec_std_ok(EVal { ce: ce_in, code: "bm_str_json_quote(" + args[1].code + ")", ty: str_ty }); }
-            return ec_std_ok(ec_val_to_bm_str(ce_in, args[1]));
+            let ptn = match self.emit_c_types.ec_peel_alias(ce_in.tab, args[1].ty) { .TyNamed(n) => n, _ => "" };
+            if ptn == "Json" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_json_stringify(" + args[1].code + ")", ty: str_ty }); }
+            if ptn == "Str" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_str_json_quote(" + args[1].code + ")", ty: str_ty }); }
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_stdlib_ext.ec_val_to_bm_str(ce_in, args[1]));
         }
-        if meth == "fs_decimal_sort_key" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_fs_decimal_sort_key(" + args[1].code + ")", ty: str_ty }); }
-        if meth == "fs_format_rfc3339_ms" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_fs_format_rfc3339_ms((int64_t)(" + args[1].code + "))", ty: str_ty }); }
-        if meth == "fs_parse_rfc3339_ms" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_fs_parse_rfc3339_ms(" + args[1].code + ")", ty: .TyNamed("Int") }); }
-        if meth == "fs_encode_fields" && args.len() >= 4 { return ec_std_ok(EVal { ce: ce_in, code: "bm_fs_encode_fields(" + args[1].code + ", " + args[2].code + ", " + args[3].code + ")", ty: str_ty }); }
-        if meth == "fs_decode_doc" && args.len() >= 3 { return ec_std_ok(EVal { ce: ce_in, code: "bm_fs_decode_doc(" + args[1].code + ", " + args[2].code + ")", ty: str_ty }); }
-        if meth == "fs_decode_batch" && args.len() >= 3 { return ec_std_ok(EVal { ce: ce_in, code: "bm_fs_decode_batch(" + args[1].code + ", " + args[2].code + ")", ty: str_ty }); }
-        if meth == "fs_decode_query" && args.len() >= 3 { return ec_std_ok(EVal { ce: ce_in, code: "bm_fs_decode_query(" + args[1].code + ", " + args[2].code + ")", ty: str_ty }); }
-        return ec_std_none(ce_in);
+        if meth == "fs_decimal_sort_key" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_fs_decimal_sort_key(" + args[1].code + ")", ty: str_ty }); }
+        if meth == "fs_format_rfc3339_ms" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_fs_format_rfc3339_ms((int64_t)(" + args[1].code + "))", ty: str_ty }); }
+        if meth == "fs_parse_rfc3339_ms" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_fs_parse_rfc3339_ms(" + args[1].code + ")", ty: .TyNamed("Int") }); }
+        if meth == "fs_encode_fields" && args.len() >= 4 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_fs_encode_fields(" + args[1].code + ", " + args[2].code + ", " + args[3].code + ")", ty: str_ty }); }
+        if meth == "fs_decode_doc" && args.len() >= 3 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_fs_decode_doc(" + args[1].code + ", " + args[2].code + ")", ty: str_ty }); }
+        if meth == "fs_decode_batch" && args.len() >= 3 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_fs_decode_batch(" + args[1].code + ", " + args[2].code + ")", ty: str_ty }); }
+        if meth == "fs_decode_query" && args.len() >= 3 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_fs_decode_query(" + args[1].code + ", " + args[2].code + ")", ty: str_ty }); }
+        return self.emit_c_stdlib_ext.ec_std_none(ce_in);
     }
     if ns == "Uuid" {
-        if meth == "v4" { return ec_std_ok(EVal { ce: ce_in, code: "bm_uuid_v4()", ty: .TyNamed("Uuid") }); }
+        if meth == "v4" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_uuid_v4()", ty: .TyNamed("Uuid") }); }
         if meth == "parse" && args.len() >= 2 {
-            let tu = ec_fresh_tmp(ce_in, "uid");
+            let tu = self.emit_c_ctx.ec_fresh_tmp(ce_in, "uid");
             let ce = tu.ce;
-            let u_ty: BmType = .TyNamed("Uuid");
-            let rk = ec_res_key(ce.tab, u_ty, str_ty);
+            let u_ty: self.ast.BmType = .TyNamed("Uuid");
+            let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, u_ty, str_ty);
             ce.sb.push("    BmUuid " + tu.name + " = {{0}};\n");
-            return ec_std_ok(EVal { ce: ce, code: "(bm_uuid_parse(" + args[1].code + ", &" + tu.name + ") ? __bm_ok_" + rk + "(" + tu.name + ") : __bm_err_" + rk + "(" + ec_bm_str("invalid uuid") + "))", ty: .TyResult(u_ty, str_ty) });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(bm_uuid_parse(" + args[1].code + ", &" + tu.name + ") ? __bm_ok_" + rk + "(" + tu.name + ") : __bm_err_" + rk + "(" + self.emit_c_types.ec_bm_str("invalid uuid") + "))", ty: .TyResult(u_ty, str_ty) });
         }
     }
     if ns == "Decimal" && meth == "parse" && args.len() >= 2 {
-        let td = ec_fresh_tmp(ce_in, "dec");
+        let td = self.emit_c_ctx.ec_fresh_tmp(ce_in, "dec");
         let ce = td.ce;
-        let d_ty: BmType = .TyNamed("Decimal");
-        let rk = ec_res_key(ce.tab, d_ty, str_ty);
+        let d_ty: self.ast.BmType = .TyNamed("Decimal");
+        let rk = self.emit_c_stdlib_ext.ec_res_key(ce.tab, d_ty, str_ty);
         ce.sb.push("    BmDecimal " + td.name + " = {{0}};\n");
-        return ec_std_ok(EVal { ce: ce, code: "(bm_dec_from_str(" + args[1].code + ", &" + td.name + ") ? __bm_ok_" + rk + "(" + td.name + ") : __bm_err_" + rk + "(" + ec_bm_str("invalid decimal") + "))", ty: .TyResult(d_ty, str_ty) });
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "(bm_dec_from_str(" + args[1].code + ", &" + td.name + ") ? __bm_ok_" + rk + "(" + td.name + ") : __bm_err_" + rk + "(" + self.emit_c_types.ec_bm_str("invalid decimal") + "))", ty: .TyResult(d_ty, str_ty) });
     }
-    return ec_std_none(ce_in);
+    return self.emit_c_stdlib_ext.ec_std_none(ce_in);
 }
 
 @intent("Emit C11 code for static stdlib namespace calls across all runtime modules")
-pub fn ec_emit_static_call(ce: CEmit, recv_name: Str, meth: Str, targs: List<BmType>, args: List<EVal>) -> StdRes {
-    let str_ty: BmType = .TyNamed("Str");
-    let bytes_ty: BmType = .TyNamed("Bytes");
+pub fn ec_emit_static_call(ce: self.emit_c_ctx.CEmit, recv_name: Str, meth: Str, targs: List<self.ast.BmType>, args: List<self.emit_c_ctx.EVal>) -> self.emit_c_stdlib_ext.StdRes {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    let bytes_ty: self.ast.BmType = .TyNamed("Bytes");
     if recv_name == "Str" && args.len() >= 2 {
-        if meth == "from_int" { return ec_std_ok(EVal { ce: ce, code: "bm_int_to_str(" + args[1].code + ")", ty: str_ty }); }
-        if meth == "from_bool" { return ec_std_ok(EVal { ce: ce, code: "bm_bool_to_str(" + args[1].code + ")", ty: str_ty }); }
-        if meth == "from_float" { return ec_std_ok(EVal { ce: ce, code: "bm_float_to_str(" + args[1].code + ")", ty: str_ty }); }
-        if meth == "from_decimal" { return ec_std_ok(EVal { ce: ce, code: "bm_dec_to_str(" + args[1].code + ")", ty: str_ty }); }
-        if meth == "from_uuid" { return ec_std_ok(EVal { ce: ce, code: "bm_uuid_to_str(" + args[1].code + ")", ty: str_ty }); }
-        if meth == "from_codepoint" { return ec_std_ok(EVal { ce: ce, code: "bm_str_from_codepoint(" + args[1].code + ")", ty: str_ty }); }
+        if meth == "from_int" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_int_to_str(" + args[1].code + ")", ty: str_ty }); }
+        if meth == "from_bool" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_bool_to_str(" + args[1].code + ")", ty: str_ty }); }
+        if meth == "from_float" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_float_to_str(" + args[1].code + ")", ty: str_ty }); }
+        if meth == "from_decimal" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_dec_to_str(" + args[1].code + ")", ty: str_ty }); }
+        if meth == "from_uuid" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_uuid_to_str(" + args[1].code + ")", ty: str_ty }); }
+        if meth == "from_codepoint" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_str_from_codepoint(" + args[1].code + ")", ty: str_ty }); }
     }
-    if recv_name == "StrBuf" && meth == "new" { return ec_std_ok(EVal { ce: ce, code: "bm_strbuf_new()", ty: .TyStrBuf }); }
-    if recv_name == "ByteBuf" && meth == "new" { return ec_std_ok(EVal { ce: ce, code: "bm_bytebuf_new()", ty: .TyByteBuf }); }
+    if recv_name == "StrBuf" && meth == "new" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_strbuf_new()", ty: .TyStrBuf }); }
+    if recv_name == "ByteBuf" && meth == "new" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_bytebuf_new()", ty: .TyByteBuf }); }
     if recv_name == "Bytes" {
         if meth == "from_str" && args.len() >= 2 {
-            return ec_std_ok(EVal { ce: ce, code: "bm_bytes_from_str(" + args[1].code + ")", ty: bytes_ty });
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_bytes_from_str(" + args[1].code + ")", ty: bytes_ty });
         }
-        if meth == "gzip" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce, code: "bm_bytes_gzip(" + args[1].code + ")", ty: bytes_ty }); }
-        if meth == "concat" && args.len() >= 3 { return ec_std_ok(EVal { ce: ce, code: "bm_bytes_concat(" + args[1].code + ", " + args[2].code + ")", ty: bytes_ty }); }
+        if meth == "gzip" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_bytes_gzip(" + args[1].code + ")", ty: bytes_ty }); }
+        if meth == "concat" && args.len() >= 3 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_bytes_concat(" + args[1].code + ", " + args[2].code + ")", ty: bytes_ty }); }
     }
     if recv_name == "env" {
-        if meth == "args" { return ec_std_ok(EVal { ce: ce, code: "bm_cli_args()", ty: .TyList(str_ty) }); }
-        if meth == "cwd" { return ec_std_ok(EVal { ce: ce, code: "bm_env_cwd()", ty: str_ty }); }
-        if meth == "get" && args.len() >= 2 { return ec_std_ok(ec_emit_env_get(ce, args[1].code)); }
+        if meth == "args" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_cli_args()", ty: .TyList(str_ty) }); }
+        if meth == "cwd" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_env_cwd()", ty: str_ty }); }
+        if meth == "get" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.ec_emit_env_get(ce, args[1].code)); }
     }
     if recv_name == "fs" { return ec_static_fs(ce, meth, args); }
     if recv_name == "proc" || recv_name == "http" { return ec_static_proc_http(ce, recv_name, meth, args); }
@@ -293,48 +286,48 @@ pub fn ec_emit_static_call(ce: CEmit, recv_name: Str, meth: Str, targs: List<BmT
         return ec_static_data(ce, recv_name, meth, targs, args);
     }
     if recv_name == "Secret" && meth == "new" && args.len() >= 2 {
-        let inner = match targs.len() >= 2 { true => ec_peel_alias(ce.tab, targs[1]), false => ec_peel_alias(ce.tab, args[1].ty) };
-        let sk = ec_mangle(ast_type_key(.TySecret(inner)));
-        let _ = ec_secret_c_name(ce.tab, inner);
-        return ec_std_ok(EVal { ce: ce, code: "__bm_secret_" + sk + "(" + args[1].code + ")", ty: .TySecret(inner) });
+        let inner = match targs.len() >= 2 { true => self.emit_c_types.ec_peel_alias(ce.tab, targs[1]), false => self.emit_c_types.ec_peel_alias(ce.tab, args[1].ty) };
+        let sk = self.emit_c_types.ec_mangle(self.ast.ast_type_key(.TySecret(inner)));
+        let _ = self.emit_c_wrappers.ec_secret_c_name(ce.tab, inner);
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "__bm_secret_" + sk + "(" + args[1].code + ")", ty: .TySecret(inner) });
     }
     if recv_name == "Untrusted" && meth == "new" && args.len() >= 2 {
-        let inner = match targs.len() >= 2 { true => ec_peel_alias(ce.tab, targs[1]), false => ec_peel_alias(ce.tab, args[1].ty) };
-        let uk = ec_mangle(ast_type_key(.TyUntrusted(inner)));
-        let _ = ec_untrusted_c_name(ce.tab, inner);
-        return ec_std_ok(EVal { ce: ce, code: "__bm_untrusted_" + uk + "(" + args[1].code + ")", ty: .TyUntrusted(inner) });
+        let inner = match targs.len() >= 2 { true => self.emit_c_types.ec_peel_alias(ce.tab, targs[1]), false => self.emit_c_types.ec_peel_alias(ce.tab, args[1].ty) };
+        let uk = self.emit_c_types.ec_mangle(self.ast.ast_type_key(.TyUntrusted(inner)));
+        let _ = self.emit_c_wrappers.ec_untrusted_c_name(ce.tab, inner);
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "__bm_untrusted_" + uk + "(" + args[1].code + ")", ty: .TyUntrusted(inner) });
     }
     if recv_name == "List" && meth == "new" {
-        let ety: BmType = match targs.len() >= 2 { true => ec_peel_alias(ce.tab, targs[1]), false => .TyNamed("Int") };
-        return ec_std_ok(EVal { ce: ce, code: "bm_list_new(sizeof(" + ec_c_type_st(ce.tab, ety) + "))", ty: .TyList(ety) });
+        let ety: self.ast.BmType = match targs.len() >= 2 { true => self.emit_c_types.ec_peel_alias(ce.tab, targs[1]), false => .TyNamed("Int") };
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_list_new(sizeof(" + self.emit_c_types.ec_c_type_st(ce.tab, ety) + "))", ty: .TyList(ety) });
     }
     if recv_name == "Map" && meth == "new" {
-        let kty: BmType = match targs.len() >= 3 { true => ec_peel_alias(ce.tab, targs[1]), false => str_ty };
-        let vty: BmType = match targs.len() >= 3 { true => ec_peel_alias(ce.tab, targs[2]), false => .TyNamed("Int") };
-        if ec_is_raw_str_ty(ce.tab, kty) {
-            return ec_std_ok(EVal { ce: ce, code: "bm_map_new(sizeof(" + ec_c_type_st(ce.tab, vty) + "))", ty: .TyMap(kty, vty) });
+        let kty: self.ast.BmType = match targs.len() >= 3 { true => self.emit_c_types.ec_peel_alias(ce.tab, targs[1]), false => str_ty };
+        let vty: self.ast.BmType = match targs.len() >= 3 { true => self.emit_c_types.ec_peel_alias(ce.tab, targs[2]), false => .TyNamed("Int") };
+        if self.emit_c_eq.ec_is_raw_str_ty(ce.tab, kty) {
+            return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_map_new(sizeof(" + self.emit_c_types.ec_c_type_st(ce.tab, vty) + "))", ty: .TyMap(kty, vty) });
         }
-        let mk = ec_mangle(ast_type_key(kty));
-        return ec_std_ok(EVal { ce: ce, code: "bm_map_new_typed(&__bm_keyops_" + mk + ", sizeof(" + ec_c_type_st(ce.tab, vty) + "))", ty: .TyMap(kty, vty) });
+        let mk = self.emit_c_types.ec_mangle(self.ast.ast_type_key(kty));
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_map_new_typed(&__bm_keyops_" + mk + ", sizeof(" + self.emit_c_types.ec_c_type_st(ce.tab, vty) + "))", ty: .TyMap(kty, vty) });
     }
     if recv_name == "Set" && meth == "new" {
-        let kty: BmType = match targs.len() >= 2 { true => ec_peel_alias(ce.tab, targs[1]), false => str_ty };
-        if ec_is_raw_str_ty(ce.tab, kty) { return ec_std_ok(EVal { ce: ce, code: "bm_set_new()", ty: .TySet(kty) }); }
-        let mk = ec_mangle(ast_type_key(kty));
-        return ec_std_ok(EVal { ce: ce, code: "bm_set_new_typed(&__bm_keyops_" + mk + ")", ty: .TySet(kty) });
+        let kty: self.ast.BmType = match targs.len() >= 2 { true => self.emit_c_types.ec_peel_alias(ce.tab, targs[1]), false => str_ty };
+        if self.emit_c_eq.ec_is_raw_str_ty(ce.tab, kty) { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_set_new()", ty: .TySet(kty) }); }
+        let mk = self.emit_c_types.ec_mangle(self.ast.ast_type_key(kty));
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_set_new_typed(&__bm_keyops_" + mk + ")", ty: .TySet(kty) });
     }
     if recv_name == "Instant" {
-        if meth == "now" { return ec_std_ok(EVal { ce: ce, code: "bm_instant_now()", ty: .TyNamed("Instant") }); }
-        if meth == "unix_ms" { return ec_std_ok(EVal { ce: ce, code: "bm_instant_unix_ms()", ty: .TyNamed("Int") }); }
-        if meth == "unix_sec" { return ec_std_ok(EVal { ce: ce, code: "bm_instant_unix_sec()", ty: .TyNamed("Int") }); }
+        if meth == "now" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_instant_now()", ty: .TyNamed("Instant") }); }
+        if meth == "unix_ms" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_instant_unix_ms()", ty: .TyNamed("Int") }); }
+        if meth == "unix_sec" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce, code: "bm_instant_unix_sec()", ty: .TyNamed("Int") }); }
     }
     if recv_name == "cache" { return ec_static_cache(ce, meth, args); }
-    return ec_std_none(ce);
+    return self.emit_c_stdlib_ext.ec_std_none(ce);
 }
 
 @intent("Emit hoisted trampoline and heap-backed user_ctx call to bm_http_serve for a closure handler")
-pub fn ec_finish_http_serve_closure(ce_in: CEmit, hid: Str, env_struct: Str, env_var: Str, fn_name: Str, host_code: Str, port_code: Str) -> EVal {
-    let tr = ec_fresh_tmp(ce_in, "hsrv");
+pub fn ec_finish_http_serve_closure(ce_in: self.emit_c_ctx.CEmit, hid: Str, env_struct: Str, env_var: Str, fn_name: Str, host_code: Str, port_code: Str) -> self.emit_c_ctx.EVal {
+    let tr = self.emit_c_ctx.ec_fresh_tmp(ce_in, "hsrv");
     let ce = tr.ce;
     let tramp = "__bm_http_srv_" + hid;
     ce.hoist_sb.push("static BmHttpResp " + tramp + "(BmRawHttpReq _raw, void* _ctx) {\n");
@@ -345,75 +338,75 @@ pub fn ec_finish_http_serve_closure(ce_in: CEmit, hid: Str, env_struct: Str, env
     ce.sb.push("    BmStr " + tr.name + "_e = {0};\n");
     ce.sb.push("    bool " + tr.name + "_ok = bm_http_serve(" + host_code + ", (uint16_t)(" + port_code + "), " + tramp + ", " + tr.name + "_ctx, &" + tr.name + "_e);\n");
     ce.sb.push("    if (!" + tr.name + "_ok) free(" + tr.name + "_ctx);\n");
-    return EVal { ce: ce, code: "(" + tr.name + "_ok ? __bm_ok_Result_Unit_Str(BM_UNIT) : __bm_err_Result_Unit_Str(" + tr.name + "_e))", ty: .TyResult(.TyUnit, .TyNamed("Str")) };
+    return self.emit_c_ctx.EVal { ce: ce, code: "(" + tr.name + "_ok ? __bm_ok_Result_Unit_Str(BM_UNIT) : __bm_err_Result_Unit_Str(" + tr.name + "_e))", ty: .TyResult(.TyUnit, .TyNamed("Str")) };
 }
 
 @intent("Emit C11 code for cache.* concurrent ordered in-memory store calls")
-fn ec_static_cache(ce_in: CEmit, meth: Str, args: List<EVal>) -> StdRes {
-    let str_ty: BmType = .TyNamed("Str");
-    let int_ty: BmType = .TyNamed("Int");
-    let bool_ty: BmType = .TyNamed("Bool");
+fn ec_static_cache(ce_in: self.emit_c_ctx.CEmit, meth: Str, args: List<self.emit_c_ctx.EVal>) -> self.emit_c_stdlib_ext.StdRes {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    let int_ty: self.ast.BmType = .TyNamed("Int");
+    let bool_ty: self.ast.BmType = .TyNamed("Bool");
     if meth == "get" && args.len() >= 3 {
-        let t = ec_fresh_tmp(ce_in, "cg");
+        let t = self.emit_c_ctx.ec_fresh_tmp(ce_in, "cg");
         t.ce.sb.push("    BmStr " + t.name + " = {0};\n");
-        return ec_std_ok(EVal { ce: t.ce, code: "(bm_cache_get(" + args[1].code + ", " + args[2].code + ", &" + t.name + ") ? __bm_some_Option_Str(" + t.name + ") : __bm_none_Option_Str())", ty: .TyOption(str_ty) });
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: t.ce, code: "(bm_cache_get(" + args[1].code + ", " + args[2].code + ", &" + t.name + ") ? __bm_some_Option_Str(" + t.name + ") : __bm_none_Option_Str())", ty: .TyOption(str_ty) });
     }
-    if meth == "contains" && args.len() >= 3 { return ec_std_ok(EVal { ce: ce_in, code: "bm_cache_contains(" + args[1].code + ", " + args[2].code + ")", ty: bool_ty }); }
-    if meth == "len" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_cache_len(" + args[1].code + ")", ty: int_ty }); }
-    if meth == "version" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_cache_version(" + args[1].code + ")", ty: int_ty }); }
-    if meth == "put" && args.len() >= 4 { ce_in.sb.push("    bm_cache_put(" + args[1].code + ", " + args[2].code + ", " + args[3].code + ");\n"); return ec_std_ok(EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit }); }
-    if meth == "put_scored" && args.len() >= 5 { ce_in.sb.push("    bm_cache_put_scored(" + args[1].code + ", " + args[2].code + ", (int64_t)(" + args[3].code + "), " + args[4].code + ");\n"); return ec_std_ok(EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit }); }
-    if meth == "put_if_absent" && args.len() >= 4 { return ec_std_ok(EVal { ce: ce_in, code: "bm_cache_put_if_absent(" + args[1].code + ", " + args[2].code + ", " + args[3].code + ")", ty: bool_ty }); }
-    if meth == "put_scored_if_absent" && args.len() >= 5 { return ec_std_ok(EVal { ce: ce_in, code: "bm_cache_put_scored_if_absent(" + args[1].code + ", " + args[2].code + ", (int64_t)(" + args[3].code + "), " + args[4].code + ")", ty: bool_ty }); }
-    if meth == "remove" && args.len() >= 3 { return ec_std_ok(EVal { ce: ce_in, code: "bm_cache_remove(" + args[1].code + ", " + args[2].code + ")", ty: bool_ty }); }
-    if meth == "clear" && args.len() >= 2 { ce_in.sb.push("    bm_cache_clear(" + args[1].code + ");\n"); return ec_std_ok(EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit }); }
-    if meth == "values" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_cache_values(" + args[1].code + ")", ty: .TyList(str_ty) }); }
-    if meth == "keys" && args.len() >= 2 { return ec_std_ok(EVal { ce: ce_in, code: "bm_cache_keys(" + args[1].code + ")", ty: .TyList(str_ty) }); }
-    if meth == "lock_key" && args.len() >= 3 { return ec_std_ok(EVal { ce: ce_in, code: "bm_cache_lock_key(" + args[1].code + ", " + args[2].code + ")", ty: int_ty }); }
-    if meth == "unlock_key" && args.len() >= 2 { ce_in.sb.push("    bm_cache_unlock_key((int64_t)(" + args[1].code + "));\n"); return ec_std_ok(EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit }); }
-    return ec_std_none(ce_in);
+    if meth == "contains" && args.len() >= 3 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_cache_contains(" + args[1].code + ", " + args[2].code + ")", ty: bool_ty }); }
+    if meth == "len" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_cache_len(" + args[1].code + ")", ty: int_ty }); }
+    if meth == "version" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_cache_version(" + args[1].code + ")", ty: int_ty }); }
+    if meth == "put" && args.len() >= 4 { ce_in.sb.push("    bm_cache_put(" + args[1].code + ", " + args[2].code + ", " + args[3].code + ");\n"); return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit }); }
+    if meth == "put_scored" && args.len() >= 5 { ce_in.sb.push("    bm_cache_put_scored(" + args[1].code + ", " + args[2].code + ", (int64_t)(" + args[3].code + "), " + args[4].code + ");\n"); return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit }); }
+    if meth == "put_if_absent" && args.len() >= 4 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_cache_put_if_absent(" + args[1].code + ", " + args[2].code + ", " + args[3].code + ")", ty: bool_ty }); }
+    if meth == "put_scored_if_absent" && args.len() >= 5 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_cache_put_scored_if_absent(" + args[1].code + ", " + args[2].code + ", (int64_t)(" + args[3].code + "), " + args[4].code + ")", ty: bool_ty }); }
+    if meth == "remove" && args.len() >= 3 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_cache_remove(" + args[1].code + ", " + args[2].code + ")", ty: bool_ty }); }
+    if meth == "clear" && args.len() >= 2 { ce_in.sb.push("    bm_cache_clear(" + args[1].code + ");\n"); return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit }); }
+    if meth == "values" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_cache_values(" + args[1].code + ")", ty: .TyList(str_ty) }); }
+    if meth == "keys" && args.len() >= 2 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_cache_keys(" + args[1].code + ")", ty: .TyList(str_ty) }); }
+    if meth == "lock_key" && args.len() >= 3 { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_cache_lock_key(" + args[1].code + ", " + args[2].code + ")", ty: int_ty }); }
+    if meth == "unlock_key" && args.len() >= 2 { ce_in.sb.push("    bm_cache_unlock_key((int64_t)(" + args[1].code + "));\n"); return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit }); }
+    return self.emit_c_stdlib_ext.ec_std_none(ce_in);
 }
 
 @intent("Emit fused bm_json_get_{str,i64,f64,bool} call for j.get_field(k).as_*()")
-pub fn ec_emit_json_get_fused(ce_in: CEmit, j_code: Str, k_code: Str, meth: Str) -> EVal {
+pub fn ec_emit_json_get_fused(ce_in: self.emit_c_ctx.CEmit, j_code: Str, k_code: Str, meth: Str) -> self.emit_c_ctx.EVal {
     if meth == "as_str" {
-        let t = ec_fresh_tmp(ce_in, "jgs"); let ty: BmType = .TyNamed("Str"); let ok = ec_opt_key(t.ce.tab, ty);
+        let t = self.emit_c_ctx.ec_fresh_tmp(ce_in, "jgs"); let ty: self.ast.BmType = .TyNamed("Str"); let ok = self.emit_c_stdlib_ext.ec_opt_key(t.ce.tab, ty);
         t.ce.sb.push("    BmStr " + t.name + " = {0};\n");
-        return EVal { ce: t.ce, code: "(bm_json_get_str(" + j_code + ", " + k_code + ", &" + t.name + ") ? __bm_some_" + ok + "(" + t.name + ") : __bm_none_" + ok + "())", ty: .TyOption(ty) };
+        return self.emit_c_ctx.EVal { ce: t.ce, code: "(bm_json_get_str(" + j_code + ", " + k_code + ", &" + t.name + ") ? __bm_some_" + ok + "(" + t.name + ") : __bm_none_" + ok + "())", ty: .TyOption(ty) };
     }
     if meth == "as_int" {
-        let t = ec_fresh_tmp(ce_in, "jgi"); let ty: BmType = .TyNamed("Int"); let ok = ec_opt_key(t.ce.tab, ty);
+        let t = self.emit_c_ctx.ec_fresh_tmp(ce_in, "jgi"); let ty: self.ast.BmType = .TyNamed("Int"); let ok = self.emit_c_stdlib_ext.ec_opt_key(t.ce.tab, ty);
         t.ce.sb.push("    int64_t " + t.name + " = 0;\n");
-        return EVal { ce: t.ce, code: "(bm_json_get_i64(" + j_code + ", " + k_code + ", &" + t.name + ") ? __bm_some_" + ok + "(" + t.name + ") : __bm_none_" + ok + "())", ty: .TyOption(ty) };
+        return self.emit_c_ctx.EVal { ce: t.ce, code: "(bm_json_get_i64(" + j_code + ", " + k_code + ", &" + t.name + ") ? __bm_some_" + ok + "(" + t.name + ") : __bm_none_" + ok + "())", ty: .TyOption(ty) };
     }
     if meth == "as_float" {
-        let t = ec_fresh_tmp(ce_in, "jgf"); let ty: BmType = .TyNamed("Float"); let ok = ec_opt_key(t.ce.tab, ty);
+        let t = self.emit_c_ctx.ec_fresh_tmp(ce_in, "jgf"); let ty: self.ast.BmType = .TyNamed("Float"); let ok = self.emit_c_stdlib_ext.ec_opt_key(t.ce.tab, ty);
         t.ce.sb.push("    double " + t.name + " = 0.0;\n");
-        return EVal { ce: t.ce, code: "(bm_json_get_f64(" + j_code + ", " + k_code + ", &" + t.name + ") ? __bm_some_" + ok + "(" + t.name + ") : __bm_none_" + ok + "())", ty: .TyOption(ty) };
+        return self.emit_c_ctx.EVal { ce: t.ce, code: "(bm_json_get_f64(" + j_code + ", " + k_code + ", &" + t.name + ") ? __bm_some_" + ok + "(" + t.name + ") : __bm_none_" + ok + "())", ty: .TyOption(ty) };
     }
-    let t = ec_fresh_tmp(ce_in, "jgb"); let ty: BmType = .TyNamed("Bool"); let ok = ec_opt_key(t.ce.tab, ty);
+    let t = self.emit_c_ctx.ec_fresh_tmp(ce_in, "jgb"); let ty: self.ast.BmType = .TyNamed("Bool"); let ok = self.emit_c_stdlib_ext.ec_opt_key(t.ce.tab, ty);
     t.ce.sb.push("    bool " + t.name + " = false;\n");
-    return EVal { ce: t.ce, code: "(bm_json_get_bool(" + j_code + ", " + k_code + ", &" + t.name + ") ? __bm_some_" + ok + "(" + t.name + ") : __bm_none_" + ok + "())", ty: .TyOption(ty) };
+    return self.emit_c_ctx.EVal { ce: t.ce, code: "(bm_json_get_bool(" + j_code + ", " + k_code + ", &" + t.name + ") ? __bm_some_" + ok + "(" + t.name + ") : __bm_none_" + ok + "())", ty: .TyOption(ty) };
 }
 
 test "emit_c_stdlib emits static bindings across fs, crypto, http, Json, proc, Bytes, Secret, Untrusted" {
-    let tab = ec_build_symtab([ast_empty_module("", "")]);
-    let ce = CEmit {
+    let tab = self.emit_c_types.ec_build_symtab([self.ast.ast_empty_module("", "")]);
+    let ce = self.emit_c_ctx.CEmit {
         sb: StrBuf.new(), hoist_sb: StrBuf.new(), tab: tab, tmp_id: 0, fn_id: 1,
         var_names: [""], var_cnames: [""], var_types: [.TyUnit],
         cur_ret: .TyNamed("Int"), cur_file: "std.bm", in_test: false,
     };
-    let no_t: List<BmType> = [.TyUnit];
-    let no_a: List<EVal> = [ec_seed_eval(ce)];
-    var one_s: List<EVal> = [ec_seed_eval(ce)];
-    one_s.push(EVal { ce: ce, code: "s", ty: .TyNamed("Str") });
+    let no_t: List<self.ast.BmType> = [.TyUnit];
+    let no_a: List<self.emit_c_ctx.EVal> = [self.emit_c_stdlib_ext.ec_seed_eval(ce)];
+    var one_s: List<self.emit_c_ctx.EVal> = [self.emit_c_stdlib_ext.ec_seed_eval(ce)];
+    one_s.push(self.emit_c_ctx.EVal { ce: ce, code: "s", ty: .TyNamed("Str") });
     let r1 = ec_emit_static_call(ce, "crypto", "sha256_hex", no_t, one_s);
     assert(r1.handled && r1.val.code.contains("bm_crypto_sha256_hex((BmBytes)"), "crypto.sha256_hex Str wrap");
     let r2 = ec_emit_static_call(r1.val.ce, "fs", "read_dir", no_t, one_s);
     assert(r2.handled && r2.val.code.contains("__bm_ok_Result_List_Str_Str"), "fs.read_dir emitted");
     let r3 = ec_emit_static_call(r2.val.ce, "env", "cwd", no_t, no_a);
     assert(r3.handled && r3.val.code == "bm_env_cwd()", "env.cwd emitted");
-    var dec_t: List<BmType> = [.TyUnit];
+    var dec_t: List<self.ast.BmType> = [.TyUnit];
     dec_t.push(.TyNamed("Order"));
     let r4 = ec_emit_static_call(r3.val.ce, "Json", "decode_validated", dec_t, one_s);
     assert(r4.handled && r4.val.code == "__bm_decode_validated_Order(s)", "Json.decode_validated emitted");
@@ -423,20 +416,20 @@ test "emit_c_stdlib emits static bindings across fs, crypto, http, Json, proc, B
     assert(r6.handled && r6.val.code.contains("__bm_untrusted_Untrusted_Str"), "Untrusted.new emitted");
     let r7 = ec_emit_static_call(r6.val.ce, "Uuid", "v4", no_t, no_a);
     assert(r7.handled && r7.val.code == "bm_uuid_v4()", "Uuid.v4 emitted");
-    var two_a: List<EVal> = [ec_seed_eval(r7.val.ce)];
-    two_a.push(EVal { ce: r7.val.ce, code: "cmd", ty: .TyNamed("Str") });
-    two_a.push(EVal { ce: r7.val.ce, code: "argv", ty: .TyList(.TyNamed("Str")) });
+    var two_a: List<self.emit_c_ctx.EVal> = [self.emit_c_stdlib_ext.ec_seed_eval(r7.val.ce)];
+    two_a.push(self.emit_c_ctx.EVal { ce: r7.val.ce, code: "cmd", ty: .TyNamed("Str") });
+    two_a.push(self.emit_c_ctx.EVal { ce: r7.val.ce, code: "argv", ty: .TyList(.TyNamed("Str")) });
     let r8 = ec_emit_static_call(r7.val.ce, "proc", "exec_inherit", no_t, two_a);
     assert(r8.handled && r8.val.code.contains("__bm_ok_Result_Int_Str"), "proc.exec_inherit emitted");
     let r9 = ec_emit_static_call(r8.val.ce, "io", "println", no_t, one_s);
     assert(!r9.handled, "io.println removed");
-    var cp_a: List<EVal> = [ec_seed_eval(r9.val.ce)];
-    cp_a.push(EVal { ce: r9.val.ce, code: "233LL", ty: .TyNamed("Int") });
+    var cp_a: List<self.emit_c_ctx.EVal> = [self.emit_c_stdlib_ext.ec_seed_eval(r9.val.ce)];
+    cp_a.push(self.emit_c_ctx.EVal { ce: r9.val.ce, code: "233LL", ty: .TyNamed("Int") });
     let rcp = ec_emit_static_call(r9.val.ce, "Str", "from_codepoint", no_t, cp_a);
     assert(rcp.handled && rcp.val.code == "bm_str_from_codepoint(233LL)", "Str.from_codepoint emitted");
-    var two_s: List<EVal> = [ec_seed_eval(rcp.val.ce)];
-    two_s.push(EVal { ce: rcp.val.ce, code: "src", ty: .TyNamed("Str") });
-    two_s.push(EVal { ce: rcp.val.ce, code: "dst", ty: .TyNamed("Str") });
+    var two_s: List<self.emit_c_ctx.EVal> = [self.emit_c_stdlib_ext.ec_seed_eval(rcp.val.ce)];
+    two_s.push(self.emit_c_ctx.EVal { ce: rcp.val.ce, code: "src", ty: .TyNamed("Str") });
+    two_s.push(self.emit_c_ctx.EVal { ce: rcp.val.ce, code: "dst", ty: .TyNamed("Str") });
     let r11 = ec_emit_static_call(rcp.val.ce, "fs", "rename", no_t, two_s);
     let r12 = ec_emit_static_call(r11.val.ce, "fs", "link", no_t, two_s);
     let r12b = ec_emit_static_call(r12.val.ce, "fs", "mtime_ms", no_t, one_s);
@@ -447,11 +440,11 @@ test "emit_c_stdlib emits static bindings across fs, crypto, http, Json, proc, B
     let r17 = ec_emit_json_get_fused(r16.ce, "j", "k", "as_int");
     let r18 = ec_emit_static_call(r17.ce, "cache", "get", no_t, two_s);
     let r19 = ec_emit_static_call(r18.val.ce, "cache", "values", no_t, one_s);
-    var four_c: List<EVal> = [ec_seed_eval(r19.val.ce)];
-    four_c.push(EVal { ce: r19.val.ce, code: "t", ty: .TyNamed("Str") });
-    four_c.push(EVal { ce: r19.val.ce, code: "k", ty: .TyNamed("Str") });
-    four_c.push(EVal { ce: r19.val.ce, code: "1LL", ty: .TyNamed("Int") });
-    four_c.push(EVal { ce: r19.val.ce, code: "v", ty: .TyNamed("Str") });
+    var four_c: List<self.emit_c_ctx.EVal> = [self.emit_c_stdlib_ext.ec_seed_eval(r19.val.ce)];
+    four_c.push(self.emit_c_ctx.EVal { ce: r19.val.ce, code: "t", ty: .TyNamed("Str") });
+    four_c.push(self.emit_c_ctx.EVal { ce: r19.val.ce, code: "k", ty: .TyNamed("Str") });
+    four_c.push(self.emit_c_ctx.EVal { ce: r19.val.ce, code: "1LL", ty: .TyNamed("Int") });
+    four_c.push(self.emit_c_ctx.EVal { ce: r19.val.ce, code: "v", ty: .TyNamed("Str") });
     let r20 = ec_emit_static_call(r19.val.ce, "cache", "put_scored", no_t, four_c);
     assert(r11.handled && r12.handled && r12b.handled && r12b.val.code.contains("__bm_ok_Result_Int_Str"), "fs rename/link/mtime_ms");
     assert(r18.handled && r19.handled && r20.handled && r18.val.code.contains("bm_cache_get(") && r19.val.code == "bm_cache_values(s)", "cache static stdlib handled");
@@ -466,7 +459,7 @@ test "emit_c_stdlib emits static bindings across fs, crypto, http, Json, proc, B
     let r23 = ec_emit_static_call(r22.val.ce, "http", "post_json", no_t, two_s);
     let r24 = ec_emit_static_call(r23.val.ce, "http", "request", no_t, four_c);
     let r25 = ec_emit_static_call(r24.val.ce, "http", "req_header", no_t, one_s);
-    var sch_t: List<BmType> = [.TyUnit]; sch_t.push(.TyNamed("Int"));
+    var sch_t: List<self.ast.BmType> = [.TyUnit]; sch_t.push(.TyNamed("Int"));
     let r26 = ec_emit_static_call(r25.val.ce, "Json", "schema", sch_t, no_a);
     let r27 = ec_emit_static_call(r26.val.ce, "Json", "fs_decimal_sort_key", no_t, one_s);
     let r28 = ec_emit_static_call(r27.val.ce, "Json", "fs_decode_doc", no_t, two_s);
@@ -482,7 +475,7 @@ test "emit_c_stdlib emits static bindings across fs, crypto, http, Json, proc, B
     let c2 = r31.val.ce.sb.finish();
     assert(c2.contains("bm_fs_append_str(") && c2.contains("bm_http_get(") && c2.contains("bm_http_post_json(") && c2.contains("bm_http_request("), "typed http emitted");
     assert(c2.contains("bm_gcp_metadata_project_id(") && c2.contains("bm_http_call_raw("), "gcp_project_id and call_raw emitted");
-    var m_t: List<BmType> = [.TyUnit]; m_t.push(.TyNamed("Int")); m_t.push(.TyNamed("Str"));
+    var m_t: List<self.ast.BmType> = [.TyUnit]; m_t.push(.TyNamed("Int")); m_t.push(.TyNamed("Str"));
     let rm = ec_emit_static_call(r31.val.ce, "Map", "new", m_t, no_a);
     let rs = ec_emit_static_call(rm.val.ce, "Set", "new", sch_t, no_a);
     assert(rm.handled && rm.val.code.contains("bm_map_new_typed(&__bm_keyops_Int,"), "typed Map.new emitted");

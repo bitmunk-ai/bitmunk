@@ -1,8 +1,4 @@
 module orders uses { io, crypto }
-import bm_json.decode;
-import bm_web_kit.sql;
-import bm_web_kit.html;
-import bm_web_kit.security;
 
 @intent("Validated inbound order DTO decoded via zero-macro Json reflection")
 pub struct OrderRequest {
@@ -75,10 +71,10 @@ pub fn process_order(raw_json: Untrusted<Str>, signing_key: Secret<Str>, fake_si
     }
 
     let clean_raw = Untrusted.validate(raw_json)?;
-    let checked_json = ensure_json_object(clean_raw)?;
+    let checked_json = bm_json.decode.ensure_json_object(clean_raw)?;
     let req = Json.decode_validated<OrderRequest>(checked_json)?;
 
-    if !is_safe_sql_value(req.order_id) {
+    if !bm_web_kit.sql.is_safe_sql_value(req.order_id) {
         return .Err("rejected unsafe order_id");
     }
 
@@ -92,26 +88,26 @@ pub fn process_order(raw_json: Untrusted<Str>, signing_key: Secret<Str>, fake_si
     let tax = subtotal * 0.08d;
     let total = compute_total(req.unit_price, req.quantity);
 
-    let key_log = redact_secret(signing_key);
-    let lookup_q = select_order_by_id(req.order_id);
-    let insert_q = insert_order_query(req.order_id, req.customer_email, "0.00");
-    let greet_tpl = greeting_template(req.customer_name);
+    let key_log = bm_web_kit.security.redact_secret(signing_key);
+    let lookup_q = bm_web_kit.sql.select_order_by_id(req.order_id);
+    let insert_q = bm_web_kit.sql.insert_order_query(req.order_id, req.customer_email, "0.00");
+    let greet_tpl = bm_web_kit.html.greeting_template(req.customer_name);
     let _lq = lookup_q;
     let _iq = insert_q;
     let _gt = greet_tpl;
 
-    let digest = sha256_text(req.order_id);
+    let digest = bm_web_kit.security.sha256_text(req.order_id);
     let sig = if fake_sig != "" {
         fake_sig
     } else {
-        let computed = hmac_sign(key_log, digest);
-        if !hmac_verify(key_log, digest, computed) {
+        let computed = bm_web_kit.security.hmac_sign(key_log, digest);
+        if !bm_web_kit.security.hmac_verify(key_log, digest, computed) {
             return .Err("hmac verification failed");
         }
         yield computed;
     };
 
-    let card = order_card_html(req.order_id, req.customer_name, "billed");
+    let card = bm_web_kit.html.order_card_html(req.order_id, req.customer_name, "billed");
     return .Ok(OrderReceipt {
         order_id: req.order_id,
         subtotal: subtotal,

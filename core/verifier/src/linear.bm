@@ -1,18 +1,15 @@
 module verifier.linear
 
-import arith
-import expr
-import expr_ops
 
 @desc("Single atom coefficient term in a normalized linear inequality")
 pub struct LinTerm {
     pub key: Str,
-    pub coeff: BigInt,
+    pub coeff: self.arith.BigInt,
 }
 
 @desc("Normalized linear inequality sum(coeff_i * atom_i) + const_term <= 0")
 pub struct LinRow {
-    pub const_term: BigInt,
+    pub const_term: self.arith.BigInt,
     pub terms: List<LinTerm>,
 }
 
@@ -23,24 +20,24 @@ pub fn max_lin_terms() -> Int {
 
 @intent("Return sentinel LinTerm for 1-indexed lists")
 pub fn seed_lin_term() -> LinTerm {
-    return LinTerm { key: "", coeff: bi_zero() };
+    return LinTerm { key: "", coeff: self.arith.bi_zero() };
 }
 
 @intent("Return zero linear row 0 <= 0")
 pub fn lin_zero() -> LinRow {
     let ts: List<LinTerm> = [seed_lin_term()];
-    return LinRow { const_term: bi_zero(), terms: ts };
+    return LinRow { const_term: self.arith.bi_zero(), terms: ts };
 }
 
 @intent("Return constant linear row c <= 0")
-pub fn lin_const(c: BigInt) -> LinRow {
+pub fn lin_const(c: self.arith.BigInt) -> LinRow {
     let ts: List<LinTerm> = [seed_lin_term()];
     return LinRow { const_term: c, terms: ts };
 }
 
 @intent("Add coeff * key into a 1-indexed LinTerm list, dropping cancelled zero terms")
-fn terms_add(terms: List<LinTerm>, key: Str, coeff: BigInt) -> Result<List<LinTerm>, VerifErr> {
-    if bi_is_zero(coeff) {
+fn terms_add(terms: List<LinTerm>, key: Str, coeff: self.arith.BigInt) -> Result<List<LinTerm>, self.expr.VerifErr> {
+    if self.arith.bi_is_zero(coeff) {
         return .Ok(terms);
     }
     var out: List<LinTerm> = [seed_lin_term()];
@@ -50,8 +47,8 @@ fn terms_add(terms: List<LinTerm>, key: Str, coeff: BigInt) -> Result<List<LinTe
         let t = terms[i];
         if t.key == key {
             found = true;
-            let nc = bi_add(t.coeff, coeff);
-            if !bi_is_zero(nc) {
+            let nc = self.arith.bi_add(t.coeff, coeff);
+            if !self.arith.bi_is_zero(nc) {
                 out.push(LinTerm { key: key, coeff: nc });
             }
         } else {
@@ -61,7 +58,7 @@ fn terms_add(terms: List<LinTerm>, key: Str, coeff: BigInt) -> Result<List<LinTe
     }
     if !found {
         if out.len() > max_lin_terms() {
-            return .Err(verif_err(3, "linear term limit exceeded"));
+            return .Err(self.expr.verif_err(3, "linear term limit exceeded"));
         }
         out.push(LinTerm { key: key, coeff: coeff });
     }
@@ -69,25 +66,25 @@ fn terms_add(terms: List<LinTerm>, key: Str, coeff: BigInt) -> Result<List<LinTe
 }
 
 @intent("Scale a LinRow by an exact BigInt factor")
-pub fn lin_scale(row: LinRow, factor: BigInt) -> LinRow {
-    if bi_is_zero(factor) {
+pub fn lin_scale(row: LinRow, factor: self.arith.BigInt) -> LinRow {
+    if self.arith.bi_is_zero(factor) {
         return lin_zero();
     }
     var out: List<LinTerm> = [seed_lin_term()];
     var i = 1;
     while i < row.terms.len() {
         let t = row.terms[i];
-        let nc = bi_mul(t.coeff, factor);
-        if !bi_is_zero(nc) {
+        let nc = self.arith.bi_mul(t.coeff, factor);
+        if !self.arith.bi_is_zero(nc) {
             out.push(LinTerm { key: t.key, coeff: nc });
         }
         i = i + 1;
     }
-    return LinRow { const_term: bi_mul(row.const_term, factor), terms: out };
+    return LinRow { const_term: self.arith.bi_mul(row.const_term, factor), terms: out };
 }
 
 @intent("Add two LinRows exactly, cancelling opposite terms")
-pub fn lin_add(a: LinRow, b: LinRow) -> Result<LinRow, VerifErr> {
+pub fn lin_add(a: LinRow, b: LinRow) -> Result<LinRow, self.expr.VerifErr> {
     var acc = a.terms;
     var i = 1;
     while i < b.terms.len() {
@@ -98,21 +95,21 @@ pub fn lin_add(a: LinRow, b: LinRow) -> Result<LinRow, VerifErr> {
         }
         i = i + 1;
     }
-    return .Ok(LinRow { const_term: bi_add(a.const_term, b.const_term), terms: acc });
+    return .Ok(LinRow { const_term: self.arith.bi_add(a.const_term, b.const_term), terms: acc });
 }
 
 @intent("Subtract LinRow b from LinRow a")
-pub fn lin_sub(a: LinRow, b: LinRow) -> Result<LinRow, VerifErr> {
-    return lin_add(a, lin_scale(b, bi_neg(bi_one())));
+pub fn lin_sub(a: LinRow, b: LinRow) -> Result<LinRow, self.expr.VerifErr> {
+    return lin_add(a, lin_scale(b, self.arith.bi_neg(self.arith.bi_one())));
 }
 
 @intent("Evaluate a closed constant integer CertExpr to BigInt or None")
-pub fn eval_const_expr(e: CertExpr) -> Option<BigInt> {
+pub fn eval_const_expr(e: self.expr.CertExpr) -> Option<self.arith.BigInt> {
     match e {
         .ExInt(n) => { return .Some(n); },
         .ExNeg(x) => {
             match eval_const_expr(x) {
-                .Some(v) => { return .Some(bi_neg(v)); },
+                .Some(v) => { return .Some(self.arith.bi_neg(v)); },
                 .None => { return .None; },
             }
         },
@@ -120,7 +117,7 @@ pub fn eval_const_expr(e: CertExpr) -> Option<BigInt> {
             match eval_const_expr(a) {
                 .Some(va) => {
                     match eval_const_expr(b) {
-                        .Some(vb) => { return .Some(bi_add(va, vb)); },
+                        .Some(vb) => { return .Some(self.arith.bi_add(va, vb)); },
                         .None => { return .None; },
                     }
                 },
@@ -131,7 +128,7 @@ pub fn eval_const_expr(e: CertExpr) -> Option<BigInt> {
             match eval_const_expr(a) {
                 .Some(va) => {
                     match eval_const_expr(b) {
-                        .Some(vb) => { return .Some(bi_sub(va, vb)); },
+                        .Some(vb) => { return .Some(self.arith.bi_sub(va, vb)); },
                         .None => { return .None; },
                     }
                 },
@@ -142,7 +139,7 @@ pub fn eval_const_expr(e: CertExpr) -> Option<BigInt> {
             match eval_const_expr(a) {
                 .Some(va) => {
                     match eval_const_expr(b) {
-                        .Some(vb) => { return .Some(bi_mul(va, vb)); },
+                        .Some(vb) => { return .Some(self.arith.bi_mul(va, vb)); },
                         .None => { return .None; },
                     }
                 },
@@ -154,7 +151,7 @@ pub fn eval_const_expr(e: CertExpr) -> Option<BigInt> {
 }
 
 @intent("Evaluate a closed constant CertPred to Bool or None")
-pub fn eval_const_pred(p: CertPred) -> Option<Bool> {
+pub fn eval_const_pred(p: self.expr.CertPred) -> Option<Bool> {
     match p {
         .PrTrue => { return .Some(true); },
         .PrFalse => { return .Some(false); },
@@ -192,12 +189,12 @@ pub fn eval_const_pred(p: CertPred) -> Option<Bool> {
 }
 
 @intent("Evaluate a constant comparison between two closed integer expressions")
-fn eval_const_cmp(op: Str, a: CertExpr, b: CertExpr) -> Option<Bool> {
+fn eval_const_cmp(op: Str, a: self.expr.CertExpr, b: self.expr.CertExpr) -> Option<Bool> {
     match eval_const_expr(a) {
         .Some(va) => {
             match eval_const_expr(b) {
                 .Some(vb) => {
-                    let c = bi_cmp(va, vb);
+                    let c = self.arith.bi_cmp(va, vb);
                     if op == "le" { return .Some(c <= 0); }
                     if op == "lt" { return .Some(c < 0); }
                     if op == "ge" { return .Some(c >= 0); }
@@ -213,12 +210,12 @@ fn eval_const_cmp(op: Str, a: CertExpr, b: CertExpr) -> Option<Bool> {
 }
 
 @intent("Normalize a CertExpr into linear form or reject non-linear multiplication")
-pub fn expr_to_lin(e: CertExpr) -> Result<LinRow, VerifErr> {
+pub fn expr_to_lin(e: self.expr.CertExpr) -> Result<LinRow, self.expr.VerifErr> {
     match e {
         .ExInt(n) => { return .Ok(lin_const(n)); },
         .ExNeg(x) => {
             match expr_to_lin(x) {
-                .Ok(r) => { return .Ok(lin_scale(r, bi_neg(bi_one()))); },
+                .Ok(r) => { return .Ok(lin_scale(r, self.arith.bi_neg(self.arith.bi_one()))); },
                 .Err(err) => { return .Err(err); },
             }
         },
@@ -248,15 +245,15 @@ pub fn expr_to_lin(e: CertExpr) -> Result<LinRow, VerifErr> {
                                 .Err(err) => { return .Err(err); },
                             }
                         },
-                        .None => { return .Err(verif_err(1, "non-linear multiplication rejected")); },
+                        .None => { return .Err(self.expr.verif_err(1, "non-linear multiplication rejected")); },
                     }
                 },
             }
         },
         _ => {
-            let key = expr_to_str(e);
-            match terms_add([seed_lin_term()], key, bi_one()) {
-                .Ok(ts) => { return .Ok(LinRow { const_term: bi_zero(), terms: ts }); },
+            let key = self.expr_ops.expr_to_str(e);
+            match terms_add([seed_lin_term()], key, self.arith.bi_one()) {
+                .Ok(ts) => { return .Ok(LinRow { const_term: self.arith.bi_zero(), terms: ts }); },
                 .Err(err) => { return .Err(err); },
             }
         },
@@ -264,7 +261,7 @@ pub fn expr_to_lin(e: CertExpr) -> Result<LinRow, VerifErr> {
 }
 
 @intent("Build normalized row lhs - rhs + delta <= 0")
-fn cmp_row(lhs: CertExpr, rhs: CertExpr, delta: Int) -> Result<LinRow, VerifErr> {
+fn cmp_row(lhs: self.expr.CertExpr, rhs: self.expr.CertExpr, delta: Int) -> Result<LinRow, self.expr.VerifErr> {
     var ra = lin_zero();
     match expr_to_lin(lhs) { .Ok(r) => { ra = r; }, .Err(e) => { return .Err(e) ; }}
     var rb = lin_zero();
@@ -272,39 +269,39 @@ fn cmp_row(lhs: CertExpr, rhs: CertExpr, delta: Int) -> Result<LinRow, VerifErr>
     match lin_sub(ra, rb) {
         .Ok(diff) => {
             if delta == 0 { return .Ok(diff); }
-            return lin_add(diff, lin_const(bi_from_int(delta)));
+            return lin_add(diff, lin_const(self.arith.bi_from_int(delta)));
         },
         .Err(e) => { return .Err(e); },
     }
 }
 
 @intent("Normalize a CertPred directly into a single linear inequality <= 0 if exact")
-pub fn pred_to_lin(p: CertPred) -> Result<LinRow, VerifErr> {
+pub fn pred_to_lin(p: self.expr.CertPred) -> Result<LinRow, self.expr.VerifErr> {
     match p {
         .PrTrue => { return .Ok(lin_zero()); },
-        .PrFalse => { return .Ok(lin_const(bi_one())); },
+        .PrFalse => { return .Ok(lin_const(self.arith.bi_one())); },
         .PrLe(a, b) => { return cmp_row(a, b, 0); },
         .PrLt(a, b) => { return cmp_row(a, b, 1); },
         .PrGe(a, b) => { return cmp_row(b, a, 0); },
         .PrGt(a, b) => { return cmp_row(b, a, 1); },
         .PrNot(inner) => {
             match inner {
-                .PrTrue => { return .Ok(lin_const(bi_one())); },
+                .PrTrue => { return .Ok(lin_const(self.arith.bi_one())); },
                 .PrFalse => { return .Ok(lin_zero()); },
                 .PrLe(a, b) => { return cmp_row(b, a, 1); },
                 .PrLt(a, b) => { return cmp_row(b, a, 0); },
                 .PrGe(a, b) => { return cmp_row(a, b, 1); },
                 .PrGt(a, b) => { return cmp_row(a, b, 0); },
                 .PrNot(x) => { return pred_to_lin(x); },
-                _ => { return .Err(verif_err(1, "predicate cannot normalize to single linear <= 0")); },
+                _ => { return .Err(self.expr.verif_err(1, "predicate cannot normalize to single linear <= 0")); },
             }
         },
-        _ => { return .Err(verif_err(1, "predicate cannot normalize to single linear <= 0")); },
+        _ => { return .Err(self.expr.verif_err(1, "predicate cannot normalize to single linear <= 0")); },
     }
 }
 
 @intent("Normalize the negation of a predicate into <= 0 for Farkas refutation")
-pub fn neg_pred_to_lin(p: CertPred) -> Result<LinRow, VerifErr> {
+pub fn neg_pred_to_lin(p: self.expr.CertPred) -> Result<LinRow, self.expr.VerifErr> {
     match p {
         .PrNot(inner) => { return pred_to_lin(inner); },
         _ => { return pred_to_lin(.PrNot(p)); },
@@ -312,46 +309,46 @@ pub fn neg_pred_to_lin(p: CertPred) -> Result<LinRow, VerifErr> {
 }
 
 @intent("Normalize one side (le or ge) of an equality predicate (eq a b)")
-pub fn eq_pred_to_lin(p: CertPred, use_ge: Bool) -> Result<LinRow, VerifErr> {
+pub fn eq_pred_to_lin(p: self.expr.CertPred, use_ge: Bool) -> Result<LinRow, self.expr.VerifErr> {
     match p {
         .PrEq(a, b) => {
             if use_ge { return cmp_row(b, a, 0); }
             return cmp_row(a, b, 0);
         },
-        _ => { return .Err(verif_err(1, "EQ_LE/EQ_GE requires an (eq a b) predicate")); },
+        _ => { return .Err(self.expr.verif_err(1, "EQ_LE/EQ_GE requires an (eq a b) predicate")); },
     }
 }
 
 @intent("Normalize one side (le or ge) of the negation of (ne a b) or (not (eq a b))")
-pub fn neg_ne_goal_to_lin(p: CertPred, use_ge: Bool) -> Result<LinRow, VerifErr> {
+pub fn neg_ne_goal_to_lin(p: self.expr.CertPred, use_ge: Bool) -> Result<LinRow, self.expr.VerifErr> {
     match p {
         .PrNe(a, b) => {
             if use_ge { return cmp_row(b, a, 0); }
             return cmp_row(a, b, 0);
         },
         .PrNot(inner) => { return eq_pred_to_lin(inner, use_ge); },
-        _ => { return .Err(verif_err(1, "NEG_GOAL_LE/GE requires a (ne a b) or (not (eq a b)) goal")); },
+        _ => { return .Err(self.expr.verif_err(1, "NEG_GOAL_LE/GE requires a (ne a b) or (not (eq a b)) goal")); },
     }
 }
 
 test "linear normalization rejects nonlinear mul and handles exact negation" {
-    match parse_pred_full("(lt x y)") {
+    match self.expr_ops.parse_pred_full("(lt x y)") {
         .Ok(p) => {
             match pred_to_lin(p) {
                 .Ok(r) => {
-                    assert_eq(bi_to_str(r.const_term), "1");
+                    assert_eq(self.arith.bi_to_str(r.const_term), "1");
                     assert_eq(r.terms.len(), 3);
                 },
                 .Err(_) => assert(false),
             }
             match neg_pred_to_lin(p) {
-                .Ok(nr) => assert_eq(bi_to_str(nr.const_term), "0"),
+                .Ok(nr) => assert_eq(self.arith.bi_to_str(nr.const_term), "0"),
                 .Err(_) => assert(false),
             }
         },
         .Err(_) => assert(false),
     }
-    match parse_expr_full("(* x y)") {
+    match self.expr.parse_expr_full("(* x y)") {
         .Ok(e) => {
             match expr_to_lin(e) {
                 .Ok(_) => assert(false),
@@ -360,7 +357,7 @@ test "linear normalization rejects nonlinear mul and handles exact negation" {
         },
         .Err(_) => assert(false),
     }
-    match parse_pred_full("(not (eq a b))") {
+    match self.expr_ops.parse_pred_full("(not (eq a b))") {
         .Ok(p) => {
             match pred_to_lin(p) {
                 .Ok(_) => assert(false),
@@ -373,7 +370,7 @@ test "linear normalization rejects nonlinear mul and handles exact negation" {
         },
         .Err(_) => assert(false),
     }
-    match parse_pred_full("(lt (+ 1 2) (* 2 3))") {
+    match self.expr_ops.parse_pred_full("(lt (+ 1 2) (* 2 3))") {
         .Ok(p) => {
             match eval_const_pred(p) {
                 .Some(b) => assert(b),

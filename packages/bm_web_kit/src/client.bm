@@ -1,9 +1,8 @@
 module client uses {}
-import url;
 
 @intent("Emit the mode switching and tab activation portion of the declarative browser micro-runtime")
 fn wkc_mode_js() -> Str {
-    return join_chunks([
+    return self.url.join_chunks([
         "(function(){\n",
         "function normMode(m){return m==='agent'?'agent':'human';}\n",
         "function setActiveCodeTab(group,key){\n",
@@ -49,7 +48,7 @@ fn wkc_mode_js() -> Str {
 
 @intent("Emit clipboard copy and HTML fragment fetch helpers for the declarative browser micro-runtime")
 fn wkc_io_js() -> Str {
-    return join_chunks([
+    return self.url.join_chunks([
         "function flashBtn(btn,label){\n",
         "if(!btn){return;}\n",
         "if(!btn.dataset.bmCopyOrig){btn.dataset.bmCopyOrig=btn.textContent;}\n",
@@ -96,7 +95,7 @@ fn wkc_io_js() -> Str {
 
 @intent("Emit delegated event binding and window exports for the declarative browser micro-runtime")
 fn wkc_bind_js() -> Str {
-    return join_chunks([
+    return self.url.join_chunks([
         "function readCopySource(btn){\n",
         "var lit=btn.getAttribute('data-bm-copy-text');\n",
         "if(lit!==null){return lit;}\n",
@@ -149,7 +148,7 @@ fn wkc_bind_js() -> Str {
 
 @intent("Return the zero-dependency declarative browser micro-runtime for Bitmunk web apps")
 pub fn web_kit_client_js() -> Str {
-    return join_chunks([wkc_mode_js(), wkc_io_js(), wkc_bind_js()]);
+    return self.url.join_chunks([wkc_mode_js(), wkc_io_js(), wkc_bind_js()]);
 }
 
 test "web_kit_client_js exposes declarative runtime hooks without unsafe shorthands" {

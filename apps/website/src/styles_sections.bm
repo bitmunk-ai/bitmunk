@@ -1,5 +1,4 @@
 module site.styles_sections uses {}
-import bm_web_kit.url;
 
 @intent("Emit styles for tabbed terminal cards with code panes and copyable footers")
 fn ss_terminal_cards() -> Str {
@@ -24,7 +23,7 @@ fn ss_terminal_cards() -> Str {
         ".term-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--surface);border-top:1px solid var(--line);font-family:var(--font-mono);font-size:12px;color:var(--ink-2);}",
         ".term-foot code{font-family:inherit;color:var(--ink);min-width:0;overflow-wrap:anywhere;}",
     ];
-    return join_chunks(chunks);
+    return bm_web_kit.url.join_chunks(chunks);
 }
 
 @intent("Emit styles for the 4-bar footprint comparator and 3x2 core pillar cards")
@@ -52,7 +51,7 @@ fn ss_bars_and_pillars() -> Str {
         ".pillar-card p{margin:0;font-size:14.5px;line-height:1.62;color:var(--ink-2);}",
         ".pillar-snippet{margin:auto 0 0;padding:8px 11px;border-radius:8px;background:var(--code-bg);border:1px solid var(--line);font-family:var(--font-mono);font-size:12px;line-height:1.5;color:var(--accent-light);overflow-x:auto;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;}",
     ];
-    return join_chunks(chunks);
+    return bm_web_kit.url.join_chunks(chunks);
 }
 
 @intent("Emit styles for the API and CLI table, trust callout, and Humans and Agents collaboration grid")
@@ -108,7 +107,7 @@ fn ss_table_trust_and_collab() -> Str {
         ".lang-logo.is-wide{width:36px;}",
         ".lang-logo svg{width:100%;height:100%;display:block;}",
     ];
-    return join_chunks(chunks);
+    return bm_web_kit.url.join_chunks(chunks);
 }
 
 @intent("Emit dark dual-mode CSS rules for the interactive Benchmarks section")
@@ -140,7 +139,7 @@ fn ss_benchmarks() -> Str {
         ".bench-note{margin:14px 0 0;font-size:13px;line-height:1.58;color:var(--ink-2);}",
         ".bench-note code{font-family:var(--font-mono);font-size:12px;color:var(--ink);}",
     ];
-    return join_chunks(chunks);
+    return bm_web_kit.url.join_chunks(chunks);
 }
 
 @intent("Emit styles for The Bitmunk Manifesto quote figure and six value contrast cards")
@@ -161,12 +160,12 @@ fn ss_manifesto() -> Str {
         ".manifesto-over{margin:0;font-family:var(--font-mono);font-size:12px;color:var(--accent-light);}",
         ".manifesto-detail{margin:4px 0 0;font-size:14px;line-height:1.56;color:var(--ink-2);}",
     ];
-    return join_chunks(chunks);
+    return bm_web_kit.url.join_chunks(chunks);
 }
 
 @intent("Combine section CSS modules into a single stylesheet chunk")
 pub fn styles_sections_css() -> Str {
-    return join_chunks([ss_terminal_cards(), ss_bars_and_pillars(), ss_table_trust_and_collab(), ss_benchmarks(), ss_manifesto()]);
+    return bm_web_kit.url.join_chunks([ss_terminal_cards(), ss_bars_and_pillars(), ss_table_trust_and_collab(), ss_benchmarks(), ss_manifesto()]);
 }
 
 test "styles_sections_css emits terminal cards, footprint bars, pillars, table, compare table, trust, collab, and manifesto grids" {

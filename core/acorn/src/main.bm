@@ -1,17 +1,12 @@
 module acorn.main uses { env, io, fs, proc, crypto }
 
-import scan
-import manifest
-import store
-import templates
-import commands
 
 @intent("Print Acorn standalone package manager usage summary")
 pub fn acorn_usage() -> Int {
     println("acorn 0.4.1 (standalone Bitmunk package manager)");
     println("usage: acorn <command> [options]");
     println("package commands: new, init, add, install, lock, verify, tree, search, templates, store");
-    println("compiler commands: check, test, build, run, deadcode, map (delegates to bitmunk)");
+    println("compiler commands: check, test, build, run, deadcode, map, rewrite (delegates to bitmunk)");
     println("options: -t/--template <id>, --lib, --path <dir>, --store, --version <v>, --allow-uses <cap>, --project <dir>, --json");
     return 0;
 }
@@ -41,7 +36,7 @@ fn dispatch_add(args: List<Str>) -> Int {
         else if dep_name == "" { dep_name = a; i = i + 1; }
         else { i = i + 1; }
     }
-    return cmd_add(proj_dir, dep_name, dep_path, dep_ver, use_store, allow_uses, json);
+    return self.commands.cmd_add(proj_dir, dep_name, dep_path, dep_ver, use_store, allow_uses, json);
 }
 
 @intent("Dispatch acorn new or init arguments including --template")
@@ -59,10 +54,10 @@ fn dispatch_scaffold(args: List<Str>, is_init: Bool) -> Int {
         else { i = i + 1; }
     }
     if dir == "" {
-        ac_emit_err("E_INVALID_ARGS", "missing target directory for `acorn new`", ".", json);
+        self.templates.ac_emit_err("E_INVALID_ARGS", "missing target directory for `acorn new`", ".", json);
         return 1;
     }
-    return scaffold_package(dir, tpl_id, is_lib, is_init, json);
+    return self.templates.scaffold_package(dir, tpl_id, is_lib, is_init, json);
 }
 
 @intent("Dispatch simple path/query and --json subcommands")
@@ -76,13 +71,13 @@ fn dispatch_simple(cmd: Str, args: List<Str>) -> Int {
         else if !a.starts_with("-") { arg = a; }
         i = i + 1;
     }
-    if cmd == "install" { return cmd_install(arg, json); }
-    if cmd == "lock" { return cmd_lock(arg, json); }
-    if cmd == "tree" { return cmd_tree(arg, json); }
-    if cmd == "verify" { return cmd_verify(exe, arg, json); }
-    if cmd == "search" { return cmd_search(arg, json); }
-    if cmd == "templates" { return cmd_templates(json); }
-    return cmd_store(arg, json);
+    if cmd == "install" { return self.commands.cmd_install(arg, json); }
+    if cmd == "lock" { return self.commands.cmd_lock(arg, json); }
+    if cmd == "tree" { return self.commands.cmd_tree(arg, json); }
+    if cmd == "verify" { return self.commands.cmd_verify(exe, arg, json); }
+    if cmd == "search" { return self.store.cmd_search(arg, json); }
+    if cmd == "templates" { return self.templates.cmd_templates(json); }
+    return self.store.cmd_store(arg, json);
 }
 
 @intent("Top-level CLI dispatch for the standalone acorn package manager")
@@ -100,14 +95,14 @@ pub fn acorn_main(args: List<Str>) -> Int {
     if cmd == "install" || cmd == "lock" || cmd == "tree" || cmd == "verify" || cmd == "search" || cmd == "templates" || cmd == "store" {
         return dispatch_simple(cmd, args);
     }
-    if cmd == "check" || cmd == "test" || cmd == "build" || cmd == "run" || cmd == "deadcode" || cmd == "map" {
-        return cmd_delegate_bitmunk(exe, collect_fwd_args(args));
+    if cmd == "check" || cmd == "test" || cmd == "build" || cmd == "run" || cmd == "deadcode" || cmd == "map" || cmd == "rewrite" {
+        return self.commands.cmd_delegate_bitmunk(exe, collect_fwd_args(args));
     }
     if !cmd.starts_with("-") {
-        let prc = cmd_run_plugin(exe, cmd, args);
+        let prc = self.commands.cmd_run_plugin(exe, cmd, args);
         if prc >= 0 { return prc; }
     }
-    ac_emit_err("E_UNKNOWN_COMMAND", "unknown command `" + cmd + "`", ".", false);
+    self.templates.ac_emit_err("E_UNKNOWN_COMMAND", "unknown command `" + cmd + "`", ".", false);
     return 1;
 }
 

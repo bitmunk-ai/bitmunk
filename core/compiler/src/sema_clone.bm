@@ -1,11 +1,8 @@
 module bitmunk.sema_clone uses { crypto }
 
-import ast
-import manifest_scan
-import sema_types
 
 @intent("Count recursive statements in a 1-indexed statement list for clone threshold")
-fn sc_count_rec_stmts(ss: List<BmStmt>) -> Int {
+fn sc_count_rec_stmts(ss: List<self.ast.BmStmt>) -> Int {
     var tot = ss.len() - 1;
     var i = 1;
     while i < ss.len() {
@@ -36,7 +33,7 @@ fn sc_var_slot(vars: List<Str>, nm: Str) -> Int {
 }
 
 @intent("Append alpha-normalized recursive structural signature of an expression list")
-fn sc_hash_exprs(sb: StrBuf, xs: List<BmExpr>, vars: List<Str>) {
+fn sc_hash_exprs(sb: StrBuf, xs: List<self.ast.BmExpr>, vars: List<Str>) {
     sb.push("[" + Str.from_int(xs.len()) + ":");
     var i = 1;
     while i < xs.len() { sc_hash_expr(sb, xs[i], vars); sb.push(","); i = i + 1; }
@@ -44,7 +41,7 @@ fn sc_hash_exprs(sb: StrBuf, xs: List<BmExpr>, vars: List<Str>) {
 }
 
 @intent("Append alpha-normalized recursive structural signature of an expression")
-fn sc_hash_expr(sb: StrBuf, e: BmExpr, vars: List<Str>) {
+fn sc_hash_expr(sb: StrBuf, e: self.ast.BmExpr, vars: List<Str>) {
     match e {
         .ELitInt(v) => sb.push("I:" + Str.from_int(v)),
         .ELitFloat(v) => sb.push("F:" + v), .ELitDec(v) => sb.push("D:" + v),
@@ -52,8 +49,8 @@ fn sc_hash_expr(sb: StrBuf, e: BmExpr, vars: List<Str>) {
         .ELitChar(v) => sb.push("C:" + v), .ELitBool(v) => sb.push("B:" + Str.from_bool(v)),
         .EIdent(nm) => { let sl = sc_var_slot(vars, nm); if sl > 0 { sb.push("$v" + Str.from_int(sl)); } else { sb.push("@" + nm); } },
         .EPath(a, b) => sb.push("P:" + a + "::" + b),
-        .EUnary(op, x) => { sb.push("U" + ast_unop_sym(op) + "("); sc_hash_expr(sb, x, vars); sb.push(")"); },
-        .EBinary(op, l, r) => { sb.push("("); sc_hash_expr(sb, l, vars); sb.push(ast_binop_sym(op)); sc_hash_expr(sb, r, vars); sb.push(")"); },
+        .EUnary(op, x) => { sb.push("U" + self.ast.ast_unop_sym(op) + "("); sc_hash_expr(sb, x, vars); sb.push(")"); },
+        .EBinary(op, l, r) => { sb.push("("); sc_hash_expr(sb, l, vars); sb.push(self.ast.ast_binop_sym(op)); sc_hash_expr(sb, r, vars); sb.push(")"); },
         .ECall(nm, a) => { sb.push("c:" + nm); sc_hash_exprs(sb, a, vars); },
         .ECallGen(nm, _, a) => { sb.push("cg:" + nm); sc_hash_exprs(sb, a, vars); },
         .EMethod(r, m, a) => { sb.push("m("); sc_hash_expr(sb, r, vars); sb.push("." + m); sc_hash_exprs(sb, a, vars); sb.push(")"); },
@@ -61,17 +58,17 @@ fn sc_hash_expr(sb: StrBuf, e: BmExpr, vars: List<Str>) {
         .EField(o, f) => { sc_hash_expr(sb, o, vars); sb.push("." + f); },
         .EIndex(o, ix) => { sc_hash_expr(sb, o, vars); sb.push("["); sc_hash_expr(sb, ix, vars); sb.push("]"); },
         .ETry(x) => { sb.push("?("); sc_hash_expr(sb, x, vars); sb.push(")"); },
-        .EStructLit(nm, fs) => { sb.push("st:" + nm + "{"); var i = 1; while i < fs.len() { sb.push(fs[i].name + ":"); sc_hash_expr(sb, fs[i].value, vars); sb.push(","); i = i + 1; } sb.push("}"); },
+        .EStructLit(nm, flds) => { sb.push("st:" + nm + "{"); var i = 1; while i < flds.len() { sb.push(flds[i].name + ":"); sc_hash_expr(sb, flds[i].value, vars); sb.push(","); i = i + 1; } sb.push("}"); },
         .EList(es) => { sb.push("ls"); sc_hash_exprs(sb, es, vars); },
         .ETaggedStr(t, ps) => { sb.push("ts:" + t + "{"); var i = 1; while i < ps.len() { if ps[i].is_expr { sc_hash_expr(sb, ps[i].expr, vars); } else { sb.push("L:" + ps[i].text); } i = i + 1; } sb.push("}"); },
         .EClosure(ps, _, _, b) => { sb.push("cl#" + Str.from_int(ps.len())); sc_hash_expr(sb, b, vars); },
-        .EPar(fs, _, _) => { sb.push("par{"); var i = 1; while i < fs.len() { sb.push(fs[i].name + ":"); sc_hash_expr(sb, fs[i].expr, vars); i = i + 1; } sb.push("}"); },
+        .EPar(flds, _, _) => { sb.push("par{"); var i = 1; while i < flds.len() { sb.push(flds[i].name + ":"); sc_hash_expr(sb, flds[i].expr, vars); i = i + 1; } sb.push("}"); },
         .EParMap(ls, _, _, _, _, mp) => { sb.push("pm("); sc_hash_expr(sb, ls, vars); sc_hash_expr(sb, mp, vars); sb.push(")"); },
         .ERace(bs, _, _) => { sb.push("rc"); sc_hash_exprs(sb, bs, vars); },
         .EIf(c, th, he, el) => { sb.push("if("); sc_hash_expr(sb, c, vars); sb.push("){"); let _t = sc_hash_stmts(sb, th, vars); sb.push("}"); if he { sb.push("el{"); let _e = sc_hash_stmts(sb, el, vars); sb.push("}"); } },
         .EMatch(sc, arms) => { sb.push("ma("); sc_hash_expr(sb, sc, vars); sb.push("){"); var i = 1; while i < arms.len() { sb.push(arms[i].pat.kind + ":" + arms[i].pat.name + ":" + arms[i].pat.var_name + "=>"); sc_hash_expr(sb, arms[i].body, vars); sb.push(";"); i = i + 1; } sb.push("}"); },
-        .EDecide(ty, c, q) => { sb.push("dc:" + ast_type_key(ty)); sc_hash_expr(sb, c, vars); sc_hash_expr(sb, q, vars); },
-        .EAnswer(ty, c, p) => { sb.push("an:" + ast_type_key(ty)); sc_hash_expr(sb, c, vars); sc_hash_expr(sb, p, vars); },
+        .EDecide(ty, c, q) => { sb.push("dc:" + self.ast.ast_type_key(ty)); sc_hash_expr(sb, c, vars); sc_hash_expr(sb, q, vars); },
+        .EAnswer(ty, c, p) => { sb.push("an:" + self.ast.ast_type_key(ty)); sc_hash_expr(sb, c, vars); sc_hash_expr(sb, p, vars); },
         .EBlock(ss) => { sb.push("{"); let _b = sc_hash_stmts(sb, ss, vars); sb.push("}"); },
         .EHole(n) => sb.push("?:" + n),
         .EProbe(x) => { sb.push("{!"); sc_hash_expr(sb, x, vars); sb.push("!}"); },
@@ -80,17 +77,17 @@ fn sc_hash_expr(sb: StrBuf, e: BmExpr, vars: List<Str>) {
 }
 
 @intent("Append alpha-normalized structural signature of a statement list tracking local bindings")
-fn sc_hash_stmts(sb: StrBuf, ss: List<BmStmt>, vars_in: List<Str>) -> List<Str> {
-    var vars = man_copy_str_list(vars_in);
+fn sc_hash_stmts(sb: StrBuf, ss: List<self.ast.BmStmt>, vars_in: List<Str>) -> List<Str> {
+    var vars = self.manifest_scan.man_copy_str_list(vars_in);
     var i = 1;
     while i < ss.len() {
         match ss[i] {
-            .SLet(mu, nm, ht, ty, v) => { sb.push("l:" + Str.from_bool(mu) + ":" + match ht { true => ast_type_key(ty), false => "_" } + "="); sc_hash_expr(sb, v, vars); vars.push(nm); },
+            .SLet(mu, nm, ht, ty, v) => { sb.push("l:" + Str.from_bool(mu) + ":" + match ht { true => self.ast.ast_type_key(ty), false => "_" } + "="); sc_hash_expr(sb, v, vars); vars.push(nm); },
             .SAssign(l, v) => { sb.push("a:"); sc_hash_expr(sb, l, vars); sb.push("="); sc_hash_expr(sb, v, vars); },
             .SReturn(hv, v) => { sb.push("r:"); if hv { sc_hash_expr(sb, v, vars); } },
             .SYield(v) => { sb.push("y:"); sc_hash_expr(sb, v, vars); },
             .SWhile(c, _, b) => { sb.push("w("); sc_hash_expr(sb, c, vars); sb.push("){"); let _w = sc_hash_stmts(sb, b, vars); sb.push("}"); },
-            .SFor(nm, it, b) => { sb.push("f("); sc_hash_expr(sb, it, vars); sb.push("){"); var fv = man_copy_str_list(vars); fv.push(nm); let _f = sc_hash_stmts(sb, b, fv); sb.push("}"); },
+            .SFor(nm, it, b) => { sb.push("f("); sc_hash_expr(sb, it, vars); sb.push("){"); var fv = self.manifest_scan.man_copy_str_list(vars); fv.push(nm); let _f = sc_hash_stmts(sb, b, fv); sb.push("}"); },
             .SDefer(b) => { sb.push("d{"); let _d = sc_hash_stmts(sb, b, vars); sb.push("}"); },
             .SExpr(ex, semi) => { sb.push("e:" + Str.from_bool(semi) + ":"); sc_hash_expr(sb, ex, vars); },
             .SBreak => sb.push("brk"), .SContinue => sb.push("cnt"),
@@ -102,7 +99,7 @@ fn sc_hash_stmts(sb: StrBuf, ss: List<BmStmt>, vars_in: List<Str>) -> List<Str> 
 }
 
 @intent("Detect whole-function alpha-invariant AST clones meeting max_clone_stmts threshold")
-pub fn sema_check_clones(mods: List<BmModule>, min_stmts: Int, issues_in: List<SemaIssue>) -> List<SemaIssue> {
+pub fn sema_check_clones(mods: List<self.ast.BmModule>, min_stmts: Int, issues_in: List<self.sema_types.SemaIssue>) -> List<self.sema_types.SemaIssue> {
     var issues = issues_in;
     if min_stmts < 2 { return issues; }
     var hashes: List<Str> = [""];
@@ -117,15 +114,15 @@ pub fn sema_check_clones(mods: List<BmModule>, min_stmts: Int, issues_in: List<S
                 let sb = StrBuf.new();
                 var vars: List<Str> = [""];
                 var pi = 1;
-                while pi < f.params.len() { sb.push(ast_type_key(f.params[pi].ty) + ","); vars.push(f.params[pi].name); pi = pi + 1; }
-                sb.push("->" + ast_type_key(f.ret_ty) + "{");
+                while pi < f.params.len() { sb.push(self.ast.ast_type_key(f.params[pi].ty) + ","); vars.push(f.params[pi].name); pi = pi + 1; }
+                sb.push("->" + self.ast.ast_type_key(f.ret_ty) + "{");
                 let _v = sc_hash_stmts(sb, f.body, vars);
                 let h = crypto.sha256_hex(sb.finish());
                 var dup = "";
                 var si = 1;
                 while si < hashes.len() { if hashes[si] == h && owners[si] != owner { dup = owners[si]; break; } si = si + 1; }
                 if dup != "" {
-                    issues.push(SemaIssue { code: "E_DUPLICATE_AST_CLONE", msg: "duplicate function body in " + owner + " matches " + dup, file: mods[mi].file, line: f.start_line });
+                    issues.push(self.sema_types.SemaIssue { code: "E_DUPLICATE_AST_CLONE", msg: "duplicate function body in " + owner + " matches " + dup, file: mods[mi].file, line: f.start_line });
                 } else { hashes.push(h); owners.push(owner); }
             }
             fi = fi + 1;
@@ -136,25 +133,25 @@ pub fn sema_check_clones(mods: List<BmModule>, min_stmts: Int, issues_in: List<S
 }
 
 test "sema_clone detects alpha-renamed duplicates and ignores distinct string builders" {
-    var m = ast_empty_module("cl", "cl.bm");
-    var f1 = ast_seed_fn(); f1.name = "dup_a"; f1.start_line = 2; f1.ret_ty = .TyNamed("Int");
-    f1.params.push(BmParam { name: "x", ty: .TyNamed("Int") });
+    var m = self.ast.ast_empty_module("cl", "cl.bm");
+    var f1 = self.ast.ast_seed_fn(); f1.name = "dup_a"; f1.start_line = 2; f1.ret_ty = .TyNamed("Int");
+    f1.params.push(self.ast.BmParam { name: "x", ty: .TyNamed("Int") });
     f1.body.push(.SLet(false, "a", false, .TyUnit, .EBinary(.Add, .EIdent("x"), .ELitInt(1))));
     f1.body.push(.SExpr(.ECall("sink", [.ENone, .EIdent("a")]), true));
     f1.body.push(.SReturn(true, .EBinary(.Mul, .EIdent("a"), .ELitInt(2))));
-    var f2 = ast_seed_fn(); f2.name = "dup_b"; f2.start_line = 10; f2.ret_ty = .TyNamed("Int");
-    f2.params.push(BmParam { name: "y", ty: .TyNamed("Int") });
+    var f2 = self.ast.ast_seed_fn(); f2.name = "dup_b"; f2.start_line = 10; f2.ret_ty = .TyNamed("Int");
+    f2.params.push(self.ast.BmParam { name: "y", ty: .TyNamed("Int") });
     f2.body.push(.SLet(false, "b", false, .TyUnit, .EBinary(.Add, .EIdent("y"), .ELitInt(1))));
     f2.body.push(.SExpr(.ECall("sink", [.ENone, .EIdent("b")]), true));
     f2.body.push(.SReturn(true, .EBinary(.Mul, .EIdent("b"), .ELitInt(2))));
-    var f3 = ast_seed_fn(); f3.name = "diff_sexpr"; f3.start_line = 20; f3.ret_ty = .TyNamed("Int");
-    f3.params.push(BmParam { name: "z", ty: .TyNamed("Int") });
+    var f3 = self.ast.ast_seed_fn(); f3.name = "diff_sexpr"; f3.start_line = 20; f3.ret_ty = .TyNamed("Int");
+    f3.params.push(self.ast.BmParam { name: "z", ty: .TyNamed("Int") });
     f3.body.push(.SLet(false, "c", false, .TyUnit, .EBinary(.Add, .EIdent("z"), .ELitInt(1))));
     f3.body.push(.SExpr(.ECall("sink", [.ENone, .ELitInt(9)]), true));
     f3.body.push(.SReturn(true, .EBinary(.Mul, .EIdent("c"), .ELitInt(2))));
     m.fns.push(f1); m.fns.push(f2); m.fns.push(f3);
-    var mods: List<BmModule> = [ast_empty_module("", "")]; mods.push(m);
-    let iss = sema_check_clones(mods, 2, [st_seed_issue()]);
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")]; mods.push(m);
+    let iss = sema_check_clones(mods, 2, [self.sema_types.st_seed_issue()]);
     assert_eq(iss.len(), 2);
     assert_eq(iss[1].code, "E_DUPLICATE_AST_CLONE");
 }

@@ -2,7 +2,7 @@ module bmdock.types uses {}
 
 @desc("Parsed OCI image reference split into registry, repository, and tag")
 pub struct ImageRef {
-    pub registry: Str,
+    pub reg_host: Str,
     pub repository: Str,
     pub tag: Str,
     pub full: Str,
@@ -164,7 +164,7 @@ pub fn parse_image_ref(raw: Str) -> Result<ImageRef, Str> {
         return .Err("repository name cannot be empty in image reference: " + trimmed);
     }
     return .Ok(ImageRef {
-        registry: registry,
+        reg_host: registry,
         repository: repo,
         tag: tag,
         full: name_part + ":" + tag,
@@ -211,7 +211,7 @@ test "parse_image_ref handles docker hub, custom registry, port, and default tag
     let r1 = parse_image_ref("hello");
     match r1 {
         .Ok(ir) => {
-            assert_eq(ir.registry, "registry-1.docker.io");
+            assert_eq(ir.reg_host, "registry-1.docker.io");
             assert_eq(ir.repository, "library/hello");
             assert_eq(ir.tag, "latest");
             assert_eq(ir.full, "hello:latest");
@@ -224,7 +224,7 @@ test "parse_image_ref handles docker hub, custom registry, port, and default tag
     let r2 = parse_image_ref("localhost:5000/team/app:v2");
     match r2 {
         .Ok(ir) => {
-            assert_eq(ir.registry, "localhost:5000");
+            assert_eq(ir.reg_host, "localhost:5000");
             assert_eq(ir.repository, "team/app");
             assert_eq(ir.tag, "v2");
         },
@@ -236,7 +236,7 @@ test "parse_image_ref handles docker hub, custom registry, port, and default tag
     let r3 = parse_image_ref("ghcr.io/nethunter/bitmunk");
     match r3 {
         .Ok(ir) => {
-            assert_eq(ir.registry, "ghcr.io");
+            assert_eq(ir.reg_host, "ghcr.io");
             assert_eq(ir.repository, "nethunter/bitmunk");
             assert_eq(ir.tag, "latest");
         },

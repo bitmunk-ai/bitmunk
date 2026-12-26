@@ -1,5 +1,4 @@
 module registry.styles uses {}
-import bm_web_kit.url;
 
 @intent("Return the cohesive Option 5 CSS stylesheet for acorns.bitmunk.ai")
 pub fn registry_css() -> Str {
@@ -65,7 +64,7 @@ pub fn registry_css() -> Str {
         ".foot-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;}",
         "@media (max-width:860px){.main-grid{grid-template-columns:1fr;}.inspector{position:static;}}",
     ];
-    return join_chunks(chunks);
+    return bm_web_kit.url.join_chunks(chunks);
 }
 
 test "registry_css exports Option 5 palette tokens and layout classes" {

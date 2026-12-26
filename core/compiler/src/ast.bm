@@ -214,6 +214,7 @@ pub struct BmModule {
     pub line_count: Int,
     pub uses_caps: List<Str>,
     pub imports: List<Str>,
+    pub pub_decls: List<Str>,
     pub aliases: List<BmAliasDecl>,
     pub structs: List<BmStructDecl>,
     pub enums: List<BmEnumDecl>,
@@ -266,8 +267,8 @@ pub fn ast_seed_param() -> BmParam {
 
 @intent("Create a sentinel empty BmStructDecl for typed list initialization")
 pub fn ast_seed_struct() -> BmStructDecl {
-    let fs: List<BmField> = [ast_seed_field()];
-    return BmStructDecl { name: "", type_params: [""], fields: fs, has_where: false, where_expr: .ENone, desc: "", line: 0 };
+    let flds: List<BmField> = [ast_seed_field()];
+    return BmStructDecl { name: "", type_params: [""], fields: flds, has_where: false, where_expr: .ENone, desc: "", line: 0 };
 }
 
 @intent("Create a sentinel empty BmEnumDecl for typed list initialization")
@@ -317,9 +318,47 @@ pub fn ast_empty_module(name: Str, file: Str) -> BmModule {
     let tst: List<BmTestDecl> = [ast_seed_test()];
     return BmModule {
         name: name, file: file, line_count: 0,
-        uses_caps: caps, imports: imps, aliases: als,
+        uses_caps: caps, imports: imps, pub_decls: [""], aliases: als,
         structs: sts, enums: ens, fns: fns, tests: tst,
     };
+}
+
+@intent("Format a canonical C-safe qualified symbol name using the _BM_ separator")
+pub fn ast_qual_sym(pkg_id: Str, mod_stem: Str, raw_name: Str) -> Str {
+    return pkg_id + "_BM_" + mod_stem + "_BM_" + raw_name;
+}
+
+@intent("Strip leading package/module _BM_ qualification returning the short symbol name")
+pub fn ast_short_name(sym: Str) -> Str {
+    var last = 0 - 1;
+    var i = 0;
+    let n = sym.len();
+    while i + 4 <= n {
+        if sym.slice(i, i + 4) == "_BM_" { last = i + 4; i = i + 4; }
+        else { i = i + 1; }
+    }
+    if last >= 0 { return sym.slice(last, n); }
+    return sym;
+}
+
+@intent("Extract the flat module stem from a .bm file path or dot-qualified module name")
+pub fn ast_mod_stem(mod_name: Str, file_path: Str) -> Str {
+    if file_path.ends_with(".bm") {
+        var slash = 0;
+        var i = 0;
+        while i < file_path.len() {
+            if file_path.slice(i, i + 1) == "/" { slash = i + 1; }
+            i = i + 1;
+        }
+        return file_path.slice(slash, file_path.len() - 3);
+    }
+    var dot = 0;
+    var j = 0;
+    while j < mod_name.len() {
+        if mod_name.slice(j, j + 1) == "." { dot = j + 1; }
+        j = j + 1;
+    }
+    return mod_name.slice(dot, mod_name.len());
 }
 
 @intent("Join a 1-indexed BmType list into an underscore-separated mangled key fragment")
@@ -393,11 +432,11 @@ pub fn ast_expr_size(e: BmExpr) -> Int {
         .EMethod(obj, _, args) => 1 + ast_expr_size(obj) + args.len(),
         .ECallGen(_, _, args) => 1 + args.len(),
         .EMethodGen(obj, _, _, args) => 1 + ast_expr_size(obj) + args.len(),
-        .EStructLit(_, fs) => fs.len(),
+        .EStructLit(_, flds) => flds.len(),
         .EList(es) => es.len(),
         .ETaggedStr(_, parts) => parts.len(),
         .EClosure(ps, _, _, body) => ps.len() + ast_expr_size(body),
-        .EPar(fs, _, to) => fs.len() + ast_expr_size(to),
+        .EPar(flds, _, to) => flds.len() + ast_expr_size(to),
         .EParMap(ls, _, lm, _, to, mp) => 1 + ast_expr_size(ls) + ast_expr_size(lm) + ast_expr_size(to) + ast_expr_size(mp),
         .ERace(bs, _, to) => bs.len() + ast_expr_size(to),
         .EIf(c, _, _, _) => 1 + ast_expr_size(c),
@@ -431,4 +470,11 @@ test "recursive AST constructs type keys and expression sizes" {
     assert_eq(ast_unop_sym(.Not), "!");
     let m = ast_empty_module("demo", "demo.bm");
     assert_eq(m.name, "demo");
+    assert_eq(m.pub_decls.len(), 1);
+    let q = ast_qual_sym("pkg", "types", "Ticket");
+    assert_eq(q, "pkg_BM_types_BM_Ticket");
+    assert_eq(ast_short_name(q), "Ticket");
+    assert_eq(ast_short_name("Plain"), "Plain");
+    assert_eq(ast_mod_stem("bitmunk.ast", "core/compiler/src/ast.bm"), "ast");
+    assert_eq(ast_mod_stem("bitmunk.sema", ""), "sema");
 }

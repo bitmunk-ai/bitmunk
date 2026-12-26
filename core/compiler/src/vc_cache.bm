@@ -1,6 +1,5 @@
 module bitmunk.vc_cache uses { fs, proc, crypto }
 
-import vc_cert
 
 @desc("Result of looking up a function verification record in .bitmunk/cache")
 pub struct VcCacheEntry {
@@ -8,12 +7,12 @@ pub struct VcCacheEntry {
     pub status: Str,
     pub certs: List<Str>,
     pub checks: List<Str>,
-    pub deps: List<VcDep>,
+    pub deps: List<self.vc_cert.VcDep>,
 }
 
 @intent("Return a miss sentinel VcCacheEntry with 1-indexed lists")
 pub fn vcc_seed_entry() -> VcCacheEntry {
-    return VcCacheEntry { hit: false, status: "", certs: [""], checks: [""], deps: [vc_seed_dep()] };
+    return VcCacheEntry { hit: false, status: "", certs: [""], checks: [""], deps: [self.vc_cert.vc_seed_dep()] };
 }
 
 @intent("Return the project verification cache directory path")
@@ -45,7 +44,7 @@ pub fn vcc_kernel_sha256(bin_path: Str) -> Str {
     match proc.run("sha256sum", args) {
         .Ok(out) => {
             let tok = vcc_first_tok(out);
-            if vc_is_valid_sha256(tok) { return tok; }
+            if self.vc_cert.vc_is_valid_sha256(tok) { return tok; }
         },
         .Err(e) => { let _d = e.len(); },
     }
@@ -97,7 +96,7 @@ fn vcc_find_hash(syms: List<Str>, hashes: List<Str>, target: Str) -> Str {
 }
 
 @intent("Validate all recorded DEP entries against current project interface/body hashes")
-fn vcc_deps_valid(deps: List<VcDep>, cur_syms: List<Str>, cur_ifaces: List<Str>, cur_bodies: List<Str>) -> Bool {
+fn vcc_deps_valid(deps: List<self.vc_cert.VcDep>, cur_syms: List<Str>, cur_ifaces: List<Str>, cur_bodies: List<Str>) -> Bool {
     var i = 1;
     while i < deps.len() {
         let d = deps[i];
@@ -150,7 +149,7 @@ pub fn vcc_parse_and_validate(
     let lines = vcc_split_lines(raw);
     if lines.len() < 6 || lines[1] != "BMCACHE 1" { return vcc_seed_entry(); }
     var rk = ""; var ri = ""; var rb = ""; var status = "";
-    var deps: List<VcDep> = [vc_seed_dep()];
+    var deps: List<self.vc_cert.VcDep> = [self.vc_cert.vc_seed_dep()];
     var checks: List<Str> = [""];
     let cert_sb = StrBuf.new();
     var in_cert = false; var saw_cert_end = false;
@@ -173,7 +172,7 @@ pub fn vcc_parse_and_validate(
         } else if ln.starts_with("DEP ") {
             let ps = vcc_split_ws(ln);
             if ps.len() != 5 { return vcc_seed_entry(); }
-            deps.push(VcDep { sym: ps[2], kind: ps[3], sha256: ps[4] });
+            deps.push(self.vc_cert.VcDep { sym: ps[2], kind: ps[3], sha256: ps[4] });
         } else if ln.starts_with("CHECK ") {
             checks.push(ln.slice(6, ln.len()).trim());
         }
@@ -217,7 +216,7 @@ pub fn vcc_store(
     iface_sha: Str,
     body_sha: Str,
     status: Str,
-    deps: List<VcDep>,
+    deps: List<self.vc_cert.VcDep>,
     checks: List<Str>,
     cert_bundle: Str,
 ) -> Bool {
@@ -278,10 +277,10 @@ test "vc_cache validates hit early cutoff interface invalidation spec body and k
     let ci2 = crypto.sha256_hex("callee_iface_2");
     let sb1 = crypto.sha256_hex("spec_body_1");
     let sb2 = crypto.sha256_hex("spec_body_2");
-    let deps: List<VcDep> = [
-        vc_seed_dep(),
-        VcDep { sym: "m::callee", kind: "interface", sha256: ci1 },
-        VcDep { sym: "m::spec", kind: "body", sha256: sb1 },
+    let deps: List<self.vc_cert.VcDep> = [
+        self.vc_cert.vc_seed_dep(),
+        self.vc_cert.VcDep { sym: "m::callee", kind: "interface", sha256: ci1 },
+        self.vc_cert.VcDep { sym: "m::spec", kind: "body", sha256: sb1 },
     ];
     let cert = "BMCERT 1\nFN m::caller\nCHECK m::caller#ens:ok\nDEPS 0\nAXIOMS 0\nKNOWN 0\nGOAL true\nPROOF_BEGIN\nTRIVIAL_TRUE\nPROOF_END\n";
     let ok = vcc_store(dir, "m::caller", k1, fi, fb, "proved", deps, ["", "m::caller#ens:ok"], cert);

@@ -1,5 +1,4 @@
 module registry.ui_js uses {}
-import bm_web_kit.url;
 
 @intent("Return the client-side JS powering search, package inspection, and policy verification")
 pub fn registry_js() -> Str {
@@ -73,7 +72,7 @@ pub fn registry_js() -> Str {
         "loadPackages();",
         "})();",
     ];
-    return join_chunks(parts);
+    return bm_web_kit.url.join_chunks(parts);
 }
 
 test "registry_js wires live /v1/packages and /v1/verify endpoints" {

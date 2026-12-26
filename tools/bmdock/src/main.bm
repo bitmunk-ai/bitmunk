@@ -1,6 +1,4 @@
 module bmdock.main uses { io, env, fs, proc, crypto, net, secret.expose }
-import types;
-import builder;
 
 @intent("Return concise CLI usage documentation for bmdock")
 pub fn usage_text() -> Str {
@@ -8,8 +6,8 @@ pub fn usage_text() -> Str {
 }
 
 @intent("Parse CLI argv into a validated DockConfig")
-pub fn parse_cli_args(args: List<Str>) -> Result<DockConfig, Str> {
-    var cfg = default_dock_config();
+pub fn parse_cli_args(args: List<Str>) -> Result<self.types.DockConfig, Str> {
+    var cfg = self.types.default_dock_config();
     let n = args.len();
     var i = 1;
     if i < n && args[i] == "build" {
@@ -92,7 +90,7 @@ pub fn main() -> Int {
     let parsed = parse_cli_args(args);
     match parsed {
         .Ok(cfg) => {
-            let res = run_bmdock_build(cfg);
+            let res = self.builder.run_bmdock_build(cfg);
             match res {
                 .Ok(report) => {
                     println(report);

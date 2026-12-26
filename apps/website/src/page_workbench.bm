@@ -1,9 +1,4 @@
 module site.page_workbench uses {}
-import bm_web_kit.url;
-import bm_web_kit.html;
-import bm_web_kit.ui;
-import types;
-import brand_art;
 
 @intent("Map internal triage escalation codes to clear user-facing labels")
 fn pw_triage_reason(code: Str) -> Str {
@@ -56,7 +51,7 @@ fn pw_pkg_badges(caps: Str, ai_profile: Str) -> Str {
     let total_len = trimmed.len();
     while pos <= total_len && count < 4 {
         let tail = trimmed.slice(pos, total_len);
-        let comma = str_find(tail, ",");
+        let comma = bm_web_kit.url.str_find(tail, ",");
         let seg = (if comma < 0 { tail } else { tail.slice(0, comma) }).trim();
         if seg != "" {
             sb.push(html"<span class=\"badge\">{seg}</span>".render());
@@ -90,7 +85,7 @@ fn pw_cap_checkboxes(granted_csv: Str) -> Str {
     var i = 0;
     while i < all_caps.len() {
         let cap = all_caps[i];
-        if csv_contains(granted_csv, cap) {
+        if bm_web_kit.url.csv_contains(granted_csv, cap) {
             sb.push(html"<label class=\"cap-check\"><input type=\"checkbox\" class=\"allow-cap\" value=\"{cap}\" checked> {cap}</label>".render());
         } else {
             sb.push(html"<label class=\"cap-check\"><input type=\"checkbox\" class=\"allow-cap\" value=\"{cap}\"> {cap}</label>".render());
@@ -102,8 +97,8 @@ fn pw_cap_checkboxes(granted_csv: Str) -> Str {
 
 @intent("Render the three-tab live Bitmunk server workbench preserving all interactive DOM IDs")
 pub fn workbench_section_html() -> Str {
-    let acorn_mark = "<span class=\"inline-mark\">" + acorn_logo_svg() + "</span>";
-    let lead = dual_mode_el(
+    let acorn_mark = "<span class=\"inline-mark\">" + self.brand_art.acorn_logo_svg() + "</span>";
+    let lead = bm_web_kit.ui.dual_mode_el(
         "p",
         "",
         "This website is written and served in Bitmunk. Test how it catches AI bugs, runs built-in AI operators, or audits packages right now.",
@@ -168,11 +163,11 @@ pub fn workbench_section_html() -> Str {
         "<div id=\"pkg-detail\" class=\"panel\"><p class=\"pkg-sum\">Select a package to inspect its permissions, lock hash, and source code.</p></div></div>",
         "</div></div></div></section>",
     ];
-    return join_chunks(parts);
+    return bm_web_kit.url.join_chunks(parts);
 }
 
 @intent("Render a server-side auto-escaped HTML fragment for a GateReport")
-pub fn render_gate_report_html(rep: GateReport) -> Str {
+pub fn render_gate_report_html(rep: self.types.GateReport) -> Str {
     if !rep.ok {
         let err_msg = if rep.error != "" { rep.error } else { "Provide non-empty Bitmunk code to inspect." };
         return html"<div class=\"result-banner err\"><span>Could not check code</span><span>invalid input</span></div><div class=\"diag-card\"><div class=\"diag-msg\">{err_msg}</div></div>".render();
@@ -203,7 +198,7 @@ pub fn render_gate_report_html(rep: GateReport) -> Str {
 }
 
 @intent("Render a server-side auto-escaped HTML fragment for a TriageReport")
-pub fn render_triage_report_html(rep: TriageReport) -> Str {
+pub fn render_triage_report_html(rep: self.types.TriageReport) -> Str {
     if !rep.ok {
         let err_code = if rep.code != "" { rep.code } else { "ERROR" };
         return html"<div class=\"result-banner err\"><span>Blocked invalid input ({err_code})</span><span>stopped early</span></div><div class=\"diag-card\"><div class=\"diag-msg\">{rep.error}</div><div class=\"diag-hint\">Bitmunk checked the data rules before your AI or app code ran.</div></div>".render();
@@ -234,7 +229,7 @@ pub fn render_triage_report_html(rep: TriageReport) -> Str {
 }
 
 @intent("Render a server-side auto-escaped HTML fragment for the Acorn package list")
-pub fn render_pkg_list_html(pkgs: List<AcornPkg>, selected: Str) -> Str {
+pub fn render_pkg_list_html(pkgs: List<self.types.AcornPkg>, selected: Str) -> Str {
     if pkgs.len() == 0 {
         return "<div class=\"panel\"><p class=\"pkg-sum\">No packages match that search and permission filter. Clear the filter to browse all packages.</p></div>";
     }
@@ -253,7 +248,7 @@ pub fn render_pkg_list_html(pkgs: List<AcornPkg>, selected: Str) -> Str {
 }
 
 @intent("Render a server-side auto-escaped HTML fragment for the Acorn package detail panel")
-pub fn render_pkg_detail_html(pkg: AcornPkg, merkle_hex: Str) -> Str {
+pub fn render_pkg_detail_html(pkg: self.types.AcornPkg, merkle_hex: Str) -> Str {
     let ai_free = pkg.ai_profile == "none" || pkg.ai_profile == "";
     let ai_badge = if ai_free {
         "<span class=\"badge badge-ok\">zero AI symbols</span>"
@@ -268,7 +263,7 @@ pub fn render_pkg_detail_html(pkg: AcornPkg, merkle_hex: Str) -> Str {
     sb.push(html"<div class=\"metric-row\"><div class=\"metric\"><div class=\"metric-k\">Symbols</div><div class=\"metric-v\">{pkg.symbol_count}</div></div><div class=\"metric\"><div class=\"metric-k\">Inline tests</div><div class=\"metric-v\">{pkg.test_count}</div></div><div class=\"metric\"><div class=\"metric-k\">Source lines</div><div class=\"metric-v\">{pkg.line_count}</div></div></div>".render());
     sb.push(html"<div class=\"kv-box\"><div class=\"kv-head\">Dependencies</div><span class=\"mono\">{deps_text}</span></div>".render());
     sb.push("<div class=\"kv-box\"><div class=\"kv-head\"><span>acorn.bm dependency snippet</span><button id=\"btn-copy-manifest\" class=\"btn btn-secondary btn-sm\" data-bm-copy=\"#pkg-manifest-pre\" type=\"button\">Copy</button></div><div class=\"code-block\"><pre id=\"pkg-manifest-pre\">");
-    sb.push(escape_html(pkg.manifest_text));
+    sb.push(bm_web_kit.html.escape_html(pkg.manifest_text));
     sb.push("</pre></div></div>");
     sb.push(html"<div class=\"kv-box\"><div class=\"kv-head\">Source preview</div><div class=\"code-block\"><pre>{pkg.source_snippet}</pre></div></div>".render());
     sb.push("<div class=\"kv-box\"><div class=\"kv-head\">Permission and lock-hash verifier</div><div class=\"cap-checks\">");
@@ -279,7 +274,7 @@ pub fn render_pkg_detail_html(pkg: AcornPkg, merkle_hex: Str) -> Str {
 }
 
 @intent("Render a server-side auto-escaped HTML fragment for a PolicyVerifyReport")
-pub fn render_policy_verify_html(rep: PolicyVerifyReport) -> Str {
+pub fn render_policy_verify_html(rep: self.types.PolicyVerifyReport) -> Str {
     if rep.verified {
         return "<div class=\"result-banner ok\"><span>Verified &mdash; permissions and lock hash match</span><span class=\"mono\">OK</span></div>";
     }
@@ -308,7 +303,7 @@ test "page_workbench renders shell DOM IDs and auto-escapes all five server frag
     assert(shell.contains("id=\"pkg-detail\""));
     assert(shell.contains("viewBox=\"0 0 36 36\""));
 
-    let diag = GateDiag {
+    let diag = self.types.GateDiag {
         code: "E_XSS",
         severity: "error",
         line: 2,
@@ -316,7 +311,7 @@ test "page_workbench renders shell DOM IDs and auto-escapes all five server frag
         invariant: "no raw tags",
         fix_hint: "Escape <input>",
     };
-    let gate_err = GateReport {
+    let gate_err = self.types.GateReport {
         ok: true,
         passed: false,
         line_count: 5,
@@ -332,7 +327,7 @@ test "page_workbench renders shell DOM IDs and auto-escapes all five server frag
     assert(!ghtml.contains("<script>"));
     assert(ghtml.contains("io,crypto"));
 
-    let triage = TriageReport {
+    let triage = self.types.TriageReport {
         ok: true,
         code: "",
         error: "",
@@ -364,7 +359,7 @@ test "page_workbench renders shell DOM IDs and auto-escapes all five server frag
     assert(thtml.contains("0123456789abcdef01234567..."));
     assert(thtml.contains("preview-ticket"));
 
-    let pkg = AcornPkg {
+    let pkg = self.types.AcornPkg {
         name: "bm_web_kit",
         version: "0.2.0",
         summary: "Kit <safe>",
@@ -400,7 +395,7 @@ test "page_workbench renders shell DOM IDs and auto-escapes all five server frag
     assert(dhtml.contains("value=\"rand\""));
     assert(shell.contains("<search>"));
 
-    let ok_pol = PolicyVerifyReport {
+    let ok_pol = self.types.PolicyVerifyReport {
         ok: true,
         verified: true,
         code: "",
@@ -409,7 +404,7 @@ test "page_workbench renders shell DOM IDs and auto-escapes all five server frag
         json: "{}",
     };
     assert(render_policy_verify_html(ok_pol).contains("result-banner ok"));
-    let bad_pol = PolicyVerifyReport {
+    let bad_pol = self.types.PolicyVerifyReport {
         ok: true,
         verified: false,
         code: "E_DEP_CAPABILITY_VIOLATION",

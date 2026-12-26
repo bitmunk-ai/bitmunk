@@ -1,17 +1,13 @@
 module bitmunk.emit_c_types uses {}
 
-import ast
-import parser_items
-import manifest_scan
-import builtins
 
 @desc("Type/symbol lookup table built from all loaded modules before C11 emission")
 pub struct SymTab {
-    pub aliases: List<BmAliasDecl>,
-    pub structs: List<BmStructDecl>,
-    pub enums: List<BmEnumDecl>,
-    pub fns: List<BmFnDecl>,
-    pub tests: List<BmTestDecl>,
+    pub aliases: List<self.ast.BmAliasDecl>,
+    pub structs: List<self.ast.BmStructDecl>,
+    pub enums: List<self.ast.BmEnumDecl>,
+    pub fns: List<self.ast.BmFnDecl>,
+    pub tests: List<self.ast.BmTestDecl>,
 }
 
 @intent("Check whether a Str list already contains target starting at index 1")
@@ -27,7 +23,7 @@ pub fn ec_str_list_has(xs: List<Str>, target: Str) -> Bool {
 
 @intent("Escape a string as a valid C11 double-quoted string literal preserving UTF-8")
 pub fn ec_c_str(s: Str) -> Str {
-    return "\"" + man_escape_str(s) + "\"";
+    return "\"" + self.manifest_scan.man_escape_str(s) + "\"";
 }
 
 @intent("Emit a C11 BmStr literal expression")
@@ -68,7 +64,7 @@ pub fn ec_has_alias(st: SymTab, name: Str) -> Bool {
 }
 
 @intent("Look up target type of a named alias in SymTab or return TyNamed(name)")
-fn ec_alias_target(st: SymTab, name: Str) -> BmType {
+fn ec_alias_target(st: SymTab, name: Str) -> self.ast.BmType {
     var i = 1;
     while i < st.aliases.len() {
         if st.aliases[i].name == name { return st.aliases[i].target; }
@@ -78,7 +74,7 @@ fn ec_alias_target(st: SymTab, name: Str) -> BmType {
 }
 
 @intent("Recursively resolve type aliases with depth cycle guard")
-fn ec_peel_alias_depth(st: SymTab, ty: BmType, depth: Int) -> BmType {
+fn ec_peel_alias_depth(st: SymTab, ty: self.ast.BmType, depth: Int) -> self.ast.BmType {
     if depth >= 16 { return ty; }
     return match ty {
         .TyNamed(n) => {
@@ -94,7 +90,7 @@ fn ec_peel_alias_depth(st: SymTab, ty: BmType, depth: Int) -> BmType {
         .TySecret(a) => .TySecret(ec_peel_alias_depth(st, a, depth + 1)),
         .TyDecision(a) => .TyDecision(ec_peel_alias_depth(st, a, depth + 1)),
         .TyFn(ps, r) => {
-            var out: List<BmType> = [.TyUnit];
+            var out: List<self.ast.BmType> = [.TyUnit];
             var i = 1;
             while i < ps.len() { out.push(ec_peel_alias_depth(st, ps[i], depth + 1)); i = i + 1; }
             yield .TyFn(out, ec_peel_alias_depth(st, r, depth + 1));
@@ -104,12 +100,12 @@ fn ec_peel_alias_depth(st: SymTab, ty: BmType, depth: Int) -> BmType {
 }
 
 @intent("Resolve type aliases recursively in a BmType using SymTab")
-pub fn ec_peel_alias(st: SymTab, ty: BmType) -> BmType {
+pub fn ec_peel_alias(st: SymTab, ty: self.ast.BmType) -> self.ast.BmType {
     return ec_peel_alias_depth(st, ty, 0);
 }
 
 @intent("Map a BmType to its C11 ABI type name")
-pub fn ec_c_type(ty: BmType) -> Str {
+pub fn ec_c_type(ty: self.ast.BmType) -> Str {
     return match ty {
         .TyNamed(n) => match n {
             "Int" => "int64_t",
@@ -126,27 +122,27 @@ pub fn ec_c_type(ty: BmType) -> Str {
         .TyList(_) => "BmList*",
         .TyMap(_, _) => "BmMap*",
         .TySet(_) => "BmSet*",
-        .TyOption(_) => "BmOption_" + ec_mangle(ast_type_key(ty)),
-        .TyResult(_, _) => "BmResult_" + ec_mangle(ast_type_key(ty)),
-        .TyUntrusted(_) => "BmUntrusted_" + ec_mangle(ast_type_key(ty)),
-        .TySecret(_) => "BmSecret_" + ec_mangle(ast_type_key(ty)),
+        .TyOption(_) => "BmOption_" + ec_mangle(self.ast.ast_type_key(ty)),
+        .TyResult(_, _) => "BmResult_" + ec_mangle(self.ast.ast_type_key(ty)),
+        .TyUntrusted(_) => "BmUntrusted_" + ec_mangle(self.ast.ast_type_key(ty)),
+        .TySecret(_) => "BmSecret_" + ec_mangle(self.ast.ast_type_key(ty)),
         .TyScore(_, _) => "int64_t",
-        .TyDecision(_) => "BmDecision_" + ec_mangle(ast_type_key(ty)),
+        .TyDecision(_) => "BmDecision_" + ec_mangle(self.ast.ast_type_key(ty)),
         .TyFn(_, _) => "void*",
         .TyStrBuf => "BmStrBuf*",
         .TyByteBuf => "BmByteBuf*",
         .TyUnit => "BmUnit",
-        .TyApp(nm, args) => ec_mangle(nm + "__" + ast_type_list_key(args)),
+        .TyApp(nm, args) => ec_mangle(nm + "__" + self.ast.ast_type_list_key(args)),
     };
 }
 
 @intent("Map a BmType to its C11 ABI type name after peeling aliases in SymTab")
-pub fn ec_c_type_st(st: SymTab, ty: BmType) -> Str {
+pub fn ec_c_type_st(st: SymTab, ty: self.ast.BmType) -> Str {
     return ec_c_type(ec_peel_alias(st, ty));
 }
 
 @intent("Return the C11 zero initializer for a given BmType")
-pub fn ec_zero_val(ty: BmType) -> Str {
+pub fn ec_zero_val(ty: self.ast.BmType) -> Str {
     return match ty {
         .TyNamed(n) => match n {
             "Int" => "0", "Byte" => "0",
@@ -167,18 +163,18 @@ pub fn ec_zero_val(ty: BmType) -> Str {
 }
 
 @intent("Return the C11 zero initializer after peeling aliases in SymTab")
-pub fn ec_zero_val_st(st: SymTab, ty: BmType) -> Str {
+pub fn ec_zero_val_st(st: SymTab, ty: self.ast.BmType) -> Str {
     return ec_zero_val(ec_peel_alias(st, ty));
 }
 
 @intent("Build a deterministic SymTab from all loaded modules including aliases")
-pub fn ec_build_symtab(mods: List<BmModule>) -> SymTab {
+pub fn ec_build_symtab(mods: List<self.ast.BmModule>) -> SymTab {
     var tab = SymTab {
-        aliases: [ast_seed_alias()],
-        structs: [ast_seed_struct(), bi_http_request_decl(), bi_http_response_decl()],
-        enums: [ast_seed_enum(), bi_json_kind_decl()],
-        fns: [ast_seed_fn()],
-        tests: [ast_seed_test()],
+        aliases: [self.ast.ast_seed_alias()],
+        structs: [self.ast.ast_seed_struct(), self.builtins.bi_http_request_decl(), self.builtins.bi_http_response_decl()],
+        enums: [self.ast.ast_seed_enum(), self.builtins.bi_json_kind_decl()],
+        fns: [self.ast.ast_seed_fn()],
+        tests: [self.ast.ast_seed_test()],
     };
     var mi = 1;
     while mi < mods.len() {
@@ -199,7 +195,7 @@ pub fn ec_build_symtab(mods: List<BmModule>) -> SymTab {
 }
 
 @intent("Check whether a BmType directly references the named enum (triggers ARC boxing)")
-pub fn ec_is_rec_field(ty: BmType, enum_name: Str) -> Bool {
+pub fn ec_is_rec_field(ty: self.ast.BmType, enum_name: Str) -> Bool {
     return match ty { .TyNamed(n) => n == enum_name, _ => false };
 }
 
@@ -256,7 +252,7 @@ pub fn ec_emit_preamble(sb: StrBuf, uses_ai: Bool, is_test: Bool) {
 }
 
 @intent("Emit inline constructors for one enum's variants")
-fn ec_emit_enum_ctors(sb: StrBuf, tab: SymTab, en: BmEnumDecl, cname: Str) {
+fn ec_emit_enum_ctors(sb: StrBuf, tab: SymTab, en: self.ast.BmEnumDecl, cname: Str) {
     var vi = 1;
     while vi < en.variants.len() {
         let v = en.variants[vi];
@@ -292,7 +288,7 @@ fn ec_emit_enum_ctors(sb: StrBuf, tab: SymTab, en: BmEnumDecl, cname: Str) {
 }
 
 @intent("Emit one C11 tagged-union enum with ARC drop and variant constructors")
-fn ec_emit_one_enum(sb: StrBuf, tab: SymTab, en: BmEnumDecl) {
+fn ec_emit_one_enum(sb: StrBuf, tab: SymTab, en: self.ast.BmEnumDecl) {
     let cname = ec_mangle(en.name);
     var has_payload = false;
     var vi = 1;
@@ -348,7 +344,7 @@ fn ec_emit_one_enum(sb: StrBuf, tab: SymTab, en: BmEnumDecl) {
 }
 
 @intent("Check whether a field type's non-boxed struct/enum dependencies are already emitted")
-fn ec_ty_ready(tab: SymTab, ty: BmType, done: List<Str>, self_name: Str) -> Bool {
+fn ec_ty_ready(tab: SymTab, ty: self.ast.BmType, done: List<Str>, self_name: Str) -> Bool {
     return match ec_peel_alias(tab, ty) {
         .TyNamed(n) => {
             if n == self_name { return true; }
@@ -429,8 +425,8 @@ pub fn ec_emit_structs_and_enums(sb: StrBuf, tab: SymTab) {
 }
 
 test "emit_c_types peels aliases emits recursive enum ARC helpers and strict C11 types" {
-    let res = parse_source("module t uses {}\ntype Email = Str where self != \"\"\nenum Expr { Num(Int), Add(Expr, Expr) }\nstruct Boxed { v: Int, e: Email, b: ByteBuf }\npub fn f(x: Int) -> Result<Int, Str> { return Ok(x); }", "t.bm");
-    var mods: List<BmModule> = [ast_empty_module("", "")];
+    let res = self.parser_items.parse_source("module t uses {}\ntype Email = Str where self != \"\"\nenum Expr { Num(Int), Add(Expr, Expr) }\nstruct Boxed { v: Int, e: Email, b: ByteBuf }\npub fn f(x: Int) -> Result<Int, Str> { return Ok(x); }", "t.bm");
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     mods.push(res.mod_val);
     let tab = ec_build_symtab(mods);
     assert(ec_has_alias(tab, "Email"), "alias tracked");

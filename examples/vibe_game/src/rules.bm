@@ -1,6 +1,4 @@
 module rules uses {}
-import bm_web_kit.game;
-import types;
 
 @intent("Return the logical arena width in tiles")
 pub fn arena_width() -> Int {
@@ -53,7 +51,7 @@ pub fn clamp_arena_axis(coord: Int, axis_len: Int) -> Int
     ensures(lo) result >= 0
     ensures(hi) result < axis_len
 {
-    return clamp_coord(coord, axis_len);
+    return bm_web_kit.game.clamp_coord(coord, axis_len);
 }
 
 @intent("Verify whether an owl hazard anchor sits at a safe Manhattan distance from spawn")
@@ -61,7 +59,7 @@ pub fn clamp_arena_axis(coord: Int, axis_len: Int) -> Int
 pub fn is_safe_hazard_spawn(px: Int, py: Int, hx: Int, hy: Int) -> Bool
     requires(bounds) px >= 0 && px <= 100 && py >= 0 && py <= 100 && hx >= 0 && hx <= 100 && hy >= 0 && hy <= 100
 {
-    return manhattan_dist(px, py, hx, hy) >= 4;
+    return bm_web_kit.game.manhattan_dist(px, py, hx, hy) >= 4;
 }
 
 @intent("Formally verify run physics bounds, combo bonus ceiling, and exact score sum")
@@ -79,36 +77,36 @@ pub fn verify_run_envelope(collected: Int, combo_bonus: Int, elapsed_ticks: Int,
         return false;
     }
     let max_bonus = collected * 50;
-    return verify_arcade_score(collected, combo_bonus, max_bonus, claimed_score);
+    return bm_web_kit.game.verify_arcade_score(collected, combo_bonus, max_bonus, claimed_score);
 }
 
 @intent("Derive today's deterministic daily map with safe owl patrol anchors")
-pub fn build_daily_map(unix_sec: Int) -> DailyMap {
+pub fn build_daily_map(unix_sec: Int) -> self.types.DailyMap {
     let w = arena_width();
     let h = arena_height();
-    let seed = rng_seed_from_day(unix_sec);
-    let sx_step = rng_next(seed, 4);
-    let sy_step = rng_next(sx_step.seed, 4);
+    let seed = bm_web_kit.game.rng_seed_from_day(unix_sec);
+    let sx_step = bm_web_kit.game.rng_next(seed, 4);
+    let sy_step = bm_web_kit.game.rng_next(sx_step.seed, 4);
     let spawn_x = clamp_arena_axis(8 + sx_step.value, w);
     let spawn_y = clamp_arena_axis(4 + sy_step.value, h);
     var cur_seed = sy_step.seed;
-    var hazards: List<SpawnPoint> = [];
+    var hazards: List<self.types.SpawnPoint> = [];
     var tries = 0;
     while hazards.len() < 4 && tries < 24 {
-        let rx = rng_next(cur_seed, w);
-        let ry = rng_next(rx.seed, h);
+        let rx = bm_web_kit.game.rng_next(cur_seed, w);
+        let ry = bm_web_kit.game.rng_next(rx.seed, h);
         cur_seed = ry.seed;
         let hx = clamp_arena_axis(rx.value, w);
         let hy = clamp_arena_axis(ry.value, h);
         if is_safe_hazard_spawn(spawn_x, spawn_y, hx, hy) {
-            hazards.push(SpawnPoint { x: hx, y: hy });
+            hazards.push(self.types.SpawnPoint { x: hx, y: hy });
         }
         tries = tries + 1;
     }
     if hazards.len() == 0 {
-        hazards.push(SpawnPoint { x: 1, y: 1 });
+        hazards.push(self.types.SpawnPoint { x: 1, y: 1 });
     }
-    return DailyMap {
+    return self.types.DailyMap {
         day_seed: seed,
         grid_w: w,
         grid_h: h,

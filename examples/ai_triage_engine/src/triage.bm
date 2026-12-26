@@ -1,14 +1,13 @@
 module triage uses { ai.decide, ai.answer }
-import types;
 
 @intent("Decode and validate untrusted JSON payload into a Ticket")
-pub fn parse_ticket(raw: Untrusted<Str>) -> Result<Ticket, Str> {
-    let ticket = Json.decode_validated<Ticket>(raw)?;
+pub fn parse_ticket(raw: Untrusted<Str>) -> Result<self.types.Ticket, Str> {
+    let ticket = Json.decode_validated<self.types.Ticket>(raw)?;
     return .Ok(ticket);
 }
 
 @intent("Assemble sanitized model context string from a validated Ticket")
-pub fn build_context(ticket: Ticket) -> Str {
+pub fn build_context(ticket: self.types.Ticket) -> Str {
     let sb = StrBuf.new();
     sb.push("Subject: ");
     sb.push(ticket.subject);
@@ -66,10 +65,10 @@ pub fn clamp_retry_budget(attempts: Int, max_attempts: Int) -> Int
 }
 
 @intent("Format human-review audit line exercised on high-risk or low-confidence escalations")
-pub fn format_escalation_audit(ticket: Ticket, q: Queue, urgency: Int, reason: Str) -> Str {
+pub fn format_escalation_audit(ticket: self.types.Ticket, q: self.types.Queue, urgency: Int, reason: Str) -> Str {
     let sb = StrBuf.new();
     sb.push("ESCALATE queue=");
-    sb.push(queue_label(q));
+    sb.push(self.types.queue_label(q));
     sb.push(" urgency=");
     sb.push(Str.from_int(urgency));
     sb.push(" subject=");
@@ -80,12 +79,12 @@ pub fn format_escalation_audit(ticket: Ticket, q: Queue, urgency: Int, reason: S
 }
 
 @intent("Classify ticket concurrently via decide<T>, apply confidence gate, and draft reply via answer<DraftReply>")
-pub fn triage_ticket(raw: Untrusted<Str>) -> Result<TriageOutcome, Str> {
+pub fn triage_ticket(raw: Untrusted<Str>) -> Result<self.types.TriageOutcome, Str> {
     let ticket = parse_ticket(raw)?;
     let ctx = build_context(ticket);
 
     let batch = par {
-        route_dec: decide<Queue>(ctx, "Which support queue owns this customer ticket?"),
+        route_dec: decide<self.types.Queue>(ctx, "Which support queue owns this customer ticket?"),
         urg_dec: decide<Score<1, 5>>(ctx, "Rate ticket urgency from 1 (low) to 5 (critical)."),
         urgent_flag: decide<Bool>(ctx, "Does this ticket require immediate human escalation?"),
     } timeout(10s);
@@ -120,7 +119,7 @@ pub fn triage_ticket(raw: Untrusted<Str>) -> Result<TriageOutcome, Str> {
             "high_risk_escalation"
         };
         let audit = format_escalation_audit(ticket, route.value, urg.value, reason);
-        return .Ok(TriageOutcome {
+        return .Ok(self.types.TriageOutcome {
             ticket_id: ticket.id,
             queue: route.value,
             urgency: urg.value,
@@ -133,8 +132,8 @@ pub fn triage_ticket(raw: Untrusted<Str>) -> Result<TriageOutcome, Str> {
         });
     }
 
-    let draft = answer<DraftReply>(ctx, "Write a concise, polite customer support reply JSON with subject and body.")?;
-    return .Ok(TriageOutcome {
+    let draft = answer<self.types.DraftReply>(ctx, "Write a concise, polite customer support reply JSON with subject and body.")?;
+    return .Ok(self.types.TriageOutcome {
         ticket_id: ticket.id,
         queue: route.value,
         urgency: urg.value,

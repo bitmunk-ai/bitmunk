@@ -1,15 +1,11 @@
 module bm_odm.firestore_query_codec uses {}
-import types;
-import query_lint;
-import firestore_json_scan;
-import firestore_codec;
 
 @intent("Return true if schema_json declares field_name as a Bitmunk unit-enum string schema")
 pub fn fs_is_unit_enum_field(schema_json: Str, field_name: Str) -> Bool {
-    let top = fs_json_obj_entries(schema_json);
+    let top = self.firestore_json_scan.fs_json_obj_entries(schema_json);
     match top.get("properties") {
         .Some(props_raw) => {
-            let props = fs_json_obj_entries(props_raw);
+            let props = self.firestore_json_scan.fs_json_obj_entries(props_raw);
             match props.get(field_name) {
                 .Some(f_schema) => { return f_schema.contains("\"enum\":["); },
                 .None => { return false; },
@@ -24,8 +20,8 @@ pub fn fs_wire_field_path(field_name: Str, schema_json: Str, dec_csv: Str) -> St
     if field_name == "__name__" {
         return "__name__";
     }
-    let base = fs_quote_field_path(field_name);
-    if odm_csv_has(dec_csv, field_name) {
+    let base = self.firestore_codec.fs_quote_field_path(field_name);
+    if self.types.odm_csv_has(dec_csv, field_name) {
         return base + ".sort";
     }
     if fs_is_unit_enum_field(schema_json, field_name) {
@@ -35,12 +31,12 @@ pub fn fs_wire_field_path(field_name: Str, schema_json: Str, dec_csv: Str) -> St
 }
 
 @intent("Encode an OdmVal filter operand into its Firestore REST v1 Value JSON object")
-fn fs_val_to_wire(db: OdmDb, col_path: Str, field_name: Str, val: OdmVal, dec_csv: Str, ts_csv: Str) -> Str {
+fn fs_val_to_wire(db: self.types.OdmDb, col_path: Str, field_name: Str, val: self.types.OdmVal, dec_csv: Str, ts_csv: Str) -> Str {
     match val {
         .NullVal => { return "{\"nullValue\":null}"; },
         .BoolVal(b) => { return "{\"booleanValue\":" + Str.from_bool(b) + "}"; },
         .IntVal(n) => {
-            if odm_csv_has(ts_csv, field_name) {
+            if self.types.odm_csv_has(ts_csv, field_name) {
                 return "{\"timestampValue\":" + Json.fs_format_rfc3339_ms(n).json_quote() + "}";
             }
             return "{\"integerValue\":" + Str.from_int(n).json_quote() + "}";
@@ -48,20 +44,20 @@ fn fs_val_to_wire(db: OdmDb, col_path: Str, field_name: Str, val: OdmVal, dec_cs
         .FloatVal(x) => { return "{\"doubleValue\":" + Str.from_float(x) + "}"; },
         .DecVal(d) => {
             let raw = d.to_str();
-            if odm_csv_has(dec_csv, field_name) {
+            if self.types.odm_csv_has(dec_csv, field_name) {
                 return "{\"stringValue\":" + Json.fs_decimal_sort_key(raw).json_quote() + "}";
             }
             return "{\"stringValue\":" + raw.json_quote() + "}";
         },
         .StrVal(s) => {
             if field_name == "__name__" {
-                let full = if s.starts_with("projects/") { s } else { fs_res_name(db, col_path, s) };
+                let full = if s.starts_with("projects/") { s } else { self.firestore_codec.fs_res_name(db, col_path, s) };
                 return "{\"referenceValue\":" + full.json_quote() + "}";
             }
             return "{\"stringValue\":" + s.json_quote() + "}";
         },
         .TimeMsVal(ms) => {
-            if odm_csv_has(ts_csv, field_name) {
+            if self.types.odm_csv_has(ts_csv, field_name) {
                 return "{\"timestampValue\":" + Json.fs_format_rfc3339_ms(ms).json_quote() + "}";
             }
             return "{\"integerValue\":" + Str.from_int(ms).json_quote() + "}";
@@ -73,13 +69,13 @@ fn fs_val_to_wire(db: OdmDb, col_path: Str, field_name: Str, val: OdmVal, dec_cs
                 elems.push(fs_val_to_wire(db, col_path, field_name, xs[i], dec_csv, ts_csv));
                 i = i + 1;
             }
-            return "{\"arrayValue\":{\"values\":[" + fs_join_comma(elems) + "]}}";
+            return "{\"arrayValue\":{\"values\":[" + self.firestore_json_scan.fs_join_comma(elems) + "]}}";
         },
     }
 }
 
 @intent("Map OdmFilterOp to Firestore StructuredQuery FieldFilter operator string")
-fn fs_filter_op_name(op: OdmFilterOp) -> Str {
+fn fs_filter_op_name(op: self.types.OdmFilterOp) -> Str {
     return match op {
         .Eq => "EQUAL",
         .NotEq => "NOT_EQUAL",
@@ -97,7 +93,7 @@ fn fs_filter_op_name(op: OdmFilterOp) -> Str {
 }
 
 @intent("Encode a single OdmFilter into a Firestore StructuredQuery Filter JSON object")
-fn fs_filter_to_wire(db: OdmDb, col_path: Str, schema_json: Str, dec_csv: Str, ts_csv: Str, f: OdmFilter) -> Str {
+fn fs_filter_to_wire(db: self.types.OdmDb, col_path: Str, schema_json: Str, dec_csv: Str, ts_csv: Str, f: self.types.OdmFilter) -> Str {
     let fp = fs_wire_field_path(f.field, schema_json, dec_csv).json_quote();
     let is_null_val = match f.val { .NullVal => true, _ => false };
     let unary_op = match f.op {
@@ -116,7 +112,7 @@ fn fs_filter_to_wire(db: OdmDb, col_path: Str, schema_json: Str, dec_csv: Str, t
 }
 
 @intent("Build the Firestore StructuredQuery where JSON object or empty string when unfiltered")
-pub fn fs_build_where_json(db: OdmDb, col_path: Str, schema_json: Str, dec_csv: Str, ts_csv: Str, filters: List<OdmFilter>) -> Str {
+pub fn fs_build_where_json(db: self.types.OdmDb, col_path: Str, schema_json: Str, dec_csv: Str, ts_csv: Str, filters: List<self.types.OdmFilter>) -> Str {
     if filters.is_empty() { return ""; }
     if filters.len() == 1 {
         return fs_filter_to_wire(db, col_path, schema_json, dec_csv, ts_csv, filters[0]);
@@ -127,13 +123,13 @@ pub fn fs_build_where_json(db: OdmDb, col_path: Str, schema_json: Str, dec_csv: 
         parts.push(fs_filter_to_wire(db, col_path, schema_json, dec_csv, ts_csv, filters[i]));
         i = i + 1;
     }
-    return "{\"compositeFilter\":{\"op\":\"AND\",\"filters\":[" + fs_join_comma(parts) + "]}}";
+    return "{\"compositeFilter\":{\"op\":\"AND\",\"filters\":[" + self.firestore_json_scan.fs_join_comma(parts) + "]}}";
 }
 
 @intent("Compute effective query orderings from declared index or query plus __name__ tie-breaker")
-pub fn fs_effective_orders(indexes: List<OdmIndex>, q: OdmQuery) -> List<OdmOrder> {
-    let base_ords = odm_effective_orders(indexes, q);
-    var out: List<OdmOrder> = [];
+pub fn fs_effective_orders(indexes: List<self.types.OdmIndex>, q: self.types.OdmQuery) -> List<self.types.OdmOrder> {
+    let base_ords = self.query_lint.odm_effective_orders(indexes, q);
+    var out: List<self.types.OdmOrder> = [];
     var has_name = false;
     var i = 0;
     while i < base_ords.len() {
@@ -143,7 +139,7 @@ pub fn fs_effective_orders(indexes: List<OdmIndex>, q: OdmQuery) -> List<OdmOrde
     }
     if !has_name {
         let tie_dir = if out.is_empty() { .Asc } else { out[out.len() - 1].dir };
-        out.push(OdmOrder { field: "__name__", dir: tie_dir });
+        out.push(self.types.OdmOrder { field: "__name__", dir: tie_dir });
     }
     return out;
 }
@@ -153,11 +149,11 @@ fn fs_raw_cursor_val_to_wire(raw_tok: Str, field_name: Str, dec_csv: Str, ts_csv
     let t = raw_tok.trim();
     if t == "" || t == "null" { return "{\"nullValue\":null}"; }
     if t == "true" || t == "false" { return "{\"booleanValue\":" + t + "}"; }
-    if odm_csv_has(dec_csv, field_name) {
-        return "{\"stringValue\":" + Json.fs_decimal_sort_key(fs_json_unquote_str(t)).json_quote() + "}";
+    if self.types.odm_csv_has(dec_csv, field_name) {
+        return "{\"stringValue\":" + Json.fs_decimal_sort_key(self.firestore_json_scan.fs_json_unquote_str(t)).json_quote() + "}";
     }
-    if odm_csv_has(ts_csv, field_name) {
-        let ms = fs_json_unquote_str(t).parse_int().unwrap_or(0);
+    if self.types.odm_csv_has(ts_csv, field_name) {
+        let ms = self.firestore_json_scan.fs_json_unquote_str(t).parse_int().unwrap_or(0);
         return "{\"timestampValue\":" + Json.fs_format_rfc3339_ms(ms).json_quote() + "}";
     }
     if t.byte_at(0).unwrap_or(-1) == 34 { return "{\"stringValue\":" + t + "}"; }
@@ -167,29 +163,29 @@ fn fs_raw_cursor_val_to_wire(raw_tok: Str, field_name: Str, dec_csv: Str, ts_csv
 
 @intent("Decode an after_cursor string into a Firestore startAt JSON fragment")
 fn fs_cursor_to_start_at(
-    db: OdmDb,
+    db: self.types.OdmDb,
     col_path: Str,
-    eff_orders: List<OdmOrder>,
+    eff_orders: List<self.types.OdmOrder>,
     dec_csv: Str,
     ts_csv: Str,
     cur_str: Str,
 ) -> Result<Str, Str> {
-    let dec_cur = odm_cursor_decode(cur_str)?;
-    let cur_map = fs_json_obj_entries(dec_cur);
-    let doc_id = fs_json_unquote_str(cur_map.get("doc_id").unwrap_or(""));
+    let dec_cur = self.query_lint.odm_cursor_decode(cur_str)?;
+    let cur_map = self.firestore_json_scan.fs_json_obj_entries(dec_cur);
+    let doc_id = self.firestore_json_scan.fs_json_unquote_str(cur_map.get("doc_id").unwrap_or(""));
     if doc_id == "" {
-        return .Err(odm_err_prefix(.InvalidQuery) + ": decoded cursor missing doc_id");
+        return .Err(self.types.odm_err_prefix(.InvalidQuery) + ": decoded cursor missing doc_id");
     }
     let raw_sv = cur_map.get("sort_vals").unwrap_or("[]");
-    let arr_txt = if raw_sv.starts_with("\"") { fs_json_unquote_str(raw_sv) } else { raw_sv };
-    let sv_items = fs_json_arr_items(arr_txt);
+    let arr_txt = if raw_sv.starts_with("\"") { self.firestore_json_scan.fs_json_unquote_str(raw_sv) } else { raw_sv };
+    let sv_items = self.firestore_json_scan.fs_json_arr_items(arr_txt);
     var cvals: List<Str> = [];
     var ci = 0;
     var sv_idx = 0;
     while ci < eff_orders.len() {
         let ord_f = eff_orders[ci].field;
         if ord_f == "__name__" {
-            cvals.push("{\"referenceValue\":" + fs_res_name(db, col_path, doc_id).json_quote() + "}");
+            cvals.push("{\"referenceValue\":" + self.firestore_codec.fs_res_name(db, col_path, doc_id).json_quote() + "}");
         } else {
             let tok = if sv_idx < sv_items.len() { sv_items[sv_idx] } else { "null" };
             cvals.push(fs_raw_cursor_val_to_wire(tok, ord_f, dec_csv, ts_csv));
@@ -197,19 +193,19 @@ fn fs_cursor_to_start_at(
         }
         ci = ci + 1;
     }
-    return .Ok(",\"startAt\":{\"values\":[" + fs_join_comma(cvals) + "],\"before\":false}");
+    return .Ok(",\"startAt\":{\"values\":[" + self.firestore_json_scan.fs_join_comma(cvals) + "],\"before\":false}");
 }
 
 @intent("Build Firestore StructuredQuery JSON body with Enterprise __name__ tie-break and startAt cursor")
 pub fn fs_build_query_json(
-    db: OdmDb,
+    db: self.types.OdmDb,
     col_path: Str,
     col_leaf: Str,
     schema_json: Str,
-    indexes: List<OdmIndex>,
+    indexes: List<self.types.OdmIndex>,
     dec_csv: Str,
     ts_csv: Str,
-    q: OdmQuery,
+    q: self.types.OdmQuery,
 ) -> Result<Str, Str> {
     let eff_orders = fs_effective_orders(indexes, q);
     var ord_parts: List<Str> = [];
@@ -235,7 +231,7 @@ pub fn fs_build_query_json(
     let wire_fetch_count = q.page_size + 1;
     let sq = "{\"from\":[{\"collectionId\":" + col_leaf.json_quote() + ",\"allDescendants\":false}]"
         + where_part
-        + ",\"orderBy\":[" + fs_join_comma(ord_parts) + "]"
+        + ",\"orderBy\":[" + self.firestore_json_scan.fs_join_comma(ord_parts) + "]"
         + start_at_part
         + ",\"limit\":" + Str.from_int(wire_fetch_count)
         + "}";
@@ -246,35 +242,35 @@ pub fn fs_build_query_json(
 pub fn fs_decode_query_page(
     query_json: Str,
     schema_json: Str,
-    indexes: List<OdmIndex>,
+    indexes: List<self.types.OdmIndex>,
     ts_csv: Str,
-    q: OdmQuery,
-) -> Result<OdmRawPage, Str> {
+    q: self.types.OdmQuery,
+) -> Result<self.types.OdmRawPage, Str> {
     let dec = Json.fs_decode_query(query_json, ts_csv);
     if dec.contains("\"ok\":false") {
-        return .Err(fs_map_http_err(400, query_json, false));
+        return .Err(self.firestore_codec.fs_map_http_err(400, query_json, false));
     }
-    let env_list = match Json.decode_validated<FsDecodedListEnv>(Untrusted.new(dec)) {
+    let env_list = match Json.decode_validated<self.firestore_codec.FsDecodedListEnv>(Untrusted.new(dec)) {
         .Ok(v) => v,
-        .Err(e) => { return .Err(odm_err_prefix(.Transport) + ": failed decoding runQuery envelope: " + e); },
+        .Err(e) => { return .Err(self.types.odm_err_prefix(.Transport) + ": failed decoding runQuery envelope: " + e); },
     };
     if !env_list.ok {
-        return .Err(fs_map_http_err(500, query_json, false));
+        return .Err(self.firestore_codec.fs_map_http_err(500, query_json, false));
     }
     let all_items = env_list.docs;
     let has_more = all_items.len() > q.page_size;
     let take_n = if has_more { q.page_size } else { all_items.len() };
-    var page_docs: List<OdmRawDoc> = [];
+    var page_docs: List<self.types.OdmRawDoc> = [];
     var i = 0;
     while i < take_n {
-        page_docs.push(fs_item_to_raw_doc(all_items[i]));
+        page_docs.push(self.firestore_codec.fs_item_to_raw_doc(all_items[i]));
         i = i + 1;
     }
     var next_cur: Option<Str> = .None;
     if has_more && take_n > 0 {
         let last_doc = page_docs[take_n - 1];
         let eff_orders = fs_effective_orders(indexes, q);
-        let fields_map = fs_json_obj_entries(last_doc.data_json);
+        let fields_map = self.firestore_json_scan.fs_json_obj_entries(last_doc.data_json);
         var sort_tokens: List<Str> = [];
         var oi = 0;
         while oi < eff_orders.len() {
@@ -282,15 +278,15 @@ pub fn fs_decode_query_page(
             if fnm != "__name__" {
                 var raw_v = fields_map.get(fnm).unwrap_or("null");
                 if raw_v.starts_with("{") && fs_is_unit_enum_field(schema_json, fnm) {
-                    raw_v = fs_json_obj_entries(raw_v).get("tag").unwrap_or(raw_v);
+                    raw_v = self.firestore_json_scan.fs_json_obj_entries(raw_v).get("tag").unwrap_or(raw_v);
                 }
                 sort_tokens.push(raw_v);
             }
             oi = oi + 1;
         }
-        next_cur = .Some(odm_cursor_encode("[" + fs_join_comma(sort_tokens) + "]", last_doc.id));
+        next_cur = .Some(self.query_lint.odm_cursor_encode("[" + self.firestore_json_scan.fs_join_comma(sort_tokens) + "]", last_doc.id));
     }
-    return .Ok(OdmRawPage {
+    return .Ok(self.types.OdmRawPage {
         items: page_docs,
         next_cursor: next_cur,
         has_more: has_more,
@@ -299,13 +295,13 @@ pub fn fs_decode_query_page(
 
 @intent("Build a Firestore documents:runAggregationQuery COUNT(*) request JSON body")
 pub fn fs_build_agg_count_json(
-    db: OdmDb,
+    db: self.types.OdmDb,
     col_path: Str,
     col_leaf: Str,
     schema_json: Str,
     dec_csv: Str,
     ts_csv: Str,
-    filters: List<OdmFilter>,
+    filters: List<self.types.OdmFilter>,
 ) -> Str {
     let where_json = fs_build_where_json(db, col_path, schema_json, dec_csv, ts_csv, filters);
     let where_part = if where_json == "" { "" } else { ",\"where\":" + where_json };
@@ -317,19 +313,19 @@ pub fn fs_build_agg_count_json(
 pub fn fs_parse_count_json(body: Str) -> Result<Int, Str> {
     let t = body.trim();
     if t.contains("\"error\"") && !t.contains("\"aggregateFields\"") {
-        return .Err(fs_map_http_err(400, body, false));
+        return .Err(self.firestore_codec.fs_map_http_err(400, body, false));
     }
-    let items = if t.starts_with("[") { fs_json_arr_items(t) } else { [t] };
+    let items = if t.starts_with("[") { self.firestore_json_scan.fs_json_arr_items(t) } else { [t] };
     var i = 0;
     while i < items.len() {
-        let row = fs_json_obj_entries(items[i]);
+        let row = self.firestore_json_scan.fs_json_obj_entries(items[i]);
         match row.get("result") {
             .Some(res_obj) => {
-                match fs_json_obj_entries(res_obj).get("aggregateFields") {
+                match self.firestore_json_scan.fs_json_obj_entries(res_obj).get("aggregateFields") {
                     .Some(agg_obj) => {
-                        match fs_json_obj_entries(agg_obj).get("cnt") {
+                        match self.firestore_json_scan.fs_json_obj_entries(agg_obj).get("cnt") {
                             .Some(cnt_val_obj) => {
-                                let raw_n = fs_json_unquote_str(fs_json_obj_entries(cnt_val_obj).get("integerValue").unwrap_or("0"));
+                                let raw_n = self.firestore_json_scan.fs_json_unquote_str(self.firestore_json_scan.fs_json_obj_entries(cnt_val_obj).get("integerValue").unwrap_or("0"));
                                 return .Ok(raw_n.parse_int().unwrap_or(0));
                             },
                             .None => {},

@@ -1,16 +1,5 @@
 module bitmunk.sema uses {}
 
-import ast
-import parser_items
-import manifest_scan
-import manifest
-import sema_types
-import sema_flow
-import sema_arch
-import sema_contracts
-import sema_mono
-import typecheck
-import mir_lower
 
 @desc("Structured compiler diagnostic serialized deterministically to JSON")
 pub struct Diag {
@@ -55,7 +44,7 @@ pub fn sema_info(code: Str, msg: Str, file: Str, line: Int, col: Int) -> Diag {
 }
 
 @intent("Append SemaIssue items into a 1-indexed Diag list")
-fn sema_append_issues(diags_in: List<Diag>, issues: List<SemaIssue>) -> List<Diag> {
+fn sema_append_issues(diags_in: List<Diag>, issues: List<self.sema_types.SemaIssue>) -> List<Diag> {
     var diags = diags_in;
     var i = 1;
     while i < issues.len() {
@@ -79,8 +68,8 @@ fn sema_diags_to_errs(diags: List<Diag>) -> List<Str> {
 }
 
 @intent("Run budget, stub, flow, capability, security, and test checks across loaded modules")
-pub fn sema_check_modules(mods_in: List<BmModule>, max_file_lines: Int, max_fn_lines: Int) -> SemaResult {
-    let mods = mono_specialize_mods(mods_in, [""]).mods;
+pub fn sema_check_modules(mods_in: List<self.ast.BmModule>, max_file_lines: Int, max_fn_lines: Int) -> SemaResult {
+    let mods = self.sema_mono.mono_specialize_mods(mods_in, [""]).mods;
     var diags: List<Diag> = [sema_seed_diag()];
     var uses_ai = false;
     var mi = 1;
@@ -97,13 +86,13 @@ pub fn sema_check_modules(mods_in: List<BmModule>, max_file_lines: Int, max_fn_l
             }
             fi = fi + 1;
         }
-        let tr = st_check_module_types(m, mods);
+        let tr = self.sema_types.st_check_module_types(m, mods);
         if tr.uses_ai { uses_ai = true; }
         diags = sema_append_issues(diags, tr.issues);
-        diags = sema_append_issues(diags, sf_check_module_flow(m, mods));
-        diags = sema_append_issues(diags, sc_check_module_contracts(m, mods, false));
-        diags = sema_append_issues(diags, tc_check_module(m, mods));
-        let _mir = mir_lower_module(m, mods);
+        diags = sema_append_issues(diags, self.sema_flow.sf_check_module_flow(m, mods));
+        diags = sema_append_issues(diags, self.sema_contracts.sc_check_module_contracts(m, mods, false));
+        diags = sema_append_issues(diags, self.typecheck.tc_check_module(m, mods));
+        let _mir = self.mir_lower.mir_lower_module(m, mods);
         mi = mi + 1;
     }
     return SemaResult { ok: diags.len() == 1, uses_ai: uses_ai, diags: diags };
@@ -112,15 +101,15 @@ pub fn sema_check_modules(mods_in: List<BmModule>, max_file_lines: Int, max_fn_l
 @intent("Run full project-level semantic, flow, arch, security, symbol-map, and liveness analysis with hole policy")
 pub fn sema_check_project_opts(
     proj_dir: Str,
-    root_mods: List<BmModule>,
-    dep_mods: List<BmModule>,
+    root_mods: List<self.ast.BmModule>,
+    dep_mods: List<self.ast.BmModule>,
     dep_names: List<Str>,
-    m: AcornManifest,
+    m: self.manifest.AcornManifest,
     allow_untested: Bool,
     is_lib: Bool,
     allow_holes: Bool,
 ) -> SemaProjRes {
-    var all_mods: List<BmModule> = [ast_empty_module("", "")];
+    var all_mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     var ri = 1;
     while ri < root_mods.len() { all_mods.push(root_mods[ri]); ri = ri + 1; }
     var di = 1;
@@ -129,20 +118,20 @@ pub fn sema_check_project_opts(
     var uses_ai = false;
     var mi = 1;
     while mi < all_mods.len() {
-        let tr = st_check_module_types(all_mods[mi], all_mods);
+        let tr = self.sema_types.st_check_module_types(all_mods[mi], all_mods);
         if tr.uses_ai { uses_ai = true; }
         diags = sema_append_issues(diags, tr.issues);
-        diags = sema_append_issues(diags, sf_check_module_flow(all_mods[mi], all_mods));
-        diags = sema_append_issues(diags, sc_check_module_contracts(all_mods[mi], all_mods, allow_holes));
-        diags = sema_append_issues(diags, tc_check_module(all_mods[mi], all_mods));
-        let _mir = mir_lower_module(all_mods[mi], all_mods);
+        diags = sema_append_issues(diags, self.sema_flow.sf_check_module_flow(all_mods[mi], all_mods));
+        diags = sema_append_issues(diags, self.sema_contracts.sc_check_module_contracts(all_mods[mi], all_mods, allow_holes));
+        diags = sema_append_issues(diags, self.typecheck.tc_check_module(all_mods[mi], all_mods));
+        let _mir = self.mir_lower.mir_lower_module(all_mods[mi], all_mods);
         mi = mi + 1;
     }
-    let arch_issues = sema_check_arch(proj_dir, root_mods, dep_mods, dep_names, m, allow_untested, is_lib);
+    let arch_issues = self.sema_arch.sema_check_arch(proj_dir, root_mods, dep_mods, dep_names, m, allow_untested, is_lib);
     diags = sema_append_issues(diags, arch_issues);
     let errs = sema_diags_to_errs(diags);
-    let cov_sites = sema_collect_cov_sites(all_mods);
-    let smap_json = sema_build_symbol_map_json(proj_dir, all_mods, m);
+    let cov_sites = self.sema_arch.sema_collect_cov_sites(all_mods);
+    let smap_json = self.sema_arch.sema_build_symbol_map_json(proj_dir, all_mods, m);
     return SemaProjRes {
         ok: diags.len() == 1,
         uses_ai: uses_ai,
@@ -156,10 +145,10 @@ pub fn sema_check_project_opts(
 @intent("Run full project-level semantic analysis with holes disallowed")
 pub fn sema_check_project(
     proj_dir: Str,
-    root_mods: List<BmModule>,
-    dep_mods: List<BmModule>,
+    root_mods: List<self.ast.BmModule>,
+    dep_mods: List<self.ast.BmModule>,
     dep_names: List<Str>,
-    m: AcornManifest,
+    m: self.manifest.AcornManifest,
     allow_untested: Bool,
     is_lib: Bool,
 ) -> SemaProjRes {
@@ -168,7 +157,7 @@ pub fn sema_check_project(
 
 @intent("Escape a string for valid JSON output")
 pub fn sema_json_escape(s: Str) -> Str {
-    return man_escape_str(s);
+    return self.manifest_scan.man_escape_str(s);
 }
 
 @intent("Serialize a diagnostic list deterministically as a JSON array with fix_hint")
@@ -226,9 +215,20 @@ pub fn sema_fix_hint(code: Str, msg: Str) -> Str {
         "E_VERIFIER_MISSING" => "Build bitmunk-core ('bin/bitmunk build core/verifier -o bin/bitmunk-core') or add it to PATH.",
         "E_UNUSED_MUST_USE" => "Handle the Result or Decision value, propagate it with '?', or explicitly discard it with 'let _ = ...'.",
         "E_NON_EXHAUSTIVE_MATCH" => "Add the missing match arms to cover every variant/value, or add a catch-all '_ => ...' arm.",
-        "E_UNKNOWN_FUNCTION" => if msg.contains("; use ") { msg } else { "Define the function, import its module, or use a supported builtin (println, eprintln, assert, assert_eq, Ok, Err, Some, None)." },
-        "E_UNKNOWN_NAMESPACE" => if msg.contains("; use ") { msg } else { "Use a supported stdlib namespace (fs, proc, env, crypto, http, Json, Uuid, Decimal, Str, StrBuf, ByteBuf, Bytes, Secret, Untrusted, List, Map, Set, Instant, cache) or import the module directly." },
+        "E_UNKNOWN_FUNCTION" => if msg.contains("; use ") { msg } else { "Define the function, call it via 'self.<mod>.<fn>(...)' or '<dep>.<mod>.<fn>(...)', or use a supported builtin (println, eprintln, assert, assert_eq, Ok, Err, Some, None)." },
+        "E_UNKNOWN_NAMESPACE" => if msg.contains("; use ") { msg } else { "Use a supported stdlib namespace (fs, proc, env, crypto, http, Json, Uuid, Decimal, Str, StrBuf, ByteBuf, Bytes, Secret, Untrusted, List, Map, Set, Instant, cache), 'self.<mod>.<item>', or '<dep>.<mod>.<item>'." },
         "E_UNKNOWN_METHOD" => if msg.contains("; use ") { msg } else { "Check the receiver type and method spelling/arity against the Bitmunk stdlib reference." },
+        "E_IMPORT_BANNED" => "Remove 'import' and qualify cross-module items as 'self.<mod>.<sym>' or '<dep>.<mod>.<sym>' (or run 'bitmunk rewrite <path>').",
+        "E_NESTED_MODULE_DIR" => "Move nested .bm files up to flat 1-level 'src/<mod>.bm'.",
+        "E_MODULE_PATH_MISMATCH" => "Make the 'module' header's final segment match the file stem in 'src/<stem>.bm'.",
+        "E_INVALID_MODULE_NAME" => "Use lower_snake_case for module names and src/<mod>.bm file stems.",
+        "E_INVALID_TYPE_NAME" => "Rename structs, enums, and type aliases to PascalCase.",
+        "E_INVALID_IDENT_CASE" => "Rename functions, parameters, struct fields, and local bindings to lower_snake_case.",
+        "E_RESERVED_NAMESPACE" => "Rename the package or dependency so it does not collide with stdlib namespaces or prelude types.",
+        "E_SHADOWS_NAMESPACE" => "Rename the local binding so it does not shadow a stdlib namespace or declared dependency.",
+        "E_UNDECLARED_DEPENDENCY" => "Add Dep { name: \"<dep>\", ... } to acorn.bm before referencing '<dep>.<mod>.<sym>'.",
+        "E_PRIVATE_SYMBOL" => "Add 'pub' to the referenced item or struct field in its defining module.",
+        "E_MODULE_CYCLE" => "Break the cyclic cross-module reference so modules form a strict DAG.",
         "E_AI_PROFILE_CONFLICT" => "Set ai_profile to \"cascade\", \"local\", or \"cloud\" in acorn.bm, or pass --ai-profile <profile>.",
         "E_DEP_CAPABILITY_VIOLATION" => "Grant the capability in the dependency's allow_uses list in acorn.bm or remove the capability use from the dependency.",
         "E_LOCKFILE_MISMATCH" => "Run 'acorn lock' (or 'acorn install') to refresh acorn.lock.json after reviewing dependency changes.",
@@ -238,14 +238,14 @@ pub fn sema_fix_hint(code: Str, msg: Str) -> Str {
 }
 
 test "sema catches empty stubs and formats JSON diagnostics with fix_hint" {
-    let good = parse_source("module ok uses {}\npub fn f(x: Int) -> Int { return x + 1; }\ntest \"t\" { assert_eq(f(1), 2); }", "ok.bm");
-    var mods: List<BmModule> = [ast_empty_module("", "")];
+    let good = self.parser_items.parse_source("module ok uses {}\npub fn f(x: Int) -> Int { return x + 1; }\ntest \"t\" { assert_eq(f(1), 2); }", "ok.bm");
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     mods.push(good.mod_val);
     let r_ok = sema_check_modules(mods, 500, 100);
     assert(r_ok.ok, "valid module passes sema");
     assert(!r_ok.uses_ai, "pure module does not use AI");
-    let bad = parse_source("module bad uses {}\npub fn g() -> Int { }", "bad.bm");
-    var bmods: List<BmModule> = [ast_empty_module("", "")];
+    let bad = self.parser_items.parse_source("module bad uses {}\npub fn g() -> Int { }", "bad.bm");
+    var bmods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     bmods.push(bad.mod_val);
     let r_bad = sema_check_modules(bmods, 500, 100);
     assert(!r_bad.ok, "empty function rejected");
@@ -255,20 +255,20 @@ test "sema catches empty stubs and formats JSON diagnostics with fix_hint" {
 }
 
 test "sema enforces net capability and runs full project check" {
-    let bad = parse_source("module bad_srv uses {}\nfn h(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: req.path }; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, h); return 0; }", "bad_srv.bm");
-    var bmods: List<BmModule> = [ast_empty_module("", "")];
+    let bad = self.parser_items.parse_source("module bad_srv uses {}\nfn h(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: req.path }; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, h); return 0; }", "bad_srv.bm");
+    var bmods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     bmods.push(bad.mod_val);
     let r_bad = sema_check_modules(bmods, 500, 100);
     assert(!r_bad.ok, "http.serve without net cap rejected");
     assert(sema_diags_to_json(r_bad.diags).contains("E_MISSING_CAPABILITY"), "missing net capability reported");
-    let good = parse_source("module good_srv uses { net }\nfn h(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: req.path }; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, h); return 0; }\ntest \"h\" { let r = HttpRequest { method: \"GET\", path: \"/\", headers: Map.new<Str, Untrusted<Str>>(), body: Untrusted.new(\"\") }; assert_eq(h(r).status, 200); }", "good_srv.bm");
-    var gmods: List<BmModule> = [ast_empty_module("", "")];
+    let good = self.parser_items.parse_source("module good_srv uses { net }\nfn h(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: req.path }; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, h); return 0; }\ntest \"h\" { let r = HttpRequest { method: \"GET\", path: \"/\", headers: Map.new<Str, Untrusted<Str>>(), body: Untrusted.new(\"\") }; assert_eq(h(r).status, 200); }", "good_srv.bm");
+    var gmods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     gmods.push(good.mod_val);
     let r_good = sema_check_modules(gmods, 500, 100);
     assert(r_good.ok, "http.serve with net cap accepted");
-    let empty_deps: List<BmModule> = [ast_empty_module("", "")];
+    let empty_deps: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     let empty_names: List<Str> = [""];
-    let pr = sema_check_project("", gmods, empty_deps, empty_names, manifest_default("srv"), false, false);
+    let pr = sema_check_project("", gmods, empty_deps, empty_names, self.manifest.manifest_default("srv"), false, false);
     assert(pr.ok, "valid project passes sema_check_project");
     assert(!pr.uses_ai, "non-AI project has uses_ai=false");
     assert(pr.symbol_map_json.contains("\"root_merkle_sha256\":\""), "symbol map JSON built");

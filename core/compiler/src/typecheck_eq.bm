@@ -1,12 +1,8 @@
 module bitmunk.typecheck_eq uses {}
 
-import ast
-import manifest_scan
-import sema_types
-import typecheck_expr
 
 @intent("Look up a struct declaration index in TcIndex (0 if absent)")
-fn tce_find_struct_idx(idx: TcIndex, sname: Str) -> Int {
+fn tce_find_struct_idx(idx: self.typecheck_expr.TcIndex, sname: Str) -> Int {
     var si = 1;
     while si < idx.structs.len() {
         if idx.struct_names[si] == sname { return si; }
@@ -16,15 +12,15 @@ fn tce_find_struct_idx(idx: TcIndex, sname: Str) -> Int {
 }
 
 @intent("Enqueue child field and type-arg types for iterative BFS type graph traversal")
-fn tce_push_named_children(idx: TcIndex, nm: Str, q_in: List<BmType>) -> List<BmType> {
+fn tce_push_named_children(idx: self.typecheck_expr.TcIndex, nm: Str, q_in: List<self.ast.BmType>) -> List<self.ast.BmType> {
     var q = q_in;
     let si = tce_find_struct_idx(idx, nm);
     if si > 0 {
-        let fs = idx.structs[si].fields; var fi = 1;
-        while fi < fs.len() { q.push(fs[fi].ty); fi = fi + 1; }
+        let flds = idx.structs[si].fields; var fi = 1;
+        while fi < flds.len() { q.push(flds[fi].ty); fi = fi + 1; }
         return q;
     }
-    let ei = tc_find_enum_idx(idx, nm);
+    let ei = self.typecheck_expr.tc_find_enum_idx(idx, nm);
     if ei > 0 {
         let vs = idx.enums[ei].variants; var vi = 1;
         while vi < vs.len() {
@@ -37,11 +33,11 @@ fn tce_push_named_children(idx: TcIndex, nm: Str, q_in: List<BmType>) -> List<Bm
 }
 
 @intent("Return true if ty directly or transitively contains Secret<T> via cycle-safe BFS")
-pub fn tc_ty_has_secret(idx: TcIndex, ty: BmType, _depth: Int) -> Bool {
-    var q: List<BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
+pub fn tc_ty_has_secret(idx: self.typecheck_expr.TcIndex, ty: self.ast.BmType, _depth: Int) -> Bool {
+    var q: List<self.ast.BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
     while qi < q.len() {
-        let p = st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
-        let k = ast_type_key(p);
+        let p = self.sema_types.st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
+        let k = self.ast.ast_type_key(p);
         if seen.contains(k) { continue; }
         seen.insert(k);
         match p {
@@ -58,12 +54,12 @@ pub fn tc_ty_has_secret(idx: TcIndex, ty: BmType, _depth: Int) -> Bool {
 }
 
 @intent("Return true if ty supports structural equality without Secret or opaque handle fields")
-pub fn tc_ty_is_equatable(idx: TcIndex, ty: BmType, _depth: Int) -> Bool {
-    var q: List<BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
+pub fn tc_ty_is_equatable(idx: self.typecheck_expr.TcIndex, ty: self.ast.BmType, _depth: Int) -> Bool {
+    var q: List<self.ast.BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
     while qi < q.len() {
-        let p = st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
-        if tc_is_unknown(idx, p) { continue; }
-        let k = ast_type_key(p);
+        let p = self.sema_types.st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
+        if self.typecheck_expr.tc_is_unknown(idx, p) { continue; }
+        let k = self.ast.ast_type_key(p);
         if seen.contains(k) { continue; }
         seen.insert(k);
         match p {
@@ -87,12 +83,12 @@ pub fn tc_ty_is_equatable(idx: TcIndex, ty: BmType, _depth: Int) -> Bool {
 }
 
 @intent("Check whether ty is valid as a Map or Set key returning '', 'SECRET', 'FLOAT', or 'UNSUPPORTED'")
-pub fn tc_ty_key_err(idx: TcIndex, ty: BmType, _depth: Int) -> Str {
-    var q: List<BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1; var err = "";
+pub fn tc_ty_key_err(idx: self.typecheck_expr.TcIndex, ty: self.ast.BmType, _depth: Int) -> Str {
+    var q: List<self.ast.BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1; var err = "";
     while qi < q.len() {
-        let p = st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
-        if tc_is_unknown(idx, p) { continue; }
-        let k = ast_type_key(p);
+        let p = self.sema_types.st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
+        if self.typecheck_expr.tc_is_unknown(idx, p) { continue; }
+        let k = self.ast.ast_type_key(p);
         if seen.contains(k) { continue; }
         seen.insert(k);
         match p {
@@ -122,16 +118,16 @@ pub fn tc_ty_key_err(idx: TcIndex, ty: BmType, _depth: Int) -> Str {
 }
 
 @intent("Return true if ty is or transitively contains a Map with non-Str keys via cycle-safe BFS")
-pub fn tc_ty_has_nonstr_map(idx: TcIndex, ty: BmType, _depth: Int) -> Bool {
-    var q: List<BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
+pub fn tc_ty_has_nonstr_map(idx: self.typecheck_expr.TcIndex, ty: self.ast.BmType, _depth: Int) -> Bool {
+    var q: List<self.ast.BmType> = [.TyUnit, ty]; var seen = Set.new<Str>(); var qi = 1;
     while qi < q.len() {
-        let p = st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
-        let k = ast_type_key(p);
+        let p = self.sema_types.st_peel_alias(idx.aliases, q[qi]); qi = qi + 1;
+        let k = self.ast.ast_type_key(p);
         if seen.contains(k) { continue; }
         seen.insert(k);
         match p {
             .TyMap(mk, mv) => {
-                if !tc_is_unknown(idx, mk) && !tc_is_str(idx, mk) { return true; }
+                if !self.typecheck_expr.tc_is_unknown(idx, mk) && !self.typecheck_expr.tc_is_str(idx, mk) { return true; }
                 q.push(mv);
             },
             .TyList(a) => { q.push(a); }, .TySet(a) => { q.push(a); },
@@ -145,14 +141,14 @@ pub fn tc_ty_has_nonstr_map(idx: TcIndex, ty: BmType, _depth: Int) -> Bool {
 }
 
 test "typecheck_eq classifies secret, equatable, keyable, and non-Str map types" {
-    var m = ast_empty_module("eqt", "eqt.bm");
-    m.structs.push(BmStructDecl { name: "Coord", type_params: [""], fields: [ast_seed_field(), BmField { name: "x", ty: .TyNamed("Int"), desc: "" }, BmField { name: "y", ty: .TyNamed("Int"), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 1 });
-    m.structs.push(BmStructDecl { name: "Cred", type_params: [""], fields: [ast_seed_field(), BmField { name: "tok", ty: .TySecret(.TyNamed("Str")), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 2 });
-    m.structs.push(BmStructDecl { name: "Vec2", type_params: [""], fields: [ast_seed_field(), BmField { name: "x", ty: .TyNamed("Float"), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 3 });
-    m.structs.push(BmStructDecl { name: "IdxBox", type_params: [""], fields: [ast_seed_field(), BmField { name: "m", ty: .TyMap(.TyNamed("Int"), .TyNamed("Str")), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 4 });
-    m.enums.push(BmEnumDecl { name: "Tree", type_params: [""], variants: [ast_seed_variant(), BmVariant { name: "Leaf", fields: [.TyUnit, .TyNamed("Int")], desc: "" }, BmVariant { name: "Node", fields: [.TyUnit, .TyNamed("Tree"), .TyNamed("Tree")], desc: "" }], desc: "", line: 5 });
-    m.enums.push(BmEnumDecl { name: "SecWrap", type_params: [""], variants: [ast_seed_variant(), BmVariant { name: "Held", fields: [.TyUnit, .TyNamed("Cred")], desc: "" }], desc: "", line: 6 });
-    let idx = tc_build_index([ast_empty_module("", ""), m]);
+    var m = self.ast.ast_empty_module("eqt", "eqt.bm");
+    m.structs.push(self.ast.BmStructDecl { name: "Coord", type_params: [""], fields: [self.ast.ast_seed_field(), self.ast.BmField { name: "x", ty: .TyNamed("Int"), desc: "" }, self.ast.BmField { name: "y", ty: .TyNamed("Int"), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 1 });
+    m.structs.push(self.ast.BmStructDecl { name: "Cred", type_params: [""], fields: [self.ast.ast_seed_field(), self.ast.BmField { name: "tok", ty: .TySecret(.TyNamed("Str")), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 2 });
+    m.structs.push(self.ast.BmStructDecl { name: "Vec2", type_params: [""], fields: [self.ast.ast_seed_field(), self.ast.BmField { name: "x", ty: .TyNamed("Float"), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 3 });
+    m.structs.push(self.ast.BmStructDecl { name: "IdxBox", type_params: [""], fields: [self.ast.ast_seed_field(), self.ast.BmField { name: "m", ty: .TyMap(.TyNamed("Int"), .TyNamed("Str")), desc: "" }], has_where: false, where_expr: .ENone, desc: "", line: 4 });
+    m.enums.push(self.ast.BmEnumDecl { name: "Tree", type_params: [""], variants: [self.ast.ast_seed_variant(), self.ast.BmVariant { name: "Leaf", fields: [.TyUnit, .TyNamed("Int")], desc: "" }, self.ast.BmVariant { name: "Node", fields: [.TyUnit, .TyNamed("Tree"), .TyNamed("Tree")], desc: "" }], desc: "", line: 5 });
+    m.enums.push(self.ast.BmEnumDecl { name: "SecWrap", type_params: [""], variants: [self.ast.ast_seed_variant(), self.ast.BmVariant { name: "Held", fields: [.TyUnit, .TyNamed("Cred")], desc: "" }], desc: "", line: 6 });
+    let idx = self.typecheck_expr.tc_build_index([self.ast.ast_empty_module("", ""), m]);
     assert(!tc_ty_has_secret(idx, .TyNamed("Coord"), 0), "Coord has no secret");
     assert(tc_ty_has_secret(idx, .TyNamed("Cred"), 0), "Cred contains secret");
     assert(tc_ty_has_secret(idx, .TyNamed("SecWrap"), 0), "SecWrap transitively contains secret");

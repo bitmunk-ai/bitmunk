@@ -1,5 +1,4 @@
 module extractor uses { ai.answer, env }
-import types;
 
 @intent("Check whether a live Gemini API key is configured without logging or exposing it")
 pub fn has_live_ai_key() -> Bool {
@@ -33,7 +32,7 @@ pub fn is_breaking_line(line: Str) -> Bool {
 }
 
 @intent("Build the sanitized prompt context string passed to answer<ReleaseBrief>")
-pub fn build_brief_context(req: BriefRequest) -> Str {
+pub fn build_brief_context(req: self.types.BriefRequest) -> Str {
     let ver = if req.version.trim() == "" { "unreleased" } else { req.version.trim() };
     let sb = StrBuf.new();
     sb.push("Product: ");
@@ -46,7 +45,7 @@ pub fn build_brief_context(req: BriefRequest) -> Str {
 }
 
 @intent("Generate a deterministic structured ReleaseBrief locally when offline or without API keys")
-pub fn deterministic_fallback_brief(req: BriefRequest) -> ReleaseBrief {
+pub fn deterministic_fallback_brief(req: self.types.BriefRequest) -> self.types.ReleaseBrief {
     let ver = if req.version.trim() == "" { "latest" } else { req.version.trim() };
     let prod = req.product_name.trim();
     let lines = req.raw_notes.split("\n");
@@ -90,7 +89,7 @@ pub fn deterministic_fallback_brief(req: BriefRequest) -> ReleaseBrief {
         + " highlight(s) and "
         + Str.from_int(breaking.len())
         + " breaking change(s) extracted from release notes.";
-    return ReleaseBrief {
+    return self.types.ReleaseBrief {
         headline: headline,
         audience: audience,
         summary: summary,
@@ -102,20 +101,20 @@ pub fn deterministic_fallback_brief(req: BriefRequest) -> ReleaseBrief {
 }
 
 @intent("Extract a validated ReleaseBrief using first-party Bitmunk answer<ReleaseBrief>")
-pub fn extract_release_brief_ai(req: BriefRequest) -> Result<ReleaseBrief, Str> {
+pub fn extract_release_brief_ai(req: self.types.BriefRequest) -> Result<self.types.ReleaseBrief, Str> {
     let ctx = build_brief_context(req);
     let prompt = "Transform the release notes into a concise executive ReleaseBrief JSON with headline, audience, summary, highlights (max 5), breaking_changes, upgrade_action, and risk_level (low, medium, or high).";
-    return answer<ReleaseBrief>(ctx, prompt);
+    return answer<self.types.ReleaseBrief>(ctx, prompt);
 }
 
 @intent("Generate a BriefResponse using live AI when configured with deterministic offline fallback")
-pub fn generate_brief_with_fallback(req: BriefRequest, auth_subject: Str) -> BriefResponse {
+pub fn generate_brief_with_fallback(req: self.types.BriefRequest, auth_subject: Str) -> self.types.BriefResponse {
     let ver = if req.version.trim() == "" { "latest" } else { req.version.trim() };
     let prod = req.product_name.trim();
     if has_live_ai_key() {
         match extract_release_brief_ai(req) {
             .Ok(ai_brief) => {
-                return BriefResponse {
+                return self.types.BriefResponse {
                     product_name: prod,
                     version: ver,
                     source_mode: "ai_answer",
@@ -125,7 +124,7 @@ pub fn generate_brief_with_fallback(req: BriefRequest, auth_subject: Str) -> Bri
             },
             .Err(_err) => {
                 let fallback = deterministic_fallback_brief(req);
-                return BriefResponse {
+                return self.types.BriefResponse {
                     product_name: prod,
                     version: ver,
                     source_mode: "local_structured_fallback",
@@ -136,7 +135,7 @@ pub fn generate_brief_with_fallback(req: BriefRequest, auth_subject: Str) -> Bri
         }
     }
     let local_brief = deterministic_fallback_brief(req);
-    return BriefResponse {
+    return self.types.BriefResponse {
         product_name: prod,
         version: ver,
         source_mode: "local_structured_fallback",
@@ -152,7 +151,7 @@ test "line cleanup, breaking detection, and deterministic fallback brief work" {
     assert(is_breaking_line("BREAKING: removed legacy v1 webhook"));
     assert(is_breaking_line("Deprecated older auth header"));
     assert(!is_breaking_line("Improved cold start latency by 35%"));
-    let req = BriefRequest {
+    let req = self.types.BriefRequest {
         product_name: "LaunchPad",
         version: "v2.1.0",
         raw_notes: "# Changes\n- Added typed RPC schema endpoint\n- BREAKING: removed v0 query auth\n- Improved cache hit rate",
@@ -166,7 +165,7 @@ test "line cleanup, breaking detection, and deterministic fallback brief work" {
     assert_eq(brief.risk_level, "medium");
     assert(brief.upgrade_action.contains("v2.1.0"));
     let _has_key = has_live_ai_key();
-    let low_req = BriefRequest {
+    let low_req = self.types.BriefRequest {
         product_name: "Core",
         version: "",
         raw_notes: "Minor polish",
@@ -178,9 +177,9 @@ test "line cleanup, breaking detection, and deterministic fallback brief work" {
 }
 
 test "extract_release_brief_ai works under deterministic answer mock" with mock {
-    answer<ReleaseBrief> => "{\"headline\":\"LaunchPad 2.1 ships Typed RPC\",\"audience\":\"API teams\",\"summary\":\"Adds validated RPC endpoints and stronger Secret hygiene.\",\"highlights\":[\"Typed RPC schema\",\"Secret masked previews\"],\"breaking_changes\":[],\"upgrade_action\":\"Upgrade seamlessly to v2.1.0.\",\"risk_level\":\"low\"}",
+    answer<self.types.ReleaseBrief> => "{\"headline\":\"LaunchPad 2.1 ships Typed RPC\",\"audience\":\"API teams\",\"summary\":\"Adds validated RPC endpoints and stronger Secret hygiene.\",\"highlights\":[\"Typed RPC schema\",\"Secret masked previews\"],\"breaking_changes\":[],\"upgrade_action\":\"Upgrade seamlessly to v2.1.0.\",\"risk_level\":\"low\"}",
 } {
-    let req = BriefRequest {
+    let req = self.types.BriefRequest {
         product_name: "LaunchPad",
         version: "v2.1.0",
         raw_notes: "- Added Typed RPC schema\n- Secret masked previews",

@@ -1,11 +1,10 @@
 module bitmunk.lexer uses {}
 
-import token
 
 @desc("Result of lexing a Bitmunk source file")
 pub struct LexResult {
     pub ok: Bool,
-    pub tokens: List<Token>,
+    pub tokens: List<self.token.Token>,
     pub err_code: Str,
     pub err_msg: Str,
     pub err_line: Int,
@@ -63,7 +62,7 @@ pub fn lex_parse_int(s: Str) -> Int {
 
 @intent("Create a failed LexResult with structured diagnostic fields")
 fn lex_err(code: Str, msg: Str, line: Int, col: Int) -> LexResult {
-    let seed: List<Token> = [tok_eof(line, col)];
+    let seed: List<self.token.Token> = [self.token.tok_eof(line, col)];
     return LexResult { ok: false, tokens: seed, err_code: code, err_msg: msg, err_line: line, err_col: col };
 }
 
@@ -101,7 +100,7 @@ fn sc_skip_ws(sc_in: Scanner) -> Scanner {
 struct ScanStrRes {
     sc: Scanner,
     ok: Bool,
-    tok: Token,
+    tok: self.token.Token,
     err: Str,
 }
 
@@ -172,12 +171,12 @@ fn sc_scan_string(sc_in: Scanner, line: Int, col: Int) -> ScanStrRes {
         let ch = sc_peek(sc);
         if ch == "\"" {
             if sc.pos > seg_start { sb.push(sc.src.slice(seg_start, sc.pos)); }
-            return ScanStrRes { sc: sc_bump(sc), ok: true, tok: tok_make(.StrLit, sb.finish(), 0, line, col), err: "" };
+            return ScanStrRes { sc: sc_bump(sc), ok: true, tok: self.token.tok_make(.StrLit, sb.finish(), 0, line, col), err: "" };
         }
         if ch == "\\" {
             if sc.pos > seg_start { sb.push(sc.src.slice(seg_start, sc.pos)); }
             let er = sc_scan_escape(sc_bump(sc));
-            if !er.ok { return ScanStrRes { sc: er.sc, ok: false, tok: tok_eof(line, col), err: er.err }; }
+            if !er.ok { return ScanStrRes { sc: er.sc, ok: false, tok: self.token.tok_eof(line, col), err: er.err }; }
             sb.push(er.val);
             sc = er.sc;
             seg_start = sc.pos;
@@ -185,17 +184,17 @@ fn sc_scan_string(sc_in: Scanner, line: Int, col: Int) -> ScanStrRes {
             sc = sc_bump(sc);
         }
     }
-    return ScanStrRes { sc: sc, ok: false, tok: tok_eof(line, col), err: "unterminated string literal" };
+    return ScanStrRes { sc: sc, ok: false, tok: self.token.tok_eof(line, col), err: "unterminated string literal" };
 }
 
 @intent("Scan a single-quoted char literal or reject Rust lifetime annotations")
 fn sc_scan_char(sc_in: Scanner, line: Int, col: Int) -> ScanStrRes {
     var sc = sc_bump(sc_in);
-    if sc.pos >= sc.len || sc_peek(sc) == "'" { return ScanStrRes { sc: sc, ok: false, tok: tok_eof(line, col), err: "unterminated char literal" }; }
+    if sc.pos >= sc.len || sc_peek(sc) == "'" { return ScanStrRes { sc: sc, ok: false, tok: self.token.tok_eof(line, col), err: "unterminated char literal" }; }
     var ch = "";
     if sc_peek(sc) == "\\" {
         let er = sc_scan_escape(sc_bump(sc));
-        if !er.ok { return ScanStrRes { sc: er.sc, ok: false, tok: tok_eof(line, col), err: er.err }; }
+        if !er.ok { return ScanStrRes { sc: er.sc, ok: false, tok: self.token.tok_eof(line, col), err: er.err }; }
         sc = er.sc;
         ch = er.val;
     } else {
@@ -204,7 +203,7 @@ fn sc_scan_char(sc_in: Scanner, line: Int, col: Int) -> ScanStrRes {
             while sc.pos < sc.len && lex_is_alnum(sc_peek(sc)) { sc = sc_bump(sc); }
             if sc_peek(sc) != "'" {
                 let lt = sc.src.slice(cstart, sc.pos);
-                return ScanStrRes { sc: sc, ok: false, tok: tok_make(.Eof, "E_RUST_SYNTAX", 0, line, col), err: "Bitmunk has no lifetime annotations ('" + lt + "); values use deterministic ARC + Copy-on-Write" };
+                return ScanStrRes { sc: sc, ok: false, tok: self.token.tok_make(.Eof, "E_RUST_SYNTAX", 0, line, col), err: "Bitmunk has no lifetime annotations ('" + lt + "); values use deterministic ARC + Copy-on-Write" };
             }
         } else {
             sc = sc_bump(sc);
@@ -212,8 +211,8 @@ fn sc_scan_char(sc_in: Scanner, line: Int, col: Int) -> ScanStrRes {
         }
         ch = sc.src.slice(cstart, sc.pos);
     }
-    if sc_peek(sc) != "'" { return ScanStrRes { sc: sc, ok: false, tok: tok_eof(line, col), err: "unterminated char literal" }; }
-    return ScanStrRes { sc: sc_bump(sc), ok: true, tok: tok_make(.CharLit, ch, 0, line, col), err: "" };
+    if sc_peek(sc) != "'" { return ScanStrRes { sc: sc, ok: false, tok: self.token.tok_eof(line, col), err: "unterminated char literal" }; }
+    return ScanStrRes { sc: sc_bump(sc), ok: true, tok: self.token.tok_make(.CharLit, ch, 0, line, col), err: "" };
 }
 
 @intent("Scan a tagged interpolated string ident\"...\" preserving raw body and nested braces")
@@ -229,11 +228,11 @@ fn sc_scan_tagged_string(sc_in: Scanner, tag: Str, line: Int, col: Int) -> ScanS
         if depth == 0 {
             if ch == "\"" {
                 let body = sc.src.slice(body_start, sc.pos);
-                return ScanStrRes { sc: sc_bump(sc), ok: true, tok: tok_make(.TaggedStr, tag + ":" + body, 0, line, col), err: "" };
+                return ScanStrRes { sc: sc_bump(sc), ok: true, tok: self.token.tok_make(.TaggedStr, tag + ":" + body, 0, line, col), err: "" };
             }
             if ch == "\\" {
                 sc = sc_bump(sc);
-                if sc.pos >= sc.len { return ScanStrRes { sc: sc, ok: false, tok: tok_eof(line, col), err: "unterminated escape in tagged string" }; }
+                if sc.pos >= sc.len { return ScanStrRes { sc: sc, ok: false, tok: self.token.tok_eof(line, col), err: "unterminated escape in tagged string" }; }
             } else if ch == "{" { depth = 1; }
             sc = sc_bump(sc);
         } else {
@@ -245,8 +244,8 @@ fn sc_scan_tagged_string(sc_in: Scanner, tag: Str, line: Int, col: Int) -> ScanS
             sc = sc_bump(sc);
         }
     }
-    if depth > 0 { return ScanStrRes { sc: sc, ok: false, tok: tok_eof(line, col), err: "unterminated interpolation in tagged string" }; }
-    return ScanStrRes { sc: sc, ok: false, tok: tok_eof(line, col), err: "unterminated tagged string literal" };
+    if depth > 0 { return ScanStrRes { sc: sc, ok: false, tok: self.token.tok_eof(line, col), err: "unterminated interpolation in tagged string" }; }
+    return ScanStrRes { sc: sc, ok: false, tok: self.token.tok_eof(line, col), err: "unterminated tagged string literal" };
 }
 
 @intent("Scan an identifier, keyword, or tagged string token")
@@ -255,9 +254,9 @@ fn sc_scan_ident(sc_in: Scanner, line: Int, col: Int) -> ScanStrRes {
     let start = sc.pos;
     while sc.pos < sc.len && lex_is_alnum(sc_peek(sc)) { sc = sc_bump(sc); }
     let word = sc.src.slice(start, sc.pos);
-    let kind = tok_keyword(word);
+    let kind = self.token.tok_keyword(word);
     if kind == .Ident && sc_peek(sc) == "\"" { return sc_scan_tagged_string(sc, word, line, col); }
-    return ScanStrRes { sc: sc, ok: true, tok: tok_make(kind, word, 0, line, col), err: "" };
+    return ScanStrRes { sc: sc, ok: true, tok: self.token.tok_make(kind, word, 0, line, col), err: "" };
 }
 
 @intent("Map a duration unit suffix to its nanosecond multiplier, or 0 if unknown")
@@ -301,28 +300,28 @@ fn sc_scan_number(sc_in: Scanner, line: Int, col: Int) -> ScanStrRes {
             sc = sc_bump(sc);
         }
         if exp_digits == 0 || lex_is_alpha(sc_peek(sc)) {
-            return ScanStrRes { sc: sc, ok: false, tok: tok_eof(line, col), err: "invalid scientific float literal" };
+            return ScanStrRes { sc: sc, ok: false, tok: self.token.tok_eof(line, col), err: "invalid scientific float literal" };
         }
-        return ScanStrRes { sc: sc, ok: true, tok: tok_make(.FloatLit, nb.finish(), 0, line, col), err: "" };
+        return ScanStrRes { sc: sc, ok: true, tok: self.token.tok_make(.FloatLit, nb.finish(), 0, line, col), err: "" };
     }
     let num_text = nb.finish();
     if lex_is_alpha(sc_peek(sc)) {
         let suf_start = sc.pos;
         while sc.pos < sc.len && lex_is_alnum(sc_peek(sc)) { sc = sc_bump(sc); }
         let suf = sc.src.slice(suf_start, sc.pos);
-        if suf == "d" { return ScanStrRes { sc: sc, ok: true, tok: tok_make(.DecLit, num_text, 0, line, col), err: "" }; }
+        if suf == "d" { return ScanStrRes { sc: sc, ok: true, tok: self.token.tok_make(.DecLit, num_text, 0, line, col), err: "" }; }
         if !is_float {
             let mult = lex_dur_mult(suf);
-            if mult > 0 { return ScanStrRes { sc: sc, ok: true, tok: tok_make(.DurLit, num_text, lex_parse_int(num_text) * mult, line, col), err: "" }; }
+            if mult > 0 { return ScanStrRes { sc: sc, ok: true, tok: self.token.tok_make(.DurLit, num_text, lex_parse_int(num_text) * mult, line, col), err: "" }; }
         }
-        return ScanStrRes { sc: sc, ok: false, tok: tok_eof(line, col), err: "invalid numeric suffix: " + suf };
+        return ScanStrRes { sc: sc, ok: false, tok: self.token.tok_eof(line, col), err: "invalid numeric suffix: " + suf };
     }
-    if is_float { return ScanStrRes { sc: sc, ok: true, tok: tok_make(.FloatLit, num_text, 0, line, col), err: "" }; }
-    return ScanStrRes { sc: sc, ok: true, tok: tok_make(.IntLit, num_text, lex_parse_int(num_text), line, col), err: "" };
+    if is_float { return ScanStrRes { sc: sc, ok: true, tok: self.token.tok_make(.FloatLit, num_text, 0, line, col), err: "" }; }
+    return ScanStrRes { sc: sc, ok: true, tok: self.token.tok_make(.IntLit, num_text, lex_parse_int(num_text), line, col), err: "" };
 }
 
 @intent("Map a two-character operator pair to its TokKind, or Eof if not a pair")
-fn lex_two_char_op(a: Str, b: Str) -> TokKind {
+fn lex_two_char_op(a: Str, b: Str) -> self.token.TokKind {
     return match a + b {
         "->" => .Arrow, "=>" => .FatArrow, "::" => .ColonColon,
         "==" => .EqEq, "!=" => .BangEq, "<=" => .LtEq, ">=" => .GtEq,
@@ -331,7 +330,7 @@ fn lex_two_char_op(a: Str, b: Str) -> TokKind {
 }
 
 @intent("Map a single punctuation or operator character to its TokKind, or Eof if unknown")
-fn lex_one_char_op(ch: Str) -> TokKind {
+fn lex_one_char_op(ch: Str) -> self.token.TokKind {
     return match ch {
         "?" => .Question, "@" => .At, "." => .Dot, "," => .Comma, ":" => .Colon, ";" => .Semi,
         "(" => .LParen, ")" => .RParen, "{" => .LBrace, "}" => .RBrace, "[" => .LBracket, "]" => .RBracket,
@@ -346,19 +345,19 @@ fn sc_scan_punct(sc_in: Scanner, line: Int, col: Int) -> ScanStrRes {
     let ch2 = sc_peek2(sc_in);
     let two = lex_two_char_op(ch, ch2);
     if two != .Eof {
-        return ScanStrRes { sc: sc_bump(sc_bump(sc_in)), ok: true, tok: tok_make(two, ch + ch2, 0, line, col), err: "" };
+        return ScanStrRes { sc: sc_bump(sc_bump(sc_in)), ok: true, tok: self.token.tok_make(two, ch + ch2, 0, line, col), err: "" };
     }
     let one = lex_one_char_op(ch);
     if one != .Eof {
-        return ScanStrRes { sc: sc_bump(sc_in), ok: true, tok: tok_make(one, ch, 0, line, col), err: "" };
+        return ScanStrRes { sc: sc_bump(sc_in), ok: true, tok: self.token.tok_make(one, ch, 0, line, col), err: "" };
     }
-    return ScanStrRes { sc: sc_in, ok: false, tok: tok_eof(line, col), err: "unexpected character: " + ch };
+    return ScanStrRes { sc: sc_in, ok: false, tok: self.token.tok_eof(line, col), err: "unexpected character: " + ch };
 }
 
 @intent("Tokenize a full Bitmunk source string; index 0 is a sentinel EOF token")
 pub fn lex_source(src: Str) -> LexResult {
     var sc = Scanner { src: src, len: src.len(), pos: 0, line: 1, col: 1 };
-    var toks: List<Token> = [tok_eof(0, 0)];
+    var toks: List<self.token.Token> = [self.token.tok_eof(0, 0)];
     while sc.pos < sc.len {
         sc = sc_skip_ws(sc);
         if sc.pos >= sc.len { break; }
@@ -369,7 +368,7 @@ pub fn lex_source(src: Str) -> LexResult {
         if ch == "/" && (ch2 == "/" || ch2 == "*") {
             return lex_err("E_PROSE_COMMENT_BANNED", "prose comments are forbidden; use @intent attributes", line, col);
         }
-        var res = ScanStrRes { sc: sc, ok: false, tok: tok_eof(line, col), err: "" };
+        var res = ScanStrRes { sc: sc, ok: false, tok: self.token.tok_eof(line, col), err: "" };
         if ch == "\"" { res = sc_scan_string(sc, line, col); }
         else if ch == "'" { res = sc_scan_char(sc, line, col); }
         else if lex_is_alpha(ch) { res = sc_scan_ident(sc, line, col); }
@@ -383,7 +382,7 @@ pub fn lex_source(src: Str) -> LexResult {
         sc = res.sc;
         toks.push(res.tok);
     }
-    toks.push(tok_eof(sc.line, sc.col));
+    toks.push(self.token.tok_eof(sc.line, sc.col));
     return LexResult { ok: true, tokens: toks, err_code: "", err_msg: "", err_line: 0, err_col: 0 };
 }
 

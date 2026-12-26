@@ -1,12 +1,5 @@
 module verifier.main uses { env, io, fs }
 
-import arith
-import expr
-import expr_ops
-import wire
-import linear
-import cong
-import check
 
 @intent("Escape a string for safe JSON string literal emission")
 fn json_esc(s: Str) -> Str {
@@ -41,7 +34,7 @@ fn usage() -> Int {
 }
 
 @intent("Emit a check failure in plain text or JSON format")
-fn emit_check_err(file: Str, fn_key: Str, check_id: Str, err: VerifErr, json: Bool) -> Int {
+fn emit_check_err(file: Str, fn_key: Str, check_id: Str, err: self.expr.VerifErr, json: Bool) -> Int {
     if json {
         println("{\"ok\":false,\"file\":" + json_str(file) + ",\"fn_key\":" + json_str(fn_key) + ",\"check_id\":" + json_str(check_id) + ",\"exit_code\":" + Str.from_int(err.code) + ",\"error\":" + json_str(err.msg) + "}");
     } else {
@@ -53,15 +46,15 @@ fn emit_check_err(file: Str, fn_key: Str, check_id: Str, err: VerifErr, json: Bo
 @intent("Execute bitmunk-core check <cert-file> [--json]")
 fn cmd_check(file: Str, json: Bool) -> Int {
     if !fs.exists(file) {
-        return emit_check_err(file, "", "", verif_err(1, "certificate file not found"), json);
+        return emit_check_err(file, "", "", self.expr.verif_err(1, "certificate file not found"), json);
     }
     var raw = "";
     match fs.read_to_str(file) {
         .Ok(s) => { raw = s; },
-        .Err(e) => { return emit_check_err(file, "", "", verif_err(1, e), json); },
+        .Err(e) => { return emit_check_err(file, "", "", self.expr.verif_err(1, e), json); },
     }
-    var blocks: List<CertBlock> = [seed_cert()];
-    match parse_cert_bundle(raw) {
+    var blocks: List<self.wire.CertBlock> = [self.wire.seed_cert()];
+    match self.wire.parse_cert_bundle(raw) {
         .Ok(bs) => { blocks = bs; },
         .Err(err) => { return emit_check_err(file, "", "", err, json); },
     }
@@ -69,7 +62,7 @@ fn cmd_check(file: Str, json: Bool) -> Int {
     let total = blocks.len() - 1;
     while i <= total {
         let b = blocks[i];
-        match check_cert_block(b) {
+        match self.check.check_cert_block(b) {
             .Ok(_) => { i = i + 1; },
             .Err(err) => { return emit_check_err(file, b.fn_key, b.check_id, err, json); },
         }
@@ -83,14 +76,14 @@ fn cmd_check(file: Str, json: Bool) -> Int {
 }
 
 @intent("Render a single CertBlock summary as JSON")
-fn cert_show_json(b: CertBlock) -> Str {
+fn cert_show_json(b: self.wire.CertBlock) -> Str {
     let sb = StrBuf.new();
     sb.push("{\"fn_key\":");
     sb.push(json_str(b.fn_key));
     sb.push(",\"check_id\":");
     sb.push(json_str(b.check_id));
     sb.push(",\"goal\":");
-    sb.push(json_str(pred_to_str(b.goal)));
+    sb.push(json_str(self.expr_ops.pred_to_str(b.goal)));
     sb.push(",\"deps\":[");
     var di = 1;
     while di < b.deps.len() {
@@ -114,7 +107,7 @@ fn cert_show_json(b: CertBlock) -> Str {
         first_ax = false;
         ai = ai + 1;
     }
-    let unfolds = collect_unfolds(b);
+    let unfolds = self.check.collect_unfolds(b);
     var ui = 1;
     while ui < unfolds.len() {
         if !first_ax { sb.push(","); }
@@ -127,10 +120,10 @@ fn cert_show_json(b: CertBlock) -> Str {
 }
 
 @intent("Render a single CertBlock summary as plain text")
-fn cert_show_text(b: CertBlock) -> Str {
+fn cert_show_text(b: self.wire.CertBlock) -> Str {
     let sb = StrBuf.new();
     sb.push("fn: " + b.fn_key + "  check: " + b.check_id + "\n");
-    sb.push("  goal: " + pred_to_str(b.goal) + "\n");
+    sb.push("  goal: " + self.expr_ops.pred_to_str(b.goal) + "\n");
     var di = 1;
     while di < b.deps.len() {
         let d = b.deps[di];
@@ -142,7 +135,7 @@ fn cert_show_text(b: CertBlock) -> Str {
         sb.push("  axiom: " + b.axioms[ai] + "\n");
         ai = ai + 1;
     }
-    let unfolds = collect_unfolds(b);
+    let unfolds = self.check.collect_unfolds(b);
     var ui = 1;
     while ui < unfolds.len() {
         sb.push("  axiom: " + unfolds[ui] + "\n");
@@ -154,15 +147,15 @@ fn cert_show_text(b: CertBlock) -> Str {
 @intent("Execute bitmunk-core show <cert-file> [--symbol <name>] [--json]")
 fn cmd_show(file: Str, symbol: Str, json: Bool) -> Int {
     if !fs.exists(file) {
-        return emit_check_err(file, "", "", verif_err(1, "certificate file not found"), json);
+        return emit_check_err(file, "", "", self.expr.verif_err(1, "certificate file not found"), json);
     }
     var raw = "";
     match fs.read_to_str(file) {
         .Ok(s) => { raw = s; },
-        .Err(e) => { return emit_check_err(file, "", "", verif_err(1, e), json); },
+        .Err(e) => { return emit_check_err(file, "", "", self.expr.verif_err(1, e), json); },
     }
-    var blocks: List<CertBlock> = [seed_cert()];
-    match parse_cert_bundle(raw) {
+    var blocks: List<self.wire.CertBlock> = [self.wire.seed_cert()];
+    match self.wire.parse_cert_bundle(raw) {
         .Ok(bs) => { blocks = bs; },
         .Err(err) => { return emit_check_err(file, "", "", err, json); },
     }
@@ -259,7 +252,7 @@ test "cli dispatches version help error codes and show formatting" {
     assert_eq(core_main(["bitmunk-core", "check", "/tmp/nonexistent-bmcert-xyz.bmcert"]), 1);
     assert_eq(core_main(["bitmunk-core", "show", "/tmp/nonexistent-bmcert-xyz.bmcert", "--json"]), 1);
     let cert = "BMCERT 1\nFN m::f\nCHECK c0\nDEPS 0\nAXIOMS 1\nAXIOM test_ax\nKNOWN 0\nGOAL true\nPROOF_BEGIN\nTRIVIAL_TRUE\nPROOF_END\n";
-    match parse_cert_bundle(cert) {
+    match self.wire.parse_cert_bundle(cert) {
         .Ok(bs) => {
             assert(cert_show_json(bs[1]).contains("\"fn_key\":\"m::f\""));
             assert(cert_show_text(bs[1]).contains("axiom: test_ax"));

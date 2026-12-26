@@ -1,35 +1,32 @@
 module site.gate_analyzer uses {}
-import types;
-import bm_json.encode;
-import bm_web_kit.url;
 
 @intent("Construct a GateDiag record with concise metadata")
-pub fn mk_diag(code: Str, severity: Str, line: Int, message: Str, invariant: Str, fix_hint: Str) -> GateDiag {
-    return GateDiag { code: code, severity: severity, line: line, message: message, invariant: invariant, fix_hint: fix_hint };
+pub fn mk_diag(code: Str, severity: Str, line: Int, message: Str, invariant: Str, fix_hint: Str) -> self.types.GateDiag {
+    return self.types.GateDiag { code: code, severity: severity, line: line, message: message, invariant: invariant, fix_hint: fix_hint };
 }
 
 @intent("Serialize a GateDiag struct into JSON object text")
-pub fn diag_to_json(d: GateDiag) -> Str {
-    return json_object([
-        json_kv_str("code", d.code),
-        json_kv_str("severity", d.severity),
-        json_kv_int("line", d.line),
-        json_kv_str("message", d.message),
-        json_kv_str("invariant", d.invariant),
-        json_kv_str("fix_hint", d.fix_hint),
+pub fn diag_to_json(d: self.types.GateDiag) -> Str {
+    return bm_json.encode.json_object([
+        bm_json.encode.json_kv_str("code", d.code),
+        bm_json.encode.json_kv_str("severity", d.severity),
+        bm_json.encode.json_kv_int("line", d.line),
+        bm_json.encode.json_kv_str("message", d.message),
+        bm_json.encode.json_kv_str("invariant", d.invariant),
+        bm_json.encode.json_kv_str("fix_hint", d.fix_hint),
     ]);
 }
 
 @desc("Accumulator passed through line-by-line gate inspection")
 struct ScanAcc {
     detected_csv: Str,
-    diags: List<GateDiag>,
+    diags: List<self.types.GateDiag>,
     diags_json: Str,
     diag_count: Int,
 }
 
 @intent("Append a GateDiag record and its JSON form to a ScanAcc")
-fn ga_push_diag(acc: ScanAcc, d: GateDiag) -> ScanAcc {
+fn ga_push_diag(acc: ScanAcc, d: self.types.GateDiag) -> ScanAcc {
     let j = diag_to_json(d);
     let next_json = if acc.diags_json == "" { j } else { acc.diags_json + "," + j };
     var next_diags = acc.diags;
@@ -44,10 +41,10 @@ fn ga_push_diag(acc: ScanAcc, d: GateDiag) -> ScanAcc {
 
 @intent("Extract the capability list declared in a module uses header")
 fn ga_declared_caps(code: Str) -> Str {
-    let idx = str_find(code, "uses {");
+    let idx = bm_web_kit.url.str_find(code, "uses {");
     if idx < 0 { return ""; }
     let tail = code.slice(idx + 6, code.len());
-    let end_b = str_find(tail, "}");
+    let end_b = bm_web_kit.url.str_find(tail, "}");
     if end_b < 0 { return ""; }
     return tail.slice(0, end_b);
 }
@@ -78,7 +75,7 @@ fn ga_has_prose_comment(line: Str) -> Bool {
 @intent("Record a capability call when missing from the module uses header")
 fn ga_check_cap(line: Str, line_no: Int, token: Str, cap: Str, declared: Str, acc: ScanAcc) -> ScanAcc {
     if !line.contains(token) { return acc; }
-    let next_caps = if csv_contains(acc.detected_csv, cap) {
+    let next_caps = if bm_web_kit.url.csv_contains(acc.detected_csv, cap) {
         acc.detected_csv
     } else if acc.detected_csv == "" {
         cap
@@ -86,7 +83,7 @@ fn ga_check_cap(line: Str, line_no: Int, token: Str, cap: Str, declared: Str, ac
         acc.detected_csv + "," + cap
     };
     let base = ScanAcc { detected_csv: next_caps, diags: acc.diags, diags_json: acc.diags_json, diag_count: acc.diag_count };
-    if !csv_contains(declared, cap) {
+    if !bm_web_kit.url.csv_contains(declared, cap) {
         let msg = "Call `" + token + "` requires capability `" + cap + "`";
         return ga_push_diag(base, mk_diag("E_MISSING_CAPABILITY", "error", line_no, msg, "Every side effect must be declared in `module ... uses { ... }`.", "Add `" + cap + "` to the module header `uses { ... }` list."));
     }
@@ -173,15 +170,15 @@ fn ga_brace_delta(line: Str) -> Int {
 @intent("Detect single-line multi-statement value block missing explicit yield")
 fn ga_inline_missing_yield(t: Str) -> Bool {
     if !t.contains("=> {") && !t.contains("= {") { return false; }
-    let open = str_find(t, "{"); let close = str_find(t, "}");
+    let open = bm_web_kit.url.str_find(t, "{"); let close = bm_web_kit.url.str_find(t, "}");
     if open < 0 || close <= open { return false; }
     let inner = t.slice(open + 1, close).trim();
     if !inner.contains(";") { return false; }
-    var last = inner; var rem = inner; var sc = str_find(rem, ";");
+    var last = inner; var rem = inner; var sc = bm_web_kit.url.str_find(rem, ";");
     while sc >= 0 {
         rem = rem.slice(sc + 1, rem.len()).trim();
         if rem != "" { last = rem; }
-        sc = str_find(rem, ";");
+        sc = bm_web_kit.url.str_find(rem, ";");
     }
     if rem == "" { return false; }
     return !last.starts_with("yield ") && !last.starts_with("return ") && !last.starts_with("break") && !last.starts_with("continue");
@@ -218,12 +215,12 @@ fn ga_unsolved_hole(line: Str) -> Bool {
 @intent("Flag impure where clauses, impure requires/ensures clauses, and unsolved holes")
 fn ga_inspect_verification(trim: Str, line: Str, line_no: Int, acc: ScanAcc) -> ScanAcc {
     var cur = acc;
-    let w_idx = str_find(trim, "where ");
+    let w_idx = bm_web_kit.url.str_find(trim, "where ");
     if w_idx >= 0 && ga_impure_clause(trim.slice(w_idx + 6, trim.len())) {
         cur = ga_push_diag(cur, mk_diag("E_IMPURE_WHERE", "error", line_no, "Pure `where` refinement calls an impure I/O, capability, or AI operation.", "`where` predicates must be total and side-effect free so the verifier can check them.", "Move I/O or AI calls out of `where` and keep only pure logical/arithmetic checks."));
     }
-    let req_idx = if trim.starts_with("requires") { 0 } else { str_find(trim, " requires") };
-    let ens_idx = if trim.starts_with("ensures") { 0 } else { str_find(trim, " ensures") };
+    let req_idx = if trim.starts_with("requires") { 0 } else { bm_web_kit.url.str_find(trim, " requires") };
+    let ens_idx = if trim.starts_with("ensures") { 0 } else { bm_web_kit.url.str_find(trim, " ensures") };
     let c_idx = if req_idx >= 0 { req_idx } else { ens_idx };
     if c_idx >= 0 && ga_impure_clause(trim.slice(c_idx, trim.len())) {
         cur = ga_push_diag(cur, mk_diag("E_IMPURE_CONTRACT", "error", line_no, "Contract `requires`/`ensures` clause calls an impure I/O, capability, or AI operation.", "Formal contracts must be pure so `bitmunk-core` can verify and erase them safely.", "Validate external data before calling the `@verified` function and keep contracts pure."));
@@ -272,19 +269,19 @@ fn ga_inspect_line(line: Str, line_no: Int, declared: Str, acc: ScanAcc) -> Scan
 }
 
 @intent("Build final typed GateReport including JSON payload from ScanAcc")
-fn ga_finalize_report(line_no: Int, fn_count: Int, test_count: Int, acc: ScanAcc) -> GateReport {
+fn ga_finalize_report(line_no: Int, fn_count: Int, test_count: Int, acc: ScanAcc) -> self.types.GateReport {
     let passed = acc.diag_count == 0;
-    let payload = json_object([
-        json_kv_bool("ok", true),
-        json_kv_bool("passed", passed),
-        json_kv_int("gate_count", 10),
-        json_kv_int("line_count", line_no),
-        json_kv_int("function_count", fn_count),
-        json_kv_int("test_count", test_count),
-        json_kv_raw("detected_capabilities", csv_to_json_array(acc.detected_csv)),
-        json_kv_raw("diagnostics", "[" + acc.diags_json + "]"),
+    let payload = bm_json.encode.json_object([
+        bm_json.encode.json_kv_bool("ok", true),
+        bm_json.encode.json_kv_bool("passed", passed),
+        bm_json.encode.json_kv_int("gate_count", 10),
+        bm_json.encode.json_kv_int("line_count", line_no),
+        bm_json.encode.json_kv_int("function_count", fn_count),
+        bm_json.encode.json_kv_int("test_count", test_count),
+        bm_json.encode.json_kv_raw("detected_capabilities", bm_json.encode.csv_to_json_array(acc.detected_csv)),
+        bm_json.encode.json_kv_raw("diagnostics", "[" + acc.diags_json + "]"),
     ]);
-    return GateReport {
+    return self.types.GateReport {
         ok: true,
         passed: passed,
         line_count: line_no,
@@ -298,23 +295,23 @@ fn ga_finalize_report(line_no: Int, fn_count: Int, test_count: Int, acc: ScanAcc
 }
 
 @intent("Run all Bitmunk anti-pitfall checks and return a typed GateReport")
-pub fn evaluate_bitmunk_source(raw: Untrusted<Str>) -> GateReport {
-    let code = match Json.decode_validated<CheckRequest>(raw) {
+pub fn evaluate_bitmunk_source(raw: Untrusted<Str>) -> self.types.GateReport {
+    let code = match Json.decode_validated<self.types.CheckRequest>(raw) {
         .Ok(req) => req.code,
         .Err(e) => {
-            let empty_diags: List<GateDiag> = [];
-            let err_json = json_object([
-                json_kv_bool("ok", false),
-                json_kv_bool("passed", false),
-                json_kv_int("gate_count", 10),
-                json_kv_str("error", e),
-                json_kv_raw("diagnostics", "[]"),
+            let empty_diags: List<self.types.GateDiag> = [];
+            let err_json = bm_json.encode.json_object([
+                bm_json.encode.json_kv_bool("ok", false),
+                bm_json.encode.json_kv_bool("passed", false),
+                bm_json.encode.json_kv_int("gate_count", 10),
+                bm_json.encode.json_kv_str("error", e),
+                bm_json.encode.json_kv_raw("diagnostics", "[]"),
             ]);
-            return GateReport { ok: false, passed: false, line_count: 0, fn_count: 0, test_count: 0, diags: empty_diags, detected_csv: "", error: e, json: err_json };
+            return self.types.GateReport { ok: false, passed: false, line_count: 0, fn_count: 0, test_count: 0, diags: empty_diags, detected_csv: "", error: e, json: err_json };
         },
     };
     let declared = ga_declared_caps(code);
-    let init_diags: List<GateDiag> = [];
+    let init_diags: List<self.types.GateDiag> = [];
     var acc = ScanAcc { detected_csv: "", diags: init_diags, diags_json: "", diag_count: 0 };
     var pos = 0; var line_no = 0; var fn_count = 0; var test_count = 0; var non_main_fn = 0;
     var depth = 0; var in_enum = false; var vb_active = false; var vb_depth = 0;
@@ -322,7 +319,7 @@ pub fn evaluate_bitmunk_source(raw: Untrusted<Str>) -> GateReport {
     var ver_fn = false; var ver_non_neg = false; var ver_guard_sub = false; var ver_guard_req = false;
     while pos <= code.len() {
         line_no = line_no + 1;
-        let tail = code.slice(pos, code.len()); let nl = str_find(tail, "\n");
+        let tail = code.slice(pos, code.len()); let nl = bm_web_kit.url.str_find(tail, "\n");
         let line = if nl < 0 { tail } else { tail.slice(0, nl) };
         let t = line.trim();
         let next_depth = depth + ga_brace_delta(line);

@@ -1,16 +1,11 @@
 module bitmunk.mir_lower uses {}
 
-import ast
-import manifest_scan
-import sema_types
-import typecheck_expr
-import mir
 
 @desc("Mutable state for lowering a single BmFnDecl into typed MIR basic blocks")
 struct MlCtx {
-    mod_name: Str, fn_name: Str, line: Int, idx: TcIndex, binds: List<TcBind>,
+    mod_name: Str, fn_name: Str, line: Int, idx: self.typecheck_expr.TcIndex, binds: List<self.typecheck_expr.TcBind>,
     next_tmp: Int, next_blk: Int, cur_blk: Int, cur_open: Bool, loop_hdr: Int, loop_exit: Int,
-    blocks: List<MirBlock>, checks: List<MirCheck>, world_ops: List<Str>, ensures_clauses: List<BmContractClause>,
+    blocks: List<self.mir.MirBlock>, checks: List<self.mir.MirCheck>, world_ops: List<Str>, ensures_clauses: List<self.ast.BmContractClause>,
 }
 
 @intent("Create a fresh empty MIR basic block and return updated context with its id")
@@ -18,19 +13,19 @@ fn ml_new_blk(ctx_in: MlCtx, label: Str) -> MlCtx {
     var ctx = ctx_in;
     let id = ctx.next_blk;
     ctx.next_blk = id + 1;
-    ctx.blocks.push(MirBlock { id: id, label: label, insts: [mir_seed_inst()], term: .MTUnreachable });
+    ctx.blocks.push(self.mir.MirBlock { id: id, label: label, insts: [self.mir.mir_seed_inst()], term: .MTUnreachable });
     return ctx;
 }
 
 @intent("Replace element at idx in a 1-indexed MirBlock list without indexed assignment")
-fn ml_replace_blk(blks: List<MirBlock>, idx: Int, nb: MirBlock) -> List<MirBlock> {
-    var out: List<MirBlock> = [mir_seed_block()]; var i = 1;
+fn ml_replace_blk(blks: List<self.mir.MirBlock>, idx: Int, nb: self.mir.MirBlock) -> List<self.mir.MirBlock> {
+    var out: List<self.mir.MirBlock> = [self.mir.mir_seed_block()]; var i = 1;
     while i < blks.len() { out.push(if i == idx { nb } else { blks[i] }); i = i + 1; }
     return out;
 }
 
 @intent("Append a MIR instruction to the current open basic block")
-fn ml_push_inst(ctx_in: MlCtx, inst: MirInst) -> MlCtx {
+fn ml_push_inst(ctx_in: MlCtx, inst: self.mir.MirInst) -> MlCtx {
     var ctx = ctx_in;
     if !ctx.cur_open || ctx.cur_blk <= 0 || ctx.cur_blk >= ctx.blocks.len() { return ctx; }
     var blk = ctx.blocks[ctx.cur_blk]; blk.insts.push(inst);
@@ -39,7 +34,7 @@ fn ml_push_inst(ctx_in: MlCtx, inst: MirInst) -> MlCtx {
 }
 
 @intent("Set the terminator of the current open basic block and mark it closed")
-fn ml_set_term(ctx_in: MlCtx, term: MirTerm) -> MlCtx {
+fn ml_set_term(ctx_in: MlCtx, term: self.mir.MirTerm) -> MlCtx {
     var ctx = ctx_in;
     if !ctx.cur_open || ctx.cur_blk <= 0 || ctx.cur_blk >= ctx.blocks.len() { return ctx; }
     var blk = ctx.blocks[ctx.cur_blk]; blk.term = term;
@@ -64,34 +59,34 @@ fn ml_alloc_tmp(ctx_in: MlCtx) -> MlCtx {
 }
 
 @intent("Record a MirCheck in both the current block and the function check list")
-fn ml_emit_check(ctx_in: MlCtx, cid: Str, kind: MirCheckKind, label: Str, line: Int, expr: BmExpr) -> MlCtx {
-    let chk = MirCheck { check_id: cid, kind: kind, label: label, line: line, expr: expr };
+fn ml_emit_check(ctx_in: MlCtx, cid: Str, kind: self.mir.MirCheckKind, label: Str, line: Int, expr: self.ast.BmExpr) -> MlCtx {
+    let chk = self.mir.MirCheck { check_id: cid, kind: kind, label: label, line: line, expr: expr };
     var ctx = ml_push_inst(ctx_in, .MCheck(chk));
     ctx.checks.push(chk);
     return ctx;
 }
 
 @intent("Record a MirWorld effect instruction and append its tag to world_ops")
-fn ml_emit_world(ctx_in: MlCtx, kind: MirWorldKind, detail: Str, ty: BmType) -> MlCtx {
+fn ml_emit_world(ctx_in: MlCtx, kind: self.mir.MirWorldKind, detail: Str, ty: self.ast.BmType) -> MlCtx {
     var ctx = ml_alloc_tmp(ctx_in);
     let tid = ctx.next_tmp;
     ctx = ml_push_inst(ctx, .MWorld(tid, kind, detail, ty, ctx.line));
-    ctx.world_ops.push(mir_world_tag(kind));
+    ctx.world_ops.push(self.mir.mir_world_tag(kind));
     return ctx;
 }
 
 @intent("Build a temporary TcCtx snapshot for expression type inference")
-fn ml_tc_snap(ctx: MlCtx) -> TcCtx {
-    return TcCtx {
+fn ml_tc_snap(ctx: MlCtx) -> self.typecheck_expr.TcCtx {
+    return self.typecheck_expr.TcCtx {
         mod_name: ctx.mod_name, file: "", line: ctx.line,
-        idx: ctx.idx, binds: ctx.binds, ret_ty: tc_unknown(), issues: [st_seed_issue()],
+        idx: ctx.idx, binds: ctx.binds, ret_ty: self.typecheck_expr.tc_unknown(), issues: [self.sema_types.st_seed_issue()],
     };
 }
 
 @intent("Truncate lexical binding stack to saved length")
 fn ml_pop_binds(ctx_in: MlCtx, saved: Int) -> MlCtx {
     var ctx = ctx_in;
-    var kept: List<TcBind> = [tc_seed_bind()];
+    var kept: List<self.typecheck_expr.TcBind> = [self.typecheck_expr.tc_seed_bind()];
     var k = 1;
     while k < saved { kept.push(ctx.binds[k]); k = k + 1; }
     ctx.binds = kept;
@@ -110,7 +105,7 @@ fn ml_emit_drops(ctx_in: MlCtx, saved: Int) -> MlCtx {
 }
 
 @intent("Return true if ty requires a where/Score validation check up to depth 8")
-fn ml_ty_needs_val_d(idx: TcIndex, ty: BmType, depth: Int) -> Bool {
+fn ml_ty_needs_val_d(idx: self.typecheck_expr.TcIndex, ty: self.ast.BmType, depth: Int) -> Bool {
     if depth >= 8 { return false; }
     return match ty {
         .TyScore(_, _) => true,
@@ -145,29 +140,29 @@ fn ml_ty_needs_val_d(idx: TcIndex, ty: BmType, depth: Int) -> Bool {
 }
 
 @intent("Return true if ty is Score, a refined alias, a refined struct, or Option thereof")
-fn ml_ty_needs_val(idx: TcIndex, ty: BmType) -> Bool {
+fn ml_ty_needs_val(idx: self.typecheck_expr.TcIndex, ty: self.ast.BmType) -> Bool {
     return ml_ty_needs_val_d(idx, ty, 0);
 }
 
 @intent("Return canonical type name used in #where:<type>:<line> check IDs")
-fn ml_where_ty_name(ty: BmType) -> Str {
+pub fn ml_where_ty_name(ty: self.ast.BmType) -> Str {
     return match ty {
         .TyScore(lo, hi) => "Score_" + Str.from_int(lo) + "_" + Str.from_int(hi),
         .TyNamed(n) => n,
-        _ => ast_type_key(ty),
+        _ => self.ast.ast_type_key(ty),
     };
 }
 
 @intent("Check whether an expression has known Str type")
-fn ml_is_str_expr(ctx: MlCtx, e: BmExpr) -> Bool {
-    return match st_peel_alias(ctx.idx.aliases, tc_infer_expr(ml_tc_snap(ctx), e)) {
+fn ml_is_str_expr(ctx: MlCtx, e: self.ast.BmExpr) -> Bool {
+    return match self.sema_types.st_peel_alias(ctx.idx.aliases, self.typecheck_expr.tc_infer_expr(ml_tc_snap(ctx), e)) {
         .TyNamed(n) => n == "Str",
         _ => false,
     };
 }
 
 @intent("Format a compact assignment target name from an lvalue expression")
-fn ml_lvalue_name(e: BmExpr) -> Str {
+fn ml_lvalue_name(e: self.ast.BmExpr) -> Str {
     return match e {
         .EIdent(nm) => nm,
         .EField(obj, f) => ml_lvalue_name(obj) + "." + f,
@@ -181,7 +176,7 @@ fn ml_emit_ensures(ctx_in: MlCtx) -> MlCtx {
     var ctx = ctx_in; var i = 1;
     while i < ctx.ensures_clauses.len() {
         let c = ctx.ensures_clauses[i];
-        let cid = mir_check_id_ens(ctx.mod_name, ctx.fn_name, c.label);
+        let cid = self.mir.mir_check_id_ens(ctx.mod_name, ctx.fn_name, c.label);
         ctx = ml_emit_check(ctx, cid, .ChkEns, c.label, c.line, c.expr);
         i = i + 1;
     }
@@ -204,11 +199,11 @@ fn ml_cap_for_ns(ns: Str, meth: Str) -> Str {
 }
 
 @intent("Lower a method or module-qualified call into MWorld or MCall")
-fn ml_lower_method(ctx_in: MlCtx, recv: BmExpr, meth: Str, args: List<BmExpr>, orig: BmExpr) -> MlCtx {
+fn ml_lower_method(ctx_in: MlCtx, recv: self.ast.BmExpr, meth: Str, args: List<self.ast.BmExpr>, orig: self.ast.BmExpr) -> MlCtx {
     var ctx = ml_lower_expr(ctx_in, recv);
     var i = 1;
     while i < args.len() { ctx = ml_lower_expr(ctx, args[i]); i = i + 1; }
-    let rty = tc_infer_expr(ml_tc_snap(ctx), orig);
+    let rty = self.typecheck_expr.tc_infer_expr(ml_tc_snap(ctx), orig);
     let ns = match recv { .EIdent(n) => n, _ => "" };
     if ns == "Json" && meth == "decode_validated" {
         return ml_emit_world(ctx, .WorldDecodeValidated, "Json.decode_validated", rty);
@@ -226,39 +221,39 @@ fn ml_lower_method(ctx_in: MlCtx, recv: BmExpr, meth: Str, args: List<BmExpr>, o
 }
 
 @intent("Lower a direct expression list into MIR instructions")
-fn ml_lower_exprs(ctx_in: MlCtx, es: List<BmExpr>) -> MlCtx {
+fn ml_lower_exprs(ctx_in: MlCtx, es: List<self.ast.BmExpr>) -> MlCtx {
     var ctx = ctx_in; var i = 1;
     while i < es.len() { ctx = ml_lower_expr(ctx, es[i]); i = i + 1; }
     return ctx;
 }
 
 @intent("Lower a binary expression emitting arithmetic overflow or division-by-zero checks")
-fn ml_lower_binop(ctx_in: MlCtx, op: BmBinOp, l: BmExpr, r: BmExpr, orig: BmExpr) -> MlCtx {
+fn ml_lower_binop(ctx_in: MlCtx, op: self.ast.BmBinOp, l: self.ast.BmExpr, r: self.ast.BmExpr, orig: self.ast.BmExpr) -> MlCtx {
     var ctx = ml_lower_expr(ml_lower_expr(ctx_in, l), r);
     return match op {
         .Add => {
             if !ml_is_str_expr(ctx, l) && !ml_is_str_expr(ctx, r) {
-                let cid = mir_check_id_arith(ctx.mod_name, ctx.fn_name, "add", ctx.line);
+                let cid = self.mir.mir_check_id_arith(ctx.mod_name, ctx.fn_name, "add", ctx.line);
                 ctx = ml_emit_check(ctx, cid, .ChkArith("add"), "add", ctx.line, orig);
             }
             yield ctx;
         },
-        .Sub => ml_emit_check(ctx, mir_check_id_arith(ctx.mod_name, ctx.fn_name, "sub", ctx.line), .ChkArith("sub"), "sub", ctx.line, orig),
-        .Mul => ml_emit_check(ctx, mir_check_id_arith(ctx.mod_name, ctx.fn_name, "mul", ctx.line), .ChkArith("mul"), "mul", ctx.line, orig),
-        .Div => ml_emit_check(ctx, mir_check_id_div(ctx.mod_name, ctx.fn_name, "div", ctx.line), .ChkDivZero, "div", ctx.line, orig),
-        .Mod => ml_emit_check(ctx, mir_check_id_div(ctx.mod_name, ctx.fn_name, "mod", ctx.line), .ChkDivZero, "mod", ctx.line, orig),
+        .Sub => ml_emit_check(ctx, self.mir.mir_check_id_arith(ctx.mod_name, ctx.fn_name, "sub", ctx.line), .ChkArith("sub"), "sub", ctx.line, orig),
+        .Mul => ml_emit_check(ctx, self.mir.mir_check_id_arith(ctx.mod_name, ctx.fn_name, "mul", ctx.line), .ChkArith("mul"), "mul", ctx.line, orig),
+        .Div => ml_emit_check(ctx, self.mir.mir_check_id_div(ctx.mod_name, ctx.fn_name, "div", ctx.line), .ChkDivZero, "div", ctx.line, orig),
+        .Mod => ml_emit_check(ctx, self.mir.mir_check_id_div(ctx.mod_name, ctx.fn_name, "mod", ctx.line), .ChkDivZero, "mod", ctx.line, orig),
         _ => ctx,
     };
 }
 
 @intent("Lower a BmExpr emitting explicit safety checks, calls, world markers, and control flow")
-fn ml_lower_expr(ctx_in: MlCtx, e: BmExpr) -> MlCtx {
+fn ml_lower_expr(ctx_in: MlCtx, e: self.ast.BmExpr) -> MlCtx {
     var ctx = ctx_in;
     return match e {
         .EUnary(op, x) => {
             ctx = ml_lower_expr(ctx, x);
             match op {
-                .Neg => { ctx = ml_emit_check(ctx, mir_check_id_arith(ctx.mod_name, ctx.fn_name, "neg", ctx.line), .ChkArith("neg"), "neg", ctx.line, e); },
+                .Neg => { ctx = ml_emit_check(ctx, self.mir.mir_check_id_arith(ctx.mod_name, ctx.fn_name, "neg", ctx.line), .ChkArith("neg"), "neg", ctx.line, e); },
                 _ => {},
             }
             yield ctx;
@@ -266,12 +261,12 @@ fn ml_lower_expr(ctx_in: MlCtx, e: BmExpr) -> MlCtx {
         .EBinary(op, l, r) => ml_lower_binop(ctx, op, l, r, e),
         .EIndex(obj, ix) => {
             ctx = ml_lower_expr(ml_lower_expr(ctx, obj), ix);
-            yield ml_emit_check(ctx, mir_check_id_bounds(ctx.mod_name, ctx.fn_name, ctx.line), .ChkBounds, "bounds", ctx.line, e);
+            yield ml_emit_check(ctx, self.mir.mir_check_id_bounds(ctx.mod_name, ctx.fn_name, ctx.line), .ChkBounds, "bounds", ctx.line, e);
         },
-        .EStructLit(sname, fs) => {
-            var i = 1; while i < fs.len() { ctx = ml_lower_expr(ctx, fs[i].value); i = i + 1; }
+        .EStructLit(sname, flds) => {
+            var i = 1; while i < flds.len() { ctx = ml_lower_expr(ctx, flds[i].value); i = i + 1; }
             if ml_ty_needs_val(ctx.idx, .TyNamed(sname)) {
-                ctx = ml_emit_check(ctx, mir_check_id_where(ctx.mod_name, ctx.fn_name, sname, ctx.line), .ChkWhere, sname, ctx.line, e);
+                ctx = ml_emit_check(ctx, self.mir.mir_check_id_where(ctx.mod_name, ctx.fn_name, sname, ctx.line), .ChkWhere, sname, ctx.line, e);
             }
             yield ctx;
         },
@@ -279,16 +274,16 @@ fn ml_lower_expr(ctx_in: MlCtx, e: BmExpr) -> MlCtx {
             ctx = ml_lower_exprs(ctx, args);
             if nm == "println" || nm == "eprintln" || nm == "print" { return ml_emit_world(ctx, .WorldCap("io"), nm, .TyUnit); }
             ctx = ml_alloc_tmp(ctx);
-            yield ml_push_inst(ctx, .MCall(ctx.next_tmp, nm, args, tc_infer_expr(ml_tc_snap(ctx), e), ctx.line));
+            yield ml_push_inst(ctx, .MCall(ctx.next_tmp, nm, args, self.typecheck_expr.tc_infer_expr(ml_tc_snap(ctx), e), ctx.line));
         },
         .ECallGen(nm, _, args) => {
             ctx = ml_lower_exprs(ctx, args); ctx = ml_alloc_tmp(ctx);
-            yield ml_push_inst(ctx, .MCall(ctx.next_tmp, nm, args, tc_infer_expr(ml_tc_snap(ctx), e), ctx.line));
+            yield ml_push_inst(ctx, .MCall(ctx.next_tmp, nm, args, self.typecheck_expr.tc_infer_expr(ml_tc_snap(ctx), e), ctx.line));
         },
         .EMethod(recv, meth, args) => ml_lower_method(ctx, recv, meth, args, e),
         .EMethodGen(recv, meth, _, args) => ml_lower_method(ctx, recv, meth, args, e),
-        .EDecide(ty, c, q) => ml_emit_world(ml_lower_expr(ml_lower_expr(ctx, c), q), .WorldAI("decide"), ast_type_key(ty), .TyDecision(ty)),
-        .EAnswer(ty, c, p) => ml_emit_world(ml_lower_expr(ml_lower_expr(ctx, c), p), .WorldAI("answer"), ast_type_key(ty), .TyDecision(ty)),
+        .EDecide(ty, c, q) => ml_emit_world(ml_lower_expr(ml_lower_expr(ctx, c), q), .WorldAI("decide"), self.ast.ast_type_key(ty), .TyDecision(ty)),
+        .EAnswer(ty, c, p) => ml_emit_world(ml_lower_expr(ml_lower_expr(ctx, c), p), .WorldAI("answer"), self.ast.ast_type_key(ty), .TyDecision(ty)),
         .EIf(c, th, he, el) => {
             ctx = ml_lower_expr(ctx, c);
             let th_id = ctx.next_blk; ctx = ml_new_blk(ctx, "if_then");
@@ -321,7 +316,7 @@ fn ml_lower_expr(ctx_in: MlCtx, e: BmExpr) -> MlCtx {
         .EList(es) => ml_lower_exprs(ctx, es),
         .ETaggedStr(_, ps) => { var i = 1; while i < ps.len() { if ps[i].is_expr { ctx = ml_lower_expr(ctx, ps[i].expr); } i = i + 1; } yield ctx; },
         .EClosure(_, _, _, b) => ml_lower_expr(ctx, b),
-        .EPar(fs, ht, to) => { var i = 1; while i < fs.len() { ctx = ml_lower_expr(ctx, fs[i].expr); i = i + 1; } if ht { ctx = ml_lower_expr(ctx, to); } yield ctx; },
+        .EPar(flds, ht, to) => { var i = 1; while i < flds.len() { ctx = ml_lower_expr(ctx, flds[i].expr); i = i + 1; } if ht { ctx = ml_lower_expr(ctx, to); } yield ctx; },
         .EParMap(ls, hl, lm, ht, to, mp) => { ctx = ml_lower_expr(ctx, ls); if hl { ctx = ml_lower_expr(ctx, lm); } if ht { ctx = ml_lower_expr(ctx, to); } yield ml_lower_expr(ctx, mp); },
         .ERace(bs, ht, to) => { ctx = ml_lower_exprs(ctx, bs); if ht { ctx = ml_lower_expr(ctx, to); } yield ctx; },
         _ => ctx,
@@ -329,7 +324,7 @@ fn ml_lower_expr(ctx_in: MlCtx, e: BmExpr) -> MlCtx {
 }
 
 @intent("Lower a while loop emitting invariant checks in its header basic block")
-fn ml_lower_while(ctx_in: MlCtx, cond: BmExpr, invs: List<BmExpr>, body: List<BmStmt>) -> MlCtx {
+fn ml_lower_while(ctx_in: MlCtx, cond: self.ast.BmExpr, invs: List<self.ast.BmExpr>, body: List<self.ast.BmStmt>) -> MlCtx {
     var ctx = ctx_in;
     let hdr_id = ctx.next_blk; ctx = ml_new_blk(ctx, "while_hdr");
     let body_id = ctx.next_blk; ctx = ml_new_blk(ctx, "while_body");
@@ -338,7 +333,7 @@ fn ml_lower_while(ctx_in: MlCtx, cond: BmExpr, invs: List<BmExpr>, body: List<Bm
     ctx = ml_switch_blk(ctx, hdr_id);
     var k = 1;
     while k < invs.len() {
-        let cid = mir_check_id_inv(ctx.mod_name, ctx.fn_name, ctx.line, k - 1);
+        let cid = self.mir.mir_check_id_inv(ctx.mod_name, ctx.fn_name, ctx.line, k - 1);
         ctx = ml_emit_check(ctx, cid, .ChkInv, "inv_" + Str.from_int(k - 1), ctx.line, invs[k]);
         k = k + 1;
     }
@@ -356,29 +351,29 @@ fn ml_lower_while(ctx_in: MlCtx, cond: BmExpr, invs: List<BmExpr>, body: List<Bm
 }
 
 @intent("Lower a 1-indexed statement list into MIR basic blocks")
-fn ml_lower_stmts(ctx_in: MlCtx, ss: List<BmStmt>, bump_line: Bool) -> MlCtx {
+fn ml_lower_stmts(ctx_in: MlCtx, ss: List<self.ast.BmStmt>, bump_line: Bool) -> MlCtx {
     var ctx = ctx_in; var i = 1;
     while i < ss.len() {
         if bump_line && i > 1 { ctx.line = ctx.line + 1; }
         ctx = match ss[i] {
             .SLet(_, nm, ht, ty, v) => {
                 var c1 = ml_lower_expr(ctx, v);
-                let bt = if ht { ty } else { tc_infer_expr(ml_tc_snap(c1), v) };
+                let bt = if ht { ty } else { self.typecheck_expr.tc_infer_expr(ml_tc_snap(c1), v) };
                 if ml_ty_needs_val(c1.idx, bt) {
                     let tn = ml_where_ty_name(bt);
-                    c1 = ml_emit_check(c1, mir_check_id_where(c1.mod_name, c1.fn_name, tn, c1.line), .ChkWhere, tn, c1.line, v);
+                    c1 = ml_emit_check(c1, self.mir.mir_check_id_where(c1.mod_name, c1.fn_name, tn, c1.line), .ChkWhere, tn, c1.line, v);
                 }
                 c1 = ml_alloc_tmp(c1);
                 c1 = ml_push_inst(c1, .MBind(c1.next_tmp, nm, bt, v));
-                c1.binds.push(TcBind { name: nm, ty: bt });
+                c1.binds.push(self.typecheck_expr.TcBind { name: nm, ty: bt });
                 yield c1;
             },
             .SAssign(lhs, v) => {
                 var c1 = ml_lower_expr(ml_lower_expr(ctx, lhs), v);
-                let lty = tc_infer_expr(ml_tc_snap(c1), lhs);
+                let lty = self.typecheck_expr.tc_infer_expr(ml_tc_snap(c1), lhs);
                 if ml_ty_needs_val(c1.idx, lty) {
                     let tn = ml_where_ty_name(lty);
-                    c1 = ml_emit_check(c1, mir_check_id_where(c1.mod_name, c1.fn_name, tn, c1.line), .ChkWhere, tn, c1.line, v);
+                    c1 = ml_emit_check(c1, self.mir.mir_check_id_where(c1.mod_name, c1.fn_name, tn, c1.line), .ChkWhere, tn, c1.line, v);
                 }
                 yield ml_push_inst(c1, .MAssign(ml_lvalue_name(lhs), v, c1.line));
             },
@@ -393,8 +388,8 @@ fn ml_lower_stmts(ctx_in: MlCtx, ss: List<BmStmt>, bump_line: Bool) -> MlCtx {
             .SFor(nm, it, b) => {
                 var c1 = ml_lower_expr(ctx, it);
                 let sv = c1.binds.len();
-                let elem = match st_peel_alias(c1.idx.aliases, tc_infer_expr(ml_tc_snap(c1), it)) { .TyList(el) => el, _ => tc_unknown() };
-                c1.binds.push(TcBind { name: nm, ty: elem });
+                let elem = match self.sema_types.st_peel_alias(c1.idx.aliases, self.typecheck_expr.tc_infer_expr(ml_tc_snap(c1), it)) { .TyList(el) => el, _ => self.typecheck_expr.tc_unknown() };
+                c1.binds.push(self.typecheck_expr.TcBind { name: nm, ty: elem });
                 c1 = ml_lower_stmts(c1, b, false);
                 if c1.cur_open { c1 = ml_emit_drops(c1, sv); }
                 yield ml_pop_binds(c1, sv);
@@ -410,20 +405,20 @@ fn ml_lower_stmts(ctx_in: MlCtx, ss: List<BmStmt>, bump_line: Bool) -> MlCtx {
 }
 
 @intent("Lower a single BmFnDecl into a MirFn with CFG blocks, checks, and world ops")
-fn ml_lower_fn(mod_name: Str, idx: TcIndex, f: BmFnDecl) -> MirFn {
+fn ml_lower_fn(mod_name: Str, idx: self.typecheck_expr.TcIndex, f: self.ast.BmFnDecl) -> self.mir.MirFn {
     var ctx = MlCtx {
         mod_name: mod_name, fn_name: f.name, line: f.start_line, idx: idx,
-        binds: [tc_seed_bind()], next_tmp: 0, next_blk: 1, cur_blk: 0, cur_open: false,
-        loop_hdr: 0, loop_exit: 0, blocks: [mir_seed_block()],
-        checks: [mir_seed_check()], world_ops: [""], ensures_clauses: f.ensures_clauses,
+        binds: [self.typecheck_expr.tc_seed_bind()], next_tmp: 0, next_blk: 1, cur_blk: 0, cur_open: false,
+        loop_hdr: 0, loop_exit: 0, blocks: [self.mir.mir_seed_block()],
+        checks: [self.mir.mir_seed_check()], world_ops: [""], ensures_clauses: f.ensures_clauses,
     };
     let entry_id = ctx.next_blk; ctx = ml_new_blk(ctx, "entry"); ctx = ml_switch_blk(ctx, entry_id);
     var pi = 1;
-    while pi < f.params.len() { ctx.binds.push(TcBind { name: f.params[pi].name, ty: f.params[pi].ty }); pi = pi + 1; }
+    while pi < f.params.len() { ctx.binds.push(self.typecheck_expr.TcBind { name: f.params[pi].name, ty: f.params[pi].ty }); pi = pi + 1; }
     var ri = 1;
     while ri < f.requires_clauses.len() {
         let c = f.requires_clauses[ri];
-        ctx = ml_emit_check(ctx, mir_check_id_req(mod_name, f.name, c.label), .ChkReq, c.label, c.line, c.expr);
+        ctx = ml_emit_check(ctx, self.mir.mir_check_id_req(mod_name, f.name, c.label), .ChkReq, c.label, c.line, c.expr);
         ri = ri + 1;
     }
     if f.body.len() > 1 { ctx.line = f.start_line + 1; }
@@ -433,8 +428,8 @@ fn ml_lower_fn(mod_name: Str, idx: TcIndex, f: BmFnDecl) -> MirFn {
         ctx = ml_emit_drops(ctx, 1);
         ctx = ml_set_term(ctx, .MTReturn(false, .ENone));
     }
-    return MirFn {
-        key: mir_fn_key(mod_name, f.name), module_name: mod_name, name: f.name,
+    return self.mir.MirFn {
+        key: self.mir.mir_fn_key(mod_name, f.name), module_name: mod_name, name: f.name,
         is_verified: f.is_verified, is_spec: f.is_spec, params: f.params, ret_ty: f.ret_ty,
         requires_clauses: f.requires_clauses, ensures_clauses: f.ensures_clauses,
         blocks: ctx.blocks, checks: ctx.checks, world_ops: ctx.world_ops, line: f.start_line,
@@ -442,23 +437,23 @@ fn ml_lower_fn(mod_name: Str, idx: TcIndex, f: BmFnDecl) -> MirFn {
 }
 
 @intent("Lower every function in a BmModule into a compact typed MirModule")
-pub fn mir_lower_module(m: BmModule, all_mods: List<BmModule>) -> MirModule {
-    let idx = tc_build_index(all_mods);
-    var out = MirModule { name: m.name, fns: [mir_seed_fn()] };
+pub fn mir_lower_module(m: self.ast.BmModule, all_mods: List<self.ast.BmModule>) -> self.mir.MirModule {
+    let idx = self.typecheck_expr.tc_build_index(all_mods);
+    var out = self.mir.MirModule { name: m.name, fns: [self.mir.mir_seed_fn()] };
     var fi = 1;
     while fi < m.fns.len() { out.fns.push(ml_lower_fn(m.name, idx, m.fns[fi])); fi = fi + 1; }
     return out;
 }
 
 test "mir_lower emits deterministic check ids, invariants, where checks, and world tags" {
-    var m = ast_empty_module("demo", "demo.bm");
-    m.aliases.push(BmAliasDecl { name: "PosInt", target: .TyNamed("Int"), has_where: true, where_expr: .EBinary(.Gt, .EIdent("self"), .ELitInt(0)), line: 1 });
-    var f = ast_seed_fn(); f.name = "work"; f.module_name = "demo"; f.is_verified = true; f.start_line = 2;
-    f.params.push(BmParam { name: "xs", ty: .TyList(.TyNamed("Int")) });
-    f.params.push(BmParam { name: "n", ty: .TyNamed("Int") });
+    var m = self.ast.ast_empty_module("demo", "demo.bm");
+    m.aliases.push(self.ast.BmAliasDecl { name: "PosInt", target: .TyNamed("Int"), has_where: true, where_expr: .EBinary(.Gt, .EIdent("self"), .ELitInt(0)), line: 1 });
+    var f = self.ast.ast_seed_fn(); f.name = "work"; f.module_name = "demo"; f.is_verified = true; f.start_line = 2;
+    f.params.push(self.ast.BmParam { name: "xs", ty: .TyList(.TyNamed("Int")) });
+    f.params.push(self.ast.BmParam { name: "n", ty: .TyNamed("Int") });
     f.ret_ty = .TyNamed("Int");
-    f.requires_clauses.push(BmContractClause { label: "pos", expr: .EBinary(.Gt, .EIdent("n"), .ELitInt(0)), line: 3 });
-    f.ensures_clauses.push(BmContractClause { label: "nonneg", expr: .EBinary(.GtEq, .EIdent("result"), .ELitInt(0)), line: 4 });
+    f.requires_clauses.push(self.ast.BmContractClause { label: "pos", expr: .EBinary(.Gt, .EIdent("n"), .ELitInt(0)), line: 3 });
+    f.ensures_clauses.push(self.ast.BmContractClause { label: "nonneg", expr: .EBinary(.GtEq, .EIdent("result"), .ELitInt(0)), line: 4 });
     f.body.push(.SLet(false, "p", true, .TyNamed("PosInt"), .EBinary(.Add, .EIdent("n"), .ELitInt(1))));
     f.body.push(.SLet(false, "q", false, .TyUnit, .EBinary(.Div, .EIdent("p"), .ELitInt(2))));
     f.body.push(.SLet(false, "e", false, .TyUnit, .EIndex(.EIdent("xs"), .ELitInt(0))));
@@ -468,7 +463,7 @@ test "mir_lower emits deterministic check ids, invariants, where checks, and wor
     f.body.push(.SExpr(.EMethod(.EIdent("fs"), "read_to_str", [.ENone, .ELitStr("a")]), true));
     f.body.push(.SReturn(true, .EIdent("e")));
     m.fns.push(f);
-    var mods: List<BmModule> = [ast_empty_module("", "")]; mods.push(m);
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")]; mods.push(m);
     let mm = mir_lower_module(m, mods);
     assert(mm.fns.len() == 2, "one lowered function");
     let mf = mm.fns[1];

@@ -1,6 +1,4 @@
 module ui uses {}
-import html;
-import url;
 
 @intent("Document metadata for server-rendered dual-mode HTML5 pages")
 pub struct PageMeta {
@@ -22,7 +20,7 @@ pub struct PageMeta {
 
 @intent("Normalize site mode string to either agent or human")
 fn wkui_normalize_mode(raw: Str) -> Str {
-    if to_lower(raw.trim()) == "agent" {
+    if self.url.to_lower(raw.trim()) == "agent" {
         return "agent";
     }
     return "human";
@@ -30,7 +28,7 @@ fn wkui_normalize_mode(raw: Str) -> Str {
 
 @intent("Validate an HTML tag name to ASCII letters, digits, and hyphens or default to span")
 fn wkui_safe_tag(tag: Str) -> Str {
-    let trimmed = to_lower(tag.trim());
+    let trimmed = self.url.to_lower(tag.trim());
     let bs = Bytes.from_str(trimmed);
     let n = bs.len();
     if n == 0 {
@@ -53,9 +51,9 @@ fn wkui_safe_tag(tag: Str) -> Str {
 @intent("Render a full HTML5 document with zero-FOUC site-mode bootstrap and SEO metadata")
 pub fn render_html_document(meta: PageMeta, body_html: Str) -> Str {
     let def_mode = wkui_normalize_mode(meta.default_mode);
-    let safe_title = escape_html(meta.title);
-    let safe_title_attr = escape_attr(meta.title);
-    let safe_desc_attr = escape_attr(meta.description);
+    let safe_title = self.html.escape_html(meta.title);
+    let safe_title_attr = self.html.escape_attr(meta.title);
+    let safe_desc_attr = self.html.escape_attr(meta.description);
     let sb = StrBuf.new();
     sb.push("<!DOCTYPE html><html lang=\"en\" data-site-mode=\"");
     sb.push(def_mode);
@@ -76,24 +74,24 @@ pub fn render_html_document(meta: PageMeta, body_html: Str) -> Str {
     sb.push("\">");
     if meta.favicon_uri.trim() != "" {
         sb.push("<link rel=\"icon\" href=\"");
-        sb.push(escape_attr(meta.favicon_uri));
+        sb.push(self.html.escape_attr(meta.favicon_uri));
         sb.push("\">");
     }
     if meta.fonts_url.trim() != "" {
         sb.push("<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link rel=\"stylesheet\" href=\"");
-        sb.push(escape_attr(meta.fonts_url));
+        sb.push(self.html.escape_attr(meta.fonts_url));
         sb.push("\">");
     }
     if meta.css_path.trim() != "" {
         sb.push("<link rel=\"stylesheet\" href=\"");
-        sb.push(escape_attr(meta.css_path));
+        sb.push(self.html.escape_attr(meta.css_path));
         sb.push("\">");
     }
     sb.push("</head><body>");
     sb.push(body_html);
     if meta.js_path.trim() != "" {
         sb.push("<script src=\"");
-        sb.push(escape_attr(meta.js_path));
+        sb.push(self.html.escape_attr(meta.js_path));
         sb.push("\" defer></script>");
     }
     sb.push("</body></html>");
@@ -104,9 +102,9 @@ pub fn render_html_document(meta: PageMeta, body_html: Str) -> Str {
 pub fn mode_switch_html(human_label: Str, agent_label: Str) -> Str {
     let sb = StrBuf.new();
     sb.push("<div class=\"bm-mode-dock\"><button type=\"button\" class=\"bm-mode-switch\" role=\"switch\" aria-checked=\"false\" aria-label=\"Switch between Humans and Agents view\" data-bm-mode-switch data-mode=\"human\"><span class=\"bm-mode-track\"><span class=\"bm-mode-thumb\" data-bm-mode-thumb></span><span class=\"bm-mode-label is-human\">");
-    sb.push(escape_html(human_label));
+    sb.push(self.html.escape_html(human_label));
     sb.push("</span><span class=\"bm-mode-label is-agent\">");
-    sb.push(escape_html(agent_label));
+    sb.push(self.html.escape_html(agent_label));
     sb.push("</span></span></button></div>");
     return sb.finish();
 }
@@ -119,15 +117,15 @@ pub fn dual_mode_el(tag: Str, cls: Str, human_text: Str, agent_text: Str) -> Str
     sb.push(safe_tag);
     if cls != "" {
         sb.push(" class=\"");
-        sb.push(escape_attr(cls));
+        sb.push(self.html.escape_attr(cls));
         sb.push("\"");
     }
     sb.push(" data-mode-human=\"");
-    sb.push(escape_attr(human_text));
+    sb.push(self.html.escape_attr(human_text));
     sb.push("\" data-mode-agent=\"");
-    sb.push(escape_attr(agent_text));
+    sb.push(self.html.escape_attr(agent_text));
     sb.push("\">");
-    sb.push(escape_html(human_text));
+    sb.push(self.html.escape_html(human_text));
     sb.push("</");
     sb.push(safe_tag);
     sb.push(">");

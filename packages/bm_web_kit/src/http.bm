@@ -1,5 +1,4 @@
 module http uses {}
-import url;
 
 @intent("Build a typed HttpResponse with explicit Cache-Control, security, and CORS headers")
 pub fn http_response_cached(status: Int, content_type: Str, cache_control: Str, body: Str) -> HttpResponse {
@@ -18,7 +17,7 @@ pub fn http_response_cached(status: Int, content_type: Str, cache_control: Str, 
 @intent("Return a copy of resp with one lowercased CR/LF-sanitized response header inserted")
 pub fn http_with_header(resp: HttpResponse, key: Str, val: Str) -> HttpResponse {
     var hdrs = resp.headers;
-    let ck = to_lower(key.replace("\r", "").replace("\n", ""));
+    let ck = self.url.to_lower(key.replace("\r", "").replace("\n", ""));
     let cv = val.replace("\r", "").replace("\n", "");
     hdrs.insert(ck, cv);
     return HttpResponse { status: resp.status, headers: hdrs, body: resp.body };
@@ -26,7 +25,7 @@ pub fn http_with_header(resp: HttpResponse, key: Str, val: Str) -> HttpResponse 
 
 @intent("Read a lowercased untrusted request header from HttpRequest")
 pub fn req_header(req: HttpRequest, name: Str) -> Option<Untrusted<Str>> {
-    return req.headers.get(to_lower(name.trim()));
+    return req.headers.get(self.url.to_lower(name.trim()));
 }
 
 @intent("Construct a typed HttpRequest with empty headers for deterministic tests and dry runs")
@@ -47,7 +46,7 @@ pub fn http_test_req_hdrs(method: Str, path: Str, headers: Map<Str, Str>, body: 
     while i < ks.len() {
         let k = ks[i];
         match headers.get(k) {
-            .Some(v) => { out.insert(to_lower(k.trim()), Untrusted.new(v)); },
+            .Some(v) => { out.insert(self.url.to_lower(k.trim()), Untrusted.new(v)); },
             .None => {},
         }
         i = i + 1;
@@ -107,14 +106,14 @@ pub fn respond_redirect(location: Str) -> HttpResponse {
 
 @intent("Return true when the request targets JSON via query format, API/RPC prefix, or Accept header")
 pub fn wants_json(req: HttpRequest) -> Bool {
-    if to_lower(query_param(req.path, "format").trim()) == "json" {
+    if self.url.to_lower(self.url.query_param(req.path, "format").trim()) == "json" {
         return true;
     }
-    let clean = strip_query(req.path);
+    let clean = self.url.strip_query(req.path);
     if clean.starts_with("/api/") || clean.starts_with("/rpc/") {
         return true;
     }
-    let accept = to_lower(match req_header(req, "accept") {
+    let accept = self.url.to_lower(match req_header(req, "accept") {
         .Some(u) => Untrusted.validate(u).unwrap_or(""),
         .None => "",
     });
@@ -153,7 +152,7 @@ pub fn respond_no_content() -> HttpResponse {
 
 @intent("Return true when an HTTP method is GET or HEAD")
 pub fn is_get_or_head(method: Str) -> Bool {
-    let m = to_lower(method.trim());
+    let m = self.url.to_lower(method.trim());
     return m == "get" || m == "head";
 }
 

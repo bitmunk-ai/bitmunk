@@ -1,41 +1,40 @@
 module bitmunk.builtins uses {}
 
-import ast
 
 @intent("Build the built-in HttpRequest struct AST declaration with tainted headers and body")
-pub fn bi_http_request_decl() -> BmStructDecl {
-    let str_ty: BmType = .TyNamed("Str");
-    let unt_str: BmType = .TyUntrusted(str_ty);
-    var fs: List<BmField> = [ast_seed_field()];
-    fs.push(BmField { name: "method", ty: str_ty, desc: "HTTP request method" });
-    fs.push(BmField { name: "path", ty: str_ty, desc: "HTTP request target including query string" });
-    fs.push(BmField { name: "headers", ty: .TyMap(str_ty, unt_str), desc: "Lowercased untrusted request headers" });
-    fs.push(BmField { name: "body", ty: unt_str, desc: "Untrusted raw request body" });
-    return BmStructDecl { name: "HttpRequest", type_params: [""], fields: fs, has_where: false, where_expr: .ENone, desc: "Typed incoming HTTP request", line: 0 };
+pub fn bi_http_request_decl() -> self.ast.BmStructDecl {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    let unt_str: self.ast.BmType = .TyUntrusted(str_ty);
+    var flds: List<self.ast.BmField> = [self.ast.ast_seed_field()];
+    flds.push(self.ast.BmField { name: "method", ty: str_ty, desc: "HTTP request method" });
+    flds.push(self.ast.BmField { name: "path", ty: str_ty, desc: "HTTP request target including query string" });
+    flds.push(self.ast.BmField { name: "headers", ty: .TyMap(str_ty, unt_str), desc: "Lowercased untrusted request headers" });
+    flds.push(self.ast.BmField { name: "body", ty: unt_str, desc: "Untrusted raw request body" });
+    return self.ast.BmStructDecl { name: "HttpRequest", type_params: [""], fields: flds, has_where: false, where_expr: .ENone, desc: "Typed incoming HTTP request", line: 0 };
 }
 
 @intent("Build the built-in HttpResponse struct AST declaration")
-pub fn bi_http_response_decl() -> BmStructDecl {
-    let str_ty: BmType = .TyNamed("Str");
-    var fs: List<BmField> = [ast_seed_field()];
-    fs.push(BmField { name: "status", ty: .TyNamed("Int"), desc: "HTTP status code" });
-    fs.push(BmField { name: "headers", ty: .TyMap(str_ty, str_ty), desc: "HTTP response headers" });
-    fs.push(BmField { name: "body", ty: str_ty, desc: "HTTP response body" });
-    return BmStructDecl { name: "HttpResponse", type_params: [""], fields: fs, has_where: false, where_expr: .ENone, desc: "Typed HTTP response", line: 0 };
+pub fn bi_http_response_decl() -> self.ast.BmStructDecl {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    var flds: List<self.ast.BmField> = [self.ast.ast_seed_field()];
+    flds.push(self.ast.BmField { name: "status", ty: .TyNamed("Int"), desc: "HTTP status code" });
+    flds.push(self.ast.BmField { name: "headers", ty: .TyMap(str_ty, str_ty), desc: "HTTP response headers" });
+    flds.push(self.ast.BmField { name: "body", ty: str_ty, desc: "HTTP response body" });
+    return self.ast.BmStructDecl { name: "HttpResponse", type_params: [""], fields: flds, has_where: false, where_expr: .ENone, desc: "Typed HTTP response", line: 0 };
 }
 
 @intent("Build the built-in JsonKind enum AST declaration matching BmJsonKind tags 0..6")
-pub fn bi_json_kind_decl() -> BmEnumDecl {
-    let unit_f: List<BmType> = [.TyUnit];
-    var vs: List<BmVariant> = [ast_seed_variant()];
-    vs.push(BmVariant { name: "Null", fields: unit_f, desc: "JSON null" });
-    vs.push(BmVariant { name: "Bool", fields: unit_f, desc: "JSON boolean" });
-    vs.push(BmVariant { name: "Int", fields: unit_f, desc: "JSON integer" });
-    vs.push(BmVariant { name: "Float", fields: unit_f, desc: "JSON floating-point number" });
-    vs.push(BmVariant { name: "Str", fields: unit_f, desc: "JSON string" });
-    vs.push(BmVariant { name: "Array", fields: unit_f, desc: "JSON array" });
-    vs.push(BmVariant { name: "Object", fields: unit_f, desc: "JSON object" });
-    return BmEnumDecl { name: "JsonKind", type_params: [""], variants: vs, desc: "Kind tag of a dynamic Json value", line: 0 };
+pub fn bi_json_kind_decl() -> self.ast.BmEnumDecl {
+    let unit_f: List<self.ast.BmType> = [.TyUnit];
+    var vs: List<self.ast.BmVariant> = [self.ast.ast_seed_variant()];
+    vs.push(self.ast.BmVariant { name: "Null", fields: unit_f, desc: "JSON null" });
+    vs.push(self.ast.BmVariant { name: "Bool", fields: unit_f, desc: "JSON boolean" });
+    vs.push(self.ast.BmVariant { name: "Int", fields: unit_f, desc: "JSON integer" });
+    vs.push(self.ast.BmVariant { name: "Float", fields: unit_f, desc: "JSON floating-point number" });
+    vs.push(self.ast.BmVariant { name: "Str", fields: unit_f, desc: "JSON string" });
+    vs.push(self.ast.BmVariant { name: "Array", fields: unit_f, desc: "JSON array" });
+    vs.push(self.ast.BmVariant { name: "Object", fields: unit_f, desc: "JSON object" });
+    return self.ast.BmEnumDecl { name: "JsonKind", type_params: [""], variants: vs, desc: "Kind tag of a dynamic Json value", line: 0 };
 }
 
 @intent("Return true if cap is one of the 12 canonical Bitmunk module capabilities")
@@ -80,11 +79,21 @@ pub fn bi_bare_generic_err(ns: Str, meth: Str) -> Str {
 }
 
 @intent("Build a synthetic BmModule carrying built-in HttpRequest, HttpResponse, and JsonKind types")
-pub fn bi_builtin_module() -> BmModule {
-    var m = ast_empty_module("__builtins__", "<builtins>");
+pub fn bi_builtin_module() -> self.ast.BmModule {
+    var m = self.ast.ast_empty_module("__builtins__", "<builtins>");
     m.structs.push(bi_http_request_decl());
     m.structs.push(bi_http_response_decl());
     m.enums.push(bi_json_kind_decl());
+    m.pub_decls.push("struct:HttpRequest");
+    m.pub_decls.push("field:HttpRequest.method");
+    m.pub_decls.push("field:HttpRequest.path");
+    m.pub_decls.push("field:HttpRequest.headers");
+    m.pub_decls.push("field:HttpRequest.body");
+    m.pub_decls.push("struct:HttpResponse");
+    m.pub_decls.push("field:HttpResponse.status");
+    m.pub_decls.push("field:HttpResponse.headers");
+    m.pub_decls.push("field:HttpResponse.body");
+    m.pub_decls.push("enum:JsonKind");
     return m;
 }
 

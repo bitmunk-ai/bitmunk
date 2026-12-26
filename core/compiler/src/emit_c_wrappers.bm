@@ -1,40 +1,37 @@
 module bitmunk.emit_c_wrappers uses {}
 
-import ast
-import parser_items
-import emit_c_types
 
 @desc("Registry collecting wrapper types in post-order dependency sequence")
 pub struct WrapReg {
     pub keys: List<Str>,
     pub kinds: List<Str>,
-    pub ty_a: List<BmType>,
-    pub ty_b: List<BmType>,
+    pub ty_a: List<self.ast.BmType>,
+    pub ty_b: List<self.ast.BmType>,
 }
 
 @intent("Return the C11 struct name for Result<ok, err>")
-pub fn ec_res_c_name(st: SymTab, ok_ty: BmType, err_ty: BmType) -> Str {
-    let po = ec_peel_alias(st, ok_ty);
-    let pe = ec_peel_alias(st, err_ty);
-    return "BmResult_" + ec_mangle(ast_type_key(.TyResult(po, pe)));
+pub fn ec_res_c_name(st: self.emit_c_types.SymTab, ok_ty: self.ast.BmType, err_ty: self.ast.BmType) -> Str {
+    let po = self.emit_c_types.ec_peel_alias(st, ok_ty);
+    let pe = self.emit_c_types.ec_peel_alias(st, err_ty);
+    return "BmResult_" + self.emit_c_types.ec_mangle(self.ast.ast_type_key(.TyResult(po, pe)));
 }
 
 @intent("Return the C11 struct name for Decision<inner>")
-pub fn ec_decision_c_name(st: SymTab, ty: BmType) -> Str {
-    let p = ec_peel_alias(st, ty);
-    return "BmDecision_" + ec_mangle(ast_type_key(.TyDecision(p)));
+pub fn ec_decision_c_name(st: self.emit_c_types.SymTab, ty: self.ast.BmType) -> Str {
+    let p = self.emit_c_types.ec_peel_alias(st, ty);
+    return "BmDecision_" + self.emit_c_types.ec_mangle(self.ast.ast_type_key(.TyDecision(p)));
 }
 
 @intent("Return the C11 struct name for Untrusted<inner>")
-pub fn ec_untrusted_c_name(st: SymTab, ty: BmType) -> Str {
-    let p = ec_peel_alias(st, ty);
-    return "BmUntrusted_" + ec_mangle(ast_type_key(.TyUntrusted(p)));
+pub fn ec_untrusted_c_name(st: self.emit_c_types.SymTab, ty: self.ast.BmType) -> Str {
+    let p = self.emit_c_types.ec_peel_alias(st, ty);
+    return "BmUntrusted_" + self.emit_c_types.ec_mangle(self.ast.ast_type_key(.TyUntrusted(p)));
 }
 
 @intent("Return the C11 struct name for Secret<inner>")
-pub fn ec_secret_c_name(st: SymTab, ty: BmType) -> Str {
-    let p = ec_peel_alias(st, ty);
-    return "BmSecret_" + ec_mangle(ast_type_key(.TySecret(p)));
+pub fn ec_secret_c_name(st: self.emit_c_types.SymTab, ty: self.ast.BmType) -> Str {
+    let p = self.emit_c_types.ec_peel_alias(st, ty);
+    return "BmSecret_" + self.emit_c_types.ec_mangle(self.ast.ast_type_key(.TySecret(p)));
 }
 
 @intent("Create an empty sentinel-seeded WrapReg")
@@ -43,39 +40,39 @@ fn wr_new() -> WrapReg {
 }
 
 @intent("Register a BmType and all nested wrapper types in post-order dependency order")
-fn wr_reg_type(reg_in: WrapReg, st: SymTab, ty: BmType) -> WrapReg {
+fn wr_reg_type(reg_in: WrapReg, st: self.emit_c_types.SymTab, ty: self.ast.BmType) -> WrapReg {
     var reg = reg_in;
-    let p = ec_peel_alias(st, ty);
-    let key = ec_mangle(ast_type_key(p));
+    let p = self.emit_c_types.ec_peel_alias(st, ty);
+    let key = self.emit_c_types.ec_mangle(self.ast.ast_type_key(p));
     match p {
         .TyOption(inner) => {
             reg = wr_reg_type(reg, st, inner);
-            if !ec_str_list_has(reg.keys, key) {
+            if !self.emit_c_types.ec_str_list_has(reg.keys, key) {
                 reg.keys.push(key); reg.kinds.push("opt"); reg.ty_a.push(inner); reg.ty_b.push(.TyUnit);
             }
         },
         .TyResult(o, e) => {
             reg = wr_reg_type(reg, st, o);
             reg = wr_reg_type(reg, st, e);
-            if !ec_str_list_has(reg.keys, key) {
+            if !self.emit_c_types.ec_str_list_has(reg.keys, key) {
                 reg.keys.push(key); reg.kinds.push("res"); reg.ty_a.push(o); reg.ty_b.push(e);
             }
         },
         .TyDecision(inner) => {
             reg = wr_reg_type(reg, st, inner);
-            if !ec_str_list_has(reg.keys, key) {
+            if !self.emit_c_types.ec_str_list_has(reg.keys, key) {
                 reg.keys.push(key); reg.kinds.push("dec"); reg.ty_a.push(inner); reg.ty_b.push(.TyUnit);
             }
         },
         .TyUntrusted(inner) => {
             reg = wr_reg_type(reg, st, inner);
-            if !ec_str_list_has(reg.keys, key) {
+            if !self.emit_c_types.ec_str_list_has(reg.keys, key) {
                 reg.keys.push(key); reg.kinds.push("unt"); reg.ty_a.push(inner); reg.ty_b.push(.TyUnit);
             }
         },
         .TySecret(inner) => {
             reg = wr_reg_type(reg, st, inner);
-            if !ec_str_list_has(reg.keys, key) {
+            if !self.emit_c_types.ec_str_list_has(reg.keys, key) {
                 reg.keys.push(key); reg.kinds.push("sec"); reg.ty_a.push(inner); reg.ty_b.push(.TyUnit);
             }
         },
@@ -93,7 +90,7 @@ fn wr_reg_type(reg_in: WrapReg, st: SymTab, ty: BmType) -> WrapReg {
 }
 
 @intent("Scan a 1-indexed expression list for wrapper types")
-fn wr_scan_exprs(reg_in: WrapReg, st: SymTab, xs: List<BmExpr>) -> WrapReg {
+fn wr_scan_exprs(reg_in: WrapReg, st: self.emit_c_types.SymTab, xs: List<self.ast.BmExpr>) -> WrapReg {
     var reg = reg_in;
     var i = 1;
     while i < xs.len() { reg = wr_scan_expr(reg, st, xs[i]); i = i + 1; }
@@ -101,7 +98,7 @@ fn wr_scan_exprs(reg_in: WrapReg, st: SymTab, xs: List<BmExpr>) -> WrapReg {
 }
 
 @intent("Scan a 1-indexed statement list for wrapper types")
-fn wr_scan_stmts(reg_in: WrapReg, st: SymTab, ss: List<BmStmt>) -> WrapReg {
+fn wr_scan_stmts(reg_in: WrapReg, st: self.emit_c_types.SymTab, ss: List<self.ast.BmStmt>) -> WrapReg {
     var reg = reg_in;
     var i = 1;
     while i < ss.len() {
@@ -126,9 +123,9 @@ fn wr_scan_stmts(reg_in: WrapReg, st: SymTab, ss: List<BmStmt>) -> WrapReg {
 }
 
 @intent("Scan a single BmExpr recursively to discover all wrapper types used in bodies")
-fn wr_scan_expr(reg_in: WrapReg, st: SymTab, e: BmExpr) -> WrapReg {
+fn wr_scan_expr(reg_in: WrapReg, st: self.emit_c_types.SymTab, e: self.ast.BmExpr) -> WrapReg {
     var reg = reg_in;
-    let str_ty: BmType = .TyNamed("Str");
+    let str_ty: self.ast.BmType = .TyNamed("Str");
     match e {
         .EDecide(ty, c, q) => {
             reg = wr_reg_type(reg, st, .TyResult(.TyDecision(ty), str_ty));
@@ -179,9 +176,9 @@ fn wr_scan_expr(reg_in: WrapReg, st: SymTab, e: BmExpr) -> WrapReg {
         .EField(a, _) => { reg = wr_scan_expr(reg, st, a); },
         .EBinary(_, l, r) => { reg = wr_scan_expr(wr_scan_expr(reg, st, l), st, r); },
         .EIndex(a, b) => { reg = wr_scan_expr(wr_scan_expr(reg, st, a), st, b); },
-        .EStructLit(_, fs) => {
+        .EStructLit(_, flds) => {
             var i = 1;
-            while i < fs.len() { reg = wr_scan_expr(reg, st, fs[i].value); i = i + 1; }
+            while i < flds.len() { reg = wr_scan_expr(reg, st, flds[i].value); i = i + 1; }
         },
         .EList(es) => { reg = wr_scan_exprs(reg, st, es); },
         .ETaggedStr(_, parts) => {
@@ -197,9 +194,9 @@ fn wr_scan_expr(reg_in: WrapReg, st: SymTab, e: BmExpr) -> WrapReg {
             if hr { reg = wr_reg_type(reg, st, rt); }
             reg = wr_scan_expr(reg, st, body);
         },
-        .EPar(fs, hto, to) => {
+        .EPar(flds, hto, to) => {
             var i = 1;
-            while i < fs.len() { reg = wr_scan_expr(reg, st, fs[i].expr); i = i + 1; }
+            while i < flds.len() { reg = wr_scan_expr(reg, st, flds[i].expr); i = i + 1; }
             if hto { reg = wr_scan_expr(reg, st, to); }
         },
         .EParMap(ls, hl, lm, ht, to, mp) => {
@@ -228,8 +225,8 @@ fn wr_scan_expr(reg_in: WrapReg, st: SymTab, e: BmExpr) -> WrapReg {
 }
 
 @intent("Register common stdlib wrapper types always needed by generated runtime calls")
-fn wr_reg_builtins(reg_in: WrapReg, st: SymTab) -> WrapReg {
-    let s: BmType = .TyNamed("Str");
+fn wr_reg_builtins(reg_in: WrapReg, st: self.emit_c_types.SymTab) -> WrapReg {
+    let s: self.ast.BmType = .TyNamed("Str");
     var r = wr_reg_type(reg_in, st, .TyOption(s));
     r = wr_reg_type(r, st, .TyOption(.TyNamed("Int")));
     r = wr_reg_type(r, st, .TyOption(.TyNamed("Float")));
@@ -253,14 +250,14 @@ fn wr_reg_builtins(reg_in: WrapReg, st: SymTab) -> WrapReg {
 }
 
 @intent("Export collected wrapper registry for structural equality emission")
-pub fn ec_collect_wrap_reg(mods: List<BmModule>, st: SymTab) -> WrapReg {
+pub fn ec_collect_wrap_reg(mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -> WrapReg {
     return wr_collect_all(mods, st);
 }
 
 @intent("Scan all modules (decls, bodies, tests, mocks) to collect every wrapper type")
-fn wr_collect_all(mods: List<BmModule>, st: SymTab) -> WrapReg {
+fn wr_collect_all(mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -> WrapReg {
     var r = wr_reg_builtins(wr_new(), st);
-    let str_ty: BmType = .TyNamed("Str");
+    let str_ty: self.ast.BmType = .TyNamed("Str");
     var mi = 1;
     while mi < mods.len() {
         let m = mods[mi];
@@ -315,9 +312,9 @@ fn wr_collect_all(mods: List<BmModule>, st: SymTab) -> WrapReg {
 }
 
 @intent("Emit one wrapper C11 struct and inline constructors into sb")
-fn wr_emit_one(sb: StrBuf, st: SymTab, kind: Str, k: Str, ta: BmType, tb: BmType) {
-    let ca = ec_c_type_st(st, ta);
-    let cb = ec_c_type_st(st, tb);
+fn wr_emit_one(sb: StrBuf, st: self.emit_c_types.SymTab, kind: Str, k: Str, ta: self.ast.BmType, tb: self.ast.BmType) {
+    let ca = self.emit_c_types.ec_c_type_st(st, ta);
+    let cb = self.emit_c_types.ec_c_type_st(st, tb);
     if kind == "opt" {
         sb.push("typedef struct BmOption_" + k + " { bool is_some; " + ca + " value; } BmOption_" + k + ";\n");
         sb.push("static inline BmOption_" + k + " __bm_some_" + k + "(" + ca + " _v) { BmOption_" + k + " _o={true,_v}; return _o; }\n");
@@ -338,9 +335,9 @@ fn wr_emit_one(sb: StrBuf, st: SymTab, kind: Str, k: Str, ta: BmType, tb: BmType
 }
 
 @intent("Return true if a type transitively references any user-defined struct or enum")
-fn wr_type_uses_user_type(st: SymTab, ty: BmType) -> Bool {
-    return match ec_peel_alias(st, ty) {
-        .TyNamed(n) => ec_is_struct_name(st, n) || ec_is_enum_name(st, n),
+fn wr_type_uses_user_type(st: self.emit_c_types.SymTab, ty: self.ast.BmType) -> Bool {
+    return match self.emit_c_types.ec_peel_alias(st, ty) {
+        .TyNamed(n) => self.emit_c_types.ec_is_struct_name(st, n) || self.emit_c_types.ec_is_enum_name(st, n),
         .TyOption(a) => wr_type_uses_user_type(st, a),
         .TyResult(a, b) => wr_type_uses_user_type(st, a) || wr_type_uses_user_type(st, b),
         .TyDecision(a) => wr_type_uses_user_type(st, a),
@@ -354,7 +351,7 @@ fn wr_type_uses_user_type(st: SymTab, ty: BmType) -> Bool {
 }
 
 @intent("Emit primitive-only (before structs) or user-dependent (after structs) wrapper C11 structs")
-pub fn ec_emit_wrappers_split(mods: List<BmModule>, st: SymTab, prim_only: Bool) -> Str {
+pub fn ec_emit_wrappers_split(mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab, prim_only: Bool) -> Str {
     let reg = wr_collect_all(mods, st);
     let sb = StrBuf.new();
     var i = 1;
@@ -370,7 +367,7 @@ pub fn ec_emit_wrappers_split(mods: List<BmModule>, st: SymTab, prim_only: Bool)
 }
 
 @intent("Collect and emit all wrapper C11 structs in dependency-safe topological order")
-pub fn ec_collect_and_emit_wrappers(mods: List<BmModule>, st: SymTab) -> Str {
+pub fn ec_collect_and_emit_wrappers(mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -> Str {
     let reg = wr_collect_all(mods, st);
     let sb = StrBuf.new();
     var i = 1;
@@ -384,11 +381,11 @@ pub fn ec_collect_and_emit_wrappers(mods: List<BmModule>, st: SymTab) -> Str {
 
 test "emit_c_wrappers collects and emits nested wrappers in topological order" {
     let src = "module w uses { ai.decide, ai.answer }\nenum Queue { Billing, Tech }\nstruct Reply { body: Str }\nstruct Pair { code: Int, msg: Str }\npub fn run(raw: Untrusted<Str>, key: Secret<Str>) -> Pair {\n  let _d = decide<Queue>(raw, \"q\");\n  let _a = answer<Reply>(raw, \"p\");\n  return Pair { code: 1, msg: \"ok\" };\n}\ntest \"m\" with mock { decide<Score<1, 5>> => 3 } { assert(true); }";
-    let pr = parse_source(src, "w.bm");
+    let pr = self.parser_items.parse_source(src, "w.bm");
     assert(pr.ok, "sample parses");
-    var mods: List<BmModule> = [ast_empty_module("", "")];
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     mods.push(pr.mod_val);
-    let st = ec_build_symtab(mods);
+    let st = self.emit_c_types.ec_build_symtab(mods);
     assert_eq(ec_res_c_name(st, .TyNamed("Reply"), .TyNamed("Str")), "BmResult_Result_Reply_Str");
     assert_eq(ec_decision_c_name(st, .TyNamed("Queue")), "BmDecision_Decision_Queue");
     assert_eq(ec_untrusted_c_name(st, .TyNamed("Str")), "BmUntrusted_Untrusted_Str");

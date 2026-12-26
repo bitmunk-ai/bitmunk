@@ -1,21 +1,19 @@
 module bm_odm.memory_eval uses {}
-import types;
-import query_lint;
 
 @intent("Serialize an OdmRawDoc into a compact cache envelope JSON string")
-pub fn odm_mv_encode_record(doc: OdmRawDoc) -> Str {
+pub fn odm_mv_encode_record(doc: self.types.OdmRawDoc) -> Str {
     return "{\"id\":" + doc.id.json_quote() + ",\"path\":" + doc.path.json_quote()
         + ",\"create_time_ms\":" + Str.from_int(doc.create_time_ms) + ",\"update_time_ms\":" + Str.from_int(doc.update_time_ms)
         + ",\"update_token\":" + doc.update_token.json_quote() + ",\"data_json\":" + doc.data_json.json_quote() + "}";
 }
 
 @intent("Deserialize a stored cache envelope JSON string back into an OdmRawDoc")
-pub fn odm_mv_decode_record(raw: Str) -> Result<OdmRawDoc, Str> {
+pub fn odm_mv_decode_record(raw: Str) -> Result<self.types.OdmRawDoc, Str> {
     let j = Json.parse(raw)?;
     if j.kind() != .Object { return .Err("E_ODM_TRANSPORT: corrupted memory record envelope"); }
     let c_ms = j.get_field("create_time_ms").as_int().unwrap_or(0);
     let u_ms = j.get_field("update_time_ms").as_int().unwrap_or(0);
-    return .Ok(OdmRawDoc {
+    return .Ok(self.types.OdmRawDoc {
         id: j.get_field("id").as_str().unwrap_or(""), path: j.get_field("path").as_str().unwrap_or(""),
         data_json: j.get_field("data_json").as_str().unwrap_or("{}"),
         create_time_ms: if c_ms < 0 { 0 } else { c_ms }, update_time_ms: if u_ms < 0 { 0 } else { u_ms },
@@ -37,9 +35,9 @@ pub fn odm_mv_normalize_json(payload_json: Str, ts_csv: Str) -> Result<Str, Str>
         let v = root.get_field(k);
         if i > 0 { sb.push(","); }
         sb.push(k.json_quote() + ":");
-        if odm_csv_has(ts_csv, k) && v.kind() == .Int {
+        if self.types.odm_csv_has(ts_csv, k) && v.kind() == .Int {
             sb.push(Str.from_int(Json.fs_parse_rfc3339_ms(Json.fs_format_rfc3339_ms(v.as_int().unwrap_or(0)))));
-        } else if odm_csv_has(ts_csv, k) && v.kind() == .Str {
+        } else if self.types.odm_csv_has(ts_csv, k) && v.kind() == .Str {
             sb.push(Str.from_int(Json.fs_parse_rfc3339_ms(v.as_str().unwrap_or(""))));
         } else { sb.push(v.stringify()); }
         i = i + 1;
@@ -75,7 +73,7 @@ fn odm_mv_encode_str_array(xs: List<Str>) -> Str {
 }
 
 @intent("Compute updated raw JSON value expression for a single OdmTransform against current field value cur")
-fn odm_mv_eval_op(cur: Json, op: OdmTransform, now_ms: TimestampMs) -> Result<Str, Str> {
+fn odm_mv_eval_op(cur: Json, op: self.types.OdmTransform, now_ms: self.types.TimestampMs) -> Result<Str, Str> {
     return match op {
         .SetStr(_, v) => .Ok(v.json_quote()), .SetInt(_, v) => .Ok(Str.from_int(v)),
         .SetDec(_, v) => .Ok(Str.from_decimal(v).json_quote()), .SetBool(_, v) => .Ok(Str.from_bool(v)),
@@ -105,7 +103,7 @@ fn odm_mv_eval_op(cur: Json, op: OdmTransform, now_ms: TimestampMs) -> Result<St
 }
 
 @intent("Return target field name of an OdmTransform operation")
-fn odm_mv_op_field(op: OdmTransform) -> Str {
+fn odm_mv_op_field(op: self.types.OdmTransform) -> Str {
     return match op {
         .SetStr(f, _) => f, .SetInt(f, _) => f, .SetDec(f, _) => f, .SetBool(f, _) => f,
         .Unset(f) => f, .IncInt(f, _) => f, .IncDec(f, _) => f, .ServerTimeMs(f) => f,
@@ -114,7 +112,7 @@ fn odm_mv_op_field(op: OdmTransform) -> Str {
 }
 
 @intent("Apply a sequence of atomic OdmTransform operations onto base_json at logical timestamp now_ms")
-pub fn odm_mv_apply_transforms(base_json: Str, ops: List<OdmTransform>, now_ms: TimestampMs) -> Result<Str, Str> {
+pub fn odm_mv_apply_transforms(base_json: Str, ops: List<self.types.OdmTransform>, now_ms: self.types.TimestampMs) -> Result<Str, Str> {
     var cur_str = base_json;
     var oi = 0;
     while oi < ops.len() {
@@ -176,7 +174,7 @@ fn odm_mv_dec_key_from_json(j: Json) -> Str {
 }
 
 @intent("Compare a JSON field value against a typed OdmVal returning -1, 0, 1, or -99 on incompatible types")
-fn odm_mv_cmp_json_val(j: Json, is_dec: Bool, is_ts: Bool, v: OdmVal) -> Int {
+fn odm_mv_cmp_json_val(j: Json, is_dec: Bool, is_ts: Bool, v: self.types.OdmVal) -> Int {
     return match v {
         .NullVal => if j.kind() == .Null { 0 } else { 0 - 99 },
         .BoolVal(b) => match j.as_bool() {
@@ -221,7 +219,7 @@ fn odm_mv_cmp_json_val(j: Json, is_dec: Bool, is_ts: Bool, v: OdmVal) -> Int {
 }
 
 @intent("Check whether JSON value j equals any element in OdmVal list xs")
-fn odm_mv_in_val_list(j: Json, is_dec: Bool, is_ts: Bool, xs: List<OdmVal>) -> Bool {
+fn odm_mv_in_val_list(j: Json, is_dec: Bool, is_ts: Bool, xs: List<self.types.OdmVal>) -> Bool {
     var i = 0;
     while i < xs.len() {
         if odm_mv_cmp_json_val(j, is_dec, is_ts, xs[i]) == 0 { return true; }
@@ -231,7 +229,7 @@ fn odm_mv_in_val_list(j: Json, is_dec: Bool, is_ts: Bool, xs: List<OdmVal>) -> B
 }
 
 @intent("Evaluate a single OdmFilter predicate against document ID and parsed JSON root")
-fn odm_mv_eval_filter(doc_id: Str, root: Json, dec_csv: Str, ts_csv: Str, f: OdmFilter) -> Bool {
+fn odm_mv_eval_filter(doc_id: Str, root: Json, dec_csv: Str, ts_csv: Str, f: self.types.OdmFilter) -> Bool {
     if f.field == "__name__" {
         return match f.val {
             .StrVal(s) => match f.op {
@@ -243,8 +241,8 @@ fn odm_mv_eval_filter(doc_id: Str, root: Json, dec_csv: Str, ts_csv: Str, f: Odm
         };
     }
     let j = odm_mv_get_path(root, f.field);
-    let is_dec = odm_csv_has(dec_csv, f.field) || match f.val { .DecVal(_) => true, _ => false };
-    let is_ts = odm_csv_has(ts_csv, f.field) || match f.val { .TimeMsVal(_) => true, _ => false };
+    let is_dec = self.types.odm_csv_has(dec_csv, f.field) || match f.val { .DecVal(_) => true, _ => false };
+    let is_ts = self.types.odm_csv_has(ts_csv, f.field) || match f.val { .TimeMsVal(_) => true, _ => false };
     return match f.op {
         .IsNull => j.kind() == .Null,
         .IsNotNull => j.kind() != .Null,
@@ -277,7 +275,7 @@ fn odm_mv_eval_filter(doc_id: Str, root: Json, dec_csv: Str, ts_csv: Str, f: Odm
 }
 
 @intent("Check whether OdmRawDoc satisfies all OdmFilter predicates in filters")
-pub fn odm_mv_doc_matches(doc: OdmRawDoc, dec_csv: Str, ts_csv: Str, filters: List<OdmFilter>) -> Bool {
+pub fn odm_mv_doc_matches(doc: self.types.OdmRawDoc, dec_csv: Str, ts_csv: Str, filters: List<self.types.OdmFilter>) -> Bool {
     if filters.is_empty() { return true; }
     return match Json.parse(doc.data_json) {
         .Ok(root) => {
@@ -334,13 +332,13 @@ fn odm_mv_cmp_two_json(a: Json, b: Json, is_dec: Bool, is_ts: Bool) -> Int {
 }
 
 @intent("Compare two document IDs under tie-breaker sort direction returning -1, 0, or 1")
-fn odm_mv_cmp_ids(id_a: Str, id_b: Str, tie_dir: OdmDir) -> Int {
+fn odm_mv_cmp_ids(id_a: Str, id_b: Str, tie_dir: self.types.OdmDir) -> Int {
     let id_c = if id_a < id_b { 0 - 1 } else if id_a > id_b { 1 } else { 0 };
     return match tie_dir { .Asc => id_c, .Desc => 0 - id_c };
 }
 
 @intent("Compare two OdmRawDoc records across orders plus implicit __name__ tie-breaker")
-fn odm_mv_cmp_docs(a: OdmRawDoc, b: OdmRawDoc, orders: List<OdmOrder>, tie_dir: OdmDir, dec_csv: Str, ts_csv: Str) -> Int {
+fn odm_mv_cmp_docs(a: self.types.OdmRawDoc, b: self.types.OdmRawDoc, orders: List<self.types.OdmOrder>, tie_dir: self.types.OdmDir, dec_csv: Str, ts_csv: Str) -> Int {
     let fallback = odm_mv_cmp_ids(a.id, b.id, tie_dir);
     return match Json.parse(a.data_json) {
         .Ok(ja) => match Json.parse(b.data_json) {
@@ -351,7 +349,7 @@ fn odm_mv_cmp_docs(a: OdmRawDoc, b: OdmRawDoc, orders: List<OdmOrder>, tie_dir: 
                     let raw_c = if f == "__name__" {
                         if a.id < b.id { 0 - 1 } else if a.id > b.id { 1 } else { 0 }
                     } else {
-                        odm_mv_cmp_two_json(odm_mv_get_path(ja, f), odm_mv_get_path(jb, f), odm_csv_has(dec_csv, f), odm_csv_has(ts_csv, f))
+                        odm_mv_cmp_two_json(odm_mv_get_path(ja, f), odm_mv_get_path(jb, f), self.types.odm_csv_has(dec_csv, f), self.types.odm_csv_has(ts_csv, f))
                     };
                     let dir_c = match orders[i].dir { .Asc => raw_c, .Desc => 0 - raw_c };
                     if dir_c != 0 { return dir_c; }
@@ -367,8 +365,8 @@ fn odm_mv_cmp_docs(a: OdmRawDoc, b: OdmRawDoc, orders: List<OdmOrder>, tie_dir: 
 
 @intent("Compare an OdmRawDoc against decoded cursor sort_vals and doc_id in query sort order")
 fn odm_mv_cmp_doc_cursor(
-    doc: OdmRawDoc, cur_vals: Json, cur_doc_id: Str,
-    orders: List<OdmOrder>, tie_dir: OdmDir, dec_csv: Str, ts_csv: Str,
+    doc: self.types.OdmRawDoc, cur_vals: Json, cur_doc_id: Str,
+    orders: List<self.types.OdmOrder>, tie_dir: self.types.OdmDir, dec_csv: Str, ts_csv: Str,
 ) -> Int {
     let fallback = odm_mv_cmp_ids(doc.id, cur_doc_id, tie_dir);
     return match Json.parse(doc.data_json) {
@@ -381,7 +379,7 @@ fn odm_mv_cmp_doc_cursor(
                     let cid = cv.as_str().unwrap_or(cur_doc_id);
                     yield if doc.id < cid { 0 - 1 } else if doc.id > cid { 1 } else { 0 };
                 } else {
-                    yield odm_mv_cmp_two_json(odm_mv_get_path(jd, f), cv, odm_csv_has(dec_csv, f), odm_csv_has(ts_csv, f));
+                    yield odm_mv_cmp_two_json(odm_mv_get_path(jd, f), cv, self.types.odm_csv_has(dec_csv, f), self.types.odm_csv_has(ts_csv, f));
                 };
                 let dir_c = match orders[i].dir { .Asc => raw_c, .Desc => 0 - raw_c };
                 if dir_c != 0 { return dir_c; }
@@ -394,7 +392,7 @@ fn odm_mv_cmp_doc_cursor(
 }
 
 @intent("Extract JSON array of sort key values from doc.data_json for encoding next_cursor")
-fn odm_mv_sort_vals_json(doc: OdmRawDoc, orders: List<OdmOrder>) -> Str {
+fn odm_mv_sort_vals_json(doc: self.types.OdmRawDoc, orders: List<self.types.OdmOrder>) -> Str {
     if orders.is_empty() { return "[]"; }
     return match Json.parse(doc.data_json) {
         .Ok(jd) => {
@@ -423,9 +421,9 @@ fn odm_mv_sort_vals_json(doc: OdmRawDoc, orders: List<OdmOrder>) -> Str {
 
 @intent("Sort matched OdmRawDoc records, apply optional after_cursor, and slice a bounded OdmRawPage")
 pub fn odm_mv_sort_and_page(
-    docs_in: List<OdmRawDoc>, orders: List<OdmOrder>, dec_csv: Str, ts_csv: Str, page_size: Int, after_cursor: Option<Str>,
-) -> Result<OdmRawPage, Str> {
-    let tie_dir = if orders.is_empty() { OdmDir.Asc } else { orders[orders.len() - 1].dir };
+    docs_in: List<self.types.OdmRawDoc>, orders: List<self.types.OdmOrder>, dec_csv: Str, ts_csv: Str, page_size: Int, after_cursor: Option<Str>,
+) -> Result<self.types.OdmRawPage, Str> {
+    let tie_dir = if orders.is_empty() { self.types.OdmDir.Asc } else { orders[orders.len() - 1].dir };
     var sorted = docs_in;
     var i = 1;
     while i < sorted.len() {
@@ -441,10 +439,10 @@ pub fn odm_mv_sort_and_page(
     var post_cursor = sorted;
     match after_cursor {
         .Some(cur_tok) => {
-            let cj = Json.parse(odm_cursor_decode(cur_tok)?)?;
+            let cj = Json.parse(self.query_lint.odm_cursor_decode(cur_tok)?)?;
             let c_vals = cj.get_field("sort_vals");
             let c_id = cj.get_field("doc_id").as_str().unwrap_or("");
-            var filtered = List.new<OdmRawDoc>();
+            var filtered = List.new<self.types.OdmRawDoc>();
             var k = 0;
             while k < sorted.len() {
                 if odm_mv_cmp_doc_cursor(sorted[k], c_vals, c_id, orders, tie_dir, dec_csv, ts_csv) > 0 { filtered.push(sorted[k]); }
@@ -456,42 +454,42 @@ pub fn odm_mv_sort_and_page(
     }
     let has_more = post_cursor.len() > page_size;
     let take_n = if has_more { page_size } else { post_cursor.len() };
-    var items = List.new<OdmRawDoc>();
+    var items = List.new<self.types.OdmRawDoc>();
     var m = 0;
     while m < take_n { items.push(post_cursor[m]); m = m + 1; }
     let next_cur: Option<Str> = if has_more && !items.is_empty() {
         let last = items[items.len() - 1];
-        yield .Some(odm_cursor_encode(odm_mv_sort_vals_json(last, orders), last.id));
+        yield .Some(self.query_lint.odm_cursor_encode(odm_mv_sort_vals_json(last, orders), last.id));
     } else { .None };
-    return .Ok(OdmRawPage { items: items, next_cursor: next_cur, has_more: has_more });
+    return .Ok(self.types.OdmRawPage { items: items, next_cursor: next_cur, has_more: has_more });
 }
 
 test "memory_eval normalizes timestamps, patches transforms, evaluates decimal/enum filters, and sorts with cursors" {
-    let raw = OdmRawDoc {
+    let raw = self.types.OdmRawDoc {
         id: "d1", path: "items/d1", create_time_ms: 100, update_time_ms: 100, update_token: "t1",
         data_json: "{\"status\":{\"tag\":\"Open\"},\"amt\":\"9.99\",\"qty\":2,\"ok\":true,\"ts\":1700000001000,\"tags\":[\"a\"],\"note\":null,\"meta\":{\"tier\":\"pro\"}}",
     };
     assert_eq(odm_mv_decode_record(odm_mv_encode_record(raw)).unwrap_or(raw).id, "d1");
     assert(odm_mv_normalize_json("{\"ts\":1700000001000,\"amt\":\"9.99\"}", "ts").unwrap_or("").contains("1700000001000"));
     let patched = odm_mv_apply_transforms(raw.data_json, [
-        odm_set_str("status", "Paid"), odm_inc_int("qty", 3), odm_inc_dec("amt", 10.01d),
-        odm_set_bool("ok", false), odm_server_time("ts"), odm_array_union_str("tags", ["a", "b"]),
-        odm_array_remove_str("tags", ["a"]), odm_unset("note"), odm_set_dec("fee", 1.50d), odm_set_int("v", 1),
+        self.query_lint.odm_set_str("status", "Paid"), self.query_lint.odm_inc_int("qty", 3), self.query_lint.odm_inc_dec("amt", 10.01d),
+        self.query_lint.odm_set_bool("ok", false), self.query_lint.odm_server_time("ts"), self.query_lint.odm_array_union_str("tags", ["a", "b"]),
+        self.query_lint.odm_array_remove_str("tags", ["a"]), self.query_lint.odm_unset("note"), self.query_lint.odm_set_dec("fee", 1.50d), self.query_lint.odm_set_int("v", 1),
     ], 1700000009000).unwrap_or("");
     assert(patched.contains("\"amt\":\"20.00\"") && patched.contains("\"qty\":5") && patched.contains("\"tags\":[\"b\"]"));
     assert(odm_mv_doc_matches(raw, "amt", "ts", [
-        odm_eq_str("status", "Open"), odm_lt_dec("amt", 19.99d), odm_eq_str("meta.tier", "pro"),
-        odm_is_null("note"), odm_is_not_null("amt"), odm_array_contains_str("tags", "a"),
-        odm_in_str("status", ["Open", "Paid"]), odm_not_in_str("status", ["Void"]),
+        self.query_lint.odm_eq_str("status", "Open"), self.query_lint.odm_lt_dec("amt", 19.99d), self.query_lint.odm_eq_str("meta.tier", "pro"),
+        self.query_lint.odm_is_null("note"), self.query_lint.odm_is_not_null("amt"), self.query_lint.odm_array_contains_str("tags", "a"),
+        self.query_lint.odm_in_str("status", ["Open", "Paid"]), self.query_lint.odm_not_in_str("status", ["Void"]),
     ]));
-    let d2 = OdmRawDoc {
+    let d2 = self.types.OdmRawDoc {
         id: "d2", path: "items/d2", create_time_ms: 200, update_time_ms: 200, update_token: "t2",
         data_json: "{\"status\":\"Open\",\"amt\":\"19.99\",\"qty\":1,\"ok\":true,\"ts\":1700000002000,\"tags\":[\"b\"],\"note\":\"hi\"}",
     };
-    match odm_mv_sort_and_page([raw, d2], [odm_desc("amt")], "amt", "ts", 1, .None) {
+    match odm_mv_sort_and_page([raw, d2], [self.query_lint.odm_desc("amt")], "amt", "ts", 1, .None) {
         .Ok(pg) => {
             assert_eq(pg.items[0].id, "d2");
-            assert(odm_mv_sort_and_page([raw, d2], [odm_desc("amt")], "amt", "ts", 1, pg.next_cursor).is_ok());
+            assert(odm_mv_sort_and_page([raw, d2], [self.query_lint.odm_desc("amt")], "amt", "ts", 1, pg.next_cursor).is_ok());
         },
         .Err(e1) => { assert(false, e1); },
     }

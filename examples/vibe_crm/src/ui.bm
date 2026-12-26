@@ -1,14 +1,9 @@
 module ui uses {}
-import types;
-import pipeline;
-import bm_web_kit.components;
-import bm_web_kit.html;
-import bm_web_kit.url;
 
 @intent("Return the CSS design system extending bm_web_kit vibe_shell_css for AcornCRM")
 pub fn render_crm_css() -> Str {
-    let base = vibe_shell_css("#0f766e", false);
-    let extra = join_chunks([
+    let base = bm_web_kit.components.vibe_shell_css("#0f766e", false);
+    let extra = bm_web_kit.url.join_chunks([
         ":root{--crm-bg:#f4f7f8;--crm-card:#ffffff;--crm-line:#dbe4ea;--crm-ink:#0f172a;--crm-muted:#526373;--crm-lead:#64748b;--crm-qual:#4f46e5;--crm-prop:#d97706;--crm-won:#059669;--crm-lost:#e11d48;}",
         "body{background:var(--crm-bg);color:var(--crm-ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif;}",
         ".bm-nav{position:sticky;top:0;z-index:20;box-shadow:0 1px 0 rgba(15,23,42,.04);backdrop-filter:blur(8px);}",
@@ -63,35 +58,35 @@ pub fn render_crm_css() -> Str {
 }
 
 @intent("Render a single escaped deal card fragment for server-side Kanban rendering")
-pub fn render_deal_card_html(d: Deal) -> Str {
-    let sk = stage_key(d.stage);
+pub fn render_deal_card_html(d: self.types.Deal) -> Str {
+    let sk = self.types.stage_key(d.stage);
     let sb = StrBuf.new();
     sb.push("<article class=\"crm-deal\" data-deal-id=\"");
-    sb.push(escape_attr(d.id));
+    sb.push(bm_web_kit.html.escape_attr(d.id));
     sb.push("\" data-stage=\"");
-    sb.push(escape_attr(sk));
+    sb.push(bm_web_kit.html.escape_attr(sk));
     sb.push("\"><div class=\"crm-deal-head\"><span class=\"crm-deal-co\">");
-    sb.push(escape_html(d.company));
+    sb.push(bm_web_kit.html.escape_html(d.company));
     sb.push("</span><span class=\"crm-deal-arr\">");
-    sb.push(escape_html(format_arr_usd(d.arr)));
+    sb.push(bm_web_kit.html.escape_html(self.pipeline.format_arr_usd(d.arr)));
     sb.push("</span></div><div class=\"crm-deal-meta\">");
-    sb.push(ui_badge(tier_label(d.tier), tier_tone(d.tier)));
-    sb.push(ui_badge("U" + Str.from_int(d.urgency), urgency_tone(d.urgency)));
+    sb.push(bm_web_kit.components.ui_badge(self.types.tier_label(d.tier), self.types.tier_tone(d.tier)));
+    sb.push(bm_web_kit.components.ui_badge("U" + Str.from_int(d.urgency), self.types.urgency_tone(d.urgency)));
     sb.push("<span class=\"bm-sub\">");
-    sb.push(escape_html(d.contact_name));
+    sb.push(bm_web_kit.html.escape_html(d.contact_name));
     sb.push("</span></div><p class=\"crm-deal-note\">");
-    sb.push(escape_html(d.notes));
+    sb.push(bm_web_kit.html.escape_html(d.notes));
     sb.push("</p><div class=\"crm-deal-foot\"><span class=\"bm-sub\">");
-    sb.push(escape_html(d.owner));
+    sb.push(bm_web_kit.html.escape_html(d.owner));
     sb.push("</span><span class=\"bm-sub crm-mono\">");
-    sb.push(escape_html(d.id));
+    sb.push(bm_web_kit.html.escape_html(d.id));
     sb.push("</span></div></article>");
     return sb.finish();
 }
 
 @intent("Render the initial five-column Kanban board HTML from deal records")
-pub fn render_kanban_html(deals: List<Deal>) -> Str {
-    let summaries = compute_stage_summaries(deals);
+pub fn render_kanban_html(deals: List<self.types.Deal>) -> Str {
+    let summaries = self.pipeline.compute_stage_summaries(deals);
     let sb = StrBuf.new();
     sb.push("<section id=\"kanban-board\" class=\"crm-board\" aria-label=\"Deal Pipeline Kanban\">");
     var si = 0;
@@ -100,13 +95,13 @@ pub fn render_kanban_html(deals: List<Deal>) -> Str {
         var cards: List<Str> = [];
         var di = 0;
         while di < deals.len() {
-            if stage_key(deals[di].stage) == sum.stage {
+            if self.types.stage_key(deals[di].stage) == sum.stage {
                 cards.push(render_deal_card_html(deals[di]));
             }
             di = di + 1;
         }
-        let subtitle = format_arr_usd(sum.total_arr) + " • " + Str.from_int(sum.weight_pct) + "% wt";
-        sb.push(ui_kanban_column(sum.stage, sum.label, sum.count, subtitle, cards));
+        let subtitle = self.pipeline.format_arr_usd(sum.total_arr) + " • " + Str.from_int(sum.weight_pct) + "% wt";
+        sb.push(bm_web_kit.components.ui_kanban_column(sum.stage, sum.label, sum.count, subtitle, cards));
         si = si + 1;
     }
     sb.push("</section>");
@@ -114,20 +109,20 @@ pub fn render_kanban_html(deals: List<Deal>) -> Str {
 }
 
 @intent("Render the initial audit log table HTML using bm_web_kit ui_data_table")
-pub fn render_audit_table_html(entries: List<AuditEntry>) -> Str {
+pub fn render_audit_table_html(entries: List<self.types.AuditEntry>) -> Str {
     var rows: List<Str> = [];
     var i = 0;
     while i < entries.len() {
         let e = entries[i];
-        let row = "<tr><td class=\"crm-mono\">" + escape_html(e.action) + "</td><td>" + escape_html(e.deal_id) + "</td><td>" + escape_html(e.actor) + "</td><td>" + escape_html(e.detail) + "</td></tr>";
+        let row = "<tr><td class=\"crm-mono\">" + bm_web_kit.html.escape_html(e.action) + "</td><td>" + bm_web_kit.html.escape_html(e.deal_id) + "</td><td>" + bm_web_kit.html.escape_html(e.actor) + "</td><td>" + bm_web_kit.html.escape_html(e.detail) + "</td></tr>";
         rows.push(row);
         i = i + 1;
     }
-    return "<div id=\"audit-table-wrap\">" + ui_data_table(["Action", "Deal", "Actor", "Detail"], rows, "No audit events recorded yet.") + "</div>";
+    return "<div id=\"audit-table-wrap\">" + bm_web_kit.components.ui_data_table(["Action", "Deal", "Actor", "Detail"], rows, "No audit events recorded yet.") + "</div>";
 }
 
 @intent("Render the operator sign-in bar and triage drawer markup")
-fn render_crm_panels_html(operator_label: Str, demo_mode: Bool, entries: List<AuditEntry>) -> Str {
+fn render_crm_panels_html(operator_label: Str, demo_mode: Bool, entries: List<self.types.AuditEntry>) -> Str {
     let auth_status = if operator_label != "" {
         "Signed in as " + operator_label
     } else if demo_mode {
@@ -135,10 +130,10 @@ fn render_crm_panels_html(operator_label: Str, demo_mode: Bool, entries: List<Au
     } else {
         "Read-only guest — sign in to move stages or view audit log"
     };
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "<section class=\"crm-auth-bar\"><div class=\"crm-pill-row\">",
-        ui_badge(if operator_label != "" { "Authenticated" } else if demo_mode { "Demo Mode" } else { "Guest" }, if operator_label != "" || demo_mode { "ok" } else { "warn" }),
-        "<span id=\"auth-status\" class=\"bm-sub\">", escape_html(auth_status), "</span>",
+        bm_web_kit.components.ui_badge(if operator_label != "" { "Authenticated" } else if demo_mode { "Demo Mode" } else { "Guest" }, if operator_label != "" || demo_mode { "ok" } else { "warn" }),
+        "<span id=\"auth-status\" class=\"bm-sub\">", bm_web_kit.html.escape_html(auth_status), "</span>",
         "<span id=\"auth-preview\" class=\"crm-mono bm-sub\"></span></div>",
         "<form id=\"login-form\" class=\"crm-auth-form\">",
         "<input id=\"login-email\" class=\"crm-input\" type=\"email\" placeholder=\"operator@acorncrm.local\" value=\"elena.vance@acorncrm.local\" required>",
@@ -175,19 +170,19 @@ fn render_crm_panels_html(operator_label: Str, demo_mode: Bool, entries: List<Au
 }
 
 @intent("Render the full responsive AcornCRM Kanban HTML document")
-pub fn render_crm_page(deals: List<Deal>, entries: List<AuditEntry>, operator_label: Str, demo_mode: Bool) -> Str {
-    let totals = compute_pipeline_totals(deals);
+pub fn render_crm_page(deals: List<self.types.Deal>, entries: List<self.types.AuditEntry>, operator_label: Str, demo_mode: Bool) -> Str {
+    let totals = self.pipeline.compute_pipeline_totals(deals);
     let nav_links = "<a href=\"#kanban-board\">Pipeline</a><a href=\"#audit-table-wrap\">Audit</a><a href=\"/rpc/schema.json\">RPC Schema</a>";
     let actions = "<button id=\"btn-open-triage\" class=\"crm-btn crm-btn-primary\" type=\"button\">AI Lead Triage</button><a class=\"crm-btn\" href=\"/export.csv\">Export CSV</a>";
-    let kpis = join_chunks([
+    let kpis = bm_web_kit.url.join_chunks([
         "<section id=\"kpi-strip\" class=\"crm-kpis\">",
-        ui_stat_card("Open Pipeline ARR", format_arr_usd(totals.total_arr), Str.from_int(totals.open_deals) + " active deals", "neutral"),
-        ui_stat_card("Weighted Forecast", format_arr_usd(totals.weighted_arr), "Exact 128-bit Decimal", "warn"),
-        ui_stat_card("Closed Won ARR", format_arr_usd(totals.won_arr), Str.from_int(totals.won_deals) + " won", "ok"),
-        ui_stat_card("Total Deals", Str.from_int(totals.total_deals), Str.from_int(totals.lost_deals) + " lost", "neutral"),
+        bm_web_kit.components.ui_stat_card("Open Pipeline ARR", self.pipeline.format_arr_usd(totals.total_arr), Str.from_int(totals.open_deals) + " active deals", "neutral"),
+        bm_web_kit.components.ui_stat_card("Weighted Forecast", self.pipeline.format_arr_usd(totals.weighted_arr), "Exact 128-bit Decimal", "warn"),
+        bm_web_kit.components.ui_stat_card("Closed Won ARR", self.pipeline.format_arr_usd(totals.won_arr), Str.from_int(totals.won_deals) + " won", "ok"),
+        bm_web_kit.components.ui_stat_card("Total Deals", Str.from_int(totals.total_deals), Str.from_int(totals.lost_deals) + " lost", "neutral"),
         "</section>",
     ]);
-    let toolbar = join_chunks([
+    let toolbar = bm_web_kit.url.join_chunks([
         "<div class=\"crm-toolbar\"><div class=\"crm-chips\" id=\"stage-chips\">",
         "<button class=\"crm-chip is-active\" data-stage-filter=\"\" type=\"button\">All Stages</button>",
         "<button class=\"crm-chip\" data-stage-filter=\"Lead\" type=\"button\">Lead</button>",
@@ -197,11 +192,11 @@ pub fn render_crm_page(deals: List<Deal>, entries: List<AuditEntry>, operator_la
         "<button class=\"crm-chip\" data-stage-filter=\"Lost\" type=\"button\">Lost</button></div>",
         "<input id=\"search-input\" class=\"crm-input\" type=\"search\" placeholder=\"Search company, contact, owner...\" style=\"min-width:260px\"></div>",
     ]);
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
         "<title>AcornCRM — Internal Deal Pipeline &amp; AI Lead Triage</title>",
         "<link rel=\"stylesheet\" href=\"/styles.css\"></head><body>",
-        ui_navbar("AcornCRM", "Bitmunk Typed RPC • Exact Decimal", nav_links, actions),
+        bm_web_kit.components.ui_navbar("AcornCRM", "Bitmunk Typed RPC • Exact Decimal", nav_links, actions),
         "<main class=\"crm-wrap\">",
         kpis,
         toolbar,
@@ -213,7 +208,7 @@ pub fn render_crm_page(deals: List<Deal>, entries: List<AuditEntry>, operator_la
 
 @intent("Emit helper utilities and DOM renderers for the AcornCRM browser client")
 fn crm_js_helpers() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "var state={stage:'',search:'',lastTriage:null,lastLead:null};\n",
         "var STAGES=['Lead','Qualified','Proposal','Won','Lost'];\n",
         "var LABELS={Lead:'Lead',Qualified:'Qualified',Proposal:'Proposal',Won:'Closed Won',Lost:'Closed Lost'};\n",
@@ -246,7 +241,7 @@ fn crm_js_helpers() -> Str {
 
 @intent("Emit RPC action handlers and event wiring for the AcornCRM browser client")
 pub fn render_crm_app_js() -> Str {
-    return "(function(){\n" + crm_js_helpers() + join_chunks([
+    return "(function(){\n" + crm_js_helpers() + bm_web_kit.url.join_chunks([
         "function renderAudit(entries){var w=$('audit-table-wrap');if(!w){return;}w.replaceChildren();\n",
         "var tbl=mk('table','bm-table');var thr=mk('tr');['Action','Deal','Actor','Detail'].forEach(function(h){thr.appendChild(mk('th','',h));});\n",
         "var th=mk('thead');th.appendChild(thr);tbl.appendChild(th);var tb=mk('tbody');\n",
@@ -272,7 +267,7 @@ pub fn render_crm_app_js() -> Str {
 
 @intent("Emit a concise agent-friendly llms.txt pointing to AcornCRM RPC and export endpoints")
 pub fn render_llms_txt() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "# AcornCRM (vibe_crm)\n",
         "Internal Deal CRM, Kanban Dashboard & Concurrent AI Lead Triage built with Bitmunk + bm_web_kit v0.4.1.\n\n",
         "## Typed RPC (bitmunk-rpc/1.0)\n",
@@ -294,8 +289,8 @@ pub fn render_llms_txt() -> Str {
 test "ui renders escaped Kanban HTML, CSS shell, RPC browser JS, and llms.txt" {
     let css = render_crm_css();
     assert(css.contains("--bm-accent:#0f766e") && css.contains(".crm-board"));
-    let seeds = default_seed_deals(1700000000);
-    let xss_deal = Deal {
+    let seeds = self.pipeline.default_seed_deals(1700000000);
+    let xss_deal = self.types.Deal {
         id: "dl-xss",
         company: "<script>alert(1)</script>",
         contact_name: "Eve",
@@ -312,7 +307,7 @@ test "ui renders escaped Kanban HTML, CSS shell, RPC browser JS, and llms.txt" {
     assert(card.contains("&lt;script&gt;") && !card.contains("<script>"));
     let board = render_kanban_html(seeds);
     assert(board.contains("data-stage=\"Proposal\"") && board.contains("Northstar Logistics"));
-    let aud = render_audit_table_html([AuditEntry { id: "a1", actor: "op", action: "test", deal_id: "dl-1", detail: "<b>hi</b>", at_sec: 1 }]);
+    let aud = render_audit_table_html([self.types.AuditEntry { id: "a1", actor: "op", action: "test", deal_id: "dl-1", detail: "<b>hi</b>", at_sec: 1 }]);
     assert(aud.contains("&lt;b&gt;hi&lt;/b&gt;"));
     let page = render_crm_page(seeds, [], "elena@acorncrm.local", true);
     assert(page.contains("AcornCRM") && page.contains("/rpc/client.js") && page.contains("/export.csv"));

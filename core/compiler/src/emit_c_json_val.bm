@@ -1,12 +1,10 @@
 module bitmunk.emit_c_json_val uses {}
 
-import ast
-import emit_c_types
 
 @desc("Emitted C11 expression fragment and its Bitmunk type for pure where clauses")
 struct WVal {
     code: Str,
-    ty: BmType,
+    ty: self.ast.BmType,
 }
 
 @desc("Combined single-pass scan of Score<lo, hi> ranges and decodable struct/enum names")
@@ -19,31 +17,31 @@ struct ValScan {
 
 @intent("Return the canonical C11 validator function name for an alias, struct, or enum")
 pub fn ec_val_name(name: Str) -> Str {
-    return "__bm_validate_" + ec_mangle(name);
+    return "__bm_validate_" + self.emit_c_types.ec_mangle(name);
 }
 
 @intent("Return the canonical C11 validator function name for a Score<lo, hi> range")
 pub fn ec_val_score_name(lo: Int, hi: Int) -> Str {
-    return "__bm_validate_" + ec_mangle(ast_type_key(.TyScore(lo, hi)));
+    return "__bm_validate_" + self.emit_c_types.ec_mangle(self.ast.ast_type_key(.TyScore(lo, hi)));
 }
 
 @intent("Check whether a BmType peels through aliases to a specific primitive name")
-fn ec_val_is_named(st: SymTab, ty: BmType, target: Str) -> Bool {
-    return match ec_peel_alias(st, ty) {
+fn ec_val_is_named(st: self.emit_c_types.SymTab, ty: self.ast.BmType, target: Str) -> Bool {
+    return match self.emit_c_types.ec_peel_alias(st, ty) {
         .TyNamed(n) => n == target,
         _ => false,
     };
 }
 
 @intent("Look up a field type on a named struct in SymTab, or TyUnit if absent")
-fn ec_val_find_field(st: SymTab, sname: Str, fname: Str) -> BmType {
+fn ec_val_find_field(st: self.emit_c_types.SymTab, sname: Str, fname: Str) -> self.ast.BmType {
     var si = 1;
     while si < st.structs.len() {
         if st.structs[si].name == sname {
-            let fs = st.structs[si].fields;
+            let flds = st.structs[si].fields;
             var fi = 1;
-            while fi < fs.len() {
-                if fs[fi].name == fname { return fs[fi].ty; }
+            while fi < flds.len() {
+                if flds[fi].name == fname { return flds[fi].ty; }
                 fi = fi + 1;
             }
         }
@@ -53,9 +51,9 @@ fn ec_val_find_field(st: SymTab, sname: Str, fname: Str) -> BmType {
 }
 
 @intent("Emit a binary operator C11 expression inside a pure where clause")
-fn ec_val_bin(st: SymTab, op: BmBinOp, l: WVal, r: WVal) -> WVal {
-    let bt: BmType = .TyNamed("Bool");
-    let sym = ast_binop_sym(op);
+fn ec_val_bin(st: self.emit_c_types.SymTab, op: self.ast.BmBinOp, l: WVal, r: WVal) -> WVal {
+    let bt: self.ast.BmType = .TyNamed("Bool");
+    let sym = self.ast.ast_binop_sym(op);
     if ec_val_is_named(st, l.ty, "Str") || ec_val_is_named(st, r.ty, "Str") {
         let c = match op {
             .Add => "bm_str_concat(" + l.code + ", " + r.code + ")",
@@ -63,7 +61,7 @@ fn ec_val_bin(st: SymTab, op: BmBinOp, l: WVal, r: WVal) -> WVal {
             .Neq => "(!bm_str_eq(" + l.code + ", " + r.code + "))",
             _ => "(bm_panic(\"unsupported where operator\", __FILE__, __LINE__), false)",
         };
-        let rt: BmType = match op { .Add => .TyNamed("Str"), _ => bt };
+        let rt: self.ast.BmType = match op { .Add => .TyNamed("Str"), _ => bt };
         return WVal { code: c, ty: rt };
     }
     if ec_val_is_named(st, l.ty, "Decimal") || ec_val_is_named(st, r.ty, "Decimal") {
@@ -76,7 +74,7 @@ fn ec_val_bin(st: SymTab, op: BmBinOp, l: WVal, r: WVal) -> WVal {
             .Neq => "(!bm_dec_eq(" + l.code + ", " + r.code + "))",
             _ => "(bm_dec_cmp(" + l.code + ", " + r.code + ") " + sym + " 0)",
         };
-        let rt: BmType = match op {
+        let rt: self.ast.BmType = match op {
             .Add => .TyNamed("Decimal"), .Sub => .TyNamed("Decimal"),
             .Mul => .TyNamed("Decimal"), .Div => .TyNamed("Decimal"),
             _ => bt,
@@ -90,8 +88,8 @@ fn ec_val_bin(st: SymTab, op: BmBinOp, l: WVal, r: WVal) -> WVal {
     if ec_val_is_named(st, l.ty, "Duration") || ec_val_is_named(st, r.ty, "Duration") {
         return WVal { code: "((" + l.code + ").nanos " + sym + " (" + r.code + ").nanos)", ty: bt };
     }
-    let l_ename = match ec_peel_alias(st, l.ty) { .TyNamed(n) => n, _ => "" };
-    if l_ename != "" && ec_is_enum_name(st, l_ename) {
+    let l_ename = match self.emit_c_types.ec_peel_alias(st, l.ty) { .TyNamed(n) => n, _ => "" };
+    if l_ename != "" && self.emit_c_types.ec_is_enum_name(st, l_ename) {
         let c = match op { .Eq => "((" + l.code + ").tag == (" + r.code + ").tag)", .Neq => "((" + l.code + ").tag != (" + r.code + ").tag)", _ => "(bm_panic(\"unsupported where operator\", __FILE__, __LINE__), false)" };
         return WVal { code: c, ty: bt };
     }
@@ -100,7 +98,7 @@ fn ec_val_bin(st: SymTab, op: BmBinOp, l: WVal, r: WVal) -> WVal {
 }
 
 @intent("Emit a pure method call inside a where clause such as len or contains")
-fn ec_val_meth(st: SymTab, ov: WVal, meth: Str, args: List<BmExpr>, self_c: Str, self_ty: BmType, sname: Str) -> WVal {
+fn ec_val_meth(st: self.emit_c_types.SymTab, ov: WVal, meth: Str, args: List<self.ast.BmExpr>, self_c: Str, self_ty: self.ast.BmType, sname: Str) -> WVal {
     var ac: List<Str> = [""];
     var i = 1;
     while i < args.len() {
@@ -108,7 +106,7 @@ fn ec_val_meth(st: SymTab, ov: WVal, meth: Str, args: List<BmExpr>, self_c: Str,
         ac.push(av.code);
         i = i + 1;
     }
-    let pty = ec_peel_alias(st, ov.ty);
+    let pty = self.emit_c_types.ec_peel_alias(st, ov.ty);
     if ec_val_is_named(st, pty, "Str") {
         if meth == "len" { return WVal { code: "((int64_t)bm_str_len(" + ov.code + "))", ty: .TyNamed("Int") }; }
         if meth == "is_empty" { return WVal { code: "(bm_str_len(" + ov.code + ") == 0)", ty: .TyNamed("Bool") }; }
@@ -141,25 +139,25 @@ fn ec_val_meth(st: SymTab, ov: WVal, meth: Str, args: List<BmExpr>, self_c: Str,
 }
 
 @intent("Emit a C11 expression for a pure where-clause predicate")
-fn ec_val_expr(st: SymTab, e: BmExpr, self_c: Str, self_ty: BmType, sname: Str) -> WVal {
+fn ec_val_expr(st: self.emit_c_types.SymTab, e: self.ast.BmExpr, self_c: Str, self_ty: self.ast.BmType, sname: Str) -> WVal {
     return match e {
         .ELitInt(v) => WVal { code: "((int64_t)" + Str.from_int(v) + "LL)", ty: .TyNamed("Int") },
         .ELitFloat(s) => WVal { code: s, ty: .TyNamed("Float") },
-        .ELitDec(s) => WVal { code: "__bm_dec_lit(" + ec_c_str(s) + ")", ty: .TyNamed("Decimal") },
+        .ELitDec(s) => WVal { code: "__bm_dec_lit(" + self.emit_c_types.ec_c_str(s) + ")", ty: .TyNamed("Decimal") },
         .ELitDur(ns) => WVal { code: "__bm_dur_ns(" + Str.from_int(ns) + "LL)", ty: .TyNamed("Duration") },
-        .ELitStr(s) => WVal { code: ec_bm_str(s), ty: .TyNamed("Str") },
-        .ELitChar(s) => WVal { code: "((uint32_t)(unsigned char)" + ec_c_str(s) + "[0])", ty: .TyNamed("Char") },
+        .ELitStr(s) => WVal { code: self.emit_c_types.ec_bm_str(s), ty: .TyNamed("Str") },
+        .ELitChar(s) => WVal { code: "((uint32_t)(unsigned char)" + self.emit_c_types.ec_c_str(s) + "[0])", ty: .TyNamed("Char") },
         .ELitBool(b) => WVal { code: match b { true => "true", false => "false" }, ty: .TyNamed("Bool") },
         .EIdent(n) => {
             if n == "self" || n == "value" { return WVal { code: self_c, ty: self_ty }; }
             if sname != "" {
                 let fty = ec_val_find_field(st, sname, n);
                 let found = match fty { .TyUnit => false, _ => true };
-                if found { return WVal { code: "(" + self_c + ")." + ec_mangle(n), ty: fty }; }
+                if found { return WVal { code: "(" + self_c + ")." + self.emit_c_types.ec_mangle(n), ty: fty }; }
             }
-            yield WVal { code: ec_mangle(n), ty: .TyNamed("Int") };
+            yield WVal { code: self.emit_c_types.ec_mangle(n), ty: .TyNamed("Int") };
         },
-        .EPath(en, vn) => WVal { code: "__bm_mk_" + ec_mangle(en) + "_" + ec_mangle(vn) + "()", ty: .TyNamed(en) },
+        .EPath(en, vn) => WVal { code: "__bm_mk_" + self.emit_c_types.ec_mangle(en) + "_" + self.emit_c_types.ec_mangle(vn) + "()", ty: .TyNamed(en) },
         .EUnary(op, inner) => {
             let iv = ec_val_expr(st, inner, self_c, self_ty, sname);
             yield match op {
@@ -174,9 +172,9 @@ fn ec_val_expr(st: SymTab, e: BmExpr, self_c: Str, self_ty: BmType, sname: Str) 
         .EBinary(op, l, r) => ec_val_bin(st, op, ec_val_expr(st, l, self_c, self_ty, sname), ec_val_expr(st, r, self_c, self_ty, sname)),
         .EField(obj, f) => {
             let ov = ec_val_expr(st, obj, self_c, self_ty, sname);
-            let oname = match ec_peel_alias(st, ov.ty) { .TyNamed(n) => n, _ => "" };
-            let fty: BmType = match oname != "" { true => ec_val_find_field(st, oname, f), false => .TyNamed("Int") };
-            yield WVal { code: "(" + ov.code + ")." + ec_mangle(f), ty: fty };
+            let oname = match self.emit_c_types.ec_peel_alias(st, ov.ty) { .TyNamed(n) => n, _ => "" };
+            let fty: self.ast.BmType = match oname != "" { true => ec_val_find_field(st, oname, f), false => .TyNamed("Int") };
+            yield WVal { code: "(" + ov.code + ")." + self.emit_c_types.ec_mangle(f), ty: fty };
         },
         .EMethod(obj, meth, args) => ec_val_meth(st, ec_val_expr(st, obj, self_c, self_ty, sname), meth, args, self_c, self_ty, sname),
         .ECall(fn_name, args) => {
@@ -186,7 +184,7 @@ fn ec_val_expr(st: SymTab, e: BmExpr, self_c: Str, self_ty: BmType, sname: Str) 
                 if fd.name == fn_name && fd.is_spec {
                     let csb = StrBuf.new(); var ai = 1;
                     while ai < args.len() { if ai > 1 { csb.push(", "); } csb.push(ec_val_expr(st, args[ai], self_c, self_ty, sname).code); ai = ai + 1; }
-                    return WVal { code: "__bm_fn_" + ec_mangle(fn_name) + "(" + csb.finish() + ")", ty: fd.ret_ty };
+                    return WVal { code: "__bm_fn_" + self.emit_c_types.ec_mangle(fn_name) + "(" + csb.finish() + ")", ty: fd.ret_ty };
                 }
                 fi = fi + 1;
             }
@@ -197,11 +195,11 @@ fn ec_val_expr(st: SymTab, e: BmExpr, self_c: Str, self_ty: BmType, sname: Str) 
 }
 
 @intent("Record a named struct or enum into ValScan.dec_names when decode_validated is needed")
-fn ec_val_add_dec(vs_in: ValScan, st: SymTab, ty: BmType) -> ValScan {
+fn ec_val_add_dec(vs_in: ValScan, st: self.emit_c_types.SymTab, ty: self.ast.BmType) -> ValScan {
     var vs = vs_in;
-    match ec_peel_alias(st, ty) {
+    match self.emit_c_types.ec_peel_alias(st, ty) {
         .TyNamed(n) => {
-            if (ec_is_struct_name(st, n) || ec_is_enum_name(st, n)) && !ec_str_list_has(vs.dec_names, n) {
+            if (self.emit_c_types.ec_is_struct_name(st, n) || self.emit_c_types.ec_is_enum_name(st, n)) && !self.emit_c_types.ec_str_list_has(vs.dec_names, n) {
                 vs.dec_names.push(n);
             }
         },
@@ -211,12 +209,12 @@ fn ec_val_add_dec(vs_in: ValScan, st: SymTab, ty: BmType) -> ValScan {
 }
 
 @intent("Register Score ranges and Result<T, Str> decodable targets nested inside a BmType")
-fn ec_val_scan_ty(vs_in: ValScan, st: SymTab, ty: BmType) -> ValScan {
+fn ec_val_scan_ty(vs_in: ValScan, st: self.emit_c_types.SymTab, ty: self.ast.BmType) -> ValScan {
     var vs = vs_in;
     match ty {
         .TyScore(lo, hi) => {
-            let k = ast_type_key(.TyScore(lo, hi));
-            if !ec_str_list_has(vs.score_keys, k) { vs.score_keys.push(k); vs.score_los.push(lo); vs.score_his.push(hi); }
+            let k = self.ast.ast_type_key(.TyScore(lo, hi));
+            if !self.emit_c_types.ec_str_list_has(vs.score_keys, k) { vs.score_keys.push(k); vs.score_los.push(lo); vs.score_his.push(hi); }
         },
         .TyResult(o, e) => {
             if ec_val_is_named(st, e, "Str") { vs = ec_val_add_dec(vs, st, o); }
@@ -240,7 +238,7 @@ fn ec_val_scan_ty(vs_in: ValScan, st: SymTab, ty: BmType) -> ValScan {
 }
 
 @intent("Walk a BmExpr to discover Score ranges and decode_validated / answer targets")
-fn ec_val_scan_expr(vs_in: ValScan, st: SymTab, e: BmExpr) -> ValScan {
+fn ec_val_scan_expr(vs_in: ValScan, st: self.emit_c_types.SymTab, e: self.ast.BmExpr) -> ValScan {
     var vs = vs_in;
     match e {
         .EDecide(ty, c, q) => { vs = ec_val_scan_expr(ec_val_scan_expr(ec_val_scan_ty(vs, st, ty), st, c), st, q); },
@@ -262,9 +260,9 @@ fn ec_val_scan_expr(vs_in: ValScan, st: SymTab, e: BmExpr) -> ValScan {
             i = 1;
             while i < args.len() { vs = ec_val_scan_expr(vs, st, args[i]); i = i + 1; }
         },
-        .EPar(fs, _, to) => {
+        .EPar(flds, _, to) => {
             var i = 1;
-            while i < fs.len() { vs = ec_val_scan_expr(vs, st, fs[i].expr); i = i + 1; }
+            while i < flds.len() { vs = ec_val_scan_expr(vs, st, flds[i].expr); i = i + 1; }
             vs = ec_val_scan_expr(vs, st, to);
         },
         .EParMap(ls, _, lm, _, to, mp) => { vs = ec_val_scan_expr(ec_val_scan_expr(ec_val_scan_expr(ec_val_scan_expr(vs, st, ls), st, lm), st, to), st, mp); },
@@ -297,7 +295,7 @@ fn ec_val_scan_expr(vs_in: ValScan, st: SymTab, e: BmExpr) -> ValScan {
 }
 
 @intent("Walk a statement list for Score ranges and decodable targets")
-fn ec_val_scan_stmts(vs_in: ValScan, st: SymTab, stmts: List<BmStmt>) -> ValScan {
+fn ec_val_scan_stmts(vs_in: ValScan, st: self.emit_c_types.SymTab, stmts: List<self.ast.BmStmt>) -> ValScan {
     var vs = vs_in;
     var i = 1;
     while i < stmts.len() {
@@ -321,7 +319,7 @@ fn ec_val_scan_stmts(vs_in: ValScan, st: SymTab, stmts: List<BmStmt>) -> ValScan
 }
 
 @intent("Collect all Score ranges and decodable struct/enum names across every module")
-fn ec_val_collect(mods: List<BmModule>, st: SymTab) -> ValScan {
+fn ec_val_collect(mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -> ValScan {
     var vs = ValScan { score_keys: [""], score_los: [0], score_his: [0], dec_names: [""] };
     var mi = 1;
     while mi < mods.len() {
@@ -364,13 +362,13 @@ fn ec_val_collect(mods: List<BmModule>, st: SymTab) -> ValScan {
 }
 
 @intent("Emit a sub-validator check when a field or alias target is Score, alias, struct, or Option")
-fn ec_val_emit_field_check(sb: StrBuf, st: SymTab, fty: BmType, ptr_expr: Str) {
+fn ec_val_emit_field_check(sb: StrBuf, st: self.emit_c_types.SymTab, fty: self.ast.BmType, ptr_expr: Str) {
     match fty {
         .TyScore(lo, hi) => { sb.push("    if (!" + ec_val_score_name(lo, hi) + "(" + ptr_expr + ", _err)) return false;\n"); },
-        .TyNamed(n) => { if ec_has_alias(st, n) || ec_is_struct_name(st, n) { sb.push("    if (!" + ec_val_name(n) + "(" + ptr_expr + ", _err)) return false;\n"); } },
+        .TyNamed(n) => { if self.emit_c_types.ec_has_alias(st, n) || self.emit_c_types.ec_is_struct_name(st, n) { sb.push("    if (!" + ec_val_name(n) + "(" + ptr_expr + ", _err)) return false;\n"); } },
         .TyOption(inner) => match inner {
             .TyScore(_, _) => { sb.push("    if ((" + ptr_expr + ")->is_some) {\n"); ec_val_emit_field_check(sb, st, inner, "&(" + ptr_expr + ")->value"); sb.push("    }\n"); },
-            .TyNamed(n) => { if ec_has_alias(st, n) || ec_is_struct_name(st, n) { sb.push("    if ((" + ptr_expr + ")->is_some) {\n"); ec_val_emit_field_check(sb, st, inner, "&(" + ptr_expr + ")->value"); sb.push("    }\n"); } },
+            .TyNamed(n) => { if self.emit_c_types.ec_has_alias(st, n) || self.emit_c_types.ec_is_struct_name(st, n) { sb.push("    if ((" + ptr_expr + ")->is_some) {\n"); ec_val_emit_field_check(sb, st, inner, "&(" + ptr_expr + ")->value"); sb.push("    }\n"); } },
             _ => {},
         },
         _ => {},
@@ -378,22 +376,22 @@ fn ec_val_emit_field_check(sb: StrBuf, st: SymTab, fty: BmType, ptr_expr: Str) {
 }
 
 @intent("Emit forward declarations for validators and @spec helpers callable from where clauses")
-fn ec_val_emit_fwd(sb: StrBuf, mods: List<BmModule>, st: SymTab) {
+fn ec_val_emit_fwd(sb: StrBuf, mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) {
     var mi = 1;
     while mi < mods.len() {
         let m = mods[mi];
         var i = 1;
-        while i < m.aliases.len() { sb.push("static bool " + ec_val_name(m.aliases[i].name) + "(const " + ec_c_type_st(st, m.aliases[i].target) + "* _self, BmStr* _err);\n"); i = i + 1; }
+        while i < m.aliases.len() { sb.push("static bool " + ec_val_name(m.aliases[i].name) + "(const " + self.emit_c_types.ec_c_type_st(st, m.aliases[i].target) + "* _self, BmStr* _err);\n"); i = i + 1; }
         i = 1;
-        while i < m.structs.len() { let cn = ec_mangle(m.structs[i].name); sb.push("static bool " + ec_val_name(m.structs[i].name) + "(const " + cn + "* _self, BmStr* _err);\n"); i = i + 1; }
+        while i < m.structs.len() { let cn = self.emit_c_types.ec_mangle(m.structs[i].name); sb.push("static bool " + ec_val_name(m.structs[i].name) + "(const " + cn + "* _self, BmStr* _err);\n"); i = i + 1; }
         i = 1;
-        while i < m.enums.len() { let cn = ec_mangle(m.enums[i].name); sb.push("static bool " + ec_val_name(m.enums[i].name) + "(const " + cn + "* _self, BmStr* _err);\n"); i = i + 1; }
+        while i < m.enums.len() { let cn = self.emit_c_types.ec_mangle(m.enums[i].name); sb.push("static bool " + ec_val_name(m.enums[i].name) + "(const " + cn + "* _self, BmStr* _err);\n"); i = i + 1; }
         i = 1;
         while i < m.fns.len() {
             let fd = m.fns[i];
             if fd.is_spec {
-                sb.push("static " + ec_c_type_st(st, fd.ret_ty) + " __bm_fn_" + ec_mangle(fd.name) + "(");
-                if fd.params.len() <= 1 { sb.push("void"); } else { var pi = 1; while pi < fd.params.len() { if pi > 1 { sb.push(", "); } sb.push(ec_c_type_st(st, fd.params[pi].ty)); pi = pi + 1; } }
+                sb.push("static " + self.emit_c_types.ec_c_type_st(st, fd.ret_ty) + " __bm_fn_" + self.emit_c_types.ec_mangle(fd.name) + "(");
+                if fd.params.len() <= 1 { sb.push("void"); } else { var pi = 1; while pi < fd.params.len() { if pi > 1 { sb.push(", "); } sb.push(self.emit_c_types.ec_c_type_st(st, fd.params[pi].ty)); pi = pi + 1; } }
                 sb.push(");\n");
             }
             i = i + 1;
@@ -403,14 +401,14 @@ fn ec_val_emit_fwd(sb: StrBuf, mods: List<BmModule>, st: SymTab) {
 }
 
 @intent("Emit all Score, alias, struct, and enum validators and return decodable type names")
-pub fn ec_val_emit_and_scan(sb: StrBuf, mods: List<BmModule>, st: SymTab) -> List<Str> {
+pub fn ec_val_emit_and_scan(sb: StrBuf, mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -> List<Str> {
     let vs = ec_val_collect(mods, st);
     var i = 1;
     while i < vs.score_keys.len() {
         let lo_s = Str.from_int(vs.score_los[i]);
         let hi_s = Str.from_int(vs.score_his[i]);
         sb.push("static inline bool " + ec_val_score_name(vs.score_los[i], vs.score_his[i]) + "(const int64_t* _self, BmStr* _err) {\n");
-        sb.push("    if (*_self < " + lo_s + "LL || *_self > " + hi_s + "LL) { if (_err) *_err = " + ec_bm_str("Score value out of range [" + lo_s + ", " + hi_s + "]") + "; return false; }\n");
+        sb.push("    if (*_self < " + lo_s + "LL || *_self > " + hi_s + "LL) { if (_err) *_err = " + self.emit_c_types.ec_bm_str("Score value out of range [" + lo_s + ", " + hi_s + "]") + "; return false; }\n");
         sb.push("    return true;\n}\n");
         i = i + 1;
     }
@@ -421,11 +419,11 @@ pub fn ec_val_emit_and_scan(sb: StrBuf, mods: List<BmModule>, st: SymTab) -> Lis
         var ai = 1;
         while ai < m.aliases.len() {
             let al = m.aliases[ai];
-            sb.push("static bool " + ec_val_name(al.name) + "(const " + ec_c_type_st(st, al.target) + "* _self, BmStr* _err) {\n");
+            sb.push("static bool " + ec_val_name(al.name) + "(const " + self.emit_c_types.ec_c_type_st(st, al.target) + "* _self, BmStr* _err) {\n");
             ec_val_emit_field_check(sb, st, al.target, "_self");
             if al.has_where {
                 let cv = ec_val_expr(st, al.where_expr, "(*_self)", al.target, "");
-                sb.push("    if (!(" + cv.code + ")) { if (_err) *_err = " + ec_bm_str("where clause failed for type " + al.name) + "; return false; }\n");
+                sb.push("    if (!(" + cv.code + ")) { if (_err) *_err = " + self.emit_c_types.ec_bm_str("where clause failed for type " + al.name) + "; return false; }\n");
             } else { sb.push("    (void)_self; (void)_err;\n"); }
             sb.push("    return true;\n}\n");
             ai = ai + 1;
@@ -433,23 +431,23 @@ pub fn ec_val_emit_and_scan(sb: StrBuf, mods: List<BmModule>, st: SymTab) -> Lis
         var si = 1;
         while si < m.structs.len() {
             let sd = m.structs[si];
-            let cn = ec_mangle(sd.name);
+            let cn = self.emit_c_types.ec_mangle(sd.name);
             sb.push("static bool " + ec_val_name(sd.name) + "(const " + cn + "* _self, BmStr* _err) {\n");
             var fi = 1;
             while fi < sd.fields.len() {
-                ec_val_emit_field_check(sb, st, sd.fields[fi].ty, "&_self->" + ec_mangle(sd.fields[fi].name));
+                ec_val_emit_field_check(sb, st, sd.fields[fi].ty, "&_self->" + self.emit_c_types.ec_mangle(sd.fields[fi].name));
                 fi = fi + 1;
             }
             if sd.has_where {
                 let cv = ec_val_expr(st, sd.where_expr, "(*_self)", .TyNamed(sd.name), sd.name);
-                sb.push("    if (!(" + cv.code + ")) { if (_err) *_err = " + ec_bm_str("where clause failed for struct " + sd.name) + "; return false; }\n");
+                sb.push("    if (!(" + cv.code + ")) { if (_err) *_err = " + self.emit_c_types.ec_bm_str("where clause failed for struct " + sd.name) + "; return false; }\n");
             } else { sb.push("    (void)_self; (void)_err;\n"); }
             sb.push("    return true;\n}\n");
             si = si + 1;
         }
         var ei = 1;
         while ei < m.enums.len() {
-            let cn = ec_mangle(m.enums[ei].name);
+            let cn = self.emit_c_types.ec_mangle(m.enums[ei].name);
             sb.push("static bool " + ec_val_name(m.enums[ei].name) + "(const " + cn + "* _self, BmStr* _err) { (void)_self; (void)_err; return true; }\n");
             ei = ei + 1;
         }
@@ -460,20 +458,20 @@ pub fn ec_val_emit_and_scan(sb: StrBuf, mods: List<BmModule>, st: SymTab) -> Lis
 }
 
 test "emit_c_json_val emits Score alias and struct where validators" {
-    var m = ast_empty_module("val_demo", "val_demo.bm");
-    var cargs: List<BmExpr> = [.ENone];
+    var m = self.ast.ast_empty_module("val_demo", "val_demo.bm");
+    var cargs: List<self.ast.BmExpr> = [.ENone];
     cargs.push(.ELitStr("@"));
-    let al_pred: BmExpr = .EBinary(.And, .EMethod(.EIdent("self"), "contains", cargs), .EBinary(.LtEq, .EMethod(.EIdent("self"), "len", [.ENone]), .ELitInt(254)));
-    m.aliases.push(BmAliasDecl { name: "ContactEmail", target: .TyNamed("Str"), has_where: true, where_expr: al_pred, line: 1 });
-    var sfs: List<BmField> = [ast_seed_field()];
-    sfs.push(BmField { name: "email", ty: .TyNamed("ContactEmail"), desc: "" });
-    sfs.push(BmField { name: "amount", ty: .TyNamed("Decimal"), desc: "" });
-    sfs.push(BmField { name: "urg", ty: .TyScore(1, 5), desc: "" });
-    let st_pred: BmExpr = .EBinary(.GtEq, .EField(.EIdent("self"), "amount"), .ELitDec("0.00"));
-    m.structs.push(BmStructDecl { name: "Ticket", type_params: [""], fields: sfs, has_where: true, where_expr: st_pred, desc: "", line: 5 });
-    var mods: List<BmModule> = [ast_empty_module("", "")];
+    let al_pred: self.ast.BmExpr = .EBinary(.And, .EMethod(.EIdent("self"), "contains", cargs), .EBinary(.LtEq, .EMethod(.EIdent("self"), "len", [.ENone]), .ELitInt(254)));
+    m.aliases.push(self.ast.BmAliasDecl { name: "ContactEmail", target: .TyNamed("Str"), has_where: true, where_expr: al_pred, line: 1 });
+    var sfs: List<self.ast.BmField> = [self.ast.ast_seed_field()];
+    sfs.push(self.ast.BmField { name: "email", ty: .TyNamed("ContactEmail"), desc: "" });
+    sfs.push(self.ast.BmField { name: "amount", ty: .TyNamed("Decimal"), desc: "" });
+    sfs.push(self.ast.BmField { name: "urg", ty: .TyScore(1, 5), desc: "" });
+    let st_pred: self.ast.BmExpr = .EBinary(.GtEq, .EField(.EIdent("self"), "amount"), .ELitDec("0.00"));
+    m.structs.push(self.ast.BmStructDecl { name: "Ticket", type_params: [""], fields: sfs, has_where: true, where_expr: st_pred, desc: "", line: 5 });
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     mods.push(m);
-    let st = ec_build_symtab(mods);
+    let st = self.emit_c_types.ec_build_symtab(mods);
     let sb = StrBuf.new();
     let dec = ec_val_emit_and_scan(sb, mods, st);
     let out = sb.finish();
@@ -484,14 +482,14 @@ test "emit_c_json_val emits Score alias and struct where validators" {
     assert(out.contains("bm_str_contains((*_self)"), "alias contains emitted");
     assert(out.contains("bm_dec_cmp(((*_self)).amount"), "decimal cmp emitted");
     assert(out.contains("__bm_validate_ContactEmail(&_self->email, _err)"), "alias field sub-validator emitted");
-    var m2 = ast_empty_module("val_fail", "val_fail.bm");
-    var sp = ast_seed_fn(); sp.name = "is_ok"; sp.is_spec = true; sp.ret_ty = .TyNamed("Bool"); sp.params.push(BmParam { name: "x", ty: .TyNamed("Int") }); m2.fns.push(sp);
-    m2.aliases.push(BmAliasDecl { name: "BadM", target: .TyNamed("Str"), has_where: true, where_expr: .EMethod(.EIdent("self"), "bogus", [.ENone]), line: 1 });
-    m2.aliases.push(BmAliasDecl { name: "BadE", target: .TyNamed("Int"), has_where: true, where_expr: .EHole("x"), line: 2 });
-    m2.aliases.push(BmAliasDecl { name: "SpecT", target: .TyNamed("Int"), has_where: true, where_expr: .ECall("is_ok", [.ENone, .EIdent("self")]), line: 3 });
-    var nfs: List<BmField> = [ast_seed_field()]; nfs.push(BmField { name: "t", ty: .TyNamed("Ticket"), desc: "" });
-    m2.structs.push(BmStructDecl { name: "Outer", type_params: [""], fields: nfs, has_where: false, where_expr: .ENone, desc: "", line: 4 });
-    mods.push(m2); let sb2 = StrBuf.new(); let _ = ec_val_emit_and_scan(sb2, mods, ec_build_symtab(mods)); let out2 = sb2.finish();
+    var m2 = self.ast.ast_empty_module("val_fail", "val_fail.bm");
+    var sp = self.ast.ast_seed_fn(); sp.name = "is_ok"; sp.is_spec = true; sp.ret_ty = .TyNamed("Bool"); sp.params.push(self.ast.BmParam { name: "x", ty: .TyNamed("Int") }); m2.fns.push(sp);
+    m2.aliases.push(self.ast.BmAliasDecl { name: "BadM", target: .TyNamed("Str"), has_where: true, where_expr: .EMethod(.EIdent("self"), "bogus", [.ENone]), line: 1 });
+    m2.aliases.push(self.ast.BmAliasDecl { name: "BadE", target: .TyNamed("Int"), has_where: true, where_expr: .EHole("x"), line: 2 });
+    m2.aliases.push(self.ast.BmAliasDecl { name: "SpecT", target: .TyNamed("Int"), has_where: true, where_expr: .ECall("is_ok", [.ENone, .EIdent("self")]), line: 3 });
+    var nfs: List<self.ast.BmField> = [self.ast.ast_seed_field()]; nfs.push(self.ast.BmField { name: "t", ty: .TyNamed("Ticket"), desc: "" });
+    m2.structs.push(self.ast.BmStructDecl { name: "Outer", type_params: [""], fields: nfs, has_where: false, where_expr: .ENone, desc: "", line: 4 });
+    mods.push(m2); let sb2 = StrBuf.new(); let _ = ec_val_emit_and_scan(sb2, mods, self.emit_c_types.ec_build_symtab(mods)); let out2 = sb2.finish();
     assert(out2.contains("unsupported where method") && out2.contains("unsupported where expression"), "fail-closed where checks");
     assert(out2.contains("static bool __bm_fn_is_ok(int64_t);") && out2.contains("__bm_fn_is_ok((*_self))"), "spec call emitted");
     assert(out2.contains("__bm_validate_Ticket(&_self->t, _err)"), "nested struct sub-validator emitted");

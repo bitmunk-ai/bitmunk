@@ -1,14 +1,10 @@
 module bitmunk.parser_pat uses {}
 
-import token
-import ast
-import lexer
-import parser_core
 
 @desc("Parser paired with a parsed match pattern")
 pub struct PPatRes {
-    pub p: Parser,
-    pub pat: BmPat,
+    pub p: self.parser_core.Parser,
+    pub pat: self.ast.BmPat,
 }
 
 @desc("Raw segment produced by splitting a TaggedStr token payload")
@@ -31,81 +27,95 @@ pub fn p_seed_raw_seg() -> RawTaggedSeg {
 }
 
 @intent("Parse optional parenthesized variant pattern bindings (a, b, ...)")
-fn p_parse_pat_binds(p_in: Parser) -> PStrListRes {
+fn p_parse_pat_binds(p_in: self.parser_core.Parser) -> PStrListRes {
     var p = p_in;
     var binds: List<Str> = [""];
-    if p_at(p, .LParen) {
-        p = p_bump(p);
-        while p.ok && !p_at(p, .RParen) && !p_at(p, .Eof) {
-            let br = p_expect_name(p, "pattern binding");
+    if self.parser_core.p_at(p, .LParen) {
+        p = self.parser_core.p_bump(p);
+        while p.ok && !self.parser_core.p_at(p, .RParen) && !self.parser_core.p_at(p, .Eof) {
+            let br = self.parser_core.p_expect_name(p, "pattern binding");
             p = br.p;
             binds.push(br.val);
-            if p_at(p, .Comma) { p = p_bump(p); } else { break; }
+            if self.parser_core.p_at(p, .Comma) { p = self.parser_core.p_bump(p); } else { break; }
         }
-        p = p_expect(p, .RParen, "`)`");
+        p = self.parser_core.p_expect(p, .RParen, "`)`");
     }
     return PStrListRes { p: p, vals: binds };
 }
 
 @desc("Parser paired with parsed pattern binding names")
 struct PStrListRes {
-    p: Parser,
+    p: self.parser_core.Parser,
     vals: List<Str>,
 }
 
 @intent("Parse a single match pattern supporting .Variant, Enum.Variant, and rejecting ::")
-pub fn p_parse_pattern(p_in: Parser) -> PPatRes {
-    let t = p_peek(p_in);
+pub fn p_parse_pattern(p_in: self.parser_core.Parser) -> PPatRes {
+    let t = self.parser_core.p_peek(p_in);
     let empty_binds: List<Str> = [""];
     if t.kind == .Ident && t.lexeme == "_" {
-        return PPatRes { p: p_bump(p_in), pat: BmPat { kind: "wild", name: "_", var_name: "", binds: empty_binds } };
+        return PPatRes { p: self.parser_core.p_bump(p_in), pat: self.ast.BmPat { kind: "wild", name: "_", var_name: "", binds: empty_binds } };
     }
     if t.kind == .StrLit {
-        return PPatRes { p: p_bump(p_in), pat: BmPat { kind: "str", name: t.lexeme, var_name: "", binds: empty_binds } };
+        return PPatRes { p: self.parser_core.p_bump(p_in), pat: self.ast.BmPat { kind: "str", name: t.lexeme, var_name: "", binds: empty_binds } };
     }
     if t.kind == .IntLit {
-        return PPatRes { p: p_bump(p_in), pat: BmPat { kind: "int", name: Str.from_int(t.int_val), var_name: "", binds: empty_binds } };
+        return PPatRes { p: self.parser_core.p_bump(p_in), pat: self.ast.BmPat { kind: "int", name: Str.from_int(t.int_val), var_name: "", binds: empty_binds } };
     }
-    if t.kind == .Minus && p_peek_at(p_in, 1).kind == .IntLit {
-        let nv = 0 - p_peek_at(p_in, 1).int_val;
-        return PPatRes { p: p_bump(p_bump(p_in)), pat: BmPat { kind: "int", name: Str.from_int(nv), var_name: "", binds: empty_binds } };
+    if t.kind == .Minus && self.parser_core.p_peek_at(p_in, 1).kind == .IntLit {
+        let nv = 0 - self.parser_core.p_peek_at(p_in, 1).int_val;
+        return PPatRes { p: self.parser_core.p_bump(self.parser_core.p_bump(p_in)), pat: self.ast.BmPat { kind: "int", name: Str.from_int(nv), var_name: "", binds: empty_binds } };
     }
     if t.kind == .KwTrue || t.kind == .KwFalse {
-        return PPatRes { p: p_bump(p_in), pat: BmPat { kind: "bool", name: t.lexeme, var_name: "", binds: empty_binds } };
+        return PPatRes { p: self.parser_core.p_bump(p_in), pat: self.ast.BmPat { kind: "bool", name: t.lexeme, var_name: "", binds: empty_binds } };
     }
     if t.kind == .CharLit {
-        return PPatRes { p: p_bump(p_in), pat: BmPat { kind: "char", name: t.lexeme, var_name: "", binds: empty_binds } };
+        return PPatRes { p: self.parser_core.p_bump(p_in), pat: self.ast.BmPat { kind: "char", name: t.lexeme, var_name: "", binds: empty_binds } };
     }
     if t.kind == .Dot {
-        let vr = p_expect_name(p_bump(p_in), "variant name");
+        let vr = self.parser_core.p_expect_name(self.parser_core.p_bump(p_in), "variant name");
         let br = p_parse_pat_binds(vr.p);
         var kind = "variant";
         if vr.val == "Ok" || vr.val == "Err" || vr.val == "Some" || vr.val == "None" { kind = "builtin_var"; }
-        return PPatRes { p: br.p, pat: BmPat { kind: kind, name: "", var_name: vr.val, binds: br.vals } };
+        return PPatRes { p: br.p, pat: self.ast.BmPat { kind: kind, name: "", var_name: vr.val, binds: br.vals } };
     }
-    let nr = p_expect_name(p_in, "pattern");
-    var p = nr.p;
-    if p_at(p, .ColonColon) {
-        let vr = p_expect_name(p_bump(p), "variant name");
-        return PPatRes { p: p_fail_code(p, "E_RUST_SYNTAX", "use '." + vr.val + "' or '" + nr.val + "." + vr.val + "' instead of '::'"), pat: BmPat { kind: "wild", name: "_", var_name: "", binds: empty_binds } };
+    var p = p_in;
+    var first = "";
+    if t.kind == .KwSelf { first = "self"; p = self.parser_core.p_bump(p); }
+    else { let nr = self.parser_core.p_expect_name(p_in, "pattern"); p = nr.p; first = nr.val; }
+    if self.parser_core.p_at(p, .ColonColon) {
+        let vr = self.parser_core.p_expect_name(self.parser_core.p_bump(p), "variant name");
+        return PPatRes { p: self.parser_core.p_fail_code(p, "E_RUST_SYNTAX", "use '." + vr.val + "' or '" + first + "." + vr.val + "' instead of '::'"), pat: self.ast.BmPat { kind: "wild", name: "_", var_name: "", binds: empty_binds } };
     }
+    var segs: List<Str> = ["", first];
+    while p.ok && self.parser_core.p_at(p, .Dot) {
+        let sr = self.parser_core.p_expect_name(self.parser_core.p_bump(p), "pattern segment");
+        p = sr.p;
+        segs.push(sr.val);
+    }
+    var name = first;
     var vname = "";
     var kind = "ident";
-    if p_at(p, .Dot) {
-        let vr = p_expect_name(p_bump(p), "variant name");
-        p = vr.p;
-        vname = vr.val;
+    if segs.len() == 3 {
+        name = segs[1];
+        vname = segs[2];
         kind = "variant";
-    } else if nr.val == "Ok" || nr.val == "Err" || nr.val == "Some" || nr.val == "None" {
+    } else if segs.len() == 5 {
+        name = segs[1] + "." + segs[2] + "." + segs[3];
+        vname = segs[4];
+        kind = "variant";
+    } else if segs.len() != 2 {
+        return PPatRes { p: self.parser_core.p_fail_code(p, "E_PARSE_ERROR", "invalid qualified pattern; expected '.Variant', 'Enum.Variant', or '<root>.<mod>.<Enum>.<Variant>'"), pat: self.ast.BmPat { kind: "wild", name: "_", var_name: "", binds: empty_binds } };
+    } else if first == "Ok" || first == "Err" || first == "Some" || first == "None" {
         kind = "builtin_var";
-        vname = nr.val;
+        vname = first;
     }
     let br = p_parse_pat_binds(p);
-    return PPatRes { p: br.p, pat: BmPat { kind: kind, name: nr.val, var_name: vname, binds: br.vals } };
+    return PPatRes { p: br.p, pat: self.ast.BmPat { kind: kind, name: name, var_name: vname, binds: br.vals } };
 }
 
 @intent("Map a token kind to its binary operator precedence (0 if not binary op)")
-pub fn p_bin_prec(k: TokKind) -> Int {
+pub fn p_bin_prec(k: self.token.TokKind) -> Int {
     return match k {
         .OrOr => 1,
         .AndAnd => 2,
@@ -118,7 +128,7 @@ pub fn p_bin_prec(k: TokKind) -> Int {
 }
 
 @intent("Map a binary operator token kind to BmBinOp")
-pub fn p_bin_op(k: TokKind) -> BmBinOp {
+pub fn p_bin_op(k: self.token.TokKind) -> self.ast.BmBinOp {
     return match k {
         .OrOr => .Or, .AndAnd => .And,
         .EqEq => .Eq, .BangEq => .Neq,
@@ -188,7 +198,7 @@ pub fn p_split_tagged_str(lexeme: Str) -> TaggedSplitRes {
                 var cp = 0;
                 var digits = 0;
                 while j < blen && body.slice(j, j + 1) != "}" {
-                    let hv = lex_hex_val(body.slice(j, j + 1));
+                    let hv = self.lexer.lex_hex_val(body.slice(j, j + 1));
                     if hv < 0 || digits >= 6 {
                         return TaggedSplitRes { ok: false, tag: tag, segs: segs, err: "invalid unicode escape in tagged string" };
                     }
@@ -199,7 +209,7 @@ pub fn p_split_tagged_str(lexeme: Str) -> TaggedSplitRes {
                 if j >= blen || body.slice(j, j + 1) != "}" || digits == 0 || cp > 1114111 || (cp >= 55296 && cp <= 57343) {
                     return TaggedSplitRes { ok: false, tag: tag, segs: segs, err: "invalid unicode escape in tagged string" };
                 }
-                sb.push(lex_unicode_char(cp));
+                sb.push(self.lexer.lex_unicode_char(cp));
                 lit_nonempty = true;
                 i = j + 1;
             } else {
@@ -235,27 +245,27 @@ pub fn p_split_tagged_str(lexeme: Str) -> TaggedSplitRes {
 }
 
 test "parser_pat parses dot and qualified variants rejects :: and splits tagged strings" {
-    let r1 = p_parse_pattern(p_new(lex_source("Queue.Billing").tokens));
+    let r1 = p_parse_pattern(self.parser_core.p_new(self.lexer.lex_source("Queue.Billing").tokens));
     assert(r1.p.ok && r1.pat.kind == "variant", "qualified variant pattern");
     assert_eq(r1.pat.name, "Queue");
     assert_eq(r1.pat.var_name, "Billing");
-    let rd = p_parse_pattern(p_new(lex_source(".Billing(x)").tokens));
+    let rd = p_parse_pattern(self.parser_core.p_new(self.lexer.lex_source(".Billing(x)").tokens));
     assert(rd.p.ok && rd.pat.kind == "variant" && rd.pat.name == "", "leading dot variant pattern");
     assert_eq(rd.pat.var_name, "Billing");
     assert_eq(rd.pat.binds[1], "x");
-    let rbo = p_parse_pattern(p_new(lex_source(".Ok(v)").tokens));
+    let rbo = p_parse_pattern(self.parser_core.p_new(self.lexer.lex_source(".Ok(v)").tokens));
     assert(rbo.p.ok && rbo.pat.kind == "builtin_var" && rbo.pat.var_name == "Ok", "dot Ok pattern");
-    let rbad = p_parse_pattern(p_new(lex_source("Queue::Billing").tokens));
+    let rbad = p_parse_pattern(self.parser_core.p_new(self.lexer.lex_source("Queue::Billing").tokens));
     assert(!rbad.p.ok && rbad.p.err_code == "E_RUST_SYNTAX", "double colon rejected in pattern");
-    let r2 = p_parse_pattern(p_new(lex_source("Ok(val)").tokens));
+    let r2 = p_parse_pattern(self.parser_core.p_new(self.lexer.lex_source("Ok(val)").tokens));
     assert(r2.p.ok && r2.pat.kind == "builtin_var", "builtin Ok pattern");
     assert_eq(r2.pat.binds[1], "val");
-    let r3 = p_parse_pattern(p_new(lex_source("_").tokens));
+    let r3 = p_parse_pattern(self.parser_core.p_new(self.lexer.lex_source("_").tokens));
     assert_eq(r3.pat.kind, "wild");
-    let r4 = p_parse_pattern(p_new(lex_source("-5").tokens));
+    let r4 = p_parse_pattern(self.parser_core.p_new(self.lexer.lex_source("-5").tokens));
     assert_eq(r4.pat.name, "-5");
     assert(p_bin_prec(.Star) > p_bin_prec(.Plus), "precedence order");
-    assert_eq(ast_binop_sym(p_bin_op(.AndAnd)), "&&");
+    assert_eq(self.ast.ast_binop_sym(p_bin_op(.AndAnd)), "&&");
     let sp = p_split_tagged_str("sql:SELECT * FROM t WHERE id = {order_id} AND x = \"a\"");
     assert(sp.ok && sp.tag == "sql" && sp.segs.len() == 4, "tagged string splits");
     assert_eq(sp.segs[2].text, "order_id");

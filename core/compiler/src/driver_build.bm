@@ -1,12 +1,5 @@
 module bitmunk.driver_build uses { env, fs, proc, io }
 
-import ast
-import manifest_scan
-import manifest
-import sema
-import emit_c
-import driver_opts
-import report
 
 @intent("Convert a 1-indexed Str list into a 0-indexed Str list for proc.exec_inherit")
 fn db_to_zero_args(xs: List<Str>) -> List<Str> {
@@ -28,15 +21,15 @@ pub fn drv_exec_bin(bin_path: Str, fwd_args: List<Str>) -> Int {
 
 @intent("Print a single error diagnostic in JSON or human text format")
 pub fn db_emit_err(code: Str, msg: Str, file: Str, json: Bool) {
-    var ds: List<Diag> = [sema_seed_diag()];
-    ds.push(sema_err(code, msg, file, 1, 1));
-    if json { println(sema_diags_to_json(ds)); }
+    var ds: List<self.sema.Diag> = [self.sema.sema_seed_diag()];
+    ds.push(self.sema.sema_err(code, msg, file, 1, 1));
+    if json { println(self.sema.sema_diags_to_json(ds)); }
     else { eprintln("error[" + code + "]: " + msg + " (" + file + ":1:1)"); }
 }
 
 @intent("Print diagnostics list as JSON array or human lines")
-pub fn db_print_diags(diags: List<Diag>, json: Bool) {
-    if json { println(sema_diags_to_json(diags)); return; }
+pub fn db_print_diags(diags: List<self.sema.Diag>, json: Bool) {
+    if json { println(self.sema.sema_diags_to_json(diags)); return; }
     var i = 1;
     while i < diags.len() {
         let d = diags[i];
@@ -46,10 +39,10 @@ pub fn db_print_diags(diags: List<Diag>, json: Bool) {
 }
 
 @intent("Resolve default output binary path for a build target")
-pub fn db_default_out_bin(opts: BuildOpts, loaded: LoadRes) -> Str {
+pub fn db_default_out_bin(opts: self.driver_opts.BuildOpts, loaded: self.driver_opts.LoadRes) -> Str {
     if opts.out_path != "" { return opts.out_path; }
     var pkg = loaded.manifest.name;
-    if pkg == "" { pkg = man_infer_pkg_name(loaded.proj_dir); }
+    if pkg == "" { pkg = self.manifest.man_infer_pkg_name(loaded.proj_dir); }
     return loaded.proj_dir + "/target/" + pkg;
 }
 
@@ -70,7 +63,7 @@ fn db_find_musl_unwind_dir() -> Str {
 @intent("Determine whether a compiled program requires full libbitmunk_rt.a instead of slim libbitmunk_core.a")
 fn db_needs_full_rt(caps: List<Str>, uses_ai: Bool, c_src: Str) -> Bool {
     if uses_ai { return true; }
-    if man_str_list_has(caps, "net") || man_str_list_has(caps, "ai.decide") || man_str_list_has(caps, "ai.answer") { return true; }
+    if self.manifest_scan.man_str_list_has(caps, "net") || self.manifest_scan.man_str_list_has(caps, "ai.decide") || self.manifest_scan.man_str_list_has(caps, "ai.answer") { return true; }
     if c_src.contains("= bm_par_" + "run(__bm_") { return true; }
     if c_src.contains("|| bm_par_map_" + "run(__bm_") { return true; }
     if c_src.contains("= bm_race_" + "run(__bm_") { return true; }
@@ -79,13 +72,13 @@ fn db_needs_full_rt(caps: List<Str>, uses_ai: Bool, c_src: Str) -> Bool {
 
 @intent("Compile emitted C11 source to a native ELF or Mach-O binary via clang or musl-gcc")
 fn db_compile_c(c_path: Str, bin_path: Str, release: Bool, uses_ai: Bool, needs_full_rt: Bool, static_musl: Bool, home: Str) -> Str {
-    let parent = drv_dirname(bin_path);
+    let parent = self.driver_opts.drv_dirname(bin_path);
     if parent != "" && parent != "." {
         match fs.mkdir_all(parent) { .Ok(_) => {}, .Err(e) => { return "failed to create output dir: " + e; }, }
     }
-    let inc = drv_find_include_dir(home);
+    let inc = self.driver_opts.drv_find_include_dir(home);
     let rt_name = match !uses_ai && !needs_full_rt { true => "libbitmunk_core.a", false => "libbitmunk_rt.a" };
-    let rt_lib = drv_find_lib(home, rt_name, static_musl);
+    let rt_lib = self.driver_opts.drv_find_lib(home, rt_name, static_musl);
     if !fs.exists(rt_lib) { return "cannot find " + rt_lib + " under `" + home + "`"; }
     let cc = match static_musl { true => "musl-gcc", false => "clang" };
     var cargs: List<Str> = [];
@@ -103,7 +96,7 @@ fn db_compile_c(c_path: Str, bin_path: Str, release: Bool, uses_ai: Bool, needs_
     cargs.push(c_path);
     cargs.push("-o"); cargs.push(bin_path);
     if uses_ai {
-        let ai_lib = drv_find_lib(home, "libbitmunk_ai.a", static_musl);
+        let ai_lib = self.driver_opts.drv_find_lib(home, "libbitmunk_ai.a", static_musl);
         if !fs.exists(ai_lib) { return "program uses AI but " + ai_lib + " was not found"; }
         cargs.push(ai_lib);
     }
@@ -125,12 +118,12 @@ fn db_compile_c(c_path: Str, bin_path: Str, release: Bool, uses_ai: Bool, needs_
 
 @intent("Emit LLVM IR or assembly from generated C11 source via clang")
 fn db_emit_ir_or_asm(c_path: Str, dest: Str, release: Bool, home: Str, is_llvm: Bool) -> Str {
-    let parent = drv_dirname(dest);
+    let parent = self.driver_opts.drv_dirname(dest);
     if parent != "" && parent != "." {
         match fs.mkdir_all(parent) { .Ok(_) => {}, .Err(e) => { return "failed to create dir: " + e; }, }
     }
     var cargs: List<Str> = [match release { true => "-O3", false => "-O2" }];
-    cargs.push("-std=c11"); cargs.push("-I" + drv_find_include_dir(home));
+    cargs.push("-std=c11"); cargs.push("-I" + self.driver_opts.drv_find_include_dir(home));
     cargs.push("-S");
     if is_llvm { cargs.push("-emit-llvm"); }
     cargs.push(c_path); cargs.push("-o"); cargs.push(dest);
@@ -140,14 +133,14 @@ fn db_emit_ir_or_asm(c_path: Str, dest: Str, release: Bool, home: Str, is_llvm: 
 }
 
 @intent("Check whether any loaded module contains at least one inline test block")
-fn db_has_tests(mods: List<BmModule>) -> Bool {
+fn db_has_tests(mods: List<self.ast.BmModule>) -> Bool {
     var i = 1;
     while i < mods.len() { if mods[i].tests.len() > 1 { return true; } i = i + 1; }
     return false;
 }
 
 @intent("Collect sorted unique module capabilities and detect proc usage")
-fn db_collect_caps(mods: List<BmModule>) -> List<Str> {
+fn db_collect_caps(mods: List<self.ast.BmModule>) -> List<Str> {
     var caps: List<Str> = [""];
     var mi = 1;
     while mi < mods.len() {
@@ -158,7 +151,7 @@ fn db_collect_caps(mods: List<BmModule>) -> List<Str> {
         }
         mi = mi + 1;
     }
-    return man_sort_dedup_strs(caps);
+    return self.manifest_scan.man_sort_dedup_strs(caps);
 }
 
 @intent("Extract root_merkle_sha256 value from compact symbol map JSON")
@@ -190,16 +183,16 @@ fn db_locate_or_build_bmdock(home: Str, exe_path: Str) -> Str {
         var bo_args: List<Str> = [exe_path];
         bo_args.push("build"); bo_args.push(bmdock_dir); bo_args.push("--release");
         bo_args.push("--no-liveness"); bo_args.push("--skip-tests"); bo_args.push("-o"); bo_args.push(b2);
-        let bo = drv_parse_args(bo_args);
+        let bo = self.driver_opts.drv_parse_args(bo_args);
         if drv_build(bo, true) == 0 && fs.exists(b2) { return b2; }
     }
-    let sib = drv_dirname(exe_path) + "/bmdock";
+    let sib = self.driver_opts.drv_dirname(exe_path) + "/bmdock";
     if fs.exists(sib) { return sib; }
     return "bmdock";
 }
 
 @intent("Invoke bmdock to package a static ELF binary as a scratch OCI/Docker image")
-fn db_run_bmdock(opts: BuildOpts, loaded: LoadRes, sr: SemaProjRes, static_bin: Str, pkg: Str, caps_csv: Str, home: Str) -> Int {
+fn db_run_bmdock(opts: self.driver_opts.BuildOpts, loaded: self.driver_opts.LoadRes, sr: self.sema.SemaProjRes, static_bin: Str, pkg: Str, caps_csv: Str, home: Str) -> Int {
     let bmdock_bin = db_locate_or_build_bmdock(home, opts.exe_path);
     let out_tar = match opts.out_path != "" { true => opts.out_path, false => loaded.proj_dir + "/target/" + pkg + ".docker.tar" };
     var bargs: List<Str> = [""];
@@ -223,27 +216,27 @@ fn db_run_bmdock(opts: BuildOpts, loaded: LoadRes, sr: SemaProjRes, static_bin: 
 }
 
 @intent("Resolve effective AI profile string from CLI flag or manifest default")
-fn db_effective_ai_profile(opts: BuildOpts, manifest_prof: Str) -> Str {
+fn db_effective_ai_profile(opts: self.driver_opts.BuildOpts, manifest_prof: Str) -> Str {
     if opts.ai_profile != "" { return opts.ai_profile; }
     return manifest_prof;
 }
 
 @intent("Encode AI profile passed to runtime: explicit CLI overrides env, manifest uses default: prefix")
-fn db_compiled_ai_profile(opts: BuildOpts, manifest_prof: Str) -> Str {
+fn db_compiled_ai_profile(opts: self.driver_opts.BuildOpts, manifest_prof: Str) -> Str {
     if opts.ai_profile != "" { return opts.ai_profile; }
     if manifest_prof != "" && manifest_prof != "none" { return "default:" + manifest_prof; }
     return "";
 }
 
 @intent("Compile and execute the inline TDD test binary for a checked project")
-fn db_run_tests_inner(opts: BuildOpts, loaded: LoadRes, sr: SemaProjRes, home: Str, quiet_on_pass: Bool, proved_checks: List<Str>) -> Int {
-    let pkg = match loaded.manifest.name != "" { true => loaded.manifest.name, false => man_infer_pkg_name(loaded.proj_dir) };
+fn db_run_tests_inner(opts: self.driver_opts.BuildOpts, loaded: self.driver_opts.LoadRes, sr: self.sema.SemaProjRes, home: Str, quiet_on_pass: Bool, proved_checks: List<Str>) -> Int {
+    let pkg = match loaded.manifest.name != "" { true => loaded.manifest.name, false => self.manifest.man_infer_pkg_name(loaded.proj_dir) };
     let build_dir = loaded.proj_dir + "/target/.bitmunk_build";
     let c_path = build_dir + "/" + pkg + "_tests.c";
     let bin_path = build_dir + "/" + pkg + "_tests";
     let liv_path = loaded.proj_dir + "/.bitmunk/liveness.json";
     let prof = db_compiled_ai_profile(opts, loaded.manifest.ai_profile);
-    let c_src = emit_program_c_full_proved(loaded.all_mods, sr.uses_ai, true, prof, liv_path, sr.cov_sites, opts.live_ai, opts.json, proved_checks);
+    let c_src = self.emit_c.emit_program_c_full_proved(loaded.all_mods, sr.uses_ai, true, prof, liv_path, sr.cov_sites, opts.live_ai, opts.json, proved_checks);
     var werr = "";
     match fs.write_str(c_path, c_src) { .Ok(_) => {}, .Err(e) => { werr = e; }, }
     if werr != "" { db_emit_err("E_IO_ERROR", "failed to write test C: " + werr, c_path, opts.json); return 1; }
@@ -263,17 +256,17 @@ fn db_run_tests_inner(opts: BuildOpts, loaded: LoadRes, sr: SemaProjRes, home: S
 }
 
 @intent("Run static semantic, capability, architectural, and verification checks")
-pub fn drv_check(opts: BuildOpts) -> Int {
-    let loaded = drv_load_project(opts.input_path);
+pub fn drv_check(opts: self.driver_opts.BuildOpts) -> Int {
+    let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
     if !opts.allow_untested && loaded.mono_untested.len() > 1 { db_print_diags(loaded.mono_untested, opts.json); return 1; }
     var uses_ai = false;
     if opts.input_path.ends_with(".bm") && !loaded.manifest.found {
-        let sm = sema_check_modules(loaded.all_mods, loaded.manifest.arch.max_file_lines, loaded.manifest.arch.max_fn_lines);
+        let sm = self.sema.sema_check_modules(loaded.all_mods, loaded.manifest.arch.max_file_lines, loaded.manifest.arch.max_fn_lines);
         if !sm.ok { db_print_diags(sm.diags, opts.json); return 1; }
         uses_ai = sm.uses_ai;
     } else {
-        let sr = sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
+        let sr = self.sema.sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
         if !sr.ok { db_print_diags(sr.diags, opts.json); return 1; }
         uses_ai = sr.uses_ai;
     }
@@ -281,10 +274,10 @@ pub fn drv_check(opts: BuildOpts) -> Int {
         db_emit_err("E_AI_PROFILE_CONFLICT", "project uses AI primitives (decide/answer) but effective ai_profile is \"none\"", opts.input_path, opts.json);
         return 1;
     }
-    let vr = rpt_verify_project(loaded.proj_dir, loaded.all_mods, opts, true);
+    let vr = self.report.rpt_verify_project(loaded.proj_dir, loaded.all_mods, opts, true);
     if !vr.ok { db_print_diags(vr.diags, opts.json); return vr.exit_code; }
     if opts.json {
-        if opts.allow_holes && vr.holes_count > 0 { println(sema_diags_to_json(vr.diags)); } else { println("[]"); }
+        if opts.allow_holes && vr.holes_count > 0 { println(self.sema.sema_diags_to_json(vr.diags)); } else { println("[]"); }
     } else {
         println("ok: " + Str.from_int(loaded.all_mods.len() - 1) + " module(s), uses_ai=" + Str.from_bool(uses_ai) + ", proved=" + Str.from_int(vr.proved_count) + "/" + Str.from_int(vr.total_checks));
     }
@@ -292,13 +285,13 @@ pub fn drv_check(opts: BuildOpts) -> Int {
 }
 
 @intent("Emit Trust Report JSON or summary for a project's verification checks and axioms")
-pub fn drv_report(opts: BuildOpts) -> Int {
-    let loaded = drv_load_project(opts.input_path);
+pub fn drv_report(opts: self.driver_opts.BuildOpts) -> Int {
+    let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
     if !opts.allow_untested && loaded.mono_untested.len() > 1 { db_print_diags(loaded.mono_untested, opts.json); return 1; }
-    let sr = sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
+    let sr = self.sema.sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
     if !sr.ok { db_print_diags(sr.diags, opts.json); return 1; }
-    let vr = rpt_verify_project(loaded.proj_dir, loaded.all_mods, opts, true);
+    let vr = self.report.rpt_verify_project(loaded.proj_dir, loaded.all_mods, opts, true);
     if opts.json { println(vr.report_json); }
     else {
         println("report: ok=" + Str.from_bool(vr.ok) + ", proved=" + Str.from_int(vr.proved_count) + "/" + Str.from_int(vr.total_checks) + ", holes=" + Str.from_int(vr.holes_count) + ", cached=" + Str.from_int(vr.cached_certs));
@@ -308,43 +301,43 @@ pub fn drv_report(opts: BuildOpts) -> Int {
 }
 
 @intent("Check, verify, compile, and execute inline TDD test blocks")
-pub fn drv_test(opts: BuildOpts) -> Int {
-    let loaded = drv_load_project(opts.input_path);
+pub fn drv_test(opts: self.driver_opts.BuildOpts) -> Int {
+    let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
     if !opts.allow_untested && loaded.mono_untested.len() > 1 { db_print_diags(loaded.mono_untested, opts.json); return 1; }
-    let sr = sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
+    let sr = self.sema.sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
     if !sr.ok { db_print_diags(sr.diags, opts.json); return 1; }
     if opts.live_ai && sr.uses_ai && db_effective_ai_profile(opts, loaded.manifest.ai_profile) == "none" {
         db_emit_err("E_AI_PROFILE_CONFLICT", "project uses AI primitives with --live-ai but effective ai_profile is \"none\"", opts.input_path, opts.json);
         return 1;
     }
-    let vr = rpt_verify_project(loaded.proj_dir, loaded.all_mods, opts, true);
+    let vr = self.report.rpt_verify_project(loaded.proj_dir, loaded.all_mods, opts, true);
     if !vr.ok { db_print_diags(vr.diags, opts.json); return vr.exit_code; }
-    return db_run_tests_inner(opts, loaded, sr, drv_find_home(opts.exe_path), false, vr.proved_checks);
+    return db_run_tests_inner(opts, loaded, sr, self.driver_opts.drv_find_home(opts.exe_path), false, vr.proved_checks);
 }
 
 @intent("Check, verify, run TDD gate, emit erased C11, link native binary, and optionally package via bmdock")
-pub fn drv_build(opts: BuildOpts, quiet: Bool) -> Int {
-    let loaded = drv_load_project(opts.input_path);
+pub fn drv_build(opts: self.driver_opts.BuildOpts, quiet: Bool) -> Int {
+    let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
     if !opts.allow_untested && loaded.mono_untested.len() > 1 { db_print_diags(loaded.mono_untested, opts.json); return 1; }
-    let sr = sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
+    let sr = self.sema.sema_check_project_opts(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, opts.allow_untested, loaded.is_lib, opts.allow_holes);
     if !sr.ok { db_print_diags(sr.diags, opts.json); return 1; }
     if sr.uses_ai && db_effective_ai_profile(opts, loaded.manifest.ai_profile) == "none" {
         db_emit_err("E_AI_PROFILE_CONFLICT", "project uses AI primitives (decide/answer) but effective ai_profile is \"none\"", opts.input_path, opts.json);
         return 1;
     }
-    let vr = rpt_verify_project(loaded.proj_dir, loaded.all_mods, opts, true);
+    let vr = self.report.rpt_verify_project(loaded.proj_dir, loaded.all_mods, opts, true);
     if !vr.ok { db_print_diags(vr.diags, opts.json); return vr.exit_code; }
     let eff_static = opts.static_musl || opts.docker;
     let eff_rel = opts.release || opts.docker;
     let eff_no_liv = opts.no_liveness || opts.docker || opts.is_test;
     let caps = db_collect_caps(loaded.all_mods);
-    if opts.docker && man_str_list_has(caps, "proc") && !opts.allow_proc {
+    if opts.docker && self.manifest_scan.man_str_list_has(caps, "proc") && !opts.allow_proc {
         db_emit_err("E_SCRATCH_PROC_FORBIDDEN", "target uses capability `proc`, absent in `scratch`; pass --allow-proc to override", opts.input_path, opts.json);
         return 1;
     }
-    let home = drv_find_home(opts.exe_path);
+    let home = self.driver_opts.drv_find_home(opts.exe_path);
     if !opts.skip_tests && !opts.allow_untested && !opts.is_test && db_has_tests(loaded.all_mods) {
         let trc = db_run_tests_inner(opts, loaded, sr, home, true, vr.proved_checks);
         if trc != 0 {
@@ -352,10 +345,10 @@ pub fn drv_build(opts: BuildOpts, quiet: Bool) -> Int {
             return trc;
         }
     }
-    let pkg = match loaded.manifest.name != "" { true => loaded.manifest.name, false => man_infer_pkg_name(loaded.proj_dir) };
+    let pkg = match loaded.manifest.name != "" { true => loaded.manifest.name, false => self.manifest.man_infer_pkg_name(loaded.proj_dir) };
     let prof = db_compiled_ai_profile(opts, loaded.manifest.ai_profile);
     let liv_path = match eff_no_liv { true => "", false => loaded.proj_dir + "/.bitmunk/liveness.json" };
-    let c_src = emit_program_c_full_proved(loaded.all_mods, sr.uses_ai, opts.is_test, prof, liv_path, sr.cov_sites, opts.live_ai, opts.json, vr.proved_checks);
+    let c_src = self.emit_c.emit_program_c_full_proved(loaded.all_mods, sr.uses_ai, opts.is_test, prof, liv_path, sr.cov_sites, opts.live_ai, opts.json, vr.proved_checks);
     let work_c = loaded.proj_dir + "/target/.bitmunk_build/" + pkg + ".c";
     var werr = "";
     match fs.write_str(work_c, c_src) { .Ok(_) => {}, .Err(e) => { werr = e; }, }
@@ -374,9 +367,9 @@ pub fn drv_build(opts: BuildOpts, quiet: Bool) -> Int {
         let aerr = db_emit_ir_or_asm(work_c, opts.emit_asm_path, eff_rel, home, false);
         if aerr != "" { db_emit_err("E_EMIT_ASM_ERROR", aerr, opts.emit_asm_path, opts.json); return 1; }
     }
-    if opts.docker { return db_run_bmdock(opts, loaded, sr, bin_path, pkg, man_join_strs(caps, ","), home); }
+    if opts.docker { return db_run_bmdock(opts, loaded, sr, bin_path, pkg, self.manifest_scan.man_join_strs(caps, ","), home); }
     if opts.json {
-        println("{\"ok\":true,\"output\":\"" + man_escape_str(bin_path) + "\",\"uses_ai\":" + Str.from_bool(sr.uses_ai) + ",\"release\":" + Str.from_bool(eff_rel) + ",\"static\":" + Str.from_bool(eff_static) + ",\"proved\":" + Str.from_int(vr.proved_count) + ",\"total_checks\":" + Str.from_int(vr.total_checks) + "}");
+        println("{\"ok\":true,\"output\":\"" + self.manifest_scan.man_escape_str(bin_path) + "\",\"uses_ai\":" + Str.from_bool(sr.uses_ai) + ",\"release\":" + Str.from_bool(eff_rel) + ",\"static\":" + Str.from_bool(eff_static) + ",\"proved\":" + Str.from_int(vr.proved_count) + ",\"total_checks\":" + Str.from_int(vr.total_checks) + "}");
     } else if !quiet {
         let pf = match eff_rel { true => "release", false => "dev" };
         println("built: " + bin_path + " (uses_ai=" + Str.from_bool(sr.uses_ai) + ", profile=" + pf + ", static=" + Str.from_bool(eff_static) + ", proved=" + Str.from_int(vr.proved_count) + "/" + Str.from_int(vr.total_checks) + ")");
@@ -385,8 +378,8 @@ pub fn drv_build(opts: BuildOpts, quiet: Bool) -> Int {
 }
 
 @intent("Build quietly and execute native binary forwarding trailing arguments")
-pub fn drv_run(opts: BuildOpts) -> Int {
-    let loaded = drv_load_project(opts.input_path);
+pub fn drv_run(opts: self.driver_opts.BuildOpts) -> Int {
+    let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, false); return 1; }
     let rc = drv_build(opts, true);
     if rc != 0 { return rc; }
@@ -394,10 +387,10 @@ pub fn drv_run(opts: BuildOpts) -> Int {
 }
 
 @intent("Emit compact semantic symbol map JSON for LLMs and bmdock")
-pub fn drv_map(opts: BuildOpts) -> Int {
-    let loaded = drv_load_project(opts.input_path);
+pub fn drv_map(opts: self.driver_opts.BuildOpts) -> Int {
+    let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
-    let sr = sema_check_project(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, true, loaded.is_lib);
+    let sr = self.sema.sema_check_project(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, true, loaded.is_lib);
     println(sr.symbol_map_json);
     return 0;
 }
@@ -418,8 +411,8 @@ fn db_liveness_count(raw: Str, label: Str, field: Str) -> Int {
         if raw.slice(j, j + fpat.len()) == fpat {
             var k = j + fpat.len();
             while k < lim && (raw.slice(k, k + 1) == ":" || raw.slice(k, k + 1) == " ") { k = k + 1; }
-            let cur = ManCur { src: raw, len: lim, pos: k };
-            return mc_read_int(cur).val;
+            let cur = self.manifest_scan.ManCur { src: raw, len: lim, pos: k };
+            return self.manifest_scan.mc_read_int(cur).val;
         }
         j = j + 1;
     }
@@ -427,8 +420,8 @@ fn db_liveness_count(raw: Str, label: Str, field: Str) -> Int {
 }
 
 @intent("Inspect or reset .bitmunk/liveness.json telemetry against static coverage sites")
-pub fn drv_deadcode(opts: BuildOpts) -> Int {
-    let proj_dir = drv_resolve_proj_dir(opts.input_path);
+pub fn drv_deadcode(opts: self.driver_opts.BuildOpts) -> Int {
+    let proj_dir = self.driver_opts.drv_resolve_proj_dir(opts.input_path);
     let liv_path = proj_dir + "/.bitmunk/liveness.json";
     if opts.reset {
         var removed = false;
@@ -438,13 +431,13 @@ pub fn drv_deadcode(opts: BuildOpts) -> Int {
         if fs.exists(liv_path + ".lock") {
             match fs.remove_file(liv_path + ".lock") { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
         }
-        if opts.json { println("{\"ok\":true,\"reset\":true,\"removed\":" + Str.from_bool(removed) + ",\"liveness_file\":\"" + man_escape_str(liv_path) + "\"}"); }
+        if opts.json { println("{\"ok\":true,\"reset\":true,\"removed\":" + Str.from_bool(removed) + ",\"liveness_file\":\"" + self.manifest_scan.man_escape_str(liv_path) + "\"}"); }
         else { println("reset liveness telemetry: " + liv_path); }
         return 0;
     }
-    let loaded = drv_load_project(opts.input_path);
+    let loaded = self.driver_load.drv_load_project(opts.input_path);
     if !loaded.ok { db_print_diags(loaded.diags, opts.json); return 1; }
-    let sr = sema_check_project(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, true, loaded.is_lib);
+    let sr = self.sema.sema_check_project(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.manifest, true, loaded.is_lib);
     var raw = ""; var present = false;
     match fs.read_to_str(liv_path) { .Ok(s) => { raw = s; present = true; }, .Err(e) => { let _d = e.len(); }, }
     var active = 0; var only_test = 0; var never = 0;
@@ -458,7 +451,7 @@ pub fn drv_deadcode(opts: BuildOpts) -> Int {
     }
     let tot = sr.cov_sites.len() - 1;
     if opts.json {
-        println("{\"liveness_file\":\"" + man_escape_str(liv_path) + "\",\"liveness_present\":" + Str.from_bool(present) + ",\"summary\":{\"total\":" + Str.from_int(tot) + ",\"active_at_runtime\":" + Str.from_int(active) + ",\"never_called_at_runtime\":" + Str.from_int(only_test) + ",\"never_called_anywhere\":" + Str.from_int(never) + "}}");
+        println("{\"liveness_file\":\"" + self.manifest_scan.man_escape_str(liv_path) + "\",\"liveness_present\":" + Str.from_bool(present) + ",\"summary\":{\"total\":" + Str.from_int(tot) + ",\"active_at_runtime\":" + Str.from_int(active) + ",\"never_called_at_runtime\":" + Str.from_int(only_test) + ",\"never_called_anywhere\":" + Str.from_int(never) + "}}");
     } else {
         println("liveness: " + liv_path + " (present=" + Str.from_bool(present) + ")");
         println("summary: " + Str.from_int(tot) + " total | " + Str.from_int(active) + " active_at_runtime | " + Str.from_int(only_test) + " never_called_at_runtime | " + Str.from_int(never) + " never_called_anywhere");
@@ -473,18 +466,18 @@ test "driver_build helpers parse merkle root, liveness counts, caps, and missing
     assert_eq(db_liveness_count(liv, "fn:m::f", "runtime_calls"), 7);
     assert_eq(drv_exec_bin("/tmp/nonexistent_bm_bin_xyz", [""]), 1);
     var bad: List<Str> = ["bin/bitmunk"]; bad.push("check"); bad.push("/tmp/nonexistent_bm_xyz.bm"); bad.push("--json");
-    assert_eq(drv_check(drv_parse_args(bad)), 1);
+    assert_eq(drv_check(self.driver_opts.drv_parse_args(bad)), 1);
     var core_caps: List<Str> = [""]; core_caps.push("io"); core_caps.push("fs"); core_caps.push("crypto");
     assert(!db_needs_full_rt(core_caps, false, "int main(void) { return 0; }"), "core-only uses slim lib");
     var net_caps: List<Str> = [""]; net_caps.push("net");
     assert(db_needs_full_rt(net_caps, false, ""), "net needs full rt");
     assert(db_needs_full_rt(core_caps, true, ""), "ai needs full rt");
     assert(db_needs_full_rt(core_caps, false, "= bm_par_" + "run(__bm_t_1)"), "par call needs full rt");
-    let o_def = drv_parse_args(["bin/bitmunk", "build", "."]);
+    let o_def = self.driver_opts.drv_parse_args(["bin/bitmunk", "build", "."]);
     assert_eq(db_effective_ai_profile(o_def, "none"), "none");
     assert_eq(db_compiled_ai_profile(o_def, "none"), "");
     assert_eq(db_compiled_ai_profile(o_def, "local"), "default:local");
-    let o_ov = drv_parse_args(["bin/bitmunk", "build", ".", "--ai-profile", "cloud"]);
+    let o_ov = self.driver_opts.drv_parse_args(["bin/bitmunk", "build", ".", "--ai-profile", "cloud"]);
     assert_eq(db_effective_ai_profile(o_ov, "none"), "cloud");
     assert_eq(db_compiled_ai_profile(o_ov, "local"), "cloud");
 }

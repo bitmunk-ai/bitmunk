@@ -1,6 +1,4 @@
 module site.page_manifesto uses {}
-import bm_web_kit.url;
-import bm_web_kit.ui;
 
 @intent("Render a single Manifesto value contrast card pairing the preferred principle over its alternative")
 fn pm_value_card(preferred: Str, over_label: Str, detail: Str) -> Str {
@@ -9,7 +7,7 @@ fn pm_value_card(preferred: Str, over_label: Str, detail: Str) -> Str {
 
 @intent("Render The Bitmunk Manifesto section with semantic quote, six value contrasts, and MANIFESTO.md link")
 pub fn manifesto_section_html() -> Str {
-    let lead = dual_mode_el(
+    let lead = bm_web_kit.ui.dual_mode_el(
         "p",
         "",
         "For the era when humans direct and machines write. Generation is abundant — the hard problem is trusting, bounding, and evolving code that no human typed line by line.",
@@ -36,7 +34,7 @@ pub fn manifesto_section_html() -> Str {
         pm_value_card("Minimal, self-contained artifacts", "layered abstractions", "Self-hosted C11 compiler, pure-Bitmunk proof kernel, and zero-OS FROM scratch binaries."),
         "</div></div></section>",
     ];
-    return join_chunks(parts);
+    return bm_web_kit.url.join_chunks(parts);
 }
 
 test "manifesto_section_html renders semantic quote, six value contrasts, dual-mode lead, and MANIFESTO.md link" {

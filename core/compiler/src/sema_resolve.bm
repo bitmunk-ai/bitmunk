@@ -1,0 +1,418 @@
+module bitmunk.sema_resolve uses {}
+
+
+@desc("Result of resolving and canonically qualifying all loaded modules in a project")
+pub struct SrProjRes {
+    pub ok: Bool,
+    pub root_mods: List<self.ast.BmModule>,
+    pub dep_mods: List<self.ast.BmModule>,
+    pub all_mods: List<self.ast.BmModule>,
+    pub issues: List<self.sema_types.SemaIssue>,
+}
+
+@desc("DFS state for derived intra-package module cycle detection")
+struct SrCycleSt {
+    stems: List<Str>,
+    edges: List<Str>,
+    files: List<Str>,
+    visiting: List<Str>,
+    visited: List<Str>,
+    issues: List<self.sema_types.SemaIssue>,
+}
+
+@desc("SrCtx paired with a resolved BmModule")
+struct SrModWrapRes { ctx: self.sema_resolve_ty.SrCtx, mod_val: self.ast.BmModule }
+
+@desc("SrCtx paired with rewritten functions list")
+struct SrFnsRes { ctx: self.sema_resolve_ty.SrCtx, fns: List<self.ast.BmFnDecl> }
+
+@desc("SrCtx paired with rewritten types declarations")
+struct SrDeclsRes { ctx: self.sema_resolve_ty.SrCtx, aliases: List<self.ast.BmAliasDecl>, structs: List<self.ast.BmStructDecl>, enums: List<self.ast.BmEnumDecl> }
+
+@intent("Sanitize a package name into a C-safe identifier stem")
+pub fn sr_pkg_id(name: Str) -> Str {
+    if name == "" { return "root"; }
+    let sb = StrBuf.new();
+    var i = 0;
+    while i < name.len() {
+        let ch = name.slice(i, i + 1);
+        if ch == "-" || ch == "." || ch == "/" { sb.push("_"); }
+        else { sb.push(ch); }
+        i = i + 1;
+    }
+    return sb.finish();
+}
+
+@intent("Build an SrModEntry summarizing a parsed module's declarations and pub exports")
+fn sr_index_mod(pkg_id: Str, m: self.ast.BmModule, is_root: Bool, is_direct: Bool) -> self.sema_resolve_ty.SrModEntry {
+    var ent = self.sema_resolve_ty.sr_seed_mod();
+    ent.pkg_id = pkg_id;
+    ent.mod_stem = self.ast.ast_mod_stem(m.name, m.file);
+    ent.mod_name = m.name;
+    ent.file = m.file;
+    ent.is_root = is_root;
+    ent.is_direct_dep = is_direct;
+    var i = 1;
+    while i < m.aliases.len() { ent.aliases.push(m.aliases[i].name); i = i + 1; }
+    i = 1;
+    while i < m.structs.len() { ent.structs.push(m.structs[i].name); i = i + 1; }
+    i = 1;
+    while i < m.enums.len() { ent.enums.push(m.enums[i].name); i = i + 1; }
+    i = 1;
+    while i < m.fns.len() {
+        ent.fns.push(m.fns[i].name);
+        if m.fns[i].is_pub { ent.pub_fns.push(m.fns[i].name); }
+        i = i + 1;
+    }
+    i = 1;
+    while i < m.pub_decls.len() { ent.pub_decls.push(m.pub_decls[i]); i = i + 1; }
+    return ent;
+}
+
+@intent("Check module header name casing and file-stem bijection")
+fn sr_check_header(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModule) -> self.sema_resolve_ty.SrCtx {
+    var ctx = ctx_in;
+    let segs = self.sema_resolve_ty.sr_split_dots(m.name);
+    var i = 1;
+    while i < segs.len() {
+        if !self.sema_resolve_ty.sr_is_snake_strict(segs[i]) {
+            ctx = self.sema_resolve_ty.sr_err(ctx, "E_INVALID_MODULE_NAME", "module segment `" + segs[i] + "` in `" + m.name + "` must be lower_snake_case");
+        }
+        i = i + 1;
+    }
+    if m.file.ends_with(".bm") {
+        let stem = self.ast.ast_mod_stem(m.name, m.file);
+        if !self.sema_resolve_ty.sr_is_snake_strict(stem) {
+            ctx = self.sema_resolve_ty.sr_err(ctx, "E_INVALID_MODULE_NAME", "module file stem `" + stem + "` in `" + m.file + "` must be lower_snake_case");
+        }
+        if segs[segs.len() - 1] != stem {
+            ctx = self.sema_resolve_ty.sr_err(ctx, "E_MODULE_PATH_MISMATCH", "module name `" + m.name + "` must match file stem `" + stem + "` in `" + m.file + "`");
+        }
+    }
+    return ctx;
+}
+
+@intent("Validate declared casing rules on types, variants, functions, params, and fields")
+fn sr_check_decl_casing(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModule) -> self.sema_resolve_ty.SrCtx {
+    var ctx = ctx_in; var i = 1;
+    while i < m.aliases.len() {
+        ctx.cur_line = m.aliases[i].line;
+        if !self.sema_resolve_ty.sr_is_pascal(m.aliases[i].name) { ctx = self.sema_resolve_ty.sr_err(ctx, "E_INVALID_TYPE_NAME", "type alias `" + m.aliases[i].name + "` must be PascalCase"); }
+        i = i + 1;
+    }
+    i = 1;
+    while i < m.structs.len() {
+        let sd = m.structs[i]; ctx.cur_line = sd.line;
+        if !self.sema_resolve_ty.sr_is_pascal(sd.name) { ctx = self.sema_resolve_ty.sr_err(ctx, "E_INVALID_TYPE_NAME", "struct `" + sd.name + "` must be PascalCase"); }
+        var fi = 1;
+        while fi < sd.fields.len() {
+            if !self.sema_resolve_ty.sr_is_ident_snake(sd.fields[fi].name) { ctx = self.sema_resolve_ty.sr_err(ctx, "E_INVALID_IDENT_CASE", "struct field `" + sd.name + "." + sd.fields[fi].name + "` must be lower_snake_case"); }
+            fi = fi + 1;
+        }
+        i = i + 1;
+    }
+    i = 1;
+    while i < m.enums.len() {
+        ctx.cur_line = m.enums[i].line;
+        if !self.sema_resolve_ty.sr_is_pascal(m.enums[i].name) { ctx = self.sema_resolve_ty.sr_err(ctx, "E_INVALID_TYPE_NAME", "enum `" + m.enums[i].name + "` must be PascalCase"); }
+        i = i + 1;
+    }
+    i = 1;
+    while i < m.fns.len() {
+        let fd = m.fns[i]; ctx.cur_line = fd.start_line;
+        if !self.sema_resolve_ty.sr_is_ident_snake(fd.name) { ctx = self.sema_resolve_ty.sr_err(ctx, "E_INVALID_IDENT_CASE", "function `" + fd.name + "` must be lower_snake_case"); }
+        var pi = 1;
+        while pi < fd.params.len() { ctx = self.sema_resolve_ty.sr_check_shadow(ctx, fd.params[pi].name); pi = pi + 1; }
+        i = i + 1;
+    }
+    return ctx;
+}
+
+@intent("Check manifest package and dependency names against reserved namespaces")
+fn sr_check_manifest_names(man: self.manifest.AcornManifest, proj_dir: Str, issues_in: List<self.sema_types.SemaIssue>) -> List<self.sema_types.SemaIssue> {
+    var issues = issues_in; let mfile = proj_dir + "/acorn.bm";
+    if man.name != "" && (self.sema_resolve_ty.sr_is_reserved_ns(man.name) || self.sema_resolve_ty.sr_is_prelude_type(man.name)) {
+        issues.push(self.sema_types.SemaIssue { code: "E_RESERVED_NAMESPACE", msg: "package name `" + man.name + "` collides with a reserved namespace or prelude type", file: mfile, line: 1 });
+    }
+    var i = 1;
+    while i < man.deps.len() {
+        let dn = man.deps[i].name;
+        if self.sema_resolve_ty.sr_is_reserved_ns(dn) || self.sema_resolve_ty.sr_is_prelude_type(dn) {
+            issues.push(self.sema_types.SemaIssue { code: "E_RESERVED_NAMESPACE", msg: "dependency name `" + dn + "` collides with a reserved namespace or prelude type", file: mfile, line: 1 });
+        }
+        i = i + 1;
+    }
+    return issues;
+}
+
+@intent("Rewrite pub_decls entries in module m to canonical _BM_ symbol names")
+fn sr_qual_pub_decls(pkg_id: Str, stem: Str, m: self.ast.BmModule) -> List<Str> {
+    var out: List<Str> = [""]; var i = 1;
+    while i < m.pub_decls.len() {
+        let p = m.pub_decls[i];
+        if p.starts_with("struct:") { out.push("struct:" + self.ast.ast_qual_sym(pkg_id, stem, p.slice(7, p.len()))); }
+        else if p.starts_with("enum:") { out.push("enum:" + self.ast.ast_qual_sym(pkg_id, stem, p.slice(5, p.len()))); }
+        else if p.starts_with("alias:") { out.push("alias:" + self.ast.ast_qual_sym(pkg_id, stem, p.slice(6, p.len()))); }
+        else if p.starts_with("field:") {
+            let rest = p.slice(6, p.len()); var dot = 0 - 1; var k = 0;
+            while k < rest.len() { if rest.slice(k, k + 1) == "." { dot = k; break; } k = k + 1; }
+            if dot > 0 { out.push("field:" + self.ast.ast_qual_sym(pkg_id, stem, rest.slice(0, dot)) + "." + rest.slice(dot + 1, rest.len())); }
+            else { out.push(p); }
+        } else { out.push(p); }
+        i = i + 1;
+    }
+    return out;
+}
+
+@intent("Resolve and qualify alias, struct, and enum declarations in a module")
+fn sr_rewrite_type_decls(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModule) -> SrDeclsRes {
+    var ctx = ctx_in; let stem = ctx.cur_stem; let pkg_id = ctx.pkg_id;
+    var nals: List<self.ast.BmAliasDecl> = [self.ast.ast_seed_alias()]; var i = 1;
+    while i < m.aliases.len() {
+        let al = m.aliases[i]; ctx.cur_line = al.line;
+        let rt = self.sema_resolve_ty.sr_rewrite_ty(ctx, al.target); ctx = rt.ctx; var nw = al.where_expr;
+        if al.has_where { let rw = self.sema_resolve_expr.sr_rewrite_expr(ctx, al.where_expr); ctx = rw.ctx; nw = rw.expr; }
+        nals.push(self.ast.BmAliasDecl { name: self.ast.ast_qual_sym(pkg_id, stem, al.name), target: rt.ty, has_where: al.has_where, where_expr: nw, line: al.line });
+        i = i + 1;
+    }
+    var nsts: List<self.ast.BmStructDecl> = [self.ast.ast_seed_struct()]; i = 1;
+    while i < m.structs.len() {
+        let sd = m.structs[i]; ctx.cur_line = sd.line;
+        var nfs: List<self.ast.BmField> = [self.ast.ast_seed_field()]; var fnames: List<Str> = [""]; var fi = 1;
+        while fi < sd.fields.len() {
+            let rf = self.sema_resolve_ty.sr_rewrite_ty(ctx, sd.fields[fi].ty); ctx = rf.ctx;
+            nfs.push(self.ast.BmField { name: sd.fields[fi].name, ty: rf.ty, desc: sd.fields[fi].desc });
+            fnames.push(sd.fields[fi].name); fi = fi + 1;
+        }
+        var nw = sd.where_expr;
+        if sd.has_where {
+            var sfi = 1;
+            while sfi < fnames.len() {
+                if self.sema_resolve_ty.sr_find_mod(ctx.mods, pkg_id, fnames[sfi]) > 0 {
+                    ctx = self.sema_resolve_ty.sr_err(ctx, "E_SHADOWS_NAMESPACE", "struct field `" + sd.name + "." + fnames[sfi] + "` shadows sibling module `self." + fnames[sfi] + "` in `where` clause");
+                }
+                sfi = sfi + 1;
+            }
+            let saved_sf = ctx.struct_fields; ctx.struct_fields = fnames;
+            let rw = self.sema_resolve_expr.sr_rewrite_expr(ctx, sd.where_expr); ctx = rw.ctx; nw = rw.expr;
+            ctx.struct_fields = saved_sf;
+        }
+        nsts.push(self.ast.BmStructDecl { name: self.ast.ast_qual_sym(pkg_id, stem, sd.name), type_params: sd.type_params, fields: nfs, has_where: sd.has_where, where_expr: nw, desc: sd.desc, line: sd.line });
+        i = i + 1;
+    }
+    var nens: List<self.ast.BmEnumDecl> = [self.ast.ast_seed_enum()]; i = 1;
+    while i < m.enums.len() {
+        let en = m.enums[i]; ctx.cur_line = en.line;
+        var nvs: List<self.ast.BmVariant> = [self.ast.ast_seed_variant()]; var vi = 1;
+        while vi < en.variants.len() {
+            let rv = self.sema_resolve_ty.sr_rewrite_tys(ctx, en.variants[vi].fields); ctx = rv.ctx;
+            nvs.push(self.ast.BmVariant { name: en.variants[vi].name, fields: rv.tys, desc: en.variants[vi].desc });
+            vi = vi + 1;
+        }
+        nens.push(self.ast.BmEnumDecl { name: self.ast.ast_qual_sym(pkg_id, stem, en.name), type_params: en.type_params, variants: nvs, desc: en.desc, line: en.line });
+        i = i + 1;
+    }
+    return SrDeclsRes { ctx: ctx, aliases: nals, structs: nsts, enums: nens };
+}
+
+@intent("Resolve and qualify all functions in a module")
+fn sr_rewrite_fns(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModule) -> SrFnsRes {
+    var ctx = ctx_in; let stem = ctx.cur_stem; let pkg_id = ctx.pkg_id;
+    var nfns: List<self.ast.BmFnDecl> = [self.ast.ast_seed_fn()]; var i = 1;
+    while i < m.fns.len() {
+        let fd = m.fns[i]; ctx.cur_line = fd.start_line; let saved_b = ctx.local_binds;
+        var nps: List<self.ast.BmParam> = [self.ast.ast_seed_param()]; var pi = 1;
+        while pi < fd.params.len() {
+            let rp = self.sema_resolve_ty.sr_rewrite_ty(ctx, fd.params[pi].ty); ctx = rp.ctx;
+            ctx.local_binds.push(fd.params[pi].name); nps.push(self.ast.BmParam { name: fd.params[pi].name, ty: rp.ty }); pi = pi + 1;
+        }
+        let rr = self.sema_resolve_ty.sr_rewrite_ty(ctx, fd.ret_ty); ctx = rr.ctx;
+        var nreqs: List<self.ast.BmContractClause> = [self.ast.ast_seed_contract_clause()]; var qi = 1;
+        while qi < fd.requires_clauses.len() {
+            let c = fd.requires_clauses[qi]; let rc = self.sema_resolve_expr.sr_rewrite_expr(ctx, c.expr); ctx = rc.ctx;
+            nreqs.push(self.ast.BmContractClause { label: c.label, expr: rc.expr, line: c.line }); qi = qi + 1;
+        }
+        ctx.local_binds.push("result");
+        var nenss: List<self.ast.BmContractClause> = [self.ast.ast_seed_contract_clause()]; var ni = 1;
+        while ni < fd.ensures_clauses.len() {
+            let c = fd.ensures_clauses[ni]; let rc = self.sema_resolve_expr.sr_rewrite_expr(ctx, c.expr); ctx = rc.ctx;
+            nenss.push(self.ast.BmContractClause { label: c.label, expr: rc.expr, line: c.line }); ni = ni + 1;
+        }
+        ctx.local_binds = saved_b;
+        pi = 1; while pi < fd.params.len() { ctx.local_binds.push(fd.params[pi].name); pi = pi + 1; }
+        let rb = self.sema_resolve_expr.sr_rewrite_stmts(ctx, fd.body); ctx = rb.ctx; ctx.local_binds = saved_b;
+        let qfn = if self.sema_resolve_ty.sr_keep_bare_fn(pkg_id, stem, fd.name, ctx.is_root) { fd.name } else { self.ast.ast_qual_sym(pkg_id, stem, fd.name) };
+        nfns.push(self.ast.BmFnDecl {
+            name: qfn, type_params: fd.type_params, module_name: fd.module_name, is_pub: fd.is_pub, allow_untested: fd.allow_untested,
+            requires_clauses: nreqs, ensures_clauses: nenss, is_verified: fd.is_verified, is_spec: fd.is_spec,
+            params: nps, ret_ty: rr.ty, body: rb.stmts, start_line: fd.start_line, end_line: fd.end_line,
+        });
+        i = i + 1;
+    }
+    return SrFnsRes { ctx: ctx, fns: nfns };
+}
+
+@intent("Resolve and qualify all declarations, functions, and tests inside a single module")
+fn sr_rewrite_module(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModule) -> SrModWrapRes {
+    var ctx = sr_check_header(ctx_in, m);
+    ctx = sr_check_decl_casing(ctx, m);
+    let dr = sr_rewrite_type_decls(ctx, m);
+    let fr = sr_rewrite_fns(dr.ctx, m);
+    ctx = fr.ctx;
+    var ntst: List<self.ast.BmTestDecl> = [self.ast.ast_seed_test()]; var i = 1;
+    while i < m.tests.len() {
+        let td = m.tests[i]; ctx.cur_line = td.line;
+        var nmks: List<self.ast.BmMockArm> = [self.ast.ast_seed_mock_arm()]; var ki = 1;
+        while ki < td.mocks.len() {
+            let mk = td.mocks[ki]; let rt = self.sema_resolve_ty.sr_rewrite_ty(ctx, mk.ty); let re = self.sema_resolve_expr.sr_rewrite_expr(rt.ctx, mk.expr); ctx = re.ctx;
+            nmks.push(self.ast.BmMockArm { is_answer: mk.is_answer, ty: rt.ty, expr: re.expr }); ki = ki + 1;
+        }
+        let rtb = self.sema_resolve_expr.sr_rewrite_stmts(ctx, td.body); ctx = rtb.ctx;
+        ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, is_live_ai: td.is_live_ai, mocks: nmks, body: rtb.stmts, line: td.line });
+        i = i + 1;
+    }
+    let out_m = self.ast.BmModule {
+        name: m.name, file: m.file, line_count: m.line_count,
+        uses_caps: m.uses_caps, imports: m.imports, pub_decls: sr_qual_pub_decls(ctx.pkg_id, ctx.cur_stem, m),
+        aliases: dr.aliases, structs: dr.structs, enums: dr.enums, fns: fr.fns, tests: ntst,
+    };
+    return SrModWrapRes { ctx: ctx, mod_val: out_m };
+}
+
+@intent("Find the file label for a root module stem")
+fn sr_stem_file(stems: List<Str>, files: List<Str>, stem: Str) -> Str {
+    var i = 1;
+    while i < stems.len() { if stems[i] == stem { return files[i]; } i = i + 1; }
+    return stem + ".bm";
+}
+
+@intent("Run 3-color DFS over derived intra-package module edges for E_MODULE_CYCLE")
+fn sr_dfs_cycle(st_in: SrCycleSt, stem: Str) -> SrCycleSt {
+    if self.manifest_scan.man_str_list_has(st_in.visited, stem) { return st_in; }
+    var st = st_in; st.visiting.push(stem); let pfx = stem + "->"; var i = 1;
+    while i < st.edges.len() {
+        if st.edges[i].starts_with(pfx) {
+            let dst = st.edges[i].slice(pfx.len(), st.edges[i].len());
+            if self.manifest_scan.man_str_list_has(st.visiting, dst) {
+                st.issues.push(self.sema_types.SemaIssue { code: "E_MODULE_CYCLE", msg: "cyclic module dependency: " + stem + " -> " + dst, file: sr_stem_file(st.stems, st.files, stem), line: 1 });
+            } else { st = sr_dfs_cycle(st, dst); }
+        }
+        i = i + 1;
+    }
+    var nv: List<Str> = [""]; var vi = 1;
+    while vi < st.visiting.len() { if st.visiting[vi] != stem { nv.push(st.visiting[vi]); } vi = vi + 1; }
+    st.visiting = nv; st.visited.push(stem); return st;
+}
+
+@intent("Check derived intra-package DAG cycles and unreachable orphan modules")
+fn sr_check_dag_and_orphans(root_mods: List<self.ast.BmModule>, edges: List<Str>, is_lib: Bool, issues_in: List<self.sema_types.SemaIssue>) -> List<self.sema_types.SemaIssue> {
+    var stems: List<Str> = [""]; var files: List<Str> = [""]; var i = 1;
+    while i < root_mods.len() { stems.push(self.ast.ast_mod_stem(root_mods[i].name, root_mods[i].file)); files.push(root_mods[i].file); i = i + 1; }
+    var cs = SrCycleSt { stems: stems, edges: edges, files: files, visiting: [""], visited: [""], issues: issues_in };
+    i = 1; while i < stems.len() { cs = sr_dfs_cycle(cs, stems[i]); i = i + 1; }
+    var issues = cs.issues;
+    if stems.len() <= 2 { return issues; }
+    var reached: List<Str> = [""];
+    if !is_lib && self.manifest_scan.man_str_list_has(stems, "main") { reached.push("main"); }
+    else {
+        i = 1;
+        while i < root_mods.len() {
+            let m = root_mods[i]; var has_pub = m.pub_decls.len() > 1 || m.tests.len() > 1; var fi = 1;
+            while fi < m.fns.len() { if m.fns[fi].is_pub { has_pub = true; } fi = fi + 1; }
+            if has_pub { reached.push(stems[i]); }
+            i = i + 1;
+        }
+    }
+    var qi = 1;
+    while qi < reached.len() {
+        let pfx = reached[qi] + "->"; var ei = 1;
+        while ei < edges.len() {
+            if edges[ei].starts_with(pfx) {
+                let dst = edges[ei].slice(pfx.len(), edges[ei].len());
+                if !self.manifest_scan.man_str_list_has(reached, dst) { reached.push(dst); }
+            }
+            ei = ei + 1;
+        }
+        qi = qi + 1;
+    }
+    i = 1;
+    while i < stems.len() {
+        if !self.manifest_scan.man_str_list_has(reached, stems[i]) {
+            issues.push(self.sema_types.SemaIssue { code: "E_ORPHAN_MODULE", msg: "orphan module `" + files[i] + "` is not reachable from package root", file: files[i], line: 1 });
+        }
+        i = i + 1;
+    }
+    return issues;
+}
+
+@intent("Normalize a 1-indexed list of package names via sr_pkg_id")
+fn sr_norm_pkg_ids(names: List<Str>) -> List<Str> {
+    var out: List<Str> = [""]; var i = 1;
+    while i < names.len() { if names[i] != "" { out.push(sr_pkg_id(names[i])); } i = i + 1; }
+    return out;
+}
+
+@intent("Resolve, validate, qualify with _BM_, and check DAG/orphans across a loaded project")
+pub fn sema_resolve_project(proj_dir: Str, root_mods: List<self.ast.BmModule>, dep_mods: List<self.ast.BmModule>, dep_names: List<Str>, direct_dep_names: List<Str>, man: self.manifest.AcornManifest, is_lib: Bool) -> SrProjRes {
+    var i = 1;
+    let root_pkg = sr_pkg_id(man.name); let norm_dir = sr_norm_pkg_ids(direct_dep_names);
+    var issues = sr_check_manifest_names(man, proj_dir, [self.sema_types.st_seed_issue()]);
+    var trans_deps: List<Str> = [""]; var entries: List<self.sema_resolve_ty.SrModEntry> = [self.sema_resolve_ty.sr_seed_mod()];
+    i = 1; while i < root_mods.len() { entries.push(sr_index_mod(root_pkg, root_mods[i], true, false)); i = i + 1; }
+    i = 1;
+    while i < dep_mods.len() {
+        let dn = if i < dep_names.len() { sr_pkg_id(dep_names[i]) } else { "dep" };
+        let is_dir = self.manifest_scan.man_str_list_has(norm_dir, dn);
+        if !is_dir && !self.manifest_scan.man_str_list_has(trans_deps, dn) { trans_deps.push(dn); }
+        entries.push(sr_index_mod(dn, dep_mods[i], false, is_dir)); i = i + 1;
+    }
+    var n_root: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")]; var n_dep: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
+    var n_all: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")]; var edges: List<Str> = [""];
+    i = 1;
+    while i < root_mods.len() {
+        let m = root_mods[i];
+        let ctx = self.sema_resolve_ty.SrCtx { pkg_id: root_pkg, cur_stem: self.ast.ast_mod_stem(m.name, m.file), cur_file: m.file, cur_line: 1, is_root: true, mods: entries, direct_deps: norm_dir, trans_deps: trans_deps, local_binds: [""], edges: edges, issues: issues, allow_legacy: false, struct_fields: [""] };
+        let wr = sr_rewrite_module(ctx, m); edges = wr.ctx.edges; issues = wr.ctx.issues;
+        n_root.push(wr.mod_val); n_all.push(wr.mod_val); i = i + 1;
+    }
+    i = 1;
+    while i < dep_mods.len() {
+        let m = dep_mods[i]; let dn = if i < dep_names.len() { sr_pkg_id(dep_names[i]) } else { "dep" };
+        let ctx = self.sema_resolve_ty.SrCtx { pkg_id: dn, cur_stem: self.ast.ast_mod_stem(m.name, m.file), cur_file: m.file, cur_line: 1, is_root: false, mods: entries, direct_deps: norm_dir, trans_deps: trans_deps, local_binds: [""], edges: [""], issues: issues, allow_legacy: false, struct_fields: [""] };
+        let wr = sr_rewrite_module(ctx, m); issues = wr.ctx.issues;
+        n_dep.push(wr.mod_val); n_all.push(wr.mod_val); i = i + 1;
+    }
+    issues = sr_check_dag_and_orphans(n_root, edges, is_lib, issues);
+    return SrProjRes { ok: issues.len() == 1, root_mods: n_root, dep_mods: n_dep, all_mods: n_all, issues: issues };
+}
+
+test "sema_resolve enforces module path bijection, casing, cycles, orphans, and _BM_ qualification" {
+    var m1 = self.ast.ast_empty_module("main", "src/main.bm");
+    var f1 = self.ast.ast_seed_fn(); f1.name = "main"; f1.is_pub = true; f1.start_line = 1; f1.end_line = 3;
+    f1.body.push(.SReturn(true, .EMethod(.EField(.EIdent("self"), "util"), "dbl", [.ENone, .ELitInt(2)])));
+    m1.fns.push(f1);
+    var m2 = self.ast.ast_empty_module("util", "src/util.bm");
+    var f2 = self.ast.ast_seed_fn(); f2.name = "dbl"; f2.is_pub = true; f2.start_line = 1; f2.end_line = 2;
+    f2.params.push(self.ast.BmParam { name: "x", ty: .TyNamed("Int") }); f2.ret_ty = .TyNamed("Int");
+    f2.body.push(.SReturn(true, .EIdent("x")));
+    m2.fns.push(f2);
+    var m3 = self.ast.ast_empty_module("bad_mod", "src/other.bm");
+    var bad_f = self.ast.ast_seed_fn(); bad_f.name = "BadFn"; bad_f.start_line = 1; bad_f.end_line = 1;
+    m3.fns.push(bad_f);
+    var bad_s = self.ast.ast_seed_struct(); bad_s.name = "BadWhere"; bad_s.line = 2;
+    bad_s.fields.push(self.ast.BmField { name: "util", ty: .TyNamed("Int"), desc: "" });
+    bad_s.has_where = true; bad_s.where_expr = .EBinary(.Gt, .EIdent("util"), .ELitInt(0));
+    m3.structs.push(bad_s);
+    let man = self.manifest.manifest_default("app");
+    let ok_res = sema_resolve_project("/app", [self.ast.ast_empty_module("", ""), m1, m2], [self.ast.ast_empty_module("", "")], [""], [""], man, false);
+    assert(ok_res.ok, "valid importless project resolves cleanly");
+    assert_eq(ok_res.root_mods[2].fns[1].name, "app_BM_util_BM_dbl");
+    let bad_res = sema_resolve_project("/app", [self.ast.ast_empty_module("", ""), m1, m2, m3], [self.ast.ast_empty_module("", "")], [""], [""], man, false);
+    let sb = StrBuf.new(); var i = 1;
+    while i < bad_res.issues.len() { sb.push(bad_res.issues[i].code + "|"); i = i + 1; }
+    let codes = sb.finish();
+    assert(codes.contains("E_MODULE_PATH_MISMATCH") && codes.contains("E_INVALID_IDENT_CASE") && codes.contains("E_ORPHAN_MODULE") && codes.contains("E_SHADOWS_NAMESPACE"), "mismatch, casing, orphan, and where-field shadow caught");
+    let cyc = sr_check_dag_and_orphans([self.ast.ast_empty_module("", ""), m1, m2], ["", "main->util", "util->main"], false, [self.sema_types.st_seed_issue()]);
+    assert_eq(cyc[1].code, "E_MODULE_CYCLE");
+    assert_eq(sr_check_manifest_names(self.manifest.manifest_default("http"), "/app", [self.sema_types.st_seed_issue()])[1].code, "E_RESERVED_NAMESPACE");
+}

@@ -1,6 +1,5 @@
 module bitmunk.manifest uses { fs, crypto, env }
 
-import manifest_scan
 
 @desc("Architectural complexity budgets parsed from acorn.bm")
 pub struct AcornArch {
@@ -39,10 +38,10 @@ pub struct AcornLockEntry {
 }
 
 @desc("Cursor paired with a parsed AcornDep")
-struct ManDepRes { cur: ManCur, dep: AcornDep }
+struct ManDepRes { cur: self.manifest_scan.ManCur, dep: AcornDep }
 
 @desc("Cursor paired with a parsed AcornArch")
-struct ManArchRes { cur: ManCur, arch: AcornArch }
+struct ManArchRes { cur: self.manifest_scan.ManCur, arch: AcornArch }
 
 @intent("Return default architectural budgets matching stage0 defaults")
 pub fn manifest_default_arch() -> AcornArch {
@@ -82,8 +81,8 @@ pub fn man_sort_deps(deps: List<AcornDep>) -> List<AcornDep> {
         var i = 1;
         while i < n {
             let d = deps[i];
-            if d.name != "" && !man_str_list_has(picked, d.name) {
-                if !found || man_str_lt(d.name, deps[best_idx].name) {
+            if d.name != "" && !self.manifest_scan.man_str_list_has(picked, d.name) {
+                if !found || self.manifest_scan.man_str_lt(d.name, deps[best_idx].name) {
                     best_idx = i;
                     found = true;
                 }
@@ -124,49 +123,49 @@ pub fn man_infer_pkg_name(dir_in: Str) -> Str {
 }
 
 @intent("Parse an Arch { ... } or JSON arch object")
-fn mc_parse_arch(c_in: ManCur) -> ManArchRes {
-    var c = mc_enter_brace(c_in);
+fn mc_parse_arch(c_in: self.manifest_scan.ManCur) -> ManArchRes {
+    var c = self.manifest_scan.mc_enter_brace(c_in);
     var arch = manifest_default_arch();
     while c.pos < c.len {
-        c = mc_skip_ws(c);
-        if mc_peek(c) == "}" { return ManArchRes { cur: mc_bump(c), arch: arch }; }
-        let kr = mc_read_key(c);
-        c = mc_skip_ws(kr.cur);
-        if mc_peek(c) == ":" { c = mc_bump(c); }
-        if kr.val == "max_file_lines" { let ir = mc_read_int(c); c = ir.cur; arch.max_file_lines = ir.val; }
-        else if kr.val == "max_fn_lines" { let ir = mc_read_int(c); c = ir.cur; arch.max_fn_lines = ir.val; }
-        else if kr.val == "max_file_ast_nodes" { let ir = mc_read_int(c); c = ir.cur; arch.max_file_ast_nodes = ir.val; }
-        else if kr.val == "max_clone_stmts" { let ir = mc_read_int(c); c = ir.cur; arch.max_clone_stmts = ir.val; }
-        else { c = mc_skip_val(c); }
-        c = mc_skip_ws(c);
-        if mc_peek(c) == "," { c = mc_bump(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "}" { return ManArchRes { cur: self.manifest_scan.mc_bump(c), arch: arch }; }
+        let kr = self.manifest_scan.mc_read_key(c);
+        c = self.manifest_scan.mc_skip_ws(kr.cur);
+        if self.manifest_scan.mc_peek(c) == ":" { c = self.manifest_scan.mc_bump(c); }
+        if kr.val == "max_file_lines" { let ir = self.manifest_scan.mc_read_int(c); c = ir.cur; arch.max_file_lines = ir.val; }
+        else if kr.val == "max_fn_lines" { let ir = self.manifest_scan.mc_read_int(c); c = ir.cur; arch.max_fn_lines = ir.val; }
+        else if kr.val == "max_file_ast_nodes" { let ir = self.manifest_scan.mc_read_int(c); c = ir.cur; arch.max_file_ast_nodes = ir.val; }
+        else if kr.val == "max_clone_stmts" { let ir = self.manifest_scan.mc_read_int(c); c = ir.cur; arch.max_clone_stmts = ir.val; }
+        else { c = self.manifest_scan.mc_skip_val(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "," { c = self.manifest_scan.mc_bump(c); }
     }
     return ManArchRes { cur: c, arch: arch };
 }
 
 @intent("Parse a Dep { ... } or JSON dependency object")
-fn mc_parse_dep(c_in: ManCur) -> ManDepRes {
-    var c = mc_enter_brace(c_in);
+fn mc_parse_dep(c_in: self.manifest_scan.ManCur) -> ManDepRes {
+    var c = self.manifest_scan.mc_enter_brace(c_in);
     var dep = manifest_seed_dep();
     while c.pos < c.len {
-        c = mc_skip_ws(c);
-        if mc_peek(c) == "}" { return ManDepRes { cur: mc_bump(c), dep: dep }; }
-        let kr = mc_read_key(c);
-        c = mc_skip_ws(kr.cur);
-        if mc_peek(c) == ":" { c = mc_bump(c); }
-        c = mc_skip_ws(c);
-        if kr.val == "name" { let sr = mc_read_str(c); c = sr.cur; dep.name = sr.val; }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "}" { return ManDepRes { cur: self.manifest_scan.mc_bump(c), dep: dep }; }
+        let kr = self.manifest_scan.mc_read_key(c);
+        c = self.manifest_scan.mc_skip_ws(kr.cur);
+        if self.manifest_scan.mc_peek(c) == ":" { c = self.manifest_scan.mc_bump(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if kr.val == "name" { let sr = self.manifest_scan.mc_read_str(c); c = sr.cur; dep.name = sr.val; }
         else if kr.val == "version" {
-            if mc_peek(c) == "\"" { let sr = mc_read_str(c); c = sr.cur; dep.version = sr.val; } else { c = mc_skip_val(c); }
+            if self.manifest_scan.mc_peek(c) == "\"" { let sr = self.manifest_scan.mc_read_str(c); c = sr.cur; dep.version = sr.val; } else { c = self.manifest_scan.mc_skip_val(c); }
         } else if kr.val == "path" {
-            if mc_peek(c) == "\"" { let sr = mc_read_str(c); c = sr.cur; dep.path = sr.val; } else { c = mc_skip_val(c); }
+            if self.manifest_scan.mc_peek(c) == "\"" { let sr = self.manifest_scan.mc_read_str(c); c = sr.cur; dep.path = sr.val; } else { c = self.manifest_scan.mc_skip_val(c); }
         } else if kr.val == "git" {
-            if mc_peek(c) == "\"" { let sr = mc_read_str(c); c = sr.cur; dep.git = sr.val; } else { c = mc_skip_val(c); }
+            if self.manifest_scan.mc_peek(c) == "\"" { let sr = self.manifest_scan.mc_read_str(c); c = sr.cur; dep.git = sr.val; } else { c = self.manifest_scan.mc_skip_val(c); }
         } else if kr.val == "allow_uses" {
-            let lr = mc_read_str_list(c); c = lr.cur; dep.allow_uses = man_sort_dedup_strs(lr.items);
-        } else { c = mc_skip_val(c); }
-        c = mc_skip_ws(c);
-        if mc_peek(c) == "," { c = mc_bump(c); }
+            let lr = self.manifest_scan.mc_read_str_list(c); c = lr.cur; dep.allow_uses = self.manifest_scan.man_sort_dedup_strs(lr.items);
+        } else { c = self.manifest_scan.mc_skip_val(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "," { c = self.manifest_scan.mc_bump(c); }
     }
     return ManDepRes { cur: c, dep: dep };
 }
@@ -175,35 +174,35 @@ fn mc_parse_dep(c_in: ManCur) -> ManDepRes {
 pub fn manifest_parse_text(raw: Str, fallback_name: Str, found: Bool) -> AcornManifest {
     var m = manifest_default(fallback_name);
     m.found = found;
-    var c = mc_enter_brace(mc_new(raw));
+    var c = self.manifest_scan.mc_enter_brace(self.manifest_scan.mc_new(raw));
     while c.pos < c.len {
-        c = mc_skip_ws(c);
-        if mc_peek(c) == "}" { break; }
-        let kr = mc_read_key(c);
-        c = mc_skip_ws(kr.cur);
-        if mc_peek(c) == ":" { c = mc_bump(c); }
-        c = mc_skip_ws(c);
-        if kr.val == "name" { let sr = mc_read_str(c); c = sr.cur; if sr.val != "" { m.name = sr.val; } }
-        else if kr.val == "version" { let sr = mc_read_str(c); c = sr.cur; if sr.val != "" { m.version = sr.val; } }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "}" { break; }
+        let kr = self.manifest_scan.mc_read_key(c);
+        c = self.manifest_scan.mc_skip_ws(kr.cur);
+        if self.manifest_scan.mc_peek(c) == ":" { c = self.manifest_scan.mc_bump(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if kr.val == "name" { let sr = self.manifest_scan.mc_read_str(c); c = sr.cur; if sr.val != "" { m.name = sr.val; } }
+        else if kr.val == "version" { let sr = self.manifest_scan.mc_read_str(c); c = sr.cur; if sr.val != "" { m.version = sr.val; } }
         else if kr.val == "ai_profile" {
-            if mc_peek(c) == "\"" { let sr = mc_read_str(c); c = sr.cur; m.ai_profile = sr.val; } else { c = mc_skip_val(c); }
+            if self.manifest_scan.mc_peek(c) == "\"" { let sr = self.manifest_scan.mc_read_str(c); c = sr.cur; m.ai_profile = sr.val; } else { c = self.manifest_scan.mc_skip_val(c); }
         } else if kr.val == "arch" {
             let ar = mc_parse_arch(c); c = ar.cur; m.arch = ar.arch;
         } else if kr.val == "deps" {
-            if mc_peek(c) == "[" {
-                c = mc_bump(c);
+            if self.manifest_scan.mc_peek(c) == "[" {
+                c = self.manifest_scan.mc_bump(c);
                 while c.pos < c.len {
-                    c = mc_skip_ws(c);
-                    if mc_peek(c) == "]" { c = mc_bump(c); break; }
+                    c = self.manifest_scan.mc_skip_ws(c);
+                    if self.manifest_scan.mc_peek(c) == "]" { c = self.manifest_scan.mc_bump(c); break; }
                     let dr = mc_parse_dep(c);
-                    c = mc_skip_ws(dr.cur);
+                    c = self.manifest_scan.mc_skip_ws(dr.cur);
                     if dr.dep.name != "" { m.deps.push(dr.dep); }
-                    if mc_peek(c) == "," { c = mc_bump(c); }
+                    if self.manifest_scan.mc_peek(c) == "," { c = self.manifest_scan.mc_bump(c); }
                 }
-            } else { c = mc_skip_val(c); }
-        } else { c = mc_skip_val(c); }
-        c = mc_skip_ws(c);
-        if mc_peek(c) == "," { c = mc_bump(c); }
+            } else { c = self.manifest_scan.mc_skip_val(c); }
+        } else { c = self.manifest_scan.mc_skip_val(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "," { c = self.manifest_scan.mc_bump(c); }
     }
     return m;
 }
@@ -224,9 +223,9 @@ pub fn manifest_load(proj_dir: Str) -> AcornManifest {
 pub fn manifest_format_bm(m: AcornManifest) -> Str {
     let sb = StrBuf.new();
     let prof = match m.ai_profile == "" { true => "none", false => m.ai_profile };
-    sb.push("Package {\n    name: \"" + man_escape_str(m.name) + "\",\n");
-    sb.push("    version: \"" + man_escape_str(m.version) + "\",\n");
-    sb.push("    ai_profile: \"" + man_escape_str(prof) + "\",\n    arch: Arch {\n");
+    sb.push("Package {\n    name: \"" + self.manifest_scan.man_escape_str(m.name) + "\",\n");
+    sb.push("    version: \"" + self.manifest_scan.man_escape_str(m.version) + "\",\n");
+    sb.push("    ai_profile: \"" + self.manifest_scan.man_escape_str(prof) + "\",\n    arch: Arch {\n");
     sb.push("        max_file_lines: " + Str.from_int(m.arch.max_file_lines) + ",\n");
     if m.arch.max_file_ast_nodes != 3500 {
         sb.push("        max_file_ast_nodes: " + Str.from_int(m.arch.max_file_ast_nodes) + ",\n");
@@ -245,16 +244,16 @@ pub fn manifest_format_bm(m: AcornManifest) -> Str {
         var i = 1;
         while i < m.deps.len() {
             let d = m.deps[i];
-            sb.push("        Dep {\n            name: \"" + man_escape_str(d.name) + "\"");
-            if d.version != "" { sb.push(",\n            version: \"" + man_escape_str(d.version) + "\""); }
-            if d.path != "" { sb.push(",\n            path: \"" + man_escape_str(d.path) + "\""); }
-            if d.git != "" { sb.push(",\n            git: \"" + man_escape_str(d.git) + "\""); }
-            let caps = man_sort_dedup_strs(d.allow_uses);
+            sb.push("        Dep {\n            name: \"" + self.manifest_scan.man_escape_str(d.name) + "\"");
+            if d.version != "" { sb.push(",\n            version: \"" + self.manifest_scan.man_escape_str(d.version) + "\""); }
+            if d.path != "" { sb.push(",\n            path: \"" + self.manifest_scan.man_escape_str(d.path) + "\""); }
+            if d.git != "" { sb.push(",\n            git: \"" + self.manifest_scan.man_escape_str(d.git) + "\""); }
+            let caps = self.manifest_scan.man_sort_dedup_strs(d.allow_uses);
             sb.push(",\n            allow_uses: [");
             var ci = 1;
             while ci < caps.len() {
                 if ci > 1 { sb.push(", "); }
-                sb.push("\"" + man_escape_str(caps[ci]) + "\"");
+                sb.push("\"" + self.manifest_scan.man_escape_str(caps[ci]) + "\"");
                 ci = ci + 1;
             }
             sb.push("]\n        }");
@@ -309,7 +308,7 @@ fn man_collect_rel_files(root: Str, rel_prefix: Str, acc_in: List<Str>) -> List<
 @intent("Compute deterministic SHA-256 Merkle hash over all files in dir")
 pub fn manifest_dir_merkle_sha256(dir: Str) -> Str {
     let raw_files: List<Str> = [""];
-    let sorted = man_sort_dedup_strs(man_collect_rel_files(dir, "", raw_files));
+    let sorted = self.manifest_scan.man_sort_dedup_strs(man_collect_rel_files(dir, "", raw_files));
     let sb = StrBuf.new();
     var i = 1;
     while i < sorted.len() {
@@ -331,7 +330,7 @@ pub fn manifest_build_lock(proj_dir: Str, m: AcornManifest) -> List<AcornLockEnt
     var i = 1;
     while i < deps.len() {
         let d = deps[i];
-        let caps = man_sort_dedup_strs(d.allow_uses);
+        let caps = self.manifest_scan.man_sort_dedup_strs(d.allow_uses);
         var sha = "";
         var src = d.path;
         if d.path != "" {
@@ -359,18 +358,18 @@ pub fn manifest_format_lock_json(entries: List<AcornLockEntry>) -> Str {
     var i = 1;
     while i < entries.len() {
         let e = entries[i];
-        sb.push("  \"" + man_escape_str(e.name) + "\": {\n");
-        if e.version != "" { sb.push("    \"version\": \"" + man_escape_str(e.version) + "\",\n"); }
-        if e.source != "" { sb.push("    \"path\": \"" + man_escape_str(e.source) + "\",\n"); }
-        sb.push("    \"sha256_merkle\": \"" + man_escape_str(e.merkle_sha256) + "\",\n");
-        let caps = man_sort_dedup_strs(e.allow_uses);
+        sb.push("  \"" + self.manifest_scan.man_escape_str(e.name) + "\": {\n");
+        if e.version != "" { sb.push("    \"version\": \"" + self.manifest_scan.man_escape_str(e.version) + "\",\n"); }
+        if e.source != "" { sb.push("    \"path\": \"" + self.manifest_scan.man_escape_str(e.source) + "\",\n"); }
+        sb.push("    \"sha256_merkle\": \"" + self.manifest_scan.man_escape_str(e.merkle_sha256) + "\",\n");
+        let caps = self.manifest_scan.man_sort_dedup_strs(e.allow_uses);
         if caps.len() <= 1 {
             sb.push("    \"allow_uses\": []\n");
         } else {
             sb.push("    \"allow_uses\": [\n");
             var ci = 1;
             while ci < caps.len() {
-                sb.push("      \"" + man_escape_str(caps[ci]) + "\"");
+                sb.push("      \"" + self.manifest_scan.man_escape_str(caps[ci]) + "\"");
                 if ci + 1 < caps.len() { sb.push(",\n"); } else { sb.push("\n"); }
                 ci = ci + 1;
             }
@@ -387,46 +386,46 @@ pub fn manifest_format_lock_json(entries: List<AcornLockEntry>) -> Str {
 @intent("Parse acorn.lock.json into a 1-indexed AcornLockEntry list (supports flat and legacy formats)")
 pub fn manifest_parse_lock_json(raw: Str) -> List<AcornLockEntry> {
     var out: List<AcornLockEntry> = [manifest_seed_lock()];
-    var c = mc_enter_brace(mc_new(raw));
+    var c = self.manifest_scan.mc_enter_brace(self.manifest_scan.mc_new(raw));
     while c.pos < c.len {
-        c = mc_skip_ws(c);
-        if mc_peek(c) == "}" { break; }
-        let kr = mc_read_key(c);
-        c = mc_skip_ws(kr.cur);
-        if mc_peek(c) == ":" { c = mc_bump(c); }
-        c = mc_skip_ws(c);
-        if kr.val == "dependencies" && mc_peek(c) == "{" {
-            let sub = mc_skip_ws(mc_bump(c));
-            if mc_peek(sub) == "}" { c = mc_bump(sub); } else { c = sub; }
-        } else if mc_peek(c) == "{" {
-            c = mc_bump(c);
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "}" { break; }
+        let kr = self.manifest_scan.mc_read_key(c);
+        c = self.manifest_scan.mc_skip_ws(kr.cur);
+        if self.manifest_scan.mc_peek(c) == ":" { c = self.manifest_scan.mc_bump(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if kr.val == "dependencies" && self.manifest_scan.mc_peek(c) == "{" {
+            let sub = self.manifest_scan.mc_skip_ws(self.manifest_scan.mc_bump(c));
+            if self.manifest_scan.mc_peek(sub) == "}" { c = self.manifest_scan.mc_bump(sub); } else { c = sub; }
+        } else if self.manifest_scan.mc_peek(c) == "{" {
+            c = self.manifest_scan.mc_bump(c);
             var ver = "";
             var src = "";
             var sha = "";
             var caps: List<Str> = [""];
             while c.pos < c.len {
-                c = mc_skip_ws(c);
-                if mc_peek(c) == "}" { c = mc_bump(c); break; }
-                let fk = mc_read_key(c);
-                c = mc_skip_ws(fk.cur);
-                if mc_peek(c) == ":" { c = mc_bump(c); }
-                c = mc_skip_ws(c);
-                if fk.val == "version" && mc_peek(c) == "\"" {
-                    let sr = mc_read_str(c); c = sr.cur; ver = sr.val;
-                } else if fk.val == "path" && mc_peek(c) == "\"" {
-                    let sr = mc_read_str(c); c = sr.cur; src = sr.val;
-                } else if fk.val == "sha256_merkle" && mc_peek(c) == "\"" {
-                    let sr = mc_read_str(c); c = sr.cur; sha = sr.val;
+                c = self.manifest_scan.mc_skip_ws(c);
+                if self.manifest_scan.mc_peek(c) == "}" { c = self.manifest_scan.mc_bump(c); break; }
+                let fk = self.manifest_scan.mc_read_key(c);
+                c = self.manifest_scan.mc_skip_ws(fk.cur);
+                if self.manifest_scan.mc_peek(c) == ":" { c = self.manifest_scan.mc_bump(c); }
+                c = self.manifest_scan.mc_skip_ws(c);
+                if fk.val == "version" && self.manifest_scan.mc_peek(c) == "\"" {
+                    let sr = self.manifest_scan.mc_read_str(c); c = sr.cur; ver = sr.val;
+                } else if fk.val == "path" && self.manifest_scan.mc_peek(c) == "\"" {
+                    let sr = self.manifest_scan.mc_read_str(c); c = sr.cur; src = sr.val;
+                } else if fk.val == "sha256_merkle" && self.manifest_scan.mc_peek(c) == "\"" {
+                    let sr = self.manifest_scan.mc_read_str(c); c = sr.cur; sha = sr.val;
                 } else if fk.val == "allow_uses" {
-                    let lr = mc_read_str_list(c); c = lr.cur; caps = man_sort_dedup_strs(lr.items);
-                } else { c = mc_skip_val(c); }
-                c = mc_skip_ws(c);
-                if mc_peek(c) == "," { c = mc_bump(c); }
+                    let lr = self.manifest_scan.mc_read_str_list(c); c = lr.cur; caps = self.manifest_scan.man_sort_dedup_strs(lr.items);
+                } else { c = self.manifest_scan.mc_skip_val(c); }
+                c = self.manifest_scan.mc_skip_ws(c);
+                if self.manifest_scan.mc_peek(c) == "," { c = self.manifest_scan.mc_bump(c); }
             }
             if kr.val != "" { out.push(AcornLockEntry { name: kr.val, version: ver, source: src, merkle_sha256: sha, allow_uses: caps }); }
-        } else { c = mc_skip_val(c); }
-        c = mc_skip_ws(c);
-        if mc_peek(c) == "," { c = mc_bump(c); }
+        } else { c = self.manifest_scan.mc_skip_val(c); }
+        c = self.manifest_scan.mc_skip_ws(c);
+        if self.manifest_scan.mc_peek(c) == "," { c = self.manifest_scan.mc_bump(c); }
     }
     return out;
 }
@@ -439,7 +438,7 @@ test "manifest parses and formats acorn.bm and acorn.lock.json deterministically
     assert_eq(m.arch.max_file_lines, 400);
     assert_eq(m.arch.max_clone_stmts, 6);
     assert_eq(m.deps.len(), 2);
-    assert_eq(man_join_strs(m.deps[1].allow_uses, ","), "crypto,net");
+    assert_eq(self.manifest_scan.man_join_strs(m.deps[1].allow_uses, ","), "crypto,net");
     let rt = manifest_format_bm(m);
     assert(rt.contains("name: \"demo\""), "formatted name");
     let m2 = manifest_parse_text(rt, "x", true);

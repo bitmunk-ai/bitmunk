@@ -1,6 +1,4 @@
 module client uses { net, env, secret.expose }
-import types;
-import svg;
 
 @intent("Map an ASCII base64 byte to its 6-bit RFC 4648 value or -1")
 fn nb3_b64_sextet(b: Int) -> Int {
@@ -76,30 +74,30 @@ pub fn nb3_load_api_key() -> Option<Secret<Str>> {
 }
 
 @intent("Build an Nb3Config from environment overrides falling back to default production values")
-pub fn nb3_env_config() -> Nb3Config {
-    let def = nb3_default_config();
+pub fn nb3_env_config() -> self.types.Nb3Config {
+    let def = self.types.nb3_default_config();
     let base = env.get("BITMUNK_GEMINI_BASE_URL").unwrap_or("").trim();
     let mdl = env.get("BITMUNK_NB3_MODEL").unwrap_or("").trim();
     let sz = env.get("BITMUNK_NB3_IMAGE_SIZE").unwrap_or("").trim();
-    return Nb3Config {
+    return self.types.Nb3Config {
         base_url: if base != "" { base } else { def.base_url },
         model: if mdl != "" { mdl } else { def.model },
-        image_size: if sz != "" { nb3_normalize_size(sz) } else { def.image_size },
+        image_size: if sz != "" { self.types.nb3_normalize_size(sz) } else { def.image_size },
     };
 }
 
 @intent("Extract all inline raster image blobs (excluding SVG) from generateContent JSON")
-pub fn nb3_extract_blobs(resp_json: Str) -> Result<List<Nb3Blob>, Str> {
+pub fn nb3_extract_blobs(resp_json: Str) -> Result<List<self.types.Nb3Blob>, Str> {
     let doc = Json.parse(resp_json)?;
     let parts = doc.get_field("candidates").at(0).get_field("content").get_field("parts");
-    var out: List<Nb3Blob> = [];
+    var out: List<self.types.Nb3Blob> = [];
     var i = 0;
     while i < parts.len() {
         let inl = nb3_inline_obj(parts.at(i));
         let mime = nb3_inline_mime(inl);
         let data = inl.get_field("data").as_str().unwrap_or("");
         if mime.starts_with("image/") && !mime.contains("svg") && data != "" {
-            out.push(Nb3Blob { mime_type: mime, base64_data: data });
+            out.push(self.types.Nb3Blob { mime_type: mime, base64_data: data });
         }
         i = i + 1;
     }
@@ -110,7 +108,7 @@ pub fn nb3_extract_blobs(resp_json: Str) -> Result<List<Nb3Blob>, Str> {
 }
 
 @intent("Extract sanitized SVG markup and optional raster preview from SVG_LAYERING JSON")
-pub fn nb3_extract_svg(resp_json: Str, root_id: Str) -> Result<Nb3SvgResult, Str> {
+pub fn nb3_extract_svg(resp_json: Str, root_id: Str) -> Result<self.types.Nb3SvgResult, Str> {
     let doc = Json.parse(resp_json)?;
     let parts = doc.get_field("candidates").at(0).get_field("content").get_field("parts");
     var svg_xml = "";
@@ -122,13 +120,13 @@ pub fn nb3_extract_svg(resp_json: Str, root_id: Str) -> Result<Nb3SvgResult, Str
         let mime = nb3_inline_mime(inl);
         let data = inl.get_field("data").as_str().unwrap_or("");
         if mime.contains("svg") && data != "" && svg_xml == "" {
-            svg_xml = nb3_sanitize_svg(nb3_b64_decode_str(data), root_id);
+            svg_xml = self.svg.nb3_sanitize_svg(nb3_b64_decode_str(data), root_id);
         } else if mime.starts_with("image/") && !mime.contains("svg") && data != "" && preview_uri == "" {
             preview_uri = "data:" + mime + ";base64," + data;
         } else if svg_xml == "" && !part.get_field("thought").as_bool().unwrap_or(false) {
             let txt = part.get_field("text").as_str().unwrap_or("");
             if txt.contains("<svg") {
-                svg_xml = nb3_sanitize_svg(txt, root_id);
+                svg_xml = self.svg.nb3_sanitize_svg(txt, root_id);
             }
         }
         i = i + 1;
@@ -136,10 +134,10 @@ pub fn nb3_extract_svg(resp_json: Str, root_id: Str) -> Result<Nb3SvgResult, Str
     if svg_xml == "" {
         return .Err("Gemini NB3 SVG_LAYERING response contained no SVG part.");
     }
-    return .Ok(Nb3SvgResult {
+    return .Ok(self.types.Nb3SvgResult {
         model_used: "gemini-nano-banana-3/svg-layering",
         svg_markup: svg_xml,
-        group_count: nb3_count_svg_groups(svg_xml),
+        group_count: self.svg.nb3_count_svg_groups(svg_xml),
         preview_data_uri: preview_uri,
     });
 }
@@ -148,9 +146,9 @@ pub fn nb3_extract_svg(resp_json: Str, root_id: Str) -> Result<Nb3SvgResult, Str
 fn nb3_image_cfg_json(aspect: Str, size: Str, bg: Str, task: Str) -> Str {
     let sb = StrBuf.new();
     sb.push("{\"aspectRatio\":");
-    sb.push(nb3_normalize_aspect(aspect).json_quote());
+    sb.push(self.types.nb3_normalize_aspect(aspect).json_quote());
     sb.push(",\"imageSize\":");
-    sb.push(nb3_normalize_size(size).json_quote());
+    sb.push(self.types.nb3_normalize_size(size).json_quote());
     if bg != "" {
         sb.push(",\"background\":");
         sb.push(bg.json_quote());
@@ -164,17 +162,17 @@ fn nb3_image_cfg_json(aspect: Str, size: Str, bg: Str, task: Str) -> Str {
 }
 
 @intent("Convert a list of inline raster blobs into Nb3ImageResult records")
-fn nb3_blobs_to_results(cfg: Nb3Config, blobs: List<Nb3Blob>, aspect: Str, size: Str) -> List<Nb3ImageResult> {
-    let dims = nb3_nominal_dimensions(aspect, size);
-    var out: List<Nb3ImageResult> = [];
+fn nb3_blobs_to_results(cfg: self.types.Nb3Config, blobs: List<self.types.Nb3Blob>, aspect: Str, size: Str) -> List<self.types.Nb3ImageResult> {
+    let dims = self.types.nb3_nominal_dimensions(aspect, size);
+    var out: List<self.types.Nb3ImageResult> = [];
     var i = 0;
     while i < blobs.len() {
         let b = blobs[i];
-        out.push(Nb3ImageResult {
+        out.push(self.types.Nb3ImageResult {
             model_used: cfg.model,
             mime_type: b.mime_type,
             base64_data: b.base64_data,
-            data_uri: nb3_blob_to_data_uri(b),
+            data_uri: self.types.nb3_blob_to_data_uri(b),
             width: dims[0],
             height: dims[1],
         });
@@ -184,7 +182,7 @@ fn nb3_blobs_to_results(cfg: Nb3Config, blobs: List<Nb3Blob>, aspect: Str, size:
 }
 
 @intent("POST a generateContent payload to the configured Gemini NB3 model via Secret.expose")
-pub fn nb3_post_generate_with_key(cfg: Nb3Config, api_key: Secret<Str>, parts_json: Str, image_cfg_json: Str) -> Result<Str, Str> {
+pub fn nb3_post_generate_with_key(cfg: self.types.Nb3Config, api_key: Secret<Str>, parts_json: Str, image_cfg_json: Str) -> Result<Str, Str> {
     let payload = "{\"contents\":[{\"parts\":" + parts_json + "}],\"generationConfig\":{\"responseModalities\":[\"IMAGE\"],\"imageConfig\":" + image_cfg_json + "}}";
     let url = cfg.base_url + "/v1beta/models/" + cfg.model + ":generateContent";
     let resp = Secret.expose(api_key, fn(raw_key: Str) -> Result<HttpResponse, Str> {
@@ -197,7 +195,7 @@ pub fn nb3_post_generate_with_key(cfg: Nb3Config, api_key: Secret<Str>, parts_js
 }
 
 @intent("POST a generateContent payload using GEMINI_API_KEY or BITMUNK_GEMINI_API_KEY from env")
-pub fn nb3_post_generate(cfg: Nb3Config, parts_json: Str, image_cfg_json: Str) -> Result<Str, Str> {
+pub fn nb3_post_generate(cfg: self.types.Nb3Config, parts_json: Str, image_cfg_json: Str) -> Result<Str, Str> {
     return match nb3_load_api_key() {
         .Some(k) => nb3_post_generate_with_key(cfg, k, parts_json, image_cfg_json),
         .None => .Err("GEMINI_API_KEY is not configured."),
@@ -205,7 +203,7 @@ pub fn nb3_post_generate(cfg: Nb3Config, parts_json: Str, image_cfg_json: Str) -
 }
 
 @intent("Generate a single raster image or transparent RGBA cutout with explicit Nb3Config")
-pub fn nb3_generate_image_with(cfg: Nb3Config, prompt: Str, aspect_ratio: Str, transparent: Bool) -> Result<Nb3ImageResult, Str> {
+pub fn nb3_generate_image_with(cfg: self.types.Nb3Config, prompt: Str, aspect_ratio: Str, transparent: Bool) -> Result<self.types.Nb3ImageResult, Str> {
     let bg = if transparent { "TRANSPARENT" } else { "OPAQUE" };
     let parts_json = "[{\"text\":" + prompt.json_quote() + "}]";
     let cfg_json = nb3_image_cfg_json(aspect_ratio, cfg.image_size, bg, "");
@@ -215,12 +213,12 @@ pub fn nb3_generate_image_with(cfg: Nb3Config, prompt: Str, aspect_ratio: Str, t
 }
 
 @intent("Generate a single raster image or transparent RGBA cutout using env configuration")
-pub fn nb3_generate_image(prompt: Str, aspect_ratio: Str, transparent: Bool) -> Result<Nb3ImageResult, Str> {
+pub fn nb3_generate_image(prompt: Str, aspect_ratio: Str, transparent: Bool) -> Result<self.types.Nb3ImageResult, Str> {
     return nb3_generate_image_with(nb3_env_config(), prompt, aspect_ratio, transparent);
 }
 
 @intent("Edit or decompose one or more input images into aligned output images with explicit Nb3Config")
-pub fn nb3_edit_or_decompose_with(cfg: Nb3Config, inputs: List<Nb3Blob>, prompt: Str, aspect_ratio: Str, transparent: Bool) -> Result<List<Nb3ImageResult>, Str> {
+pub fn nb3_edit_or_decompose_with(cfg: self.types.Nb3Config, inputs: List<self.types.Nb3Blob>, prompt: Str, aspect_ratio: Str, transparent: Bool) -> Result<List<self.types.Nb3ImageResult>, Str> {
     let sb = StrBuf.new();
     sb.push("[");
     var i = 0;
@@ -244,12 +242,12 @@ pub fn nb3_edit_or_decompose_with(cfg: Nb3Config, inputs: List<Nb3Blob>, prompt:
 }
 
 @intent("Edit or decompose input images using env configuration")
-pub fn nb3_edit_or_decompose(inputs: List<Nb3Blob>, prompt: Str, aspect_ratio: Str, transparent: Bool) -> Result<List<Nb3ImageResult>, Str> {
+pub fn nb3_edit_or_decompose(inputs: List<self.types.Nb3Blob>, prompt: Str, aspect_ratio: Str, transparent: Bool) -> Result<List<self.types.Nb3ImageResult>, Str> {
     return nb3_edit_or_decompose_with(nb3_env_config(), inputs, prompt, aspect_ratio, transparent);
 }
 
 @intent("Generate sanitized editable layered SVG markup via SVG_LAYERING with explicit Nb3Config")
-pub fn nb3_generate_svg_layers_with(cfg: Nb3Config, prompt: Str, aspect_ratio: Str, root_id: Str) -> Result<Nb3SvgResult, Str> {
+pub fn nb3_generate_svg_layers_with(cfg: self.types.Nb3Config, prompt: Str, aspect_ratio: Str, root_id: Str) -> Result<self.types.Nb3SvgResult, Str> {
     let parts_json = "[{\"text\":" + prompt.json_quote() + "}]";
     let cfg_json = nb3_image_cfg_json(aspect_ratio, cfg.image_size, "", "SVG_LAYERING");
     let body = nb3_post_generate(cfg, parts_json, cfg_json)?;
@@ -257,13 +255,13 @@ pub fn nb3_generate_svg_layers_with(cfg: Nb3Config, prompt: Str, aspect_ratio: S
 }
 
 @intent("Generate sanitized editable layered SVG markup using env configuration")
-pub fn nb3_generate_svg_layers(prompt: Str, aspect_ratio: Str, root_id: Str) -> Result<Nb3SvgResult, Str> {
+pub fn nb3_generate_svg_layers(prompt: Str, aspect_ratio: Str, root_id: Str) -> Result<self.types.Nb3SvgResult, Str> {
     return nb3_generate_svg_layers_with(nb3_env_config(), prompt, aspect_ratio, root_id);
 }
 
 @intent("Upscale an input image to 2K or 4K via Gemini NB3 UPSCALE task with explicit Nb3Config")
-pub fn nb3_upscale_image_with(cfg: Nb3Config, input: Nb3Blob, target_size: Str) -> Result<Nb3ImageResult, Str> {
-    let sz = nb3_normalize_size(target_size);
+pub fn nb3_upscale_image_with(cfg: self.types.Nb3Config, input: self.types.Nb3Blob, target_size: Str) -> Result<self.types.Nb3ImageResult, Str> {
+    let sz = self.types.nb3_normalize_size(target_size);
     let parts_json = "[{\"inlineData\":{\"mimeType\":" + input.mime_type.json_quote() + ",\"data\":" + input.base64_data.json_quote() + "}}]";
     let cfg_json = nb3_image_cfg_json("1:1", sz, "", "UPSCALE");
     let body = nb3_post_generate(cfg, parts_json, cfg_json)?;
@@ -272,7 +270,7 @@ pub fn nb3_upscale_image_with(cfg: Nb3Config, input: Nb3Blob, target_size: Str) 
 }
 
 @intent("Upscale an input image to 2K or 4K using env configuration")
-pub fn nb3_upscale_image(input: Nb3Blob, target_size: Str) -> Result<Nb3ImageResult, Str> {
+pub fn nb3_upscale_image(input: self.types.Nb3Blob, target_size: Str) -> Result<self.types.Nb3ImageResult, Str> {
     return nb3_upscale_image_with(nb3_env_config(), input, target_size);
 }
 
@@ -296,10 +294,10 @@ test "bm_nb3 client extracts blobs, SVG previews, builds configs, and handles mi
     assert_eq(res_list[0].width, 1344);
     assert(nb3_extract_blobs("{\"candidates\":[]}").is_err());
     let svg_json = "{\"candidates\":[{\"content\":{\"parts\":[{\"inlineData\":{\"mimeType\":\"image/svg+xml\",\"data\":\"PHN2Zz48Zy8+PC9zdmc+\"}},{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"TWFu\"}}]}}]}";
-    let svg_res = nb3_extract_svg(svg_json, "demo-svg").unwrap_or(Nb3SvgResult { model_used: "", svg_markup: "", group_count: 0, preview_data_uri: "" });
+    let svg_res = nb3_extract_svg(svg_json, "demo-svg").unwrap_or(self.types.Nb3SvgResult { model_used: "", svg_markup: "", group_count: 0, preview_data_uri: "" });
     assert(svg_res.svg_markup.contains("id=\"demo-svg\"") && svg_res.preview_data_uri.starts_with("data:image/png;base64,"));
     let txt_svg = "{\"candidates\":[{\"content\":{\"parts\":[{\"thought\":false,\"text\":\"<svg><g/></svg>\"}]}}]}";
-    assert(nb3_extract_svg(txt_svg, "").unwrap_or(Nb3SvgResult { model_used: "", svg_markup: "", group_count: 0, preview_data_uri: "" }).svg_markup.contains("<svg>"));
+    assert(nb3_extract_svg(txt_svg, "").unwrap_or(self.types.Nb3SvgResult { model_used: "", svg_markup: "", group_count: 0, preview_data_uri: "" }).svg_markup.contains("<svg>"));
     assert(nb3_extract_svg("{\"candidates\":[]}", "").is_err());
     if nb3_load_api_key().is_none() {
         assert(nb3_generate_image("dot", "1:1", true).is_err());
@@ -307,6 +305,6 @@ test "bm_nb3 client extracts blobs, SVG previews, builds configs, and handles mi
         assert(nb3_generate_svg_layers("crest", "1:1", "r").is_err());
         assert(nb3_upscale_image(blobs[0], "2K").is_err());
         assert(nb3_post_generate(cfg, "[]", "{}").is_err());
-        assert(nb3_post_generate_with_key(Nb3Config { base_url: "http://127.0.0.1:1", model: "gemini-nano-banana-3", image_size: "1K" }, Secret.new("k"), "[]", "{}").is_err());
+        assert(nb3_post_generate_with_key(self.types.Nb3Config { base_url: "http://127.0.0.1:1", model: "gemini-nano-banana-3", image_size: "1K" }, Secret.new("k"), "[]", "{}").is_err());
     }
 }

@@ -1,6 +1,5 @@
 module bitmunk.mir uses {}
 
-import ast
 
 @desc("Effectful or boundary world operation tag in typed MIR")
 pub enum MirWorldKind {
@@ -26,24 +25,24 @@ pub struct MirCheck {
     pub kind: MirCheckKind,
     pub label: Str,
     pub line: Int,
-    pub expr: BmExpr,
+    pub expr: self.ast.BmExpr,
 }
 
 @desc("Typed SSA/ANF instruction inside a MIR basic block")
 pub enum MirInst {
-    MBind(Int, Str, BmType, BmExpr),
-    MAssign(Str, BmExpr, Int),
+    MBind(Int, Str, self.ast.BmType, self.ast.BmExpr),
+    MAssign(Str, self.ast.BmExpr, Int),
     MCheck(MirCheck),
-    MCall(Int, Str, List<BmExpr>, BmType, Int),
-    MWorld(Int, MirWorldKind, Str, BmType, Int),
-    MDrop(Str, BmType),
+    MCall(Int, Str, List<self.ast.BmExpr>, self.ast.BmType, Int),
+    MWorld(Int, MirWorldKind, Str, self.ast.BmType, Int),
+    MDrop(Str, self.ast.BmType),
 }
 
 @desc("Basic-block terminator in typed MIR")
 pub enum MirTerm {
     MTGoto(Int),
-    MTBranch(BmExpr, Int, Int),
-    MTReturn(Bool, BmExpr),
+    MTBranch(self.ast.BmExpr, Int, Int),
+    MTReturn(Bool, self.ast.BmExpr),
     MTUnreachable,
 }
 
@@ -62,10 +61,10 @@ pub struct MirFn {
     pub name: Str,
     pub is_verified: Bool,
     pub is_spec: Bool,
-    pub params: List<BmParam>,
-    pub ret_ty: BmType,
-    pub requires_clauses: List<BmContractClause>,
-    pub ensures_clauses: List<BmContractClause>,
+    pub params: List<self.ast.BmParam>,
+    pub ret_ty: self.ast.BmType,
+    pub requires_clauses: List<self.ast.BmContractClause>,
+    pub ensures_clauses: List<self.ast.BmContractClause>,
     pub blocks: List<MirBlock>,
     pub checks: List<MirCheck>,
     pub world_ops: List<Str>,
@@ -97,9 +96,9 @@ pub fn mir_seed_block() -> MirBlock {
 pub fn mir_seed_fn() -> MirFn {
     return MirFn {
         key: "", module_name: "", name: "", is_verified: false, is_spec: false,
-        params: [ast_seed_param()], ret_ty: .TyUnit,
-        requires_clauses: [ast_seed_contract_clause()],
-        ensures_clauses: [ast_seed_contract_clause()],
+        params: [self.ast.ast_seed_param()], ret_ty: .TyUnit,
+        requires_clauses: [self.ast.ast_seed_contract_clause()],
+        ensures_clauses: [self.ast.ast_seed_contract_clause()],
         blocks: [mir_seed_block()], checks: [mir_seed_check()],
         world_ops: [""], line: 0,
     };

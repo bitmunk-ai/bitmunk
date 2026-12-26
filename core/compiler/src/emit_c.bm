@@ -1,17 +1,5 @@
 module bitmunk.emit_c uses {}
 
-import ast
-import parser_items
-import emit_c_types
-import builtins
-import emit_c_wrappers
-import emit_c_eq
-import emit_c_schema
-import emit_c_json
-import emit_c_ctx
-import emit_c_stdlib_ext
-import emit_c_expr
-import emit_c_contracts
 
 @intent("Emit a liveness coverage hit statement for a function entry")
 fn ec_emit_cov(sb: StrBuf, fn_idx: Int, total_sites: Int) {
@@ -19,7 +7,7 @@ fn ec_emit_cov(sb: StrBuf, fn_idx: Int, total_sites: Int) {
 }
 
 @intent("Emit static __bm_cov_counters and optional __bm_cov_sites liveness tables")
-fn ec_emit_liveness_globals(sb: StrBuf, tab: SymTab, cov_sites: List<Str>, with_sites: Bool) -> Int {
+fn ec_emit_liveness_globals(sb: StrBuf, tab: self.emit_c_types.SymTab, cov_sites: List<Str>, with_sites: Bool) -> Int {
     if !with_sites {
         sb.push("static _Atomic uint64_t __bm_cov_counters[1];\n\n");
         return 1;
@@ -34,7 +22,7 @@ fn ec_emit_liveness_globals(sb: StrBuf, tab: SymTab, cov_sites: List<Str>, with_
         var lbl = "fn:__empty";
         if i + 1 < cov_sites.len() { lbl = cov_sites[i + 1]; }
         else if i + 1 < tab.fns.len() { lbl = "fn:" + tab.fns[i + 1].module_name + "::" + tab.fns[i + 1].name; }
-        sb.push("    { " + Str.from_int(i) + "ULL, " + ec_c_str(lbl) + ", \"\", 0 },\n");
+        sb.push("    { " + Str.from_int(i) + "ULL, " + self.emit_c_types.ec_c_str(lbl) + ", \"\", 0 },\n");
         i = i + 1;
     }
     sb.push("};\n\n");
@@ -42,15 +30,15 @@ fn ec_emit_liveness_globals(sb: StrBuf, tab: SymTab, cov_sites: List<Str>, with_
 }
 
 @intent("Emit a single function prototype using alias-peeled C11 types")
-fn ec_emit_fn_proto(sb: StrBuf, tab: SymTab, fd: BmFnDecl) {
-    sb.push("static " + ec_c_type_st(tab, fd.ret_ty) + " __bm_fn_" + ec_mangle(fd.name) + "(");
+fn ec_emit_fn_proto(sb: StrBuf, tab: self.emit_c_types.SymTab, fd: self.ast.BmFnDecl) {
+    sb.push("static " + self.emit_c_types.ec_c_type_st(tab, fd.ret_ty) + " __bm_fn_" + self.emit_c_types.ec_mangle(fd.name) + "(");
     if fd.params.len() <= 1 {
         sb.push("void");
     } else {
         var pi = 1;
         while pi < fd.params.len() {
             if pi > 1 { sb.push(", "); }
-            sb.push(ec_c_type_st(tab, fd.params[pi].ty) + " _p_" + ec_mangle(fd.params[pi].name));
+            sb.push(self.emit_c_types.ec_c_type_st(tab, fd.params[pi].ty) + " _p_" + self.emit_c_types.ec_mangle(fd.params[pi].name));
             pi = pi + 1;
         }
     }
@@ -58,47 +46,47 @@ fn ec_emit_fn_proto(sb: StrBuf, tab: SymTab, fd: BmFnDecl) {
 }
 
 @intent("Emit function parameter list into sb and bind parameters into ce_in")
-fn ec_emit_fn_params(sb: StrBuf, ce_in: CEmit, tab: SymTab, fd: BmFnDecl) -> CEmit {
+fn ec_emit_fn_params(sb: StrBuf, ce_in: self.emit_c_ctx.CEmit, tab: self.emit_c_types.SymTab, fd: self.ast.BmFnDecl) -> self.emit_c_ctx.CEmit {
     var ce = ce_in;
     if fd.params.len() <= 1 { sb.push("void"); return ce; }
     var pi = 1;
     while pi < fd.params.len() {
         if pi > 1 { sb.push(", "); }
-        let pn = "_p_" + ec_mangle(fd.params[pi].name);
-        sb.push(ec_c_type_st(tab, fd.params[pi].ty) + " " + pn);
-        ce = ec_bind_var(ce, fd.params[pi].name, pn, fd.params[pi].ty);
+        let pn = "_p_" + self.emit_c_types.ec_mangle(fd.params[pi].name);
+        sb.push(self.emit_c_types.ec_c_type_st(tab, fd.params[pi].ty) + " " + pn);
+        ce = self.emit_c_ctx.ec_bind_var(ce, fd.params[pi].name, pn, fd.params[pi].ty);
         pi = pi + 1;
     }
     return ce;
 }
 
 @intent("Format comma-separated forwarded C parameter names for a wrapper call")
-fn ec_fn_arg_list(fd: BmFnDecl) -> Str {
+fn ec_fn_arg_list(fd: self.ast.BmFnDecl) -> Str {
     let asb = StrBuf.new();
     var pi = 1;
     while pi < fd.params.len() {
         if pi > 1 { asb.push(", "); }
-        asb.push("_p_" + ec_mangle(fd.params[pi].name));
+        asb.push("_p_" + self.emit_c_types.ec_mangle(fd.params[pi].name));
         pi = pi + 1;
     }
     return asb.finish();
 }
 
 @intent("Emit runtime assertions for unchecked requires or ensures clauses via ec_expr_exp")
-fn ec_emit_contract_clauses(ce_in: CEmit, fd: BmFnDecl, clauses: List<BmContractClause>, is_req: Bool, proved_checks: List<Str>) -> CEmit {
+fn ec_emit_contract_clauses(ce_in: self.emit_c_ctx.CEmit, fd: self.ast.BmFnDecl, clauses: List<self.ast.BmContractClause>, is_req: Bool, proved_checks: List<Str>) -> self.emit_c_ctx.CEmit {
     var ce = ce_in;
     var i = 1;
     while i < clauses.len() {
         let cl = clauses[i];
         let cid = match is_req {
-            true => ec_check_id_req(fd.module_name, fd.name, cl.label),
-            false => ec_check_id_ens(fd.module_name, fd.name, cl.label),
+            true => self.emit_c_contracts.ec_check_id_req(fd.module_name, fd.name, cl.label),
+            false => self.emit_c_contracts.ec_check_id_ens(fd.module_name, fd.name, cl.label),
         };
-        if !ec_str_in_list(proved_checks, cid) {
-            let cv = ec_expr_exp(ce, cl.expr, .TyNamed("Bool"));
+        if !self.emit_c_contracts.ec_str_in_list(proved_checks, cid) {
+            let cv = self.emit_c_expr.ec_expr_exp(ce, cl.expr, .TyNamed("Bool"));
             ce = cv.ce;
             let kind = match is_req { true => "requires failed: ", false => "ensures failed: " };
-            ec_emit_contract_assert(ce, cv.code, kind + cid, cl.line);
+            self.emit_c_contracts.ec_emit_contract_assert(ce, cv.code, kind + cid, cl.line);
         }
         i = i + 1;
     }
@@ -106,84 +94,84 @@ fn ec_emit_contract_clauses(ce_in: CEmit, fd: BmFnDecl, clauses: List<BmContract
 }
 
 @intent("Emit a single function definition body enforcing params, requires, and ensures contracts")
-fn ec_emit_fn_def(sb: StrBuf, hoist_sb: StrBuf, tab: SymTab, fd: BmFnDecl, fn_idx: Int, total_sites: Int, proved_checks: List<Str>) {
-    let rct = ec_c_type_st(tab, fd.ret_ty);
-    let mname = ec_mangle(fd.name);
-    let need_ens = ec_has_unchecked_clauses(fd.module_name, fd.name, fd.ensures_clauses, false, proved_checks);
+fn ec_emit_fn_def(sb: StrBuf, hoist_sb: StrBuf, tab: self.emit_c_types.SymTab, fd: self.ast.BmFnDecl, fn_idx: Int, total_sites: Int, proved_checks: List<Str>) {
+    let rct = self.emit_c_types.ec_c_type_st(tab, fd.ret_ty);
+    let mname = self.emit_c_types.ec_mangle(fd.name);
+    let need_ens = self.emit_c_contracts.ec_has_unchecked_clauses(fd.module_name, fd.name, fd.ensures_clauses, false, proved_checks);
     var next_tid = 0;
     if need_ens {
         sb.push("static " + rct + " __bm_body_" + mname + "(");
-        let bce0 = CEmit {
+        let bce0 = self.emit_c_ctx.CEmit {
             sb: sb, hoist_sb: hoist_sb, tab: tab, tmp_id: 0, fn_id: fn_idx,
             var_names: [""], var_cnames: [""], var_types: [.TyUnit],
             cur_ret: fd.ret_ty, cur_file: fd.module_name, in_test: false,
         };
-        let bce1 = ec_attach_proved(ec_emit_fn_params(sb, bce0, tab, fd), fd.module_name, fd.name, fd.start_line, proved_checks);
+        let bce1 = self.emit_c_contracts.ec_attach_proved(ec_emit_fn_params(sb, bce0, tab, fd), fd.module_name, fd.name, fd.start_line, proved_checks);
         sb.push(") {\n");
-        let bce2 = ec_emit_fn_body(bce1, fd.body, fd.start_line);
+        let bce2 = self.emit_c_expr.ec_emit_fn_body(bce1, fd.body, fd.start_line);
         next_tid = bce2.tmp_id;
-        if ec_is_unit(ec_peel_alias(tab, fd.ret_ty)) { sb.push("    return BM_UNIT;\n"); }
+        if self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(tab, fd.ret_ty)) { sb.push("    return BM_UNIT;\n"); }
         sb.push("}\n\n");
     }
     sb.push("static " + rct + " __bm_fn_" + mname + "(");
-    let ce0 = CEmit {
+    let ce0 = self.emit_c_ctx.CEmit {
         sb: sb, hoist_sb: hoist_sb, tab: tab, tmp_id: next_tid, fn_id: fn_idx,
         var_names: [""], var_cnames: [""], var_types: [.TyUnit],
         cur_ret: fd.ret_ty, cur_file: fd.module_name, in_test: false,
     };
-    var ce = ec_attach_proved(ec_emit_fn_params(sb, ce0, tab, fd), fd.module_name, fd.name, fd.start_line, proved_checks);
+    var ce = self.emit_c_contracts.ec_attach_proved(ec_emit_fn_params(sb, ce0, tab, fd), fd.module_name, fd.name, fd.start_line, proved_checks);
     sb.push(") {\n");
     ec_emit_cov(sb, fn_idx, total_sites);
-    ec_emit_param_val_checks(ce, fd);
+    self.emit_c_contracts.ec_emit_param_val_checks(ce, fd);
     ce = ec_emit_contract_clauses(ce, fd, fd.requires_clauses, true, proved_checks);
     if need_ens {
         sb.push("    " + rct + " __bm_res = __bm_body_" + mname + "(" + ec_fn_arg_list(fd) + ");\n");
-        let ece = ec_bind_var(ce, "result", "__bm_res", fd.ret_ty);
+        let ece = self.emit_c_ctx.ec_bind_var(ce, "result", "__bm_res", fd.ret_ty);
         let _ = ec_emit_contract_clauses(ece, fd, fd.ensures_clauses, false, proved_checks);
         sb.push("    return __bm_res;\n");
     } else {
-        let _ = ec_emit_fn_body(ce, fd.body, fd.start_line);
-        if ec_is_unit(ec_peel_alias(tab, fd.ret_ty)) { sb.push("    return BM_UNIT;\n"); }
+        let _ = self.emit_c_expr.ec_emit_fn_body(ce, fd.body, fd.start_line);
+        if self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(tab, fd.ret_ty)) { sb.push("    return BM_UNIT;\n"); }
     }
     sb.push("}\n\n");
 }
 
 @intent("Format BmType display name matching BmTypeInfo.name for AI mock registration")
-fn ec_mock_type_display(tab: SymTab, ty: BmType) -> Str {
-    return match ec_peel_alias(tab, ty) {
+fn ec_mock_type_display(tab: self.emit_c_types.SymTab, ty: self.ast.BmType) -> Str {
+    return match self.emit_c_types.ec_peel_alias(tab, ty) {
         .TyNamed(n) => n,
         .TyScore(mn, mx) => "Score<" + Str.from_int(mn) + ", " + Str.from_int(mx) + ">",
-        _ => ast_type_key(ty),
+        _ => self.ast.ast_type_key(ty),
     };
 }
 
 @intent("Emit AI mock registration statements for a test with mock { ... } block")
-fn ec_emit_test_mocks(ce_in: CEmit, mocks: List<BmMockArm>) -> CEmit {
+fn ec_emit_test_mocks(ce_in: self.emit_c_ctx.CEmit, mocks: List<self.ast.BmMockArm>) -> self.emit_c_ctx.CEmit {
     var ce = ce_in;
     ce.sb.push("    bm_ai_mock_begin();\n");
     var ki = 1;
     while ki < mocks.len() {
         let mk = mocks[ki];
-        let pty = ec_peel_alias(ce.tab, mk.ty);
-        let tname = ec_bm_str(ec_mock_type_display(ce.tab, pty));
-        let hv = ec_expr_exp(ce, mk.expr, pty);
+        let pty = self.emit_c_types.ec_peel_alias(ce.tab, mk.ty);
+        let tname = self.emit_c_types.ec_bm_str(ec_mock_type_display(ce.tab, pty));
+        let hv = self.emit_c_expr.ec_expr_exp(ce, mk.expr, pty);
         ce = hv.ce;
         if !mk.is_answer {
-            let dr = ec_fresh_tmp(ce, "mockd");
+            let dr = self.emit_c_ctx.ec_fresh_tmp(ce, "mockd");
             ce = dr.ce;
             ce.sb.push("    BmDecisionResult " + dr.name + " = {0}; " + dr.name + ".ok = true; " + dr.name + ".confidence = 1.0; " + dr.name + ".route_review = false; " + dr.name + ".model_used = bm_str_lit(\"mock\");\n");
             match pty {
                 .TyNamed(n) => {
                     if n == "Bool" { ce.sb.push("    " + dr.name + ".choice_idx = (" + hv.code + ") ? 1 : 0; " + dr.name + ".expected = (" + hv.code + ") ? 1.0 : 0.0;\n"); }
-                    else if ec_is_enum_name(ce.tab, n) { ce.sb.push("    " + dr.name + ".choice_idx = (int32_t)(" + hv.code + ").tag;\n"); }
+                    else if self.emit_c_types.ec_is_enum_name(ce.tab, n) { ce.sb.push("    " + dr.name + ".choice_idx = (int32_t)(" + hv.code + ").tag;\n"); }
                 },
                 .TyScore(_, _) => { ce.sb.push("    " + dr.name + ".expected = (double)(" + hv.code + ");\n"); },
                 _ => {},
             }
             ce.sb.push("    bm_ai_mock_register_decide(" + tname + ", " + dr.name + ");\n");
         } else {
-            let sv = ec_val_to_bm_str(ce, hv);
-            let ar = ec_fresh_tmp(sv.ce, "mocka");
+            let sv = self.emit_c_stdlib_ext.ec_val_to_bm_str(ce, hv);
+            let ar = self.emit_c_ctx.ec_fresh_tmp(sv.ce, "mocka");
             ce = ar.ce;
             ce.sb.push("    BmAnswerResult " + ar.name + " = {0}; " + ar.name + ".ok = true; " + ar.name + ".raw_text = " + sv.code + "; " + ar.name + ".model_used = bm_str_lit(\"mock\");\n");
             ce.sb.push("    bm_ai_mock_register_answer(" + tname + ", " + ar.name + ");\n");
@@ -194,17 +182,17 @@ fn ec_emit_test_mocks(ce_in: CEmit, mocks: List<BmMockArm>) -> CEmit {
 }
 
 @intent("Emit test runner main() with @live_ai skipping, mock teardown, and JSON/human reporting")
-fn ec_emit_test_main(sb: StrBuf, tab: SymTab, uses_ai: Bool, liveness_path: Str, total_sites: Int, live_ai: Bool, json_test: Bool) {
+fn ec_emit_test_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, liveness_path: Str, total_sites: Int, live_ai: Bool, json_test: Bool) {
     sb.push("int main(void) {\n");
     if liveness_path != "" {
-        sb.push("    bm_liveness_init(" + ec_c_str(liveness_path) + ", __bm_cov_sites, __bm_cov_counters, " + Str.from_int(total_sites) + "ULL, 1);\n");
+        sb.push("    bm_liveness_init(" + self.emit_c_types.ec_c_str(liveness_path) + ", __bm_cov_sites, __bm_cov_counters, " + Str.from_int(total_sites) + "ULL, 1);\n");
     }
     sb.push("    int64_t total = 0, passed = 0, failed = 0, skipped = 0;\n");
     if json_test { sb.push("    fputs(\"{\\\"results\\\":[\\n\", stdout);\n    bool first = true;\n"); }
     var ti = 1;
     while ti < tab.tests.len() {
         let td = tab.tests[ti];
-        let tc = ec_c_str(td.name);
+        let tc = self.emit_c_types.ec_c_str(td.name);
         sb.push("    total++;\n");
         if json_test { sb.push("    if (!first) fputs(\",\\n\", stdout); first = false;\n"); }
         if td.is_live_ai && !live_ai {
@@ -235,20 +223,20 @@ fn ec_emit_test_main(sb: StrBuf, tab: SymTab, uses_ai: Bool, liveness_path: Str,
 }
 
 @intent("Emit application main() with optional liveness and AI profile startup check")
-fn ec_emit_app_main(sb: StrBuf, tab: SymTab, uses_ai: Bool, ai_profile: Str, liveness_path: Str, total_sites: Int) {
-    var main_ret: BmType = .TyUnit;
+fn ec_emit_app_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, ai_profile: Str, liveness_path: Str, total_sites: Int) {
+    var main_ret: self.ast.BmType = .TyUnit;
     var has_main = false;
     var fi = 1;
     while fi < tab.fns.len() {
-        if tab.fns[fi].name == "main" { main_ret = ec_peel_alias(tab, tab.fns[fi].ret_ty); has_main = true; }
+        if tab.fns[fi].name == "main" { main_ret = self.emit_c_types.ec_peel_alias(tab, tab.fns[fi].ret_ty); has_main = true; }
         fi = fi + 1;
     }
     sb.push("int main(void) {\n");
     if liveness_path != "" {
-        sb.push("    bm_liveness_init(" + ec_c_str(liveness_path) + ", __bm_cov_sites, __bm_cov_counters, " + Str.from_int(total_sites) + "ULL, 0);\n");
+        sb.push("    bm_liveness_init(" + self.emit_c_types.ec_c_str(liveness_path) + ", __bm_cov_sites, __bm_cov_counters, " + Str.from_int(total_sites) + "ULL, 0);\n");
     }
     if uses_ai {
-        sb.push("    bm_ai_set_compiled_profile(" + ec_bm_str(ai_profile) + ");\n");
+        sb.push("    bm_ai_set_compiled_profile(" + self.emit_c_types.ec_bm_str(ai_profile) + ");\n");
         sb.push("    BmStr _ae = {0}; if (!bm_ai_startup_check(&_ae)) { bm_io_eprintln(_ae); bm_str_release(_ae); ");
         if liveness_path != "" { sb.push("bm_liveness_flush(); "); }
         sb.push("return 1; }\n");
@@ -267,7 +255,7 @@ fn ec_emit_app_main(sb: StrBuf, tab: SymTab, uses_ai: Bool, ai_profile: Str, liv
                 }
             },
             .TyResult(_, _) => {
-                sb.push("    " + ec_c_type_st(tab, main_ret) + " _mr = __bm_fn_main();\n");
+                sb.push("    " + self.emit_c_types.ec_c_type_st(tab, main_ret) + " _mr = __bm_fn_main();\n");
                 if liveness_path != "" { sb.push("    bm_liveness_flush();\n"); }
                 sb.push("    return _mr.is_ok ? 0 : 1;\n");
             },
@@ -285,18 +273,18 @@ fn ec_emit_app_main(sb: StrBuf, tab: SymTab, uses_ai: Bool, ai_profile: Str, liv
 }
 
 @intent("Emit complete deterministic strict C11 program erasing proved checks via proved_checks")
-pub fn emit_program_c_full_proved(mods: List<BmModule>, uses_ai: Bool, is_test: Bool, ai_profile: Str, liveness_path: Str, cov_sites: List<Str>, live_ai: Bool, json_test: Bool, proved_checks: List<Str>) -> Str {
-    let tab = ec_build_symtab(mods);
+pub fn emit_program_c_full_proved(mods: List<self.ast.BmModule>, uses_ai: Bool, is_test: Bool, ai_profile: Str, liveness_path: Str, cov_sites: List<Str>, live_ai: Bool, json_test: Bool, proved_checks: List<Str>) -> Str {
+    let tab = self.emit_c_types.ec_build_symtab(mods);
     let sb = StrBuf.new();
     if liveness_path == "" { sb.push("#define BM_NO_LIVENESS 1\n"); }
-    ec_emit_preamble(sb, uses_ai, is_test);
-    sb.push(ec_emit_wrappers_split(mods, tab, true));
-    ec_emit_structs_and_enums(sb, tab);
-    bi_emit_c_builtins(sb);
-    sb.push(ec_emit_wrappers_split(mods, tab, false));
-    sb.push(ec_emit_eq_and_keyops(mods, tab));
-    if uses_ai { sb.push(ec_emit_reflection_tables(mods, tab)); }
-    sb.push(ec_emit_validators_and_json_codecs(mods, tab));
+    self.emit_c_types.ec_emit_preamble(sb, uses_ai, is_test);
+    sb.push(self.emit_c_wrappers.ec_emit_wrappers_split(mods, tab, true));
+    self.emit_c_types.ec_emit_structs_and_enums(sb, tab);
+    self.builtins.bi_emit_c_builtins(sb);
+    sb.push(self.emit_c_wrappers.ec_emit_wrappers_split(mods, tab, false));
+    sb.push(self.emit_c_eq.ec_emit_eq_and_keyops(mods, tab));
+    if uses_ai { sb.push(self.emit_c_schema.ec_emit_reflection_tables(mods, tab)); }
+    sb.push(self.emit_c_json.ec_emit_validators_and_json_codecs(mods, tab));
     let total_sites = ec_emit_liveness_globals(sb, tab, cov_sites, liveness_path != "");
     var fi = 1;
     while fi < tab.fns.len() { ec_emit_fn_proto(sb, tab, tab.fns[fi]); fi = fi + 1; }
@@ -314,13 +302,13 @@ pub fn emit_program_c_full_proved(mods: List<BmModule>, uses_ai: Bool, is_test: 
             let td = tab.tests[ti];
             if !td.is_live_ai || live_ai {
                 body_sb.push("static void __bm_test_" + Str.from_int(ti) + "(void) {\n");
-                var tce = CEmit {
+                var tce = self.emit_c_ctx.CEmit {
                     sb: body_sb, hoist_sb: hoist_sb, tab: tab, tmp_id: 0, fn_id: tab.fns.len() + ti,
                     var_names: [""], var_cnames: [""], var_types: [.TyUnit],
                     cur_ret: .TyUnit, cur_file: td.module_name, in_test: true,
                 };
                 if uses_ai && td.mocks.len() > 1 { tce = ec_emit_test_mocks(tce, td.mocks); }
-                let _ = ec_emit_block(tce, td.body, false);
+                let _ = self.emit_c_expr.ec_emit_block(tce, td.body, false);
                 body_sb.push("}\n\n");
             }
             ti = ti + 1;
@@ -337,15 +325,15 @@ pub fn emit_program_c_full_proved(mods: List<BmModule>, uses_ai: Bool, is_test: 
 }
 
 @intent("Emit complete deterministic strict C11 program with full runtime checks (no proved check erasure)")
-pub fn emit_program_c_full(mods: List<BmModule>, uses_ai: Bool, is_test: Bool, ai_profile: Str, liveness_path: Str, cov_sites: List<Str>, live_ai: Bool, json_test: Bool) -> Str {
+pub fn emit_program_c_full(mods: List<self.ast.BmModule>, uses_ai: Bool, is_test: Bool, ai_profile: Str, liveness_path: Str, cov_sites: List<Str>, live_ai: Bool, json_test: Bool) -> Str {
     return emit_program_c_full_proved(mods, uses_ai, is_test, ai_profile, liveness_path, cov_sites, live_ai, json_test, [""]);
 }
 
 test "emit_program_c_full produces deterministic C11 with reflection json codecs mocks and liveness" {
     let src = "module demo uses { ai.decide }\nenum Q { A, B }\nstruct Pos { x: Int } where self.x >= 0\npub fn main() -> Int { let _r = Json.decode_validated<Pos>(\"{\\\"x\\\":5}\"); let p = Pos { x: 5 }; return p.x + 1; }\ntest \"pos\" with mock { decide<Q> => .A } { assert_eq(main(), 6); }\n@live_ai test \"live\" { assert_eq(main(), 6); }";
-    let pr = parse_source(src, "demo.bm");
+    let pr = self.parser_items.parse_source(src, "demo.bm");
     assert(pr.ok, "sample parses");
-    var mods: List<BmModule> = [ast_empty_module("", "")];
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     mods.push(pr.mod_val);
     let c1 = emit_program_c_full(mods, false, false, "none", "", [""], false, false);
     let c2 = emit_program_c_full(mods, false, false, "none", "", [""], false, false);
@@ -367,9 +355,9 @@ test "emit_program_c_full produces deterministic C11 with reflection json codecs
 
 test "emit_program_c_full emits hoisted trampoline for http.serve" {
     let src = "module srv uses { net }\nenum Resp { Ok(Int), Fail(Str) }\nstruct Key { id: Int, tag: Str }\npub fn main() -> Int { let msg = \"hi\"; let _ = http.serve(\"127.0.0.1\", 8080, fn(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: msg + req.path }; }); var m = Map.new<Key, Resp>(); m.insert(Key { id: 1, tag: \"a\" }, .Ok(2)); let _eq = m.get(Key { id: 1, tag: \"a\" }) == Some(.Ok(2)); var s = Set.new<Int>(); s.insert(7); return 0; }";
-    let pr = parse_source(src, "srv.bm");
+    let pr = self.parser_items.parse_source(src, "srv.bm");
     assert(pr.ok, "server sample parses");
-    var mods: List<BmModule> = [ast_empty_module("", ""), pr.mod_val];
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), pr.mod_val];
     let c = emit_program_c_full(mods, false, false, "none", "", [""], false, false);
     assert(c.contains("__bm_http_srv_") && c.contains("BmRawHttpReq") && c.contains("BmHttpResp"), "hoisted typed trampoline emitted");
     assert(c.contains("bm_http_serve(") && c.contains("malloc(sizeof(__bm_hsrv_env_") && c.contains("__bm_hsrv_fn_"), "closure user_ctx trampoline emitted");
@@ -378,9 +366,9 @@ test "emit_program_c_full emits hoisted trampoline for http.serve" {
 
 test "emit_program_c_full enforces requires ensures invariants field-where holes and probes" {
     let src = "module ctr uses {}\ntype Code = Str where self.starts_with(\"BM\") && self.contains(\"-\")\nstruct Item { code: Code, urg: Score<1, 5> }\n@spec fn non_neg(n: Int) -> Bool { return n >= 0; }\npub fn inc(x: Int) -> Int\n    requires (pos) non_neg(x)\n    ensures (gt) result > x\n{\n    var i = 0;\n    while i < 2 invariant i >= 0 { i = i + 1; }\n    var it = Item { code: \"BM-1\", urg: 3 };\n    it.urg = 4;\n    return {! x + 1 !};\n}\npub fn stub() -> Int { return ?todo; }";
-    let pr = parse_source(src, "ctr.bm");
+    let pr = self.parser_items.parse_source(src, "ctr.bm");
     assert(pr.ok, "contract sample parses");
-    var mods: List<BmModule> = [ast_empty_module("", "")];
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     mods.push(pr.mod_val);
     let c = emit_program_c_full(mods, false, false, "none", "", [""], false, false);
     assert(c.contains("__bm_body_inc("), "ensures wraps body");
@@ -397,9 +385,9 @@ test "emit_program_c_full enforces requires ensures invariants field-where holes
 
 test "emit_program_c_full_proved erases only proved contracts arith div inv and where checks" {
     let src = "module er uses {}\npub fn calc(a: Int, b: Int) -> Int\n    requires (r1) a >= 0\n    requires (r2) b > 0\n    ensures (e1) result >= 0\n    ensures (e2) result >= a\n{\n    let s = a + b;\n    let q = s / b;\n    return q;\n}";
-    let pr = parse_source(src, "er.bm");
+    let pr = self.parser_items.parse_source(src, "er.bm");
     assert(pr.ok, "erasure sample parses");
-    var mods: List<BmModule> = [ast_empty_module("", "")];
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     mods.push(pr.mod_val);
     let sl = pr.mod_val.fns[1].start_line;
     let cu = emit_program_c_full_proved(mods, false, false, "none", "", [""], false, false, [""]);
@@ -412,9 +400,9 @@ test "emit_program_c_full_proved erases only proved contracts arith div inv and 
     assert(cu.contains("bm_checked_div_i64("), "unproved div checked");
     let cp = emit_program_c_full_proved(mods, false, false, "none", "", [""], false, false, [
         "",
-        ec_check_id_req("er", "calc", "r1"),
-        ec_check_id_ens("er", "calc", "e1"),
-        ec_check_id_arith("er", "calc", "add", sl + 1),
+        self.emit_c_contracts.ec_check_id_req("er", "calc", "r1"),
+        self.emit_c_contracts.ec_check_id_ens("er", "calc", "e1"),
+        self.emit_c_contracts.ec_check_id_arith("er", "calc", "add", sl + 1),
     ]);
     assert(!cp.contains("requires failed: er::calc#req:r1"), "proved r1 erased");
     assert(cp.contains("requires failed: er::calc#req:r2"), "unproved r2 retained");
@@ -425,12 +413,12 @@ test "emit_program_c_full_proved erases only proved contracts arith div inv and 
     assert(cp.contains("bm_checked_div_i64("), "unproved div retained");
     let ca = emit_program_c_full_proved(mods, false, false, "none", "", [""], false, false, [
         "",
-        ec_check_id_req("er", "calc", "r1"),
-        ec_check_id_req("er", "calc", "r2"),
-        ec_check_id_ens("er", "calc", "e1"),
-        ec_check_id_ens("er", "calc", "e2"),
-        ec_check_id_arith("er", "calc", "add", sl + 1),
-        ec_check_id_div("er", "calc", "div", sl + 2),
+        self.emit_c_contracts.ec_check_id_req("er", "calc", "r1"),
+        self.emit_c_contracts.ec_check_id_req("er", "calc", "r2"),
+        self.emit_c_contracts.ec_check_id_ens("er", "calc", "e1"),
+        self.emit_c_contracts.ec_check_id_ens("er", "calc", "e2"),
+        self.emit_c_contracts.ec_check_id_arith("er", "calc", "add", sl + 1),
+        self.emit_c_contracts.ec_check_id_div("er", "calc", "div", sl + 2),
     ]);
     assert(!ca.contains("requires failed:"), "all requires erased");
     assert(!ca.contains("ensures failed:"), "all ensures erased");
@@ -443,9 +431,9 @@ test "emit_program_c_full_proved erases only proved contracts arith div inv and 
 
 test "emit_program_c_full_proved erases proved while invariants and where checks selectively" {
     let src = "module iw uses {}\nstruct Pos { x: Int } where self.x >= 0\npub fn run(n: Int) -> Int {\n    var i = 0;\n    while i < n invariant i >= 0 invariant i <= n { i = i + 1; }\n    let p = Pos { x: i };\n    return p.x;\n}";
-    let pr = parse_source(src, "iw.bm");
+    let pr = self.parser_items.parse_source(src, "iw.bm");
     assert(pr.ok, "inv/where sample parses");
-    var mods: List<BmModule> = [ast_empty_module("", "")];
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")];
     mods.push(pr.mod_val);
     let sl = pr.mod_val.fns[1].start_line;
     let cu = emit_program_c_full_proved(mods, false, false, "none", "", [""], false, false, [""]);
@@ -454,8 +442,8 @@ test "emit_program_c_full_proved erases proved while invariants and where checks
     assert(cu.contains("__bm_validate_Pos(&("), "unproved Pos where kept");
     let cp = emit_program_c_full_proved(mods, false, false, "none", "", [""], false, false, [
         "",
-        ec_check_id_inv("iw", "run", sl + 2, 0),
-        ec_check_id_where("iw", "run", "Pos", sl + 3),
+        self.emit_c_contracts.ec_check_id_inv("iw", "run", sl + 2, 0),
+        self.emit_c_contracts.ec_check_id_where("iw", "run", "Pos", sl + 3),
     ]);
     assert(!cp.contains("iw::run#inv:" + Str.from_int(sl + 2) + ":0"), "proved inv 0 erased");
     assert(cp.contains("iw::run#inv:" + Str.from_int(sl + 2) + ":1"), "unproved inv 1 retained");

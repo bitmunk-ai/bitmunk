@@ -1,7 +1,4 @@
 module site.acorn_catalog uses { crypto }
-import types;
-import bm_json.encode;
-import bm_web_kit.url;
 
 @intent("Construct an AcornPkg metadata record cleanly")
 fn ac_mk_pkg(
@@ -16,8 +13,8 @@ fn ac_mk_pkg(
     symbol_count: Int,
     test_count: Int,
     line_count: Int,
-) -> AcornPkg {
-    return AcornPkg {
+) -> self.types.AcornPkg {
+    return self.types.AcornPkg {
         name: name,
         version: version,
         summary: summary,
@@ -35,7 +32,7 @@ fn ac_mk_pkg(
 }
 
 @intent("Return the package Merkle SHA-256 directly if precomputed as 64-hex, otherwise hash the seed")
-pub fn pkg_merkle(pkg: AcornPkg) -> Str {
+pub fn pkg_merkle(pkg: self.types.AcornPkg) -> Str {
     let s = pkg.merkle_seed;
     if s.len() == 64 {
         var is_hex = true;
@@ -66,7 +63,7 @@ fn ac_dep_manifest(name: Str, caps: Str) -> Str {
         var first = true;
         while pos <= caps.len() {
             let tail = caps.slice(pos, caps.len());
-            let c = str_find(tail, ",");
+            let c = bm_web_kit.url.str_find(tail, ",");
             let seg = (if c < 0 { tail } else { tail.slice(0, c) }).trim();
             if seg != "" {
                 if !first { sb.push(", "); }
@@ -94,8 +91,8 @@ fn ac_mk_real_pkg(
     test_count: Int,
     line_count: Int,
     merkle_sha256: Str,
-) -> AcornPkg {
-    return AcornPkg {
+) -> self.types.AcornPkg {
+    return self.types.AcornPkg {
         name: name,
         version: version,
         summary: summary,
@@ -113,7 +110,7 @@ fn ac_mk_real_pkg(
 }
 
 @intent("Return core Bitmunk repository packages including bm_json, bm_web_kit v0.4.2, and bm_odm v0.2.0")
-fn ac_core_packages() -> List<AcornPkg> {
+fn ac_core_packages() -> List<self.types.AcornPkg> {
     let p1 = ac_mk_real_pkg(
         "bitmunk", "0.4.1",
         "Self-hosted modular Bitmunk compiler (C11 stage0 snapshot, zero Rust seed) with structural equality, generic Map/Set keys, http.serve closures, @verified proofs, and bitmunk report.",
@@ -182,7 +179,7 @@ fn ac_core_packages() -> List<AcornPkg> {
 }
 
 @intent("Return formal verification core and bundled reference example packages")
-fn ac_verification_packages() -> List<AcornPkg> {
+fn ac_verification_packages() -> List<self.types.AcornPkg> {
     let p_core = ac_mk_real_pkg(
         "bitmunk-core", "0.4.1",
         "Standalone pure-Bitmunk .bmcert v1 proof certificate checker (core/verifier) with zero AI, net, or tokio deps.",
@@ -219,7 +216,7 @@ fn ac_verification_packages() -> List<AcornPkg> {
 }
 
 @intent("Return curated Acorn ecosystem packages")
-fn ac_ecosystem_packages() -> List<AcornPkg> {
+fn ac_ecosystem_packages() -> List<self.types.AcornPkg> {
     let p7 = ac_mk_pkg("acorn_http", "0.3.2", "Composable HTTP/1.1 router, CORS middleware, and zero-copy query parser over http.serve.", "web", "net,io", "bm_web_kit", "none", "let res = http.serve(\"0.0.0.0\", 8080, dispatch_route);", 22, 11, 412);
     let p8 = ac_mk_pkg("acorn_pg", "0.2.1", "Parameterized PostgreSQL driver accepting only tagged sql\"...\" Interp queries.", "data", "net,crypto,secret.expose", "bm_web_kit", "none", "let rows = pg.query(conn, sql\"SELECT * FROM users WHERE id = {uid}\")?;", 29, 9, 465);
     let p9 = ac_mk_pkg("acorn_auth", "0.4.0", "Argon2id password hashing, HMAC session signing, and Secret-guarded token rotation.", "security", "crypto,secret.expose", "bm_web_kit", "none", "let hash = crypto.argon2_hash(raw_password)?;", 19, 12, 340);
@@ -230,7 +227,7 @@ fn ac_ecosystem_packages() -> List<AcornPkg> {
 }
 
 @intent("Return the combined Acorn package catalog covering core, verification, and ecosystem packages")
-pub fn catalog_packages() -> List<AcornPkg> {
+pub fn catalog_packages() -> List<self.types.AcornPkg> {
     var out = ac_core_packages();
     let ver = ac_verification_packages();
     var j = 0;
@@ -242,17 +239,17 @@ pub fn catalog_packages() -> List<AcornPkg> {
 }
 
 @intent("Filter Acorn packages by search query, capability ceiling, and AI-free mode")
-pub fn filter_acorn_packages(q: Str, cap: Str, ai_free: Bool) -> List<AcornPkg> {
-    let ql = to_lower(q.trim());
+pub fn filter_acorn_packages(q: Str, cap: Str, ai_free: Bool) -> List<self.types.AcornPkg> {
+    let ql = bm_web_kit.url.to_lower(q.trim());
     let cf = cap.trim();
     let pkgs = catalog_packages();
-    var out: List<AcornPkg> = [];
+    var out: List<self.types.AcornPkg> = [];
     var i = 0;
     while i < pkgs.len() {
         let p = pkgs[i];
-        let hay = to_lower(p.name + " " + p.summary + " " + p.category + " " + p.capabilities);
+        let hay = bm_web_kit.url.to_lower(p.name + " " + p.summary + " " + p.category + " " + p.capabilities);
         let match_q = ql == "" || hay.contains(ql);
-        let match_c = cf == "" || cf == "all" || csv_contains(p.capabilities, cf);
+        let match_c = cf == "" || cf == "all" || bm_web_kit.url.csv_contains(p.capabilities, cf);
         let match_ai = !ai_free || p.ai_profile == "none";
         if match_q && match_c && match_ai { out.push(p); }
         i = i + 1;
@@ -261,7 +258,7 @@ pub fn filter_acorn_packages(q: Str, cap: Str, ai_free: Bool) -> List<AcornPkg> 
 }
 
 @intent("Look up a single Acorn package by exact trimmed name")
-pub fn find_acorn_package(name: Str) -> Option<AcornPkg> {
+pub fn find_acorn_package(name: Str) -> Option<self.types.AcornPkg> {
     let target = name.trim();
     let pkgs = catalog_packages();
     var i = 0;
@@ -273,29 +270,29 @@ pub fn find_acorn_package(name: Str) -> Option<AcornPkg> {
 }
 
 @intent("Serialize an AcornPkg to JSON with optional full detail fields")
-fn ac_pkg_to_json(pkg: AcornPkg, include_detail: Bool) -> Str {
+fn ac_pkg_to_json(pkg: self.types.AcornPkg, include_detail: Bool) -> Str {
     let merkle = pkg_merkle(pkg);
     var fields = [
-        json_kv_str("name", pkg.name),
-        json_kv_str("version", pkg.version),
-        json_kv_str("summary", pkg.summary),
-        json_kv_str("category", pkg.category),
-        json_kv_str("ai_profile", pkg.ai_profile),
-        json_kv_bool("ai_free", pkg.ai_profile == "none"),
-        json_kv_raw("capabilities", csv_to_json_array(pkg.capabilities)),
-        json_kv_raw("deps", csv_to_json_array(pkg.deps)),
-        json_kv_str("merkle_sha256", merkle),
-        json_kv_int("symbol_count", pkg.symbol_count),
-        json_kv_int("test_count", pkg.test_count),
-        json_kv_int("line_count", pkg.line_count),
+        bm_json.encode.json_kv_str("name", pkg.name),
+        bm_json.encode.json_kv_str("version", pkg.version),
+        bm_json.encode.json_kv_str("summary", pkg.summary),
+        bm_json.encode.json_kv_str("category", pkg.category),
+        bm_json.encode.json_kv_str("ai_profile", pkg.ai_profile),
+        bm_json.encode.json_kv_bool("ai_free", pkg.ai_profile == "none"),
+        bm_json.encode.json_kv_raw("capabilities", bm_json.encode.csv_to_json_array(pkg.capabilities)),
+        bm_json.encode.json_kv_raw("deps", bm_json.encode.csv_to_json_array(pkg.deps)),
+        bm_json.encode.json_kv_str("merkle_sha256", merkle),
+        bm_json.encode.json_kv_int("symbol_count", pkg.symbol_count),
+        bm_json.encode.json_kv_int("test_count", pkg.test_count),
+        bm_json.encode.json_kv_int("line_count", pkg.line_count),
     ];
     if include_detail {
-        let lock_json = "{\"" + pkg.name + "\":{\"path\":\"../" + pkg.name + "\",\"sha256_merkle\":\"" + merkle + "\",\"allow_uses\":" + csv_to_json_array(pkg.capabilities) + "}}";
-        fields.push(json_kv_str("manifest_snippet", pkg.manifest_text));
-        fields.push(json_kv_str("source_snippet", pkg.source_snippet));
-        fields.push(json_kv_str("lock_entry", lock_json));
+        let lock_json = "{\"" + pkg.name + "\":{\"path\":\"../" + pkg.name + "\",\"sha256_merkle\":\"" + merkle + "\",\"allow_uses\":" + bm_json.encode.csv_to_json_array(pkg.capabilities) + "}}";
+        fields.push(bm_json.encode.json_kv_str("manifest_snippet", pkg.manifest_text));
+        fields.push(bm_json.encode.json_kv_str("source_snippet", pkg.source_snippet));
+        fields.push(bm_json.encode.json_kv_str("lock_entry", lock_json));
     }
-    return json_object(fields);
+    return bm_json.encode.json_object(fields);
 }
 
 @intent("Search and filter Acorn packages returning JSON envelope")
@@ -311,18 +308,18 @@ pub fn search_packages_json(query: Str, cap_filter: Str, ai_free_only: Bool) -> 
         i = i + 1;
     }
     sb.push("]");
-    return json_object([
-        json_kv_bool("ok", true),
-        json_kv_int("total_catalog", total),
-        json_kv_raw("packages", sb.finish()),
-        json_kv_int("matched", matched.len()),
+    return bm_json.encode.json_object([
+        bm_json.encode.json_kv_bool("ok", true),
+        bm_json.encode.json_kv_int("total_catalog", total),
+        bm_json.encode.json_kv_raw("packages", sb.finish()),
+        bm_json.encode.json_kv_int("matched", matched.len()),
     ]);
 }
 
 @intent("Fetch full Acorn package detail including lock entry and source snippet")
 pub fn package_detail_json(name: Str) -> Result<Str, Str> {
     return match find_acorn_package(name) {
-        .Some(p) => .Ok(json_object([json_kv_bool("ok", true), json_kv_raw("package", ac_pkg_to_json(p, true))])),
+        .Some(p) => .Ok(bm_json.encode.json_object([bm_json.encode.json_kv_bool("ok", true), bm_json.encode.json_kv_raw("package", ac_pkg_to_json(p, true))])),
         .None => .Err("unknown package: " + name.trim()),
     };
 }
@@ -334,9 +331,9 @@ fn ac_missing_caps(required_csv: Str, allow_uses: Str) -> Str {
     var pos = 0;
     while pos <= required_csv.len() {
         let tail = required_csv.slice(pos, required_csv.len());
-        let c = str_find(tail, ",");
+        let c = bm_web_kit.url.str_find(tail, ",");
         let cap = (if c < 0 { tail } else { tail.slice(0, c) }).trim();
-        if cap != "" && !csv_contains(allow_uses, cap) {
+        if cap != "" && !bm_web_kit.url.csv_contains(allow_uses, cap) {
             violations = if violations == "" { cap } else { violations + "," + cap };
         }
         pos = if c < 0 { required_csv.len() + 1 } else { pos + c + 1 };
@@ -345,17 +342,17 @@ fn ac_missing_caps(required_csv: Str, allow_uses: Str) -> Str {
 }
 
 @intent("Verify consumer allow_uses capability ceiling and Merkle hash returning PolicyVerifyReport")
-pub fn evaluate_policy_verify(raw: Untrusted<Str>) -> PolicyVerifyReport {
-    let req = match Json.decode_validated<VerifyRequest>(raw) {
+pub fn evaluate_policy_verify(raw: Untrusted<Str>) -> self.types.PolicyVerifyReport {
+    let req = match Json.decode_validated<self.types.VerifyRequest>(raw) {
         .Ok(v) => v,
         .Err(e) => {
-            return PolicyVerifyReport { ok: false, verified: false, code: "E_WHERE_VALIDATION", error: e, missing_csv: "", json: json_error("E_WHERE_VALIDATION", e) };
+            return self.types.PolicyVerifyReport { ok: false, verified: false, code: "E_WHERE_VALIDATION", error: e, missing_csv: "", json: bm_json.encode.json_error("E_WHERE_VALIDATION", e) };
         },
     };
     let pkg = match find_acorn_package(req.package_name) {
         .Some(p) => p,
         .None => {
-            return PolicyVerifyReport { ok: false, verified: false, code: "E_PACKAGE_NOT_FOUND", error: "package not found", missing_csv: "", json: json_error("E_PACKAGE_NOT_FOUND", "package not found") };
+            return self.types.PolicyVerifyReport { ok: false, verified: false, code: "E_PACKAGE_NOT_FOUND", error: "package not found", missing_csv: "", json: bm_json.encode.json_error("E_PACKAGE_NOT_FOUND", "package not found") };
         },
     };
     let expected_hash = pkg_merkle(pkg);
@@ -364,16 +361,16 @@ pub fn evaluate_policy_verify(raw: Untrusted<Str>) -> PolicyVerifyReport {
     let cap_ok = violations == "";
     let passed = hash_ok && cap_ok;
     let code = if !hash_ok { "E_LOCKFILE_MISMATCH" } else if !cap_ok { "E_DEP_CAPABILITY_VIOLATION" } else { "OK" };
-    let payload = json_object([
-        json_kv_bool("ok", true),
-        json_kv_bool("verified", passed),
-        json_kv_str("code", code),
-        json_kv_bool("hash_match", hash_ok),
-        json_kv_bool("capability_ok", cap_ok),
-        json_kv_str("expected_merkle", expected_hash),
-        json_kv_raw("missing_allow_uses", csv_to_json_array(violations)),
+    let payload = bm_json.encode.json_object([
+        bm_json.encode.json_kv_bool("ok", true),
+        bm_json.encode.json_kv_bool("verified", passed),
+        bm_json.encode.json_kv_str("code", code),
+        bm_json.encode.json_kv_bool("hash_match", hash_ok),
+        bm_json.encode.json_kv_bool("capability_ok", cap_ok),
+        bm_json.encode.json_kv_str("expected_merkle", expected_hash),
+        bm_json.encode.json_kv_raw("missing_allow_uses", bm_json.encode.csv_to_json_array(violations)),
     ]);
-    return PolicyVerifyReport { ok: true, verified: passed, code: code, error: "", missing_csv: violations, json: payload };
+    return self.types.PolicyVerifyReport { ok: true, verified: passed, code: code, error: "", missing_csv: violations, json: payload };
 }
 
 @intent("Verify consumer allow_uses capability ceiling and SHA-256 Merkle lockfile integrity")

@@ -1,12 +1,10 @@
 module verifier.expr_ops
 
-import arith
-import expr
 
 @intent("Format a CertExpr back into canonical single-space S-expression syntax")
-pub fn expr_to_str(e: CertExpr) -> Str {
+pub fn expr_to_str(e: self.expr.CertExpr) -> Str {
     match e {
-        .ExInt(n) => { return bi_to_str(n); },
+        .ExInt(n) => { return self.arith.bi_to_str(n); },
         .ExVar(name) => { return name; },
         .ExLen(x) => { return "(len " + expr_to_str(x) + ")"; },
         .ExNeg(x) => { return "(neg " + expr_to_str(x) + ")"; },
@@ -47,7 +45,7 @@ pub fn expr_to_str(e: CertExpr) -> Str {
 }
 
 @intent("Format a CertPred back into canonical single-space S-expression syntax")
-pub fn pred_to_str(p: CertPred) -> Str {
+pub fn pred_to_str(p: self.expr.CertPred) -> Str {
     match p {
         .PrTrue => { return "true"; },
         .PrFalse => { return "false"; },
@@ -64,7 +62,7 @@ pub fn pred_to_str(p: CertPred) -> Str {
 }
 
 @intent("Compare two CertExpr lists element-wise for exact structural equality")
-fn expr_list_eq(xs: List<CertExpr>, ys: List<CertExpr>) -> Bool {
+fn expr_list_eq(xs: List<self.expr.CertExpr>, ys: List<self.expr.CertExpr>) -> Bool {
     if xs.len() != ys.len() { return false; }
     var i = 1;
     while i < xs.len() {
@@ -86,12 +84,12 @@ fn str_list_eq(xs: List<Str>, ys: List<Str>) -> Bool {
 }
 
 @intent("Check exact structural equality between two CertExpr values")
-pub fn expr_eq(a: CertExpr, b: CertExpr) -> Bool {
+pub fn expr_eq(a: self.expr.CertExpr, b: self.expr.CertExpr) -> Bool {
     return expr_to_str(a) == expr_to_str(b);
 }
 
 @intent("Check exact structural equality between two CertPred values")
-pub fn pred_eq(a: CertPred, b: CertPred) -> Bool {
+pub fn pred_eq(a: self.expr.CertPred, b: self.expr.CertPred) -> Bool {
     return pred_to_str(a) == pred_to_str(b);
 }
 
@@ -113,20 +111,20 @@ pub fn split_single_spaces(s: Str) -> List<Str> {
 }
 
 @intent("Parse a non-negative base-10 Int token strictly with upper bound")
-pub fn parse_bounded_int(s: Str, max_val: Int, err_code: Int) -> Result<Int, VerifErr> {
+pub fn parse_bounded_int(s: Str, max_val: Int, err_code: Int) -> Result<Int, self.expr.VerifErr> {
     let n = s.len();
     if n == 0 {
-        return .Err(verif_err(1, "empty integer field"));
+        return .Err(self.expr.verif_err(1, "empty integer field"));
     }
     var acc = 0;
     var i = 0;
     while i < n {
-        let d = ascii_digit_val(s.slice(i, i + 1));
+        let d = self.arith.ascii_digit_val(s.slice(i, i + 1));
         if d < 0 {
-            return .Err(verif_err(1, "expected non-negative integer"));
+            return .Err(self.expr.verif_err(1, "expected non-negative integer"));
         }
         if acc > (max_val - d) / 10 {
-            return .Err(verif_err(err_code, "integer exceeds resource bound"));
+            return .Err(self.expr.verif_err(err_code, "integer exceeds resource bound"));
         }
         acc = acc * 10 + d;
         i = i + 1;
@@ -149,60 +147,60 @@ pub fn is_valid_sha256(s: Str) -> Bool {
 }
 
 @intent("Parse a binary predicate after operator and space")
-fn parse_cmp_pred(op: Str, s: Str, pos: Int, depth: Int) -> Result<PredRes, VerifErr> {
-    var lhs = seed_expr();
+fn parse_cmp_pred(op: Str, s: Str, pos: Int, depth: Int) -> Result<self.expr.PredRes, self.expr.VerifErr> {
+    var lhs = self.expr.seed_expr();
     var p = pos;
-    match parse_expr_at(s, p, depth + 1) {
+    match self.expr.parse_expr_at(s, p, depth + 1) {
         .Ok(r) => { lhs = r.expr; p = r.pos; },
         .Err(e) => { return .Err(e); },
     }
-    match expect_space(s, p) {
+    match self.expr.expect_space(s, p) {
         .Ok(np) => { p = np; },
         .Err(e) => { return .Err(e); },
     }
-    var rhs = seed_expr();
-    match parse_expr_at(s, p, depth + 1) {
+    var rhs = self.expr.seed_expr();
+    match self.expr.parse_expr_at(s, p, depth + 1) {
         .Ok(r) => { rhs = r.expr; p = r.pos; },
         .Err(e) => { return .Err(e); },
     }
-    match expect_rparen(s, p) {
+    match self.expr.expect_rparen(s, p) {
         .Ok(np) => {
-            if op == "le" { return .Ok(PredRes { pred: .PrLe(lhs, rhs), pos: np }); }
-            if op == "lt" { return .Ok(PredRes { pred: .PrLt(lhs, rhs), pos: np }); }
-            if op == "ge" { return .Ok(PredRes { pred: .PrGe(lhs, rhs), pos: np }); }
-            if op == "gt" { return .Ok(PredRes { pred: .PrGt(lhs, rhs), pos: np }); }
-            if op == "eq" { return .Ok(PredRes { pred: .PrEq(lhs, rhs), pos: np }); }
-            return .Ok(PredRes { pred: .PrNe(lhs, rhs), pos: np });
+            if op == "le" { return .Ok(self.expr.PredRes { pred: .PrLe(lhs, rhs), pos: np }); }
+            if op == "lt" { return .Ok(self.expr.PredRes { pred: .PrLt(lhs, rhs), pos: np }); }
+            if op == "ge" { return .Ok(self.expr.PredRes { pred: .PrGe(lhs, rhs), pos: np }); }
+            if op == "gt" { return .Ok(self.expr.PredRes { pred: .PrGt(lhs, rhs), pos: np }); }
+            if op == "eq" { return .Ok(self.expr.PredRes { pred: .PrEq(lhs, rhs), pos: np }); }
+            return .Ok(self.expr.PredRes { pred: .PrNe(lhs, rhs), pos: np });
         },
         .Err(e) => { return .Err(e); },
     }
 }
 
 @intent("Parse a canonical CertPred starting at pos with recursion depth guard")
-pub fn parse_pred_at(s: Str, pos: Int, depth: Int) -> Result<PredRes, VerifErr> {
-    if depth > max_ast_depth() {
-        return .Err(verif_err(3, "S-expression depth limit exceeded"));
+pub fn parse_pred_at(s: Str, pos: Int, depth: Int) -> Result<self.expr.PredRes, self.expr.VerifErr> {
+    if depth > self.expr.max_ast_depth() {
+        return .Err(self.expr.verif_err(3, "S-expression depth limit exceeded"));
     }
     if pos >= s.len() {
-        return .Err(verif_err(1, "unexpected end of predicate"));
+        return .Err(self.expr.verif_err(1, "unexpected end of predicate"));
     }
     if s.slice(pos, pos + 1) != "(" {
-        match read_atom(s, pos) {
+        match self.expr.read_atom(s, pos) {
             .Ok(tr) => {
-                if tr.text == "true" { return .Ok(PredRes { pred: .PrTrue, pos: tr.pos }); }
-                if tr.text == "false" { return .Ok(PredRes { pred: .PrFalse, pos: tr.pos }); }
-                return .Err(verif_err(1, "invalid predicate atom: " + tr.text));
+                if tr.text == "true" { return .Ok(self.expr.PredRes { pred: .PrTrue, pos: tr.pos }); }
+                if tr.text == "false" { return .Ok(self.expr.PredRes { pred: .PrFalse, pos: tr.pos }); }
+                return .Err(self.expr.verif_err(1, "invalid predicate atom: " + tr.text));
             },
             .Err(e) => { return .Err(e); },
         }
     }
     var op = "";
     var p = pos + 1;
-    match read_atom(s, p) {
+    match self.expr.read_atom(s, p) {
         .Ok(tr) => { op = tr.text; p = tr.pos; },
         .Err(e) => { return .Err(e); },
     }
-    match expect_space(s, p) {
+    match self.expr.expect_space(s, p) {
         .Ok(np) => { p = np; },
         .Err(e) => { return .Err(e); },
     }
@@ -210,48 +208,48 @@ pub fn parse_pred_at(s: Str, pos: Int, depth: Int) -> Result<PredRes, VerifErr> 
         return parse_cmp_pred(op, s, p, depth);
     }
     if op == "not" {
-        var inner = seed_pred();
+        var inner = self.expr.seed_pred();
         match parse_pred_at(s, p, depth + 1) {
             .Ok(r) => { inner = r.pred; p = r.pos; },
             .Err(e) => { return .Err(e); },
         }
-        match expect_rparen(s, p) {
-            .Ok(np) => { return .Ok(PredRes { pred: .PrNot(inner), pos: np }); },
+        match self.expr.expect_rparen(s, p) {
+            .Ok(np) => { return .Ok(self.expr.PredRes { pred: .PrNot(inner), pos: np }); },
             .Err(e) => { return .Err(e); },
         }
     }
     if op == "and" || op == "or" {
-        var lp = seed_pred();
+        var lp = self.expr.seed_pred();
         match parse_pred_at(s, p, depth + 1) {
             .Ok(r) => { lp = r.pred; p = r.pos; },
             .Err(e) => { return .Err(e); },
         }
-        match expect_space(s, p) {
+        match self.expr.expect_space(s, p) {
             .Ok(np) => { p = np; },
             .Err(e) => { return .Err(e); },
         }
-        var rp = seed_pred();
+        var rp = self.expr.seed_pred();
         match parse_pred_at(s, p, depth + 1) {
             .Ok(r) => { rp = r.pred; p = r.pos; },
             .Err(e) => { return .Err(e); },
         }
-        match expect_rparen(s, p) {
+        match self.expr.expect_rparen(s, p) {
             .Ok(np) => {
-                if op == "and" { return .Ok(PredRes { pred: .PrAnd(lp, rp), pos: np }); }
-                return .Ok(PredRes { pred: .PrOr(lp, rp), pos: np });
+                if op == "and" { return .Ok(self.expr.PredRes { pred: .PrAnd(lp, rp), pos: np }); }
+                return .Ok(self.expr.PredRes { pred: .PrOr(lp, rp), pos: np });
             },
             .Err(e) => { return .Err(e); },
         }
     }
-    return .Err(verif_err(1, "unknown predicate operator: " + op));
+    return .Err(self.expr.verif_err(1, "unknown predicate operator: " + op));
 }
 
 @intent("Parse a full predicate string rejecting any trailing characters")
-pub fn parse_pred_full(s: Str) -> Result<CertPred, VerifErr> {
+pub fn parse_pred_full(s: Str) -> Result<self.expr.CertPred, self.expr.VerifErr> {
     match parse_pred_at(s, 0, 0) {
         .Ok(r) => {
             if r.pos != s.len() {
-                return .Err(verif_err(1, "trailing characters after predicate"));
+                return .Err(self.expr.verif_err(1, "trailing characters after predicate"));
             }
             return .Ok(r.pred);
         },
@@ -269,7 +267,7 @@ test "expr_ops roundtrip equality split and sha256 validation" {
         .Err(_) => assert(false),
     }
     let e_src = "(call f (ctor S a 1 b -0) (* 3 y))";
-    match parse_expr_full(e_src) {
+    match self.expr.parse_expr_full(e_src) {
         .Ok(e) => assert_eq(expr_to_str(e), "(call f (ctor S a 1 b 0) (* 3 y))"),
         .Err(_) => assert(false),
     }
@@ -277,7 +275,7 @@ test "expr_ops roundtrip equality split and sha256 validation" {
     assert_eq(parts.len(), 4);
     assert_eq(parts[1], "a");
     assert_eq(parts[3], "c");
-    assert(expr_list_eq([seed_expr(), .ExVar("x")], [seed_expr(), .ExVar("x")]));
+    assert(expr_list_eq([self.expr.seed_expr(), .ExVar("x")], [self.expr.seed_expr(), .ExVar("x")]));
     assert(str_list_eq(["", "x"], ["", "x"]));
     match parse_bounded_int("42", 100, 3) {
         .Ok(v) => assert_eq(v, 42),

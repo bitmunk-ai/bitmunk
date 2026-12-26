@@ -1,14 +1,9 @@
 module ui uses {}
-import types;
-import streaks;
-import bm_web_kit.html;
-import bm_web_kit.components;
-import bm_web_kit.url;
 
 @intent("Build the complete PulseTrack stylesheet layering vibe_shell_css with responsive layout tokens")
 pub fn build_styles_css() -> Str {
-    let base = vibe_shell_css("#0d9488", true);
-    let extra = join_chunks([
+    let base = bm_web_kit.components.vibe_shell_css("#0d9488", true);
+    let extra = bm_web_kit.url.join_chunks([
         ":root{--pt-bg:#081018;--pt-panel:#0f1924;--pt-panel-2:#132130;--pt-line:#203144;--pt-teal:#14b8a6;--pt-teal-dim:rgba(20,184,166,.14);--pt-amber:#f59e0b;--pt-rose:#fb7185;--pt-ink:#eef4fa;--pt-soft:#97abc0;}\n",
         "body{background:radial-gradient(circle at 12% 0%,rgba(20,184,166,.14),transparent 42%),radial-gradient(circle at 88% 10%,rgba(59,130,246,.1),transparent 38%),var(--pt-bg);color:var(--pt-ink);min-height:100vh;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;}\n",
         ".bm-nav{position:sticky;top:0;z-index:20;backdrop-filter:blur(12px);background:rgba(9,17,26,.86);border-bottom:1px solid var(--pt-line);padding:14px 28px;}\n",
@@ -65,7 +60,7 @@ pub fn build_styles_css() -> Str {
 
 @intent("Emit zero-dependency browser JS driving PulseTrack via window.rpc.call")
 pub fn build_app_js() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "(function(){\n",
         "var state={habits:[],sessions:[],durationMin:25,remainingSec:1500,timerId:null,running:false};\n",
         "var CIRC=2*Math.PI*84;\n",
@@ -119,33 +114,33 @@ pub fn build_app_js() -> Str {
 }
 
 @intent("Build the server-rendered table row HTML for a single HabitEntry")
-fn render_habit_row(h: HabitEntry) -> Str {
-    let cat = parse_category(h.category);
-    let pct = completion_pct(h.completed_today, h.target_per_day);
+fn render_habit_row(h: self.types.HabitEntry) -> Str {
+    let cat = self.types.parse_category(h.category);
+    let pct = self.streaks.completion_pct(h.completed_today, h.target_per_day);
     let streak_tone = if h.streak_days > 0 { "ok" } else { "neutral" };
     let sb = StrBuf.new();
     sb.push("<tr><td><div class=\"pt-habit-title\">");
-    sb.push(escape_html(h.name));
+    sb.push(bm_web_kit.html.escape_html(h.name));
     sb.push("</div><div class=\"pt-habit-meta\">");
     sb.push(Str.from_int(h.focus_minutes));
     sb.push(" focus min</div></td><td>");
-    sb.push(ui_badge(category_label(cat), category_tone(cat)));
+    sb.push(bm_web_kit.components.ui_badge(self.types.category_label(cat), self.types.category_tone(cat)));
     sb.push("</td><td class=\"pt-num\">");
     sb.push(Str.from_int(h.completed_today));
     sb.push("/");
     sb.push(Str.from_int(h.target_per_day));
     sb.push("</td><td class=\"pt-prog-cell\">");
-    sb.push(ui_progress_bar(pct, h.name));
+    sb.push(bm_web_kit.components.ui_progress_bar(pct, h.name));
     sb.push("</td><td class=\"pt-num\">");
-    sb.push(ui_badge(Str.from_int(h.streak_days) + "d", streak_tone));
+    sb.push(bm_web_kit.components.ui_badge(Str.from_int(h.streak_days) + "d", streak_tone));
     sb.push("</td><td><button class=\"pt-btn pt-btn-sm\" data-checkin=\"");
-    sb.push(escape_attr(h.id));
+    sb.push(bm_web_kit.html.escape_attr(h.id));
     sb.push("\">+1 Check-in</button></td></tr>");
     return sb.finish();
 }
 
 @intent("Build the HTML option list and recent sessions list fragments")
-fn render_sessions_ul(sessions: List<FocusSession>) -> Str {
+fn render_sessions_ul(sessions: List<self.types.FocusSession>) -> Str {
     let sb = StrBuf.new();
     sb.push("<ul class=\"pt-session-list\" id=\"pt-session-list\">");
     if sessions.len() == 0 {
@@ -155,11 +150,11 @@ fn render_sessions_ul(sessions: List<FocusSession>) -> Str {
         while i < sessions.len() {
             let s = sessions[i];
             sb.push("<li class=\"pt-session-item\"><div><div class=\"pt-habit-title\">");
-            sb.push(escape_html(s.habit_name));
+            sb.push(bm_web_kit.html.escape_html(s.habit_name));
             sb.push("</div><div class=\"pt-habit-meta\">");
-            sb.push(escape_html(if s.note.trim() == "" { "Focused sprint" } else { s.note }));
+            sb.push(bm_web_kit.html.escape_html(if s.note.trim() == "" { "Focused sprint" } else { s.note }));
             sb.push("</div></div>");
-            sb.push(ui_badge(Str.from_int(s.minutes) + "m", "ok"));
+            sb.push(bm_web_kit.components.ui_badge(Str.from_int(s.minutes) + "m", "ok"));
             sb.push("</li>");
             i = i + 1;
         }
@@ -169,10 +164,10 @@ fn render_sessions_ul(sessions: List<FocusSession>) -> Str {
 }
 
 @intent("Build the Pomodoro focus timer sidebar panel HTML")
-fn render_timer_panel(habits: List<HabitEntry>) -> Str {
+fn render_timer_panel(habits: List<self.types.HabitEntry>) -> Str {
     let sb = StrBuf.new();
     sb.push("<section class=\"bm-card pt-timer-card\"><div class=\"pt-section-head\" style=\"width:100%\"><h2>Focus Timer</h2>");
-    sb.push(ui_badge("Pomodoro", "ok"));
+    sb.push(bm_web_kit.components.ui_badge("Pomodoro", "ok"));
     sb.push("</div><div class=\"pt-ring-wrap\"><svg viewBox=\"0 0 196 196\"><circle class=\"pt-ring-track\" cx=\"98\" cy=\"98\" r=\"84\"></circle><circle class=\"pt-ring-arc\" id=\"pt-ring-arc\" cx=\"98\" cy=\"98\" r=\"84\"></circle></svg><div class=\"pt-ring-time\"><div class=\"pt-time-val\" id=\"pt-clock\">25:00</div><div class=\"bm-sub\" id=\"pt-timer-state\">Ready to focus</div></div></div>");
     sb.push("<div class=\"pt-presets\"><button type=\"button\" class=\"pt-chip\" data-min=\"15\">15m</button><button type=\"button\" class=\"pt-chip is-active\" data-min=\"25\">25m</button><button type=\"button\" class=\"pt-chip\" data-min=\"45\">45m</button><button type=\"button\" class=\"pt-chip\" data-min=\"60\">60m</button></div>");
     sb.push("<div class=\"pt-timer-actions\"><button type=\"button\" class=\"pt-btn pt-btn-primary\" id=\"pt-start-btn\">Start</button><button type=\"button\" class=\"pt-btn\" id=\"pt-reset-btn\">Reset</button></div>");
@@ -181,9 +176,9 @@ fn render_timer_panel(habits: List<HabitEntry>) -> Str {
     while i < habits.len() {
         let h = habits[i];
         sb.push("<option value=\"");
-        sb.push(escape_attr(h.id));
+        sb.push(bm_web_kit.html.escape_attr(h.id));
         sb.push("\">");
-        sb.push(escape_html(h.name));
+        sb.push(bm_web_kit.html.escape_html(h.name));
         sb.push("</option>");
         i = i + 1;
     }
@@ -193,7 +188,7 @@ fn render_timer_panel(habits: List<HabitEntry>) -> Str {
 
 @intent("Build the add-habit modal dialog markup")
 fn render_add_modal() -> Str {
-    return join_chunks([
+    return bm_web_kit.url.join_chunks([
         "<div class=\"pt-modal\" id=\"pt-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"pt-modal-title\">",
         "<div class=\"bm-card pt-modal-card\"><div class=\"pt-section-head\"><h2 id=\"pt-modal-title\">New Habit</h2>",
         "<button type=\"button\" class=\"pt-btn pt-btn-sm\" id=\"pt-close-modal\">Close</button></div>",
@@ -208,8 +203,8 @@ fn render_add_modal() -> Str {
 
 @intent("Render the full server-side PulseTrack dashboard HTML shell")
 pub fn render_dashboard_html(
-    habits: List<HabitEntry>,
-    sessions: List<FocusSession>,
+    habits: List<self.types.HabitEntry>,
+    sessions: List<self.types.FocusSession>,
     total_focus_min: Int,
     backup_preview: Str,
 ) -> Str {
@@ -228,27 +223,27 @@ pub fn render_dashboard_html(
         rows.push(render_habit_row(h));
         i = i + 1;
     }
-    let overall_pct = aggregate_pct(if done_sum <= 2400 { done_sum } else { 2400 }, if target_sum <= 2400 { target_sum } else { 2400 });
+    let overall_pct = self.streaks.aggregate_pct(if done_sum <= 2400 { done_sum } else { 2400 }, if target_sum <= 2400 { target_sum } else { 2400 });
     let nav_links = "<a href=\"/\">Dashboard</a><a href=\"/rpc/schema.json\">RPC Schema</a><a href=\"/export.csv\">Export CSV</a>";
-    let nav_actions = ui_badge("Token " + backup_preview, "neutral") + "<button type=\"button\" class=\"pt-btn pt-btn-primary pt-btn-sm\" id=\"pt-open-modal\">+ New Habit</button>";
-    let nav = ui_navbar("PulseTrack", "Habit & Focus Command Center", nav_links, nav_actions);
-    let k1 = ui_stat_card("Tracked Habits", Str.from_int(habits.len()), "Active daily rituals", "neutral");
-    let k2 = ui_stat_card("Goals Met", Str.from_int(completed_goals) + "/" + Str.from_int(habits.len()), "Today", if completed_goals > 0 { "ok" } else { "neutral" });
-    let k3 = ui_stat_card("Focus Minutes", Str.from_int(total_focus_min) + "m", "Logged sprints", "ok");
-    let k4 = ui_stat_card("Daily Pace", Str.from_int(overall_pct) + "%", "Verified goal math", if overall_pct >= 75 { "ok" } else { "warn" });
-    let table_html = ui_data_table(["Habit", "Category", "Today", "Progress", "Streak", "Action"], rows, "No habits tracked yet").replace("<tbody>", "<tbody id=\"pt-habits-body\">");
+    let nav_actions = bm_web_kit.components.ui_badge("Token " + backup_preview, "neutral") + "<button type=\"button\" class=\"pt-btn pt-btn-primary pt-btn-sm\" id=\"pt-open-modal\">+ New Habit</button>";
+    let nav = bm_web_kit.components.ui_navbar("PulseTrack", "Habit & Focus Command Center", nav_links, nav_actions);
+    let k1 = bm_web_kit.components.ui_stat_card("Tracked Habits", Str.from_int(habits.len()), "Active daily rituals", "neutral");
+    let k2 = bm_web_kit.components.ui_stat_card("Goals Met", Str.from_int(completed_goals) + "/" + Str.from_int(habits.len()), "Today", if completed_goals > 0 { "ok" } else { "neutral" });
+    let k3 = bm_web_kit.components.ui_stat_card("Focus Minutes", Str.from_int(total_focus_min) + "m", "Logged sprints", "ok");
+    let k4 = bm_web_kit.components.ui_stat_card("Daily Pace", Str.from_int(overall_pct) + "%", "Verified goal math", if overall_pct >= 75 { "ok" } else { "warn" });
+    let table_html = bm_web_kit.components.ui_data_table(["Habit", "Category", "Today", "Progress", "Streak", "Action"], rows, "No habits tracked yet").replace("<tbody>", "<tbody id=\"pt-habits-body\">");
     let sb = StrBuf.new();
     sb.push("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PulseTrack — Habit & Focus Tracker</title><link rel=\"stylesheet\" href=\"/styles.css\"></head><body>");
     sb.push(nav);
     sb.push("<main class=\"pt-shell\"><section class=\"pt-hero\"><div><h1>Daily momentum, verified.</h1><p>Track habits, protect streaks, and log deep-focus sessions over Bitmunk Typed RPC.</p></div>");
-    sb.push(ui_badge("WAL Durable · Secret<Str> Safe", "ok"));
+    sb.push(bm_web_kit.components.ui_badge("WAL Durable · Secret<Str> Safe", "ok"));
     sb.push("</section><section class=\"pt-kpi-grid\">");
     sb.push(k1);
     sb.push(k2);
     sb.push(k3);
     sb.push(k4);
     sb.push("</section><section class=\"bm-card\"><div class=\"pt-section-head\"><h2>Overall Daily Progress</h2><span class=\"bm-sub\">Token preview: <strong id=\"pt-backup-preview\">");
-    sb.push(escape_html(backup_preview));
+    sb.push(bm_web_kit.html.escape_html(backup_preview));
     sb.push("</strong></span></div><div class=\"bm-progress\"><div class=\"bm-progress-fill\" id=\"pt-overall-fill\" style=\"width:");
     sb.push(Str.from_int(overall_pct));
     sb.push("%\"></div></div></section><div class=\"pt-main-grid\"><section class=\"bm-card\"><div class=\"pt-section-head\"><h2>Active Habits</h2><a class=\"pt-btn pt-btn-sm\" href=\"/export.csv\">Download CSV</a></div><div class=\"pt-table-wrap\">");
@@ -256,7 +251,7 @@ pub fn render_dashboard_html(
     sb.push("</div></section><div style=\"display:flex;flex-direction:column;gap:18px\">");
     sb.push(render_timer_panel(habits));
     sb.push("<section class=\"bm-card\"><div class=\"pt-section-head\"><h2>Recent Focus Sessions</h2>");
-    sb.push(ui_badge(Str.from_int(sessions.len()), "neutral"));
+    sb.push(bm_web_kit.components.ui_badge(Str.from_int(sessions.len()), "neutral"));
     sb.push("</div>");
     sb.push(render_sessions_ul(sessions));
     sb.push("</section></div></div></main>");
@@ -267,7 +262,7 @@ pub fn render_dashboard_html(
 }
 
 test "ui renders escaped dashboard, stylesheet, and RPC-backed browser app" {
-    let h = HabitEntry {
+    let h = self.types.HabitEntry {
         id: "deep-work",
         name: "Deep <Work>",
         category: "deep_work",
@@ -278,7 +273,7 @@ test "ui renders escaped dashboard, stylesheet, and RPC-backed browser app" {
         focus_minutes: 50,
         updated_sec: 1700000000,
     };
-    let s = FocusSession {
+    let s = self.types.FocusSession {
         session_id: "s1",
         habit_id: "deep-work",
         habit_name: "Deep <Work>",
