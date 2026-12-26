@@ -43,9 +43,9 @@ pub fn parse_provenance_json(map_json: Str) -> Provenance {
         let token = "\"" + cap + "\"";
         if map_json.contains(token) {
             if !first {
-                sb.push_str(",");
+                sb.push(",");
             }
-            sb.push_str(cap);
+            sb.push(cap);
             first = false;
             if cap == "ai.decide" || cap == "ai.answer" {
                 uses_ai = true;
@@ -128,50 +128,50 @@ pub fn format_build_summary(
 ) -> Str {
     if json_mode {
         let sb = StrBuf.new();
-        sb.push_str("{\"ok\":true,\"builder\":\"bmdock\",\"image\":\"");
-        sb.push_str(json_escape(img_ref.full));
-        sb.push_str("\",\"entrypoint\":\"/");
-        sb.push_str(json_escape(app_name));
-        sb.push_str("\",\"base\":\"scratch\",\"tar\":\"");
-        sb.push_str(json_escape(out_tar));
-        sb.push_str("\",\"manifest_digest\":\"sha256:");
-        sb.push_str(bundle.manifest_digest);
-        sb.push_str("\",\"layer_digest\":\"sha256:");
-        sb.push_str(bundle.layer_digest);
-        sb.push_str("\",\"layer_size_bytes\":");
-        sb.push_str(Str.from_int(bundle.layer_size));
-        sb.push_str(",\"merkle_root\":\"");
-        sb.push_str(json_escape(prov.merkle_root));
-        sb.push_str("\",\"capabilities\":\"");
-        sb.push_str(json_escape(prov.capabilities));
-        sb.push_str("\",\"loaded\":");
-        sb.push_str(Str.from_bool(loaded));
-        sb.push_str(",\"pushed_ref\":\"");
-        sb.push_str(json_escape(pushed_ref));
-        sb.push_str("\"}");
+        sb.push("{\"ok\":true,\"builder\":\"bmdock\",\"image\":\"");
+        sb.push(json_escape(img_ref.full));
+        sb.push("\",\"entrypoint\":\"/");
+        sb.push(json_escape(app_name));
+        sb.push("\",\"base\":\"scratch\",\"tar\":\"");
+        sb.push(json_escape(out_tar));
+        sb.push("\",\"manifest_digest\":\"sha256:");
+        sb.push(bundle.manifest_digest);
+        sb.push("\",\"layer_digest\":\"sha256:");
+        sb.push(bundle.layer_digest);
+        sb.push("\",\"layer_size_bytes\":");
+        sb.push(Str.from_int(bundle.layer_size));
+        sb.push(",\"merkle_root\":\"");
+        sb.push(json_escape(prov.merkle_root));
+        sb.push("\",\"capabilities\":\"");
+        sb.push(json_escape(prov.capabilities));
+        sb.push("\",\"loaded\":");
+        sb.push(Str.from_bool(loaded));
+        sb.push(",\"pushed_ref\":\"");
+        sb.push(json_escape(pushed_ref));
+        sb.push("\"}");
         return sb.finish();
     }
     let sb = StrBuf.new();
-    sb.push_str("built scratch container: ");
-    sb.push_str(img_ref.full);
-    sb.push_str("\n  entrypoint: /");
-    sb.push_str(app_name);
-    sb.push_str("\n  digest:     sha256:");
-    sb.push_str(bundle.manifest_digest);
-    sb.push_str("\n  layer:      ");
-    sb.push_str(Str.from_int(bundle.layer_size));
-    sb.push_str(" bytes (gzip)\n  archive:    ");
-    sb.push_str(out_tar);
+    sb.push("built scratch container: ");
+    sb.push(img_ref.full);
+    sb.push("\n  entrypoint: /");
+    sb.push(app_name);
+    sb.push("\n  digest:     sha256:");
+    sb.push(bundle.manifest_digest);
+    sb.push("\n  layer:      ");
+    sb.push(Str.from_int(bundle.layer_size));
+    sb.push(" bytes (gzip)\n  archive:    ");
+    sb.push(out_tar);
     if prov.merkle_root != "" {
-        sb.push_str("\n  merkle:     ");
-        sb.push_str(prov.merkle_root);
+        sb.push("\n  merkle:     ");
+        sb.push(prov.merkle_root);
     }
     if loaded {
-        sb.push_str("\n  docker:     loaded into local daemon");
+        sb.push("\n  docker:     loaded into local daemon");
     }
     if pushed_ref != "" {
-        sb.push_str("\n  pushed:     ");
-        sb.push_str(pushed_ref);
+        sb.push("\n  pushed:     ");
+        sb.push(pushed_ref);
     }
     return sb.finish();
 }
@@ -191,14 +191,14 @@ fn resolve_provenance(cfg: DockConfig, bm_bin: Str) -> Result<Provenance, Str> {
         });
     }
     let map_args: List<Str> = ["map", cfg.project_path, "--json"];
-    let map_out = proc.run_checked(bm_bin, map_args)?;
+    let map_out = proc.run(bm_bin, map_args)?;
     return .Ok(parse_provenance_json(map_out));
 }
 
 @intent("Read an unsigned 16-bit integer from ELF bytes with specified endianness")
 fn elf_read_u16(b: Bytes, off: Int, le: Bool) -> Int {
-    let b0 = b.byte_at(off);
-    let b1 = b.byte_at(off + 1);
+    let b0 = b.byte_at(off).unwrap_or(0);
+    let b1 = b.byte_at(off + 1).unwrap_or(0);
     if le { return b0 + b1 * 256; }
     return b0 * 256 + b1;
 }
@@ -226,11 +226,11 @@ fn elf_read_u64_off(b: Bytes, off: Int, le: Bool) -> Result<Int, Str> {
 @intent("Reject non-ELF inputs, truncated headers, and dynamically linked ELFs containing PT_INTERP")
 pub fn validate_static_elf(elf: Bytes, path: Str) -> Result<Unit, Str> {
     let n = elf.len();
-    if n < 52 || elf.byte_at(0) != 127 || elf.byte_at(1) != 69 || elf.byte_at(2) != 76 || elf.byte_at(3) != 70 {
+    if n < 52 || elf.byte_at(0).unwrap_or(-1) != 127 || elf.byte_at(1).unwrap_or(-1) != 69 || elf.byte_at(2).unwrap_or(-1) != 76 || elf.byte_at(3).unwrap_or(-1) != 70 {
         return .Err("compiled output is not a valid Linux ELF binary: " + path);
     }
-    let ei_class = elf.byte_at(4);
-    let ei_data = elf.byte_at(5);
+    let ei_class = elf.byte_at(4).unwrap_or(-1);
+    let ei_data = elf.byte_at(5).unwrap_or(-1);
     if (ei_class != 1 && ei_class != 2) || (ei_data != 1 && ei_data != 2) {
         return .Err("unsupported ELF class or endianness: " + path);
     }
@@ -288,7 +288,7 @@ pub fn run_bmdock_build(cfg: DockConfig) -> Result<Str, Str> {
             "-o",
             bin_path,
         ];
-        let _build_out = proc.run_checked(bm_bin, build_args)?;
+        let _build_out = proc.run(bm_bin, build_args)?;
     }
 
     let elf_bytes = fs.read_bytes(bin_path)?;
@@ -309,7 +309,7 @@ pub fn run_bmdock_build(cfg: DockConfig) -> Result<Str, Str> {
     var loaded = false;
     if cfg.do_load {
         let load_args: List<Str> = ["load", "-i", out_tar];
-        let _load_out = proc.run_checked("docker", load_args)?;
+        let _load_out = proc.run("docker", load_args)?;
         loaded = true;
     }
 

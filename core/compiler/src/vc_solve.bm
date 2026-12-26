@@ -227,9 +227,9 @@ fn expr_cong_head(e: VcExpr) -> Str {
         .VTag(_, en, va) => { return "tag:" + en + ":" + va; },
         .VCall(fn_name, _) => { return "call:" + fn_name; },
         .VCtor(sn, keys, _) => {
-            let sb = StrBuf.new(); sb.push_str("ctor:"); sb.push_str(sn); sb.push_str(":");
+            let sb = StrBuf.new(); sb.push("ctor:"); sb.push(sn); sb.push(":");
             var i = 1;
-            while i < keys.len() { if i > 1 { sb.push_str(","); } sb.push_str(keys[i]); i = i + 1; }
+            while i < keys.len() { if i > 1 { sb.push(","); } sb.push(keys[i]); i = i + 1; }
             return sb.finish();
         },
         _ => { return ""; },

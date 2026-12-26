@@ -1,4 +1,4 @@
-module store uses { fs }
+module store uses { cache, fs }
 
 @intent("Store a JSON value in an in-memory concurrent table under key")
 pub fn store_put(table: Str, key: Str, json_val: Str) {
@@ -61,16 +61,16 @@ pub fn store_clear(table: Str) {
 @intent("Join pre-encoded JSON item strings into a JSON array string")
 pub fn store_json_array(items: List<Str>) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("[");
+    sb.push("[");
     var i = 0;
     while i < items.len() {
         if i > 0 {
-            sb.push_str(",");
+            sb.push(",");
         }
-        sb.push_str(items[i]);
+        sb.push(items[i]);
         i = i + 1;
     }
-    sb.push_str("]");
+    sb.push("]");
     return sb.finish();
 }
 
@@ -102,9 +102,9 @@ fn wks_join_tabs(parts: List<Str>, idx: Int) -> Str {
     var i = idx;
     while i < parts.len() {
         if i > idx {
-            sb.push_str("\t");
+            sb.push("\t");
         }
-        sb.push_str(parts[i]);
+        sb.push(parts[i]);
         i = i + 1;
     }
     return sb.finish();
@@ -173,27 +173,27 @@ pub fn store_hydrate_wal(wal_path: Str, table: Str) -> Result<Int, Str> {
 pub fn store_save_snapshot(snap_path: Str, table: Str) -> Result<Unit, Str> {
     let ks = cache.keys(table);
     let sb = StrBuf.new();
-    sb.push_str("{");
+    sb.push("{");
     var i = 0;
     var wrote = 0;
     while i < ks.len() {
         match cache.get(table, ks[i]) {
             .Some(v) => {
                 if wrote > 0 {
-                    sb.push_str(",");
+                    sb.push(",");
                 }
                 let esc_k = ks[i].replace("\\", "\\\\").replace("\"", "\\\"");
-                sb.push_str("\"");
-                sb.push_str(esc_k);
-                sb.push_str("\":");
-                sb.push_str(v);
+                sb.push("\"");
+                sb.push(esc_k);
+                sb.push("\":");
+                sb.push(v);
                 wrote = wrote + 1;
             },
             .None => {},
         }
         i = i + 1;
     }
-    sb.push_str("}");
+    sb.push("}");
     let tmp = snap_path + ".tmp";
     fs.write_str(tmp, sb.finish())?;
     return fs.rename(tmp, snap_path);

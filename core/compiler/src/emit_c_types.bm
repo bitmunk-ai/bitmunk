@@ -3,6 +3,7 @@ module bitmunk.emit_c_types uses {}
 import ast
 import parser_items
 import manifest_scan
+import builtins
 
 @desc("Type/symbol lookup table built from all loaded modules before C11 emission")
 pub struct SymTab {
@@ -174,8 +175,8 @@ pub fn ec_zero_val_st(st: SymTab, ty: BmType) -> Str {
 pub fn ec_build_symtab(mods: List<BmModule>) -> SymTab {
     var tab = SymTab {
         aliases: [ast_seed_alias()],
-        structs: [ast_seed_struct()],
-        enums: [ast_seed_enum()],
+        structs: [ast_seed_struct(), bi_http_request_decl(), bi_http_response_decl()],
+        enums: [ast_seed_enum(), bi_json_kind_decl()],
         fns: [ast_seed_fn()],
         tests: [ast_seed_test()],
     };

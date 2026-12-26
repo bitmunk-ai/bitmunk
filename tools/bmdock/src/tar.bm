@@ -73,7 +73,7 @@ pub fn tar_header_checksum(raw_hdr: Bytes) -> Int {
     var i = 0;
     let n = raw_hdr.len();
     while i < n {
-        let b = raw_hdr.byte_at(i);
+        let b = raw_hdr.byte_at(i).unwrap_or(0);
         if b > 0 {
             sum = sum + b;
         }

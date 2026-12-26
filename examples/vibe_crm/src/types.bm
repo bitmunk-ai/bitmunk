@@ -312,80 +312,80 @@ pub fn crm_json_esc(raw: Str) -> Str {
 @intent("Serialize a Deal to JSON with flat string enum variants matching Json.schema<Deal>")
 pub fn deal_to_json(d: Deal) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("{\"id\":\"");
-    sb.push_str(crm_json_esc(d.id));
-    sb.push_str("\",\"company\":\"");
-    sb.push_str(crm_json_esc(d.company));
-    sb.push_str("\",\"contact_name\":\"");
-    sb.push_str(crm_json_esc(d.contact_name));
-    sb.push_str("\",\"contact_email\":\"");
-    sb.push_str(crm_json_esc(d.contact_email));
-    sb.push_str("\",\"stage\":\"");
-    sb.push_str(stage_key(d.stage));
-    sb.push_str("\",\"tier\":\"");
-    sb.push_str(tier_key(d.tier));
-    sb.push_str("\",\"arr\":\"");
-    sb.push_str(Str.from_decimal(d.arr));
-    sb.push_str("\",\"owner\":\"");
-    sb.push_str(crm_json_esc(d.owner));
-    sb.push_str("\",\"urgency\":");
-    sb.push_str(Str.from_int(d.urgency));
-    sb.push_str(",\"notes\":\"");
-    sb.push_str(crm_json_esc(d.notes));
-    sb.push_str("\",\"updated_sec\":");
-    sb.push_str(Str.from_int(d.updated_sec));
-    sb.push_str("}");
+    sb.push("{\"id\":\"");
+    sb.push(crm_json_esc(d.id));
+    sb.push("\",\"company\":\"");
+    sb.push(crm_json_esc(d.company));
+    sb.push("\",\"contact_name\":\"");
+    sb.push(crm_json_esc(d.contact_name));
+    sb.push("\",\"contact_email\":\"");
+    sb.push(crm_json_esc(d.contact_email));
+    sb.push("\",\"stage\":\"");
+    sb.push(stage_key(d.stage));
+    sb.push("\",\"tier\":\"");
+    sb.push(tier_key(d.tier));
+    sb.push("\",\"arr\":\"");
+    sb.push(Str.from_decimal(d.arr));
+    sb.push("\",\"owner\":\"");
+    sb.push(crm_json_esc(d.owner));
+    sb.push("\",\"urgency\":");
+    sb.push(Str.from_int(d.urgency));
+    sb.push(",\"notes\":\"");
+    sb.push(crm_json_esc(d.notes));
+    sb.push("\",\"updated_sec\":");
+    sb.push(Str.from_int(d.updated_sec));
+    sb.push("}");
     return sb.finish();
 }
 
 @intent("Serialize a DealListResp to JSON matching Json.schema<DealListResp>")
 pub fn deal_list_resp_to_json(resp: DealListResp) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("{\"deals\":[");
+    sb.push("{\"deals\":[");
     var i = 0;
     while i < resp.deals.len() {
         if i > 0 {
-            sb.push_str(",");
+            sb.push(",");
         }
-        sb.push_str(deal_to_json(resp.deals[i]));
+        sb.push(deal_to_json(resp.deals[i]));
         i = i + 1;
     }
-    sb.push_str("],\"totals\":");
-    sb.push_str(f"{resp.totals}");
-    sb.push_str(",\"stages\":[");
+    sb.push("],\"totals\":");
+    sb.push(f"{resp.totals}");
+    sb.push(",\"stages\":[");
     var j = 0;
     while j < resp.stages.len() {
         if j > 0 {
-            sb.push_str(",");
+            sb.push(",");
         }
         let s = resp.stages[j];
-        sb.push_str(f"{s}");
+        sb.push(f"{s}");
         j = j + 1;
     }
-    sb.push_str("]}");
+    sb.push("]}");
     return sb.finish();
 }
 
 @intent("Serialize a TriageResp to JSON with flat string enum variants matching Json.schema<TriageResp>")
 pub fn triage_resp_to_json(r: TriageResp) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("{\"tier\":\"");
-    sb.push_str(tier_key(r.tier));
-    sb.push_str("\",\"urgency\":");
-    sb.push_str(Str.from_int(r.urgency));
-    sb.push_str(",\"confidence\":");
-    sb.push_str(Str.from_float(r.confidence));
-    sb.push_str(",\"mode\":\"");
-    sb.push_str(crm_json_esc(r.mode));
-    sb.push_str("\",\"reason\":\"");
-    sb.push_str(crm_json_esc(r.reason));
-    sb.push_str("\",\"model_used\":\"");
-    sb.push_str(crm_json_esc(r.model_used));
-    sb.push_str("\",\"suggested_stage\":\"");
-    sb.push_str(stage_key(r.suggested_stage));
-    sb.push_str("\",\"suggested_arr\":\"");
-    sb.push_str(Str.from_decimal(r.suggested_arr));
-    sb.push_str("\"}");
+    sb.push("{\"tier\":\"");
+    sb.push(tier_key(r.tier));
+    sb.push("\",\"urgency\":");
+    sb.push(Str.from_int(r.urgency));
+    sb.push(",\"confidence\":");
+    sb.push(Str.from_float(r.confidence));
+    sb.push(",\"mode\":\"");
+    sb.push(crm_json_esc(r.mode));
+    sb.push("\",\"reason\":\"");
+    sb.push(crm_json_esc(r.reason));
+    sb.push("\",\"model_used\":\"");
+    sb.push(crm_json_esc(r.model_used));
+    sb.push("\",\"suggested_stage\":\"");
+    sb.push(stage_key(r.suggested_stage));
+    sb.push("\",\"suggested_arr\":\"");
+    sb.push(Str.from_decimal(r.suggested_arr));
+    sb.push("\"}");
     return sb.finish();
 }
 

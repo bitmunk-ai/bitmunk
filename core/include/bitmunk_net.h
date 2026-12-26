@@ -13,8 +13,7 @@ extern "C" {
 
 bool bm_http_get(
     BmStr url,
-    int32_t* out_status,
-    BmStr* out_body,
+    BmHttpResp* out_resp,
     BmStr* out_err
 );
 
@@ -22,17 +21,16 @@ bool bm_http_post_json(
     BmStr url,
     BmStr body,
     const BmMap* headers,
-    int32_t* out_status,
-    BmStr* out_body,
+    BmHttpResp* out_resp,
     BmStr* out_err
 );
 
 bool bm_http_request(
     BmStr method,
     BmStr url,
-    const BmList* headers,
+    const BmMap* headers,
     BmBytes body,
-    BmStr* out_resp_json,
+    BmHttpResp* out_resp,
     BmStr* out_err
 );
 
@@ -64,7 +62,7 @@ bool bm_gcp_firestore_request(
     BmStr* out_err
 );
 
-typedef BmStr (*BmHttpHandlerFn)(BmStr method, BmStr path, BmStr body, void* user_ctx);
+typedef BmHttpResp (*BmHttpHandlerFn)(BmRawHttpReq req, void* user_ctx);
 
 bool bm_http_serve_once(
     uint16_t port,

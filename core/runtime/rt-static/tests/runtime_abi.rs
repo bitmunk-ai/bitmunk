@@ -447,14 +447,21 @@ fn structured_concurrency_and_channel() {
 
 #[test]
 fn http_serve_once_get_and_post() {
-    unsafe extern "C" fn echo_handler(
-        method: BmStr,
-        path: BmStr,
-        body: BmStr,
-        _ctx: *mut c_void,
-    ) -> BmStr {
-        let resp = format!("{} {} {}", method.to_owned_string(), path.to_owned_string(), body.to_owned_string());
-        BmStr::from_rust_str(&resp)
+    unsafe extern "C" fn echo_handler(req: BmRawHttpReq, _ctx: *mut c_void) -> BmHttpResp {
+        let resp = format!(
+            "{} {} {}",
+            req.method.to_owned_string(),
+            req.path.to_owned_string(),
+            req.body.to_owned_string()
+        );
+        let mut hdrs = bm_map_new(std::mem::size_of::<BmStr>());
+        let ct = cstr_bm("text/plain; charset=utf-8");
+        bm_map_insert(&mut hdrs, cstr_bm("content-type"), &ct as *const BmStr as *const c_void);
+        BmHttpResp {
+            status: 200,
+            headers: hdrs,
+            body: BmStr::from_rust_str(&resp),
+        }
     }
 
     // Find free ephemeral port
@@ -469,15 +476,19 @@ fn http_serve_once_get_and_post() {
     std::thread::sleep(Duration::from_millis(50));
 
     unsafe {
-        let mut status = 0i32;
-        let mut body = BmStr::empty();
+        let mut resp = BmHttpResp {
+            status: 0,
+            headers: std::ptr::null_mut(),
+            body: BmStr::empty(),
+        };
         let mut err = BmStr::empty();
         let url = cstr_bm(&format!("http://127.0.0.1:{}/ping", port_get));
-        assert!(bm_http_get(url, &mut status, &mut body, &mut err));
-        assert_eq!(status, 200);
-        assert_eq!(str_to_rust(body).trim(), "GET /ping");
+        assert!(bm_http_get(url, &mut resp, &mut err));
+        assert_eq!(resp.status, 200);
+        assert_eq!(str_to_rust(resp.body).trim(), "GET /ping");
         bm_str_release(url);
-        bm_str_release(body);
+        bm_map_release(resp.headers);
+        bm_str_release(resp.body);
     }
     srv_get.join().unwrap();
 
@@ -496,17 +507,21 @@ fn http_serve_once_get_and_post() {
         let mut headers = bm_map_new(std::mem::size_of::<BmStr>());
         let hv = cstr_bm("1");
         bm_map_insert(&mut headers, cstr_bm("X-Test"), &hv as *const BmStr as *const c_void);
-        let mut status = 0i32;
-        let mut body = BmStr::empty();
+        let mut resp = BmHttpResp {
+            status: 0,
+            headers: std::ptr::null_mut(),
+            body: BmStr::empty(),
+        };
         let mut err = BmStr::empty();
         let url = cstr_bm(&format!("http://127.0.0.1:{}/submit", port_post));
         let payload = cstr_bm(r#"{"a":1}"#);
-        assert!(bm_http_post_json(url, payload, headers, &mut status, &mut body, &mut err));
-        assert_eq!(status, 200);
-        assert_eq!(str_to_rust(body), r#"POST /submit {"a":1}"#);
+        assert!(bm_http_post_json(url, payload, headers, &mut resp, &mut err));
+        assert_eq!(resp.status, 200);
+        assert_eq!(str_to_rust(resp.body), r#"POST /submit {"a":1}"#);
         bm_str_release(url);
         bm_str_release(payload);
-        bm_str_release(body);
+        bm_map_release(resp.headers);
+        bm_str_release(resp.body);
         bm_str_release(hv);
         bm_map_release(headers);
     }
@@ -515,24 +530,30 @@ fn http_serve_once_get_and_post() {
 
 #[test]
 fn http_serve_concurrent_get_post_and_custom_response() {
-    unsafe extern "C" fn router_handler(
-        method: BmStr,
-        path: BmStr,
-        body: BmStr,
-        _ctx: *mut c_void,
-    ) -> BmStr {
-        let m = method.to_owned_string();
-        let p = path.to_owned_string();
-        let b = body.to_owned_string();
-        let resp = if p.starts_with("/custom") {
-            format!(
-                "HTTP/1.1 201 Created\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<h1>{} {}</h1>",
-                m, p
-            )
+    unsafe extern "C" fn router_handler(req: BmRawHttpReq, _ctx: *mut c_void) -> BmHttpResp {
+        let m = req.method.to_owned_string();
+        let p = req.path.to_owned_string();
+        let b = req.body.to_owned_string();
+        let mut hdrs = bm_map_new(std::mem::size_of::<BmStr>());
+        if p.starts_with("/custom") {
+            let ct = cstr_bm("text/html; charset=utf-8");
+            let crlf_val = cstr_bm("ok\r\nInjected: bad");
+            bm_map_insert(&mut hdrs, cstr_bm("content-type"), &ct as *const BmStr as *const c_void);
+            bm_map_insert(&mut hdrs, cstr_bm("x-safe"), &crlf_val as *const BmStr as *const c_void);
+            BmHttpResp {
+                status: 201,
+                headers: hdrs,
+                body: BmStr::from_rust_str(&format!("<h1>{} {}</h1>", m, p)),
+            }
         } else {
-            format!("{{\"method\":\"{}\",\"path\":\"{}\",\"body\":\"{}\"}}", m, p, b)
-        };
-        BmStr::from_rust_str(&resp)
+            let ct = cstr_bm("application/json; charset=utf-8");
+            bm_map_insert(&mut hdrs, cstr_bm("content-type"), &ct as *const BmStr as *const c_void);
+            BmHttpResp {
+                status: 200,
+                headers: hdrs,
+                body: BmStr::from_rust_str(&format!("{{\"method\":\"{}\",\"path\":\"{}\",\"body\":\"{}\"}}", m, p, b)),
+            }
+        }
     }
 
     let port = {
@@ -547,45 +568,57 @@ fn http_serve_concurrent_get_post_and_custom_response() {
     std::thread::sleep(Duration::from_millis(80));
 
     let t1 = std::thread::spawn(move || unsafe {
-        let mut status = 0i32;
-        let mut body = BmStr::empty();
+        let mut resp = BmHttpResp {
+            status: 0,
+            headers: std::ptr::null_mut(),
+            body: BmStr::empty(),
+        };
         let mut err = BmStr::empty();
         let url = cstr_bm(&format!("http://127.0.0.1:{}/items?q=bitmunk", port));
-        assert!(bm_http_get(url, &mut status, &mut body, &mut err));
-        assert_eq!(status, 200);
-        let text = str_to_rust(body);
+        assert!(bm_http_get(url, &mut resp, &mut err));
+        assert_eq!(resp.status, 200);
+        let text = str_to_rust(resp.body);
         assert!(text.contains("/items?q=bitmunk"));
         bm_str_release(url);
-        bm_str_release(body);
+        bm_map_release(resp.headers);
+        bm_str_release(resp.body);
     });
 
     let t2 = std::thread::spawn(move || unsafe {
-        let mut status = 0i32;
-        let mut body = BmStr::empty();
+        let mut resp = BmHttpResp {
+            status: 0,
+            headers: std::ptr::null_mut(),
+            body: BmStr::empty(),
+        };
         let mut err = BmStr::empty();
         let url = cstr_bm(&format!("http://127.0.0.1:{}/custom", port));
-        assert!(bm_http_get(url, &mut status, &mut body, &mut err));
-        assert_eq!(status, 201);
-        assert_eq!(str_to_rust(body), "<h1>GET /custom</h1>");
+        assert!(bm_http_get(url, &mut resp, &mut err));
+        assert_eq!(resp.status, 201);
+        assert_eq!(str_to_rust(resp.body), "<h1>GET /custom</h1>");
         bm_str_release(url);
-        bm_str_release(body);
+        bm_map_release(resp.headers);
+        bm_str_release(resp.body);
     });
 
     let t3 = std::thread::spawn(move || unsafe {
         let headers = bm_map_new(std::mem::size_of::<BmStr>());
-        let mut status = 0i32;
-        let mut body = BmStr::empty();
+        let mut resp = BmHttpResp {
+            status: 0,
+            headers: std::ptr::null_mut(),
+            body: BmStr::empty(),
+        };
         let mut err = BmStr::empty();
         let url = cstr_bm(&format!("http://127.0.0.1:{}/submit", port));
         let payload = cstr_bm("hello");
-        assert!(bm_http_post_json(url, payload, headers, &mut status, &mut body, &mut err));
-        assert_eq!(status, 200);
-        let text = str_to_rust(body);
+        assert!(bm_http_post_json(url, payload, headers, &mut resp, &mut err));
+        assert_eq!(resp.status, 200);
+        let text = str_to_rust(resp.body);
         assert!(text.contains("\"method\":\"POST\""));
         assert!(text.contains("\"body\":\"hello\""));
         bm_str_release(url);
         bm_str_release(payload);
-        bm_str_release(body);
+        bm_map_release(resp.headers);
+        bm_str_release(resp.body);
         bm_map_release(headers);
     });
 
@@ -698,8 +731,13 @@ fn fs_dir_meta_env_cwd_proc_inherit_and_json_keys() {
         err = BmStr::empty();
 
         // bm_fs_mtime_ms
-        assert!(bm_fs_mtime_ms(cstr_bm(&f_a)) > 0);
-        assert_eq!(bm_fs_mtime_ms(cstr_bm(&format!("{}/nope", base))), 0);
+        let mut ms = 0i64;
+        assert!(bm_fs_mtime_ms(cstr_bm(&f_a), &mut ms, &mut err));
+        assert!(ms > 0);
+        assert!(!bm_fs_mtime_ms(cstr_bm(&format!("{}/nope", base)), &mut ms, &mut err));
+        assert!(!str_to_rust(err).is_empty());
+        bm_str_release(err);
+        err = BmStr::empty();
 
         // bm_fs_canonicalize
         let mut canon = BmStr::empty();

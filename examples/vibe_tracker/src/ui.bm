@@ -124,70 +124,70 @@ fn render_habit_row(h: HabitEntry) -> Str {
     let pct = completion_pct(h.completed_today, h.target_per_day);
     let streak_tone = if h.streak_days > 0 { "ok" } else { "neutral" };
     let sb = StrBuf.new();
-    sb.push_str("<tr><td><div class=\"pt-habit-title\">");
-    sb.push_str(escape_html(h.name));
-    sb.push_str("</div><div class=\"pt-habit-meta\">");
-    sb.push_str(Str.from_int(h.focus_minutes));
-    sb.push_str(" focus min</div></td><td>");
-    sb.push_str(ui_badge(category_label(cat), category_tone(cat)));
-    sb.push_str("</td><td class=\"pt-num\">");
-    sb.push_str(Str.from_int(h.completed_today));
-    sb.push_str("/");
-    sb.push_str(Str.from_int(h.target_per_day));
-    sb.push_str("</td><td class=\"pt-prog-cell\">");
-    sb.push_str(ui_progress_bar(pct, h.name));
-    sb.push_str("</td><td class=\"pt-num\">");
-    sb.push_str(ui_badge(Str.from_int(h.streak_days) + "d", streak_tone));
-    sb.push_str("</td><td><button class=\"pt-btn pt-btn-sm\" data-checkin=\"");
-    sb.push_str(escape_attr(h.id));
-    sb.push_str("\">+1 Check-in</button></td></tr>");
+    sb.push("<tr><td><div class=\"pt-habit-title\">");
+    sb.push(escape_html(h.name));
+    sb.push("</div><div class=\"pt-habit-meta\">");
+    sb.push(Str.from_int(h.focus_minutes));
+    sb.push(" focus min</div></td><td>");
+    sb.push(ui_badge(category_label(cat), category_tone(cat)));
+    sb.push("</td><td class=\"pt-num\">");
+    sb.push(Str.from_int(h.completed_today));
+    sb.push("/");
+    sb.push(Str.from_int(h.target_per_day));
+    sb.push("</td><td class=\"pt-prog-cell\">");
+    sb.push(ui_progress_bar(pct, h.name));
+    sb.push("</td><td class=\"pt-num\">");
+    sb.push(ui_badge(Str.from_int(h.streak_days) + "d", streak_tone));
+    sb.push("</td><td><button class=\"pt-btn pt-btn-sm\" data-checkin=\"");
+    sb.push(escape_attr(h.id));
+    sb.push("\">+1 Check-in</button></td></tr>");
     return sb.finish();
 }
 
 @intent("Build the HTML option list and recent sessions list fragments")
 fn render_sessions_ul(sessions: List<FocusSession>) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("<ul class=\"pt-session-list\" id=\"pt-session-list\">");
+    sb.push("<ul class=\"pt-session-list\" id=\"pt-session-list\">");
     if sessions.len() == 0 {
-        sb.push_str("<li class=\"bm-sub\">No focus sessions recorded yet.</li>");
+        sb.push("<li class=\"bm-sub\">No focus sessions recorded yet.</li>");
     } else {
         var i = 0;
         while i < sessions.len() {
             let s = sessions[i];
-            sb.push_str("<li class=\"pt-session-item\"><div><div class=\"pt-habit-title\">");
-            sb.push_str(escape_html(s.habit_name));
-            sb.push_str("</div><div class=\"pt-habit-meta\">");
-            sb.push_str(escape_html(if s.note.trim() == "" { "Focused sprint" } else { s.note }));
-            sb.push_str("</div></div>");
-            sb.push_str(ui_badge(Str.from_int(s.minutes) + "m", "ok"));
-            sb.push_str("</li>");
+            sb.push("<li class=\"pt-session-item\"><div><div class=\"pt-habit-title\">");
+            sb.push(escape_html(s.habit_name));
+            sb.push("</div><div class=\"pt-habit-meta\">");
+            sb.push(escape_html(if s.note.trim() == "" { "Focused sprint" } else { s.note }));
+            sb.push("</div></div>");
+            sb.push(ui_badge(Str.from_int(s.minutes) + "m", "ok"));
+            sb.push("</li>");
             i = i + 1;
         }
     }
-    sb.push_str("</ul>");
+    sb.push("</ul>");
     return sb.finish();
 }
 
 @intent("Build the Pomodoro focus timer sidebar panel HTML")
 fn render_timer_panel(habits: List<HabitEntry>) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("<section class=\"bm-card pt-timer-card\"><div class=\"pt-section-head\" style=\"width:100%\"><h2>Focus Timer</h2>");
-    sb.push_str(ui_badge("Pomodoro", "ok"));
-    sb.push_str("</div><div class=\"pt-ring-wrap\"><svg viewBox=\"0 0 196 196\"><circle class=\"pt-ring-track\" cx=\"98\" cy=\"98\" r=\"84\"></circle><circle class=\"pt-ring-arc\" id=\"pt-ring-arc\" cx=\"98\" cy=\"98\" r=\"84\"></circle></svg><div class=\"pt-ring-time\"><div class=\"pt-time-val\" id=\"pt-clock\">25:00</div><div class=\"bm-sub\" id=\"pt-timer-state\">Ready to focus</div></div></div>");
-    sb.push_str("<div class=\"pt-presets\"><button type=\"button\" class=\"pt-chip\" data-min=\"15\">15m</button><button type=\"button\" class=\"pt-chip is-active\" data-min=\"25\">25m</button><button type=\"button\" class=\"pt-chip\" data-min=\"45\">45m</button><button type=\"button\" class=\"pt-chip\" data-min=\"60\">60m</button></div>");
-    sb.push_str("<div class=\"pt-timer-actions\"><button type=\"button\" class=\"pt-btn pt-btn-primary\" id=\"pt-start-btn\">Start</button><button type=\"button\" class=\"pt-btn\" id=\"pt-reset-btn\">Reset</button></div>");
-    sb.push_str("<form id=\"pt-focus-form\" style=\"width:100%;display:flex;flex-direction:column;gap:10px\"><div class=\"pt-field\"><label for=\"pt-focus-habit\">Assign session to habit</label><select class=\"pt-select\" id=\"pt-focus-habit\">");
+    sb.push("<section class=\"bm-card pt-timer-card\"><div class=\"pt-section-head\" style=\"width:100%\"><h2>Focus Timer</h2>");
+    sb.push(ui_badge("Pomodoro", "ok"));
+    sb.push("</div><div class=\"pt-ring-wrap\"><svg viewBox=\"0 0 196 196\"><circle class=\"pt-ring-track\" cx=\"98\" cy=\"98\" r=\"84\"></circle><circle class=\"pt-ring-arc\" id=\"pt-ring-arc\" cx=\"98\" cy=\"98\" r=\"84\"></circle></svg><div class=\"pt-ring-time\"><div class=\"pt-time-val\" id=\"pt-clock\">25:00</div><div class=\"bm-sub\" id=\"pt-timer-state\">Ready to focus</div></div></div>");
+    sb.push("<div class=\"pt-presets\"><button type=\"button\" class=\"pt-chip\" data-min=\"15\">15m</button><button type=\"button\" class=\"pt-chip is-active\" data-min=\"25\">25m</button><button type=\"button\" class=\"pt-chip\" data-min=\"45\">45m</button><button type=\"button\" class=\"pt-chip\" data-min=\"60\">60m</button></div>");
+    sb.push("<div class=\"pt-timer-actions\"><button type=\"button\" class=\"pt-btn pt-btn-primary\" id=\"pt-start-btn\">Start</button><button type=\"button\" class=\"pt-btn\" id=\"pt-reset-btn\">Reset</button></div>");
+    sb.push("<form id=\"pt-focus-form\" style=\"width:100%;display:flex;flex-direction:column;gap:10px\"><div class=\"pt-field\"><label for=\"pt-focus-habit\">Assign session to habit</label><select class=\"pt-select\" id=\"pt-focus-habit\">");
     var i = 0;
     while i < habits.len() {
         let h = habits[i];
-        sb.push_str("<option value=\"");
-        sb.push_str(escape_attr(h.id));
-        sb.push_str("\">");
-        sb.push_str(escape_html(h.name));
-        sb.push_str("</option>");
+        sb.push("<option value=\"");
+        sb.push(escape_attr(h.id));
+        sb.push("\">");
+        sb.push(escape_html(h.name));
+        sb.push("</option>");
         i = i + 1;
     }
-    sb.push_str("</select></div><div class=\"pt-field\"><label for=\"pt-focus-note\">Session note</label><input class=\"pt-input\" id=\"pt-focus-note\" type=\"text\" maxlength=\"120\" placeholder=\"Shipped verified RPC handler\"></div><button type=\"submit\" class=\"pt-btn\">Log Focus Session</button></form></section>");
+    sb.push("</select></div><div class=\"pt-field\"><label for=\"pt-focus-note\">Session note</label><input class=\"pt-input\" id=\"pt-focus-note\" type=\"text\" maxlength=\"120\" placeholder=\"Shipped verified RPC handler\"></div><button type=\"submit\" class=\"pt-btn\">Log Focus Session</button></form></section>");
     return sb.finish();
 }
 
@@ -238,31 +238,31 @@ pub fn render_dashboard_html(
     let k4 = ui_stat_card("Daily Pace", Str.from_int(overall_pct) + "%", "Verified goal math", if overall_pct >= 75 { "ok" } else { "warn" });
     let table_html = ui_data_table(["Habit", "Category", "Today", "Progress", "Streak", "Action"], rows, "No habits tracked yet").replace("<tbody>", "<tbody id=\"pt-habits-body\">");
     let sb = StrBuf.new();
-    sb.push_str("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PulseTrack — Habit & Focus Tracker</title><link rel=\"stylesheet\" href=\"/styles.css\"></head><body>");
-    sb.push_str(nav);
-    sb.push_str("<main class=\"pt-shell\"><section class=\"pt-hero\"><div><h1>Daily momentum, verified.</h1><p>Track habits, protect streaks, and log deep-focus sessions over Bitmunk Typed RPC.</p></div>");
-    sb.push_str(ui_badge("WAL Durable · Secret<Str> Safe", "ok"));
-    sb.push_str("</section><section class=\"pt-kpi-grid\">");
-    sb.push_str(k1);
-    sb.push_str(k2);
-    sb.push_str(k3);
-    sb.push_str(k4);
-    sb.push_str("</section><section class=\"bm-card\"><div class=\"pt-section-head\"><h2>Overall Daily Progress</h2><span class=\"bm-sub\">Token preview: <strong id=\"pt-backup-preview\">");
-    sb.push_str(escape_html(backup_preview));
-    sb.push_str("</strong></span></div><div class=\"bm-progress\"><div class=\"bm-progress-fill\" id=\"pt-overall-fill\" style=\"width:");
-    sb.push_str(Str.from_int(overall_pct));
-    sb.push_str("%\"></div></div></section><div class=\"pt-main-grid\"><section class=\"bm-card\"><div class=\"pt-section-head\"><h2>Active Habits</h2><a class=\"pt-btn pt-btn-sm\" href=\"/export.csv\">Download CSV</a></div><div class=\"pt-table-wrap\">");
-    sb.push_str(table_html);
-    sb.push_str("</div></section><div style=\"display:flex;flex-direction:column;gap:18px\">");
-    sb.push_str(render_timer_panel(habits));
-    sb.push_str("<section class=\"bm-card\"><div class=\"pt-section-head\"><h2>Recent Focus Sessions</h2>");
-    sb.push_str(ui_badge(Str.from_int(sessions.len()), "neutral"));
-    sb.push_str("</div>");
-    sb.push_str(render_sessions_ul(sessions));
-    sb.push_str("</section></div></div></main>");
-    sb.push_str(render_add_modal());
-    sb.push_str("<div class=\"pt-toast\" id=\"pt-toast\" role=\"status\" aria-live=\"polite\"></div>");
-    sb.push_str("<script src=\"/rpc/client.js\"></script><script src=\"/app.js\"></script></body></html>");
+    sb.push("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PulseTrack — Habit & Focus Tracker</title><link rel=\"stylesheet\" href=\"/styles.css\"></head><body>");
+    sb.push(nav);
+    sb.push("<main class=\"pt-shell\"><section class=\"pt-hero\"><div><h1>Daily momentum, verified.</h1><p>Track habits, protect streaks, and log deep-focus sessions over Bitmunk Typed RPC.</p></div>");
+    sb.push(ui_badge("WAL Durable · Secret<Str> Safe", "ok"));
+    sb.push("</section><section class=\"pt-kpi-grid\">");
+    sb.push(k1);
+    sb.push(k2);
+    sb.push(k3);
+    sb.push(k4);
+    sb.push("</section><section class=\"bm-card\"><div class=\"pt-section-head\"><h2>Overall Daily Progress</h2><span class=\"bm-sub\">Token preview: <strong id=\"pt-backup-preview\">");
+    sb.push(escape_html(backup_preview));
+    sb.push("</strong></span></div><div class=\"bm-progress\"><div class=\"bm-progress-fill\" id=\"pt-overall-fill\" style=\"width:");
+    sb.push(Str.from_int(overall_pct));
+    sb.push("%\"></div></div></section><div class=\"pt-main-grid\"><section class=\"bm-card\"><div class=\"pt-section-head\"><h2>Active Habits</h2><a class=\"pt-btn pt-btn-sm\" href=\"/export.csv\">Download CSV</a></div><div class=\"pt-table-wrap\">");
+    sb.push(table_html);
+    sb.push("</div></section><div style=\"display:flex;flex-direction:column;gap:18px\">");
+    sb.push(render_timer_panel(habits));
+    sb.push("<section class=\"bm-card\"><div class=\"pt-section-head\"><h2>Recent Focus Sessions</h2>");
+    sb.push(ui_badge(Str.from_int(sessions.len()), "neutral"));
+    sb.push("</div>");
+    sb.push(render_sessions_ul(sessions));
+    sb.push("</section></div></div></main>");
+    sb.push(render_add_modal());
+    sb.push("<div class=\"pt-toast\" id=\"pt-toast\" role=\"status\" aria-live=\"polite\"></div>");
+    sb.push("<script src=\"/rpc/client.js\"></script><script src=\"/app.js\"></script></body></html>");
     return sb.finish();
 }
 

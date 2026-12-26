@@ -1,8 +1,8 @@
 # Bitmunk Standard Library & Runtime Reference
 
-This reference documents every callable global builtin, namespace function, instance method, and built-in wrapper exposed by the self-hosted Bitmunk compiler (`bin/bitmunk`, v0.2.1) and its native runtime archives (`libbitmunk_core.a`, `libbitmunk_rt.a`, `libbitmunk_ai.a`).
+This reference documents every callable global builtin, namespace function, instance method, and built-in wrapper exposed by the self-hosted Bitmunk compiler (`bin/bitmunk`, v0.3.0) and its native runtime archives (`libbitmunk_core.a`, `libbitmunk_rt.a`, `libbitmunk_ai.a`).
 
-> **Archive boundary:** `io`, `env`, `fs`, `proc`, `crypto`, `cache`, `Json`, `Str`, `StrBuf`, `Bytes`, `ByteBuf`, `List`, `Map`, `Set`, `Decimal`, `Uuid`, `Duration`, `Instant`, `Option`, `Result`, `Untrusted`, `Secret`, and `Interp` — plus the capability-free `http.{req_header,req_headers,set_test_headers,clear_test_headers}` helpers — live in slim **`libbitmunk_core.a`** (linked by default). Only `http.{get,post_json,request,serve}` and structured concurrency (`par`, `par_map`, `race`) require **`libbitmunk_rt.a`**. AI operators (`decide<T>`, `answer<T>`) require **`libbitmunk_ai.a`**.
+> **Archive boundary:** `io`, `env`, `fs`, `proc`, `crypto`, `cache`, `Json`, `JsonKind`, `Str`, `StrBuf`, `Bytes`, `ByteBuf`, `List`, `Map`, `Set`, `Decimal`, `Uuid`, `Duration`, `Instant`, `Option`, `Result`, `Untrusted`, `Secret`, `Interp`, `HttpRequest`, and `HttpResponse` live in slim **`libbitmunk_core.a`** (linked by default). Only `http.{get,post_json,request,serve}` and structured concurrency (`par`, `par_map`, `race`) require **`libbitmunk_rt.a`**. AI operators (`decide<T>`, `answer<T>`) require **`libbitmunk_ai.a`**.
 
 ---
 
@@ -21,20 +21,11 @@ Available in every module without imports (printing requires `uses { io }`):
 | `Ok` / `.Ok` | `Ok(v: T) -> Result<T, E>` (or `Ok()` / `.Ok()` / `.Ok` for `Result<Unit, E>`) | none | Constructs a success `Result<T, E>`. Zero-arg `.Ok()` on non-`Unit` `T` fails `E_TYPE_MISMATCH`. |
 | `Err` / `.Err` | `Err(e: E) -> Result<T, E>` | none | Constructs an error `Result<T, E>`. |
 
----
-
-## 2. `io` — Standard Output & Error (`uses { io }`)
-
-| Function | Signature | Notes |
-| --- | --- | --- |
-| `io.println` | `io.println(x: Str) -> Unit` | Namespaced alias of `println(x)`. |
-| `io.eprintln` | `io.eprintln(x: Str) -> Unit` | Namespaced alias of `eprintln(x)`. |
-
-`print` and `io.print` are **not** implemented (see §16).
+`io.println`, `io.eprintln`, `print`, and `io.print` are **removed / not implemented** (see §17). Use top-level `println(...)` and `eprintln(...)`.
 
 ---
 
-## 3. `env` — CLI Arguments & Environment (`uses { env }`)
+## 2. `env` — CLI Arguments & Environment (`uses { env }`)
 
 | Function | Signature | Notes |
 | --- | --- | --- |
@@ -44,7 +35,7 @@ Available in every module without imports (printing requires `uses { io }`):
 
 ---
 
-## 4. `fs` — Filesystem (`uses { fs }`)
+## 3. `fs` — Filesystem (`uses { fs }`)
 
 All 14 implemented functions (`Untrusted<Str>` paths are rejected with `E_TAINT_VIOLATION` on both arguments of `rename`/`link` and argument 1 of all others; `Secret<T>` content passed to `write_str` or `append_str` is rejected with **`E_SECRET_LEAK`**):
 
@@ -52,7 +43,7 @@ All 14 implemented functions (`Untrusted<Str>` paths are rejected with `E_TAINT_
 | --- | --- | --- |
 | `fs.exists` | `fs.exists(path: Str) -> Bool` | Returns `true` if path exists (file or directory). |
 | `fs.is_dir` | `fs.is_dir(path: Str) -> Bool` | Returns `true` if path exists and is a directory. |
-| `fs.mtime_ms` | `fs.mtime_ms(path: Str) -> Int` | Modification timestamp in Unix milliseconds (`0` on error). |
+| `fs.mtime_ms` | `fs.mtime_ms(path: Str) -> Result<Int, Str>` | Modification timestamp in Unix milliseconds, or `.Err(msg)` on failure (no `0` sentinel). |
 | `fs.read_to_str` | `fs.read_to_str(path: Str) -> Result<Str, Str>` | Reads entire UTF-8 file into `Str`. |
 | `fs.write_str` | `fs.write_str(path: Str, content: Str) -> Result<Unit, Str>` | Writes/overwrites file with UTF-8 `content` (`E_SECRET_LEAK` if `content` is `Secret<T>`). |
 | `fs.append_str` | `fs.append_str(path: Str, content: Str) -> Result<Unit, Str>` | Creates missing parent dirs and appends UTF-8 `content` (`OpenOptions::create(true).append(true)`; `E_SECRET_LEAK` if `content` is `Secret<T>`). |
@@ -67,99 +58,92 @@ All 14 implemented functions (`Untrusted<Str>` paths are rejected with `E_TAINT_
 
 ---
 
-## 5. `proc` — Subprocesses (`uses { proc }`)
+## 4. `proc` — Subprocesses (`uses { proc }`)
 
 All subprocess calls require `uses { proc }` and reject `Untrusted<Str>` inputs (`E_TAINT_VIOLATION`).
 
 | Function | Signature | Notes |
 | --- | --- | --- |
-| `proc.run` | `proc.run(cmd: Str, args: List<Str>) -> Result<Str, Str>` | Executes `cmd` with `args`; returns `.Ok(stdout)` on exit `0`, or `.Err(stderr_or_msg)` on failure. |
-| `proc.run_checked` | `proc.run_checked(cmd: Str, args: List<Str>) -> Result<Str, Str>` | Same runtime behavior as `proc.run` (fails with `.Err(...)` on non-zero exit). |
+| `proc.run` | `proc.run(cmd: Str, args: List<Str>) -> Result<Str, Str>` | Executes `cmd` with `args`; returns `.Ok(stdout)` on exit `0`, or `.Err(stderr_or_msg)` on failure. (`proc.run_checked` was removed.) |
 | `proc.exec_inherit` | `proc.exec_inherit(cmd: Str, args: List<Str>) -> Result<Int, Str>` | Runs `cmd` inheriting stdin/stdout/stderr; returns `.Ok(exit_code)`. |
 
 > **Container packaging guard:** `bitmunk build --docker` and `bmdock build` refuse packages that declare `uses { proc }` with `E_SCRATCH_PROC_FORBIDDEN` because `FROM scratch` images have no shell or external binaries. Pass `--allow-proc` only if you intentionally override this check.
 
 ---
 
-## 6. `http` — HTTP Client, Server & Request Headers
+## 5. `http` — Typed HTTP Client & Server (`uses { net }`)
 
-Client and server functions (`http.{get,post_json,request,serve}`) require `uses { net }` (alias `uses { http }`) and select `libbitmunk_rt.a` (embedded `rustls` + `webpki-roots`; no `/etc/ssl/certs` required in `FROM scratch`). Request header accessors (`http.{req_header,req_headers,set_test_headers,clear_test_headers}`) require **no capability** and live in `libbitmunk_core.a`.
+All `http.*` functions require **`uses { net }`** (the legacy `uses { http }` alias was removed) and link `libbitmunk_rt.a` (embedded `rustls` + `webpki-roots`; no `/etc/ssl/certs` required in `FROM scratch`). Ambient thread-local request header helpers (`http.req_header`, `http.req_headers`, `http.set_test_headers`, `http.clear_test_headers`) were **removed** in v0.3.0.
 
-### 6.1 Client Functions (`uses { net }`)
+### 5.1 Built-In `HttpRequest` & `HttpResponse` Types
 
-| Function | Signature | Notes |
-| --- | --- | --- |
-| `http.get` | `http.get(url: Str) -> Result<Str, Str>` | Performs GET; returns `.Ok(body)` (HTTP status code is not returned separately). |
-| `http.post_json` | `http.post_json(url: Str, body: Str) -> Result<Str, Str>`<br>`http.post_json(url: Str, body: Str, headers: Map<Str, Str>) -> Result<Str, Str>` | Performs POST with `Content-Type: application/json` and optional extra headers map; returns `.Ok(body)`. |
-| `http.request` | `http.request(method: Str, url: Str, headers: List<Str>, body: Bytes) -> Result<Str, Str>` | Full HTTP request (`headers` as `"Key: Value"` entries). Returns `.Ok(envelope_json)` matching the schema below. |
+Injected automatically into every compilation unit:
 
-`http.request` returns a JSON string containing these 6 fields:
+```bm
+struct HttpRequest {
+    method: Str,
+    path: Str,
+    headers: Map<Str, Untrusted<Str>>,
+    body: Untrusted<Str>,
+}
 
-```json
-{
-  "status": 200,
-  "location": "",
-  "www_authenticate": "",
-  "docker_content_digest": "",
-  "content_type": "application/json",
-  "body": "..."
+struct HttpResponse {
+    status: Int,
+    headers: Map<Str, Str>,
+    body: Str,
 }
 ```
 
-Parse with `Json.parse(resp)?` or `Json.decode_validated<HttpResp>(resp)?`.
+Headers and body on incoming `HttpRequest` values are **tainted (`Untrusted<Str>`) at ingress** so unvalidated input cannot flow directly into SQL, shell, filesystem paths, `f"..."`, or AI prompt slots.
 
-### 6.2 Request Header Accessors & Test Helpers (no capability required)
-
-Populated automatically per request inside `http.serve` (lowercased header names, OWS trimmed, joined with `"; "` for `cookie` and `", "` for other repeated headers) and cleared on request arena exit:
+### 5.2 Client Functions (`uses { net }`)
 
 | Function | Signature | Notes |
 | --- | --- | --- |
-| `http.req_header` | `http.req_header(name: Str) -> Option<Str>` | Case-insensitive lookup of the active request header (or test override). |
-| `http.req_headers` | `http.req_headers() -> Map<Str, Str>` | Returns a map of all lowercased request headers. |
-| `http.set_test_headers` | `http.set_test_headers(hdrs: Map<Str, Str>) -> Unit` | Sets thread-local headers for unit tests. Always construct `hdrs` with **`Map.new<Str, Str>()`**. |
-| `http.clear_test_headers` | `http.clear_test_headers() -> Unit` | Clears thread-local test headers. |
+| `http.get` | `http.get(url: Str) -> Result<HttpResponse, Str>` | Performs GET; returns `.Ok(HttpResponse)`. |
+| `http.post_json` | `http.post_json(url: Str, body: Str) -> Result<HttpResponse, Str>`<br>`http.post_json(url: Str, body: Str, headers: Map<Str, Str>) -> Result<HttpResponse, Str>` | Performs POST with `Content-Type: application/json` and optional extra headers map; returns `.Ok(HttpResponse)`. |
+| `http.request` | `http.request(method: Str, url: Str, headers: Map<Str, Str>, body: Bytes) -> Result<HttpResponse, Str>` | Full HTTP request with explicit `Map<Str, Str>` headers and `Bytes` body; returns `.Ok(HttpResponse)` with lowercased response header keys. |
 
-### 6.3 Server Function: `http.serve` (`uses { net }`)
+### 5.3 Server Function: `http.serve` (`uses { net }`)
 
 ```bm
 http.serve(host: Str, port: Int, handler_fn) -> Result<Unit, Str>
 ```
 
 **Strict contract:**
-- `handler_fn` **must be a named top-level function** (`fn handle(method: Str, raw_path: Str, body: Str) -> Str`) referenced by identifier (`handle` or `mod.handle`). **Closures are NOT accepted.**
-- **Arguments passed to `handler_fn`:**
-  1. `method: Str` — uppercase HTTP method (`"GET"`, `"POST"`, `"HEAD"`, etc.).
-  2. `raw_path: Str` — request target **including `?query` string** (e.g., `"/tickets?status=open"`).
-  3. `body: Str` — raw request body bytes as `Str`.
-  - Read request headers inside the handler using `http.req_header(name)` / `http.req_headers()`.
-- **Return value formats:**
-  1. **Raw `HTTP/1.1` response**: If the returned string starts with `"HTTP/1.1 "` and contains `\r\n\r\n`, it is sent directly as the HTTP head and body. If `Content-Length:` is omitted, the runtime automatically appends `Content-Length: <len>` (and `Connection: close` if no `Connection:` header is present). Use this for non-200 status codes (`404`, `400`, `201`, `302`), redirects, or custom headers.
-  2. **Plain body shorthand**: Any other string is sent as `HTTP/1.1 200 OK` with `Connection: close` and an auto-detected `Content-Type`:
-     - First non-whitespace byte `{` or `[` → `application/json; charset=utf-8`
-     - Starts with `<!DOCTYPE`, `<!doctype`, or `<html` → `text/html; charset=utf-8`
-     - Otherwise → `text/plain; charset=utf-8`
+- `handler_fn` **must be a named top-level function** with exact signature `fn(req: HttpRequest) -> HttpResponse` referenced by identifier (`handle` or `mod.handle`). **Closures are NOT accepted.**
+- **Request fields passed to `handler_fn`:**
+  - `req.method: Str` — uppercase HTTP method (`"GET"`, `"POST"`, `"HEAD"`, etc.).
+  - `req.path: Str` — request target **including `?query` string** (e.g., `"/tickets?status=open"`).
+  - `req.headers: Map<Str, Untrusted<Str>>` — lowercased header names mapped to untrusted values.
+  - `req.body: Untrusted<Str>` — raw request body wrapped in `Untrusted<Str>`.
+- **Response struct:** Return `HttpResponse { status: Int, headers: Map<Str, Str>, body: Str }` (no raw `"HTTP/1.1 ..."` wire-string formatting). `Content-Length` and `Connection: close` are handled by the runtime.
 - For `HEAD` requests, headers (including `Content-Length`) are computed from the body, and the body bytes are omitted on the wire.
 - Runtime liveness counters flush cleanly on `SIGUSR1` while `http.serve` is running.
+- In unit tests, pass explicit requests using `HttpRequest { ... }` or `bm_web_kit.http`'s `http_test_req(method, path, body)` / `http_test_req_hdrs(method, path, headers, body)`.
 
 ### Runnable HTTP Server Example
 
 ```bm
 module main uses { io, net }
 
-@intent("Format a raw HTTP/1.1 response with status, content type, and body")
-fn http_resp(status: Str, content_type: Str, body: Str) -> Str {
-    return f"HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\n\r\n{body}";
+@intent("Build a typed HttpResponse with Content-Type")
+fn resp(status: Int, content_type: Str, body: Str) -> HttpResponse {
+    var hdrs: Map<Str, Str> = Map.new<Str, Str>();
+    hdrs.insert("content-type", content_type);
+    return HttpResponse { status: status, headers: hdrs, body: body };
 }
 
-@intent("Handle incoming HTTP requests")
-pub fn handle_request(method: Str, raw_path: Str, body: Str) -> Str {
-    if method == "GET" && raw_path == "/health" {
-        return "{\"ok\":true}";
+@intent("Handle incoming typed HTTP requests")
+pub fn handle_request(req: HttpRequest) -> HttpResponse {
+    if req.method == "GET" && req.path == "/health" {
+        return resp(200, "application/json; charset=utf-8", "{\"ok\":true}");
     }
-    if method == "POST" && raw_path == "/echo" {
-        return http_resp("200 OK", "text/plain; charset=utf-8", body);
+    if req.method == "POST" && req.path == "/echo" {
+        let body = Untrusted.validate(req.body).unwrap_or("");
+        return resp(200, "text/plain; charset=utf-8", body);
     }
-    return http_resp("404 Not Found", "application/json; charset=utf-8", "{\"error\":\"not_found\"}");
+    return resp(404, "application/json; charset=utf-8", "{\"error\":\"not_found\"}");
 }
 
 @intent("Start HTTP server on localhost:8080")
@@ -175,14 +159,26 @@ pub fn main() -> Int {
 }
 
 test "handle_request routes health and 404" {
-    assert(handle_request("GET", "/health", "").contains("\"ok\":true"));
-    assert(handle_request("GET", "/missing", "").starts_with("HTTP/1.1 404"));
+    let ok = handle_request(HttpRequest {
+        method: "GET",
+        path: "/health",
+        headers: Map.new<Str, Untrusted<Str>>(),
+        body: Untrusted.new(""),
+    });
+    assert(ok.status == 200 && ok.body.contains("\"ok\":true"));
+    let missing = handle_request(HttpRequest {
+        method: "GET",
+        path: "/missing",
+        headers: Map.new<Str, Untrusted<Str>>(),
+        body: Untrusted.new(""),
+    });
+    assert_eq(missing.status, 404);
 }
 ```
 
 ---
 
-## 7. `crypto` — Hashing, HMAC & Argon2id (`uses { crypto }`)
+## 6. `crypto` — Hashing, HMAC & Argon2id (`uses { crypto }`)
 
 Lives inside slim `libbitmunk_core.a` (no Tokio/OpenSSL dependency).
 
@@ -195,11 +191,27 @@ Lives inside slim `libbitmunk_core.a` (no Tokio/OpenSSL dependency).
 
 ---
 
-## 8. `Json` — Reflection Decoding & Dynamic Values
+## 7. `Json` & `JsonKind` — Reflection Decoding & Dynamic Values
 
-No capability required.
+No capability required. Lowercase `json.*` was removed.
+
+### Built-In `JsonKind` Enum
+
+```bm
+enum JsonKind {
+    Null,
+    Bool,
+    Int,
+    Float,
+    Str,
+    Array,
+    Object,
+}
+```
 
 ### Static Functions
+
+Explicit `<T>` type arguments are **mandatory** on `Json.schema<T>()` and `Json.decode_validated<T>(raw)`. Static `Json.obj_keys(j)` was removed (use instance `j.obj_keys()`).
 
 | Function | Signature | Notes |
 | --- | --- | --- |
@@ -207,26 +219,25 @@ No capability required.
 | `Json.decode_validated<T>` | `Json.decode_validated<T>(raw: Str \| Untrusted<Str>) -> Result<T, Str>` | Parses JSON, decodes `T` using compile-time `BmTypeInfo`, and runs compiled `where` invariants. |
 | `Json.parse` | `Json.parse(raw: Str) -> Result<Json, Str>` | Parses arbitrary JSON into a dynamic `Json` tree. |
 | `Json.stringify` | `Json.stringify(j: Json) -> Str` | Serializes dynamic `Json` to compact JSON text. |
-| `Json.obj_keys` | `Json.obj_keys(j: Json) -> List<Str>` | Returns object keys (empty list if not an object). |
 
 ### Instance Methods on `Json` (10)
 
 | Method | Signature | Notes |
 | --- | --- | --- |
 | `.stringify()` | `j.stringify() -> Str` | Serializes to JSON string. |
-| `.obj_keys()` | `j.obj_keys() -> List<Str>` | Returns object keys. |
+| `.obj_keys()` | `j.obj_keys() -> List<Str>` | Returns object keys (empty list if not an object). |
 | `.len()` | `j.len() -> Int` | Array/object length (`0` for primitives/null). |
-| `.kind()` | `j.kind() -> Int` | `0`=Null, `1`=Bool, `2`=Int, `3`=Float, `4`=String, `5`=Array, `6`=Object. |
+| `.kind()` | `j.kind() -> JsonKind` | Returns `.Null`, `.Bool`, `.Int`, `.Float`, `.Str`, `.Array`, or `.Object` (no integer magic tags). |
 | `.get_field(k)` | `j.get_field(k: Str) -> Json` | Looks up object field `k`. |
 | `.at(i)` | `j.at(i: Int) -> Json` | Indexes JSON array element `i`. |
-| `.as_str()` | `j.as_str() -> Option<Str>` | Extracts string value if `kind == 4`. |
-| `.as_int()` | `j.as_int() -> Option<Int>` | Extracts integer value if `kind == 2`. |
-| `.as_float()` | `j.as_float() -> Option<Float>` | Extracts float value if `kind == 3`. |
-| `.as_bool()` | `j.as_bool() -> Option<Bool>` | Extracts bool value if `kind == 1`. |
+| `.as_str()` | `j.as_str() -> Option<Str>` | Extracts string value if `.Str`. |
+| `.as_int()` | `j.as_int() -> Option<Int>` | Extracts integer value if `.Int`. |
+| `.as_float()` | `j.as_float() -> Option<Float>` | Extracts float value if `.Float`. |
+| `.as_bool()` | `j.as_bool() -> Option<Bool>` | Extracts bool value if `.Bool`. |
 
 ### Serializing DTOs (`struct` / `enum`) to JSON
 
-There is **no** `Json.encode(x)` function. Instead, interpolating any `struct` or `enum` inside `f"{dto}"` invokes the generated `__bm_to_json_<Type>` serializer and produces a compact JSON string:
+There is **no** `Json.encode(x)` function. Interpolating any `struct` or `enum` inside `f"{dto}"` invokes the generated `__bm_to_json_<Type>` serializer and produces a compact JSON string:
 
 ```bm
 let json_str: Str = f"{my_dto}";
@@ -234,7 +245,7 @@ let json_str: Str = f"{my_dto}";
 
 ---
 
-## 9. `Str` & `StrBuf`
+## 8. `Str` & `StrBuf`
 
 ### `Str` Static Conversions
 
@@ -243,6 +254,7 @@ let json_str: Str = f"{my_dto}";
 - `Str.from_float(x: Float) -> Str`
 - `Str.from_decimal(d: Decimal) -> Str`
 - `Str.from_uuid(u: Uuid) -> Str`
+- `Str.from_codepoint(cp: Int) -> Str` (encodes Unicode scalar value `cp` as UTF-8)
 
 ### `Str` Instance Methods
 
@@ -261,8 +273,8 @@ let json_str: Str = f"{my_dto}";
 | `.ends_with(sfx)` | `s.ends_with(sfx: Str) -> Bool` | Suffix test. |
 | `.slice(start, end)` | `s.slice(start: Int, end: Int) -> Str` | Half-open byte slice `[start, end)`. |
 | `.char_at(idx)` | `s.char_at(idx: Int) -> Char` | Character at index `idx`. |
-| `.byte_at(idx)` | `s.byte_at(idx: Int) -> Int` | Byte value (`0..=255`) at `idx`, or `-1` if out of bounds. |
-| `.find_byte(byte, start)` | `s.find_byte(byte: Int, start: Int) -> Int` | First index `>= start` matching `byte` (`0..=255`), or `-1`. |
+| `.byte_at(idx)` | `s.byte_at(idx: Int) -> Option<Int>` | Byte value (`0..=255`) at `idx`, or `.None` if out of bounds (no `-1` sentinel). |
+| `.find_byte(byte, start)` | `s.find_byte(byte: Int, start: Int) -> Option<Int>` | First index `>= start` matching `byte` (`0..=255`), or `.None`. |
 | `.hash()` | `s.hash() -> Int` | Deterministic integer hash of string contents. |
 | `.html_escape()` | `s.html_escape() -> Str` | Escapes `&`, `<`, `>`, `"`, `'` for HTML output. |
 | `.json_escape()` | `s.json_escape() -> Str` | Escapes quotes, backslashes, and control chars for JSON strings. |
@@ -277,7 +289,7 @@ Appendable even when bound with `let`:
 | Call | Signature | Notes |
 | --- | --- | --- |
 | `StrBuf.new()` | `StrBuf.new() -> StrBuf` | Allocates empty builder. |
-| `.push(s)` / `.push_str(s)` | `sb.push(s: Str) -> Unit` | Appends `s` (both names work identically). |
+| `.push(s)` | `sb.push(s: Str) -> Unit` | Appends `s`. (`StrBuf.push_str` was removed.) |
 | `.push_html(s)` | `sb.push_html(s: Str) -> Unit` | Appends HTML-escaped `s`. |
 | `.push_json(s)` | `sb.push_json(s: Str) -> Unit` | Appends JSON-escaped `s`. |
 | `.finish()` | `sb.finish() -> Str` | Returns built `Str`. |
@@ -286,21 +298,20 @@ Appendable even when bound with `let`:
 
 ---
 
-## 10. `Bytes` & `ByteBuf`
+## 9. `Bytes` & `ByteBuf`
 
 ### `Bytes` Static Functions & Instance Methods
 
 | Call | Signature | Notes |
 | --- | --- | --- |
 | `Bytes.from_str(s)` | `Bytes.from_str(s: Str) -> Bytes` | UTF-8 bytes view/copy of `s`. |
-| `Bytes.gzip(b)` | `Bytes.gzip(b: Bytes) -> Bytes` | Gzip-compresses `b`. |
+| `Bytes.gzip(b)` | `Bytes.gzip(b: Bytes) -> Bytes` | Gzip-compresses `b`. (Instance `b.gzip()` was removed.) |
 | `Bytes.concat(a, b)` | `Bytes.concat(a: Bytes, b: Bytes) -> Bytes` | Concatenates two byte buffers. |
 | `.len()` | `b.len() -> Int` | Byte length. |
-| `.byte_at(i)` | `b.byte_at(i: Int) -> Int` | Byte value (`0..=255`) at index `i`, or `-1` if out of bounds. |
-| `.find_byte(byte, start)` | `b.find_byte(byte: Int, start: Int) -> Int` | First index `>= start` matching `byte` (`0..=255`), or `-1`. |
+| `.byte_at(i)` | `b.byte_at(i: Int) -> Option<Int>` | Byte value (`0..=255`) at index `i`, or `.None` if out of bounds (no `-1` sentinel). |
+| `.find_byte(byte, start)` | `b.find_byte(byte: Int, start: Int) -> Option<Int>` | First index `>= start` matching `byte` (`0..=255`), or `.None`. |
 | `.slice(start, end)` | `b.slice(start: Int, end: Int) -> Bytes` | Half-open slice `[start, end)`. |
 | `.to_str()` | `b.to_str() -> Str` | Decodes bytes as `Str`. |
-| `.gzip()` | `b.gzip() -> Bytes` | Gzip-compresses `b`. |
 
 ### `ByteBuf` (Mutable Byte Builder)
 
@@ -312,15 +323,15 @@ Appendable via `let`:
 | `.len()` | `bb.len() -> Int` | Current byte count. |
 | `.push_byte(b)` | `bb.push_byte(b: Byte \| Int) -> Unit` | Appends one byte. |
 | `.push_bytes(bs)` | `bb.push_bytes(bs: Bytes) -> Unit` | Appends `bs`. |
-| `.push_str(s)` | `bb.push_str(s: Str) -> Unit` | Appends UTF-8 bytes of `s`. |
+| `.push_str(s)` | `bb.push_str(s: Str) -> Unit` | Appends UTF-8 bytes of `s` (canonical on `ByteBuf`). |
 | `.push_zeros(n)` | `bb.push_zeros(n: Int) -> Unit` | Appends `n` zero bytes. |
 | `.finish()` | `bb.finish() -> Bytes` | Returns built `Bytes`. |
 
 ---
 
-## 11. Collections: `List<T>`, `Map<Str, V>`, `Set<Str>`
+## 10. Collections: `List<T>`, `Map<Str, V>`, `Set<Str>`
 
-All collections use Copy-on-Write (CoW) semantics; `Map` and `Set` preserve insertion order.
+All collections use Copy-on-Write (CoW) semantics; `Map` and `Set` preserve insertion order. **Explicit `<...>` type arguments are mandatory** on `List.new<T>()`, `Map.new<Str, V>()`, and `Set.new<Str>()` (bare calls fail `E_TYPE_MISMATCH`).
 
 ### `List<T>` (0-indexed)
 
@@ -340,8 +351,6 @@ All collections use Copy-on-Write (CoW) semantics; `Map` and `Set` preserve inse
 > Not implemented on `List<T>`: `.pop()`, `.remove()`, `.contains()`, `.slice()`, `.clear()`.
 
 ### `Map<Str, V>` (`Str` Keys Only)
-
-> **Always write explicit type arguments `Map.new<Str, V>()`!** Calling bare `Map.new()` emits `bm_map_new(sizeof(int64_t))` in C11 codegen, which truncates `BmStr` values.
 
 | Call | Signature | Notes |
 | --- | --- | --- |
@@ -368,20 +377,20 @@ All collections use Copy-on-Write (CoW) semantics; `Map` and `Set` preserve inse
 
 ---
 
-## 12. `Decimal`, `Uuid`, `Duration`, `Instant`
+## 11. `Decimal`, `Uuid`, `Duration`, `Instant`
 
-| Type | Literals / Constructors | Methods & Operators |
-| --- | --- | --- |
-| `Decimal` | `19.99d`, `Decimal.parse(s: Str) -> Result<Decimal, Str>` | `+`, `-`, `*`, `/`, unary `-`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `.to_str() -> Str`, `Str.from_decimal(d)` |
-| `Uuid` | `Uuid.v4() -> Uuid`, `Uuid.parse(s: Str) -> Result<Uuid, Str>` | `==`, `!=`, `.to_str() -> Str`, `Str.from_uuid(u)` |
-| `Duration` | `10ns`, `50us`, `100ms`, `5s`, `2m`, `1h` | `+`, `-`, `==`, `!=`, `<`, `<=`, `>`, `>=` |
-| `Instant` | `Instant.now() -> Instant`, `Instant.unix_ms() -> Int`, `Instant.unix_sec() -> Int` | `.elapsed_ms() -> Int` (milliseconds since instant) |
+| Type | Literals / Constructors | Capability | Methods & Operators |
+| --- | --- | --- | --- |
+| `Decimal` | `19.99d`, `Decimal.parse(s: Str) -> Result<Decimal, Str>` | none | `+`, `-`, `*`, `/`, unary `-`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `.to_str() -> Str`, `Str.from_decimal(d)` |
+| `Uuid` | `Uuid.v4() -> Uuid`, `Uuid.parse(s: Str) -> Result<Uuid, Str>` | `rand` (`v4` only) | `==`, `!=`, `.to_str() -> Str`, `Str.from_uuid(u)` |
+| `Duration` | `10ns`, `50us`, `100ms`, `5s`, `2m`, `1h` | none | `+`, `-`, `==`, `!=`, `<`, `<=`, `>`, `>=` |
+| `Instant` | `Instant.now() -> Instant`, `Instant.unix_ms() -> Int`, `Instant.unix_sec() -> Int` | `clock` | `.elapsed_ms() -> Int` (`clock`; milliseconds since instant) |
 
 ---
 
-## 13. `cache` — Concurrent Ordered In-Memory Store (no capability required)
+## 12. `cache` — Concurrent Ordered In-Memory Store (`uses { cache }`)
 
-Lives in `libbitmunk_core.a` (used by `bm_web_kit.store` and `bm_web_kit.auth.rate_limit_check`). Passing `Secret<T>` to any `cache.*` call fails compilation with **`E_SECRET_LEAK`**.
+Lives in `libbitmunk_core.a` (used by `bm_web_kit.store`, `bm_web_kit.auth.rate_limit_check`, and `bm_odm.memory_engine`). Requires **`uses { cache }`** so `uses {}` remains genuinely pure. Passing `Secret<T>` to any `cache.*` call fails compilation with **`E_SECRET_LEAK`**.
 
 | Function | Signature | Notes |
 | --- | --- | --- |
@@ -402,7 +411,7 @@ Lives in `libbitmunk_core.a` (used by `bm_web_kit.store` and `bm_web_kit.auth.ra
 
 ---
 
-## 14. `Option<T>` & `Result<T, E>`
+## 13. `Option<T>` & `Result<T, E>`
 
 | Method / Syntax | Signature | Notes |
 | --- | --- | --- |
@@ -416,50 +425,62 @@ Lives in `libbitmunk_core.a` (used by `bm_web_kit.store` and `bm_web_kit.auth.ra
 
 ---
 
-## 15. Security Wrappers: `Untrusted<T>` & `Secret<T>`
+## 14. Security Wrappers: `Untrusted<T>` & `Secret<T>`
 
-| Wrapper | Constructors | Unwrap / Validation | Capability |
+| Wrapper | Constructor (Canonical) | Unwrap / Validation (Canonical) | Capability |
 | --- | --- | --- | --- |
-| `Untrusted<T>` | `Untrusted.new(x)` / `Untrusted.wrap(x)` | `u.validate() -> Result<T, Str>`, `Untrusted.validate(u[, pred]) -> Result<T, Str>`, `Json.decode_validated<T>(u) -> Result<T, Str>` | none |
-| `Secret<T>` | `Secret.new(x)` | `Secret.expose(s, fn(raw: T) -> R { ... }) -> R` (or `s.expose(...)`) | `secret.expose` |
+| `Untrusted<T>` | `Untrusted.new(x)` | `Untrusted.validate(u[, pred]) -> Result<T, Str>`, `Json.decode_validated<T>(u) -> Result<T, Str>` | none |
+| `Secret<T>` | `Secret.new(x)` | `Secret.expose(s, fn(raw: T) -> R { ... }) -> R` | `secret.expose` |
 
 `Untrusted<T>` is blocked from `f"..."`, `fs.*` (both args of `rename`/`link`), `proc.*`, and the prompt/question slot of `decide<T>`/`answer<T>` (`E_TAINT_VIOLATION`). `Secret<T>` is blocked from printing, stringifying, concatenation, JSON encoding, `fs.write_str`, `fs.append_str`, `cache.*`, `f"..."`, and tagged strings outside `Secret.expose` (`E_SECRET_LEAK`).
 
+Removed aliases: `Untrusted.wrap`, instance `u.validate(...)`, instance `s.expose(...)`, and lowercase `untrusted.*` / `secret.*`.
+
 ---
 
-## 16. `Interp` — Tagged Interpolated Strings (`sql"..."`, `html"..."`)
+## 15. `Interp` — Tagged Interpolated Strings (`sql"..."`, `html"..."`)
 
 Any tagged string literal other than `f"..."` (e.g., `sql"SELECT * FROM t WHERE id = {id}"` or `html"<p>{user_name}</p>"`) produces an `Interp` value keeping literal template fragments, runtime arguments, and taint flags separated.
 
-### Methods on `Interp`
+### Methods & Fields on `Interp`
 
-| Method / Field | Signature | Notes |
+| Member | Signature | Notes |
 | --- | --- | --- |
 | `.render()` | `q.render() -> Str` | Renders the interpolated string. For `html"..."`, runtime argument values are **HTML-escaped** (`&`, `<`, `>`, `"`, `'`) automatically; `f"{html_interp}"` also applies HTML escaping. |
-| `.tag_name()` / `.tag` | `q.tag_name() -> Str` | Returns the tag name (e.g., `"sql"`, `"html"`). |
+| `.tag` | `q.tag -> Str` | Tag name field (e.g., `"sql"`, `"html"`). (`.tag_name()` was removed.) |
 | `.parts()` | `q.parts() -> List<Str>` | Returns the static literal template fragments (length `args.len() + 1`). |
 | `.args()` | `q.args() -> List<Str>` | Returns the formatted runtime argument strings. |
 | `.is_arg_tainted(i)` | `q.is_arg_tainted(i: Int) -> Bool` | Returns `true` if argument `i` originated from an `Untrusted<T>` value. |
 
-> **No built-in SQL/database driver:** `sql"..."` produces a passive `Interp` value (`parts()`, `args()`, `is_arg_tainted(i)`). You must pass those separated parts and bound parameters to your own DB adapter or `http` API client (e.g., Firestore REST or an external driver). Never concatenate `args()` directly into raw SQL strings.
+> **No built-in SQL/database driver:** `sql"..."` produces a passive `Interp` value (`parts()`, `args()`, `is_arg_tainted(i)`). Pass those separated parts and bound parameters to your own DB adapter or `http` API client. Never concatenate `args()` directly into raw SQL strings.
 
 ---
 
-## 17. Not Exposed / Compile-Time Rejected
+## 16. Not Exposed / Removed / Compile-Time Rejected
 
-Attempting to call any of these fails compilation cleanly (`E_UNKNOWN_FUNCTION`, `E_UNKNOWN_NAMESPACE`, `E_UNKNOWN_METHOD`, `E_TYPE_MISMATCH`, or `E_RUST_SYNTAX`):
+Attempting to call any of these fails compilation cleanly with actionable replacement hints (`E_UNKNOWN_FUNCTION`, `E_UNKNOWN_NAMESPACE`, `E_UNKNOWN_METHOD`, `E_TYPE_MISMATCH`, `E_MISSING_CAPABILITY`, or `E_RUST_SYNTAX`):
 
-| Name / Construct | Status | Alternative |
+| Name / Construct | Status | Canonical Alternative |
 | --- | --- | --- |
-| `print(...)`, `io.print(...)` | Not implemented | Use `println(...)` / `io.println(...)` |
-| `Json.encode(x)` | Not implemented | Use `f"{dto}"` (auto-serializes `struct`/`enum` to JSON) |
-| `http.serve_once(...)` | Not implemented in `.bm` | Use `http.serve(host, port, handler_fn)` |
-| `BmChannel` | Internal runtime struct only | Use `par`, `par_map`, and `race` |
-| `ffi` / `extern` | Reserved / rejected (`E_RUST_SYNTAX`) | Use pure Bitmunk or `proc.run` |
-| `StrBuf.len()` | Not implemented | Track length separately or call `.finish().len()` |
+| `io.println`, `io.eprintln`, `print`, `io.print` | Removed / Not implemented | Top-level `println(...)` / `eprintln(...)` |
+| `uses { http }` | Removed | `uses { net }` |
+| `http.{req_header,req_headers,set_test_headers,clear_test_headers}` | Removed | `req.headers` on `HttpRequest` (or `http_test_req_hdrs`) |
+| `proc.run_checked` | Removed | `proc.run(cmd, args)` |
+| `StrBuf.push_str` | Removed | `sb.push(s)` *(keep `ByteBuf.push_str(s)`)* |
+| `b.gzip()` (instance) | Removed | `Bytes.gzip(b)` |
+| `Json.obj_keys(j)` (static), `Json.encode(x)` | Removed / Not implemented | `j.obj_keys()` / `f"{dto}"` |
+| `json.*`, `untrusted.*`, `secret.*` | Removed | `Json.*`, `Untrusted.*`, `Secret.*` |
+| `Untrusted.wrap`, `u.validate(...)`, `s.expose(...)` | Removed | `Untrusted.new`, `Untrusted.validate`, `Secret.expose` |
+| `Interp.tag_name()` | Removed | `ip.tag` |
+| `allowed_uses` in `acorn.lock.json` | Removed | `allow_uses` |
+| Bare `List.new()`, `Map.new()`, `Set.new()`, `Json.schema()`, `Json.decode_validated()` | Rejected (`E_TYPE_MISMATCH`) | Explicit type args (`Map.new<Str, V>()`, etc.) |
+| Mixing `Int`/`Score`, `Float`, `Decimal`, `Duration`, `Byte` (incl. `==`/`!=`) | Rejected (`E_TYPE_MISMATCH`) | Explicit conversion helpers |
+| `http.serve_once(...)` | Not implemented in `.bm` | `http.serve(host, port, handler_fn)` |
+| `BmChannel` | Internal runtime struct only | `par`, `par_map`, and `race` |
+| `ffi` / `extern` | Reserved / rejected (`E_RUST_SYNTAX`) | Pure Bitmunk or `proc.run` |
+| `StrBuf.len()` | Not implemented | Track separately or call `.finish().len()` |
 | `List.pop`, `.remove`, `.contains`, `.slice`, `.clear` | Not implemented | Build filtered lists or use `Map<Str, V>` / `Set<Str>` |
-| `Map.is_empty`, direct `for` iteration; non-`Str` keys | Not implemented | Use `m.len() == 0`, `m.keys()`, and `Str` keys |
-| `Set.is_empty`, `.remove`, iteration; non-`Str` items | Not implemented | Use `s.len() == 0` and `Str` items |
-| `Option`/`Result` `==` or `!=` | Rejected at compile time | Use `match`, `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()` |
-| Closures passed to `http.serve` | Rejected | Pass a named top-level `fn(Str, Str, Str) -> Str` |
-| Bare `Map.new()` without `<Str, V>` | Codegen footgun | Always write **`Map.new<Str, V>()`** |
+| `Map.is_empty`, direct `for` iteration; non-`Str` keys | Not implemented | `m.len() == 0`, `m.keys()`, and `Str` keys |
+| `Set.is_empty`, `.remove`, iteration; non-`Str` items | Not implemented | `s.len() == 0` and `Str` items |
+| `Option`/`Result` `==` or `!=` | Rejected at compile time | `match`, `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()` |
+| Closures passed to `http.serve` | Rejected | Named top-level `fn(req: HttpRequest) -> HttpResponse` |

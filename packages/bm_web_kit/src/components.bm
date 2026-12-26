@@ -40,66 +40,66 @@ pub fn vibe_shell_css(accent_hex: Str, dark_mode: Bool) -> Str {
     let muted = if dark_mode { "#94a3b8" } else { "#475569" };
     let border = if dark_mode { "#1e293b" } else { "#e2e8f0" };
     let sb = StrBuf.new();
-    sb.push_str(":root{--bm-accent:");
-    sb.push_str(accent);
-    sb.push_str(";--bm-bg:");
-    sb.push_str(bg);
-    sb.push_str(";--bm-surface:");
-    sb.push_str(surface);
-    sb.push_str(";--bm-ink:");
-    sb.push_str(ink);
-    sb.push_str(";--bm-muted:");
-    sb.push_str(muted);
-    sb.push_str(";--bm-border:");
-    sb.push_str(border);
-    sb.push_str(";}*{box-sizing:border-box;}body{margin:0;background:var(--bm-bg);color:var(--bm-ink);font:14px/1.5 system-ui,-apple-system,sans-serif;}");
-    sb.push_str(".bm-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px;background:var(--bm-surface);border-bottom:1px solid var(--bm-border);}");
-    sb.push_str(".bm-brand{font-weight:700;font-size:16px;}.bm-sub{color:var(--bm-muted);font-size:12px;}");
-    sb.push_str(".bm-card{background:var(--bm-surface);border:1px solid var(--bm-border);border-radius:12px;padding:16px;}");
-    sb.push_str(".bm-stat-val{font-size:28px;font-weight:700;margin:4px 0;}.bm-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--bm-border);}");
-    sb.push_str(".is-ok{color:#047857;}.is-warn{color:#b45309;}.is-err{color:#b91c1c;}.is-neutral{color:var(--bm-muted);}");
-    sb.push_str(".bm-progress{height:10px;border-radius:999px;background:var(--bm-border);overflow:hidden;}.bm-progress-fill{height:100%;background:var(--bm-accent);}");
-    sb.push_str(".bm-table{width:100%;border-collapse:collapse;}.bm-table th,.bm-table td{padding:10px 12px;border-bottom:1px solid var(--bm-border);text-align:left;}");
-    sb.push_str(".bm-kanban-col{background:var(--bm-surface);border:1px solid var(--bm-border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;}");
-    sb.push_str(".bm-pricing.is-featured{border-color:var(--bm-accent);box-shadow:0 8px 24px rgba(15,118,110,.14);}");
+    sb.push(":root{--bm-accent:");
+    sb.push(accent);
+    sb.push(";--bm-bg:");
+    sb.push(bg);
+    sb.push(";--bm-surface:");
+    sb.push(surface);
+    sb.push(";--bm-ink:");
+    sb.push(ink);
+    sb.push(";--bm-muted:");
+    sb.push(muted);
+    sb.push(";--bm-border:");
+    sb.push(border);
+    sb.push(";}*{box-sizing:border-box;}body{margin:0;background:var(--bm-bg);color:var(--bm-ink);font:14px/1.5 system-ui,-apple-system,sans-serif;}");
+    sb.push(".bm-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px;background:var(--bm-surface);border-bottom:1px solid var(--bm-border);}");
+    sb.push(".bm-brand{font-weight:700;font-size:16px;}.bm-sub{color:var(--bm-muted);font-size:12px;}");
+    sb.push(".bm-card{background:var(--bm-surface);border:1px solid var(--bm-border);border-radius:12px;padding:16px;}");
+    sb.push(".bm-stat-val{font-size:28px;font-weight:700;margin:4px 0;}.bm-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--bm-border);}");
+    sb.push(".is-ok{color:#047857;}.is-warn{color:#b45309;}.is-err{color:#b91c1c;}.is-neutral{color:var(--bm-muted);}");
+    sb.push(".bm-progress{height:10px;border-radius:999px;background:var(--bm-border);overflow:hidden;}.bm-progress-fill{height:100%;background:var(--bm-accent);}");
+    sb.push(".bm-table{width:100%;border-collapse:collapse;}.bm-table th,.bm-table td{padding:10px 12px;border-bottom:1px solid var(--bm-border);text-align:left;}");
+    sb.push(".bm-kanban-col{background:var(--bm-surface);border:1px solid var(--bm-border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;}");
+    sb.push(".bm-pricing.is-featured{border-color:var(--bm-accent);box-shadow:0 8px 24px rgba(15,118,110,.14);}");
     return sb.finish();
 }
 
 @intent("Render an escaped top navigation bar with brand, subtitle, nav links, and actions")
 pub fn ui_navbar(brand: Str, subtitle: Str, nav_html: Str, actions_html: Str) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("<header class=\"bm-nav\"><div><span class=\"bm-brand\">");
-    sb.push_str(escape_html(brand));
-    sb.push_str("</span>");
+    sb.push("<header class=\"bm-nav\"><div><span class=\"bm-brand\">");
+    sb.push(escape_html(brand));
+    sb.push("</span>");
     if subtitle.trim() != "" {
-        sb.push_str(" <span class=\"bm-sub\">");
-        sb.push_str(escape_html(subtitle));
-        sb.push_str("</span>");
+        sb.push(" <span class=\"bm-sub\">");
+        sb.push(escape_html(subtitle));
+        sb.push("</span>");
     }
-    sb.push_str("</div><nav>");
-    sb.push_str(nav_html);
-    sb.push_str("</nav><div class=\"bm-nav-actions\">");
-    sb.push_str(actions_html);
-    sb.push_str("</div></header>");
+    sb.push("</div><nav>");
+    sb.push(nav_html);
+    sb.push("</nav><div class=\"bm-nav-actions\">");
+    sb.push(actions_html);
+    sb.push("</div></header>");
     return sb.finish();
 }
 
 @intent("Render an escaped KPI stat card with optional delta and tone indicator")
 pub fn ui_stat_card(label: Str, value: Str, delta: Str, tone: Str) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("<div class=\"bm-card bm-stat\"><div class=\"bm-sub\">");
-    sb.push_str(escape_html(label));
-    sb.push_str("</div><div class=\"bm-stat-val\">");
-    sb.push_str(escape_html(value));
-    sb.push_str("</div>");
+    sb.push("<div class=\"bm-card bm-stat\"><div class=\"bm-sub\">");
+    sb.push(escape_html(label));
+    sb.push("</div><div class=\"bm-stat-val\">");
+    sb.push(escape_html(value));
+    sb.push("</div>");
     if delta.trim() != "" {
-        sb.push_str("<div class=\"bm-stat-delta ");
-        sb.push_str(wkcp_tone(tone));
-        sb.push_str("\">");
-        sb.push_str(escape_html(delta));
-        sb.push_str("</div>");
+        sb.push("<div class=\"bm-stat-delta ");
+        sb.push(wkcp_tone(tone));
+        sb.push("\">");
+        sb.push(escape_html(delta));
+        sb.push("</div>");
     }
-    sb.push_str("</div>");
+    sb.push("</div>");
     return sb.finish();
 }
 
@@ -113,63 +113,63 @@ pub fn ui_progress_bar(pct: Int, label: Str) -> Str {
     let safe_pct = clamp_pct(pct);
     let pct_s = Str.from_int(safe_pct);
     let sb = StrBuf.new();
-    sb.push_str("<div class=\"bm-progress-wrap\" role=\"progressbar\" aria-valuenow=\"");
-    sb.push_str(pct_s);
-    sb.push_str("\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-label=\"");
-    sb.push_str(escape_attr(label));
-    sb.push_str("\"><div class=\"bm-progress\"><div class=\"bm-progress-fill\" style=\"width:");
-    sb.push_str(pct_s);
-    sb.push_str("%\"></div></div></div>");
+    sb.push("<div class=\"bm-progress-wrap\" role=\"progressbar\" aria-valuenow=\"");
+    sb.push(pct_s);
+    sb.push("\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-label=\"");
+    sb.push(escape_attr(label));
+    sb.push("\"><div class=\"bm-progress\"><div class=\"bm-progress-fill\" style=\"width:");
+    sb.push(pct_s);
+    sb.push("%\"></div></div></div>");
     return sb.finish();
 }
 
 @intent("Render an HTML data table with escaped headers, row fragments, and empty state text")
 pub fn ui_data_table(headers: List<Str>, rows_html: List<Str>, empty_text: Str) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("<table class=\"bm-table\"><thead><tr>");
+    sb.push("<table class=\"bm-table\"><thead><tr>");
     var hi = 0;
     while hi < headers.len() {
-        sb.push_str("<th>");
-        sb.push_str(escape_html(headers[hi]));
-        sb.push_str("</th>");
+        sb.push("<th>");
+        sb.push(escape_html(headers[hi]));
+        sb.push("</th>");
         hi = hi + 1;
     }
-    sb.push_str("</tr></thead><tbody>");
+    sb.push("</tr></thead><tbody>");
     if rows_html.len() == 0 {
-        sb.push_str("<tr><td colspan=\"");
-        sb.push_str(Str.from_int(if headers.len() > 0 { headers.len() } else { 1 }));
-        sb.push_str("\" class=\"bm-sub\">");
-        sb.push_str(escape_html(empty_text));
-        sb.push_str("</td></tr>");
+        sb.push("<tr><td colspan=\"");
+        sb.push(Str.from_int(if headers.len() > 0 { headers.len() } else { 1 }));
+        sb.push("\" class=\"bm-sub\">");
+        sb.push(escape_html(empty_text));
+        sb.push("</td></tr>");
     } else {
         var ri = 0;
         while ri < rows_html.len() {
-            sb.push_str(rows_html[ri]);
+            sb.push(rows_html[ri]);
             ri = ri + 1;
         }
     }
-    sb.push_str("</tbody></table>");
+    sb.push("</tbody></table>");
     return sb.finish();
 }
 
 @intent("Render a Kanban stage column with header count, summary, and card fragments")
 pub fn ui_kanban_column(stage_id: Str, title: Str, count: Int, summary: Str, cards_html: List<Str>) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("<section class=\"bm-kanban-col\" data-stage=\"");
-    sb.push_str(escape_attr(stage_id));
-    sb.push_str("\"><header><strong>");
-    sb.push_str(escape_html(title));
-    sb.push_str("</strong> ");
-    sb.push_str(ui_badge(Str.from_int(count), "neutral"));
-    sb.push_str("<div class=\"bm-sub\">");
-    sb.push_str(escape_html(summary));
-    sb.push_str("</div></header>");
+    sb.push("<section class=\"bm-kanban-col\" data-stage=\"");
+    sb.push(escape_attr(stage_id));
+    sb.push("\"><header><strong>");
+    sb.push(escape_html(title));
+    sb.push("</strong> ");
+    sb.push(ui_badge(Str.from_int(count), "neutral"));
+    sb.push("<div class=\"bm-sub\">");
+    sb.push(escape_html(summary));
+    sb.push("</div></header>");
     var i = 0;
     while i < cards_html.len() {
-        sb.push_str(cards_html[i]);
+        sb.push(cards_html[i]);
         i = i + 1;
     }
-    sb.push_str("</section>");
+    sb.push("</section>");
     return sb.finish();
 }
 
@@ -184,29 +184,29 @@ pub fn ui_pricing_card(
     featured: Bool,
 ) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("<article class=\"bm-card bm-pricing");
+    sb.push("<article class=\"bm-card bm-pricing");
     if featured {
-        sb.push_str(" is-featured");
+        sb.push(" is-featured");
     }
-    sb.push_str("\"><h3>");
-    sb.push_str(escape_html(tier));
-    sb.push_str("</h3><div class=\"bm-stat-val\">");
-    sb.push_str(escape_html(price));
-    sb.push_str(" <span class=\"bm-sub\">");
-    sb.push_str(escape_html(period));
-    sb.push_str("</span></div><p class=\"bm-sub\">");
-    sb.push_str(escape_html(desc));
-    sb.push_str("</p><ul>");
+    sb.push("\"><h3>");
+    sb.push(escape_html(tier));
+    sb.push("</h3><div class=\"bm-stat-val\">");
+    sb.push(escape_html(price));
+    sb.push(" <span class=\"bm-sub\">");
+    sb.push(escape_html(period));
+    sb.push("</span></div><p class=\"bm-sub\">");
+    sb.push(escape_html(desc));
+    sb.push("</p><ul>");
     var i = 0;
     while i < features.len() {
-        sb.push_str("<li>");
-        sb.push_str(escape_html(features[i]));
-        sb.push_str("</li>");
+        sb.push("<li>");
+        sb.push(escape_html(features[i]));
+        sb.push("</li>");
         i = i + 1;
     }
-    sb.push_str("</ul>");
-    sb.push_str(cta_html);
-    sb.push_str("</article>");
+    sb.push("</ul>");
+    sb.push(cta_html);
+    sb.push("</article>");
     return sb.finish();
 }
 
@@ -228,9 +228,9 @@ pub fn csv_row(cells: List<Str>) -> Str {
     var i = 0;
     while i < cells.len() {
         if i > 0 {
-            sb.push_str(",");
+            sb.push(",");
         }
-        sb.push_str(csv_escape_cell(cells[i]));
+        sb.push(csv_escape_cell(cells[i]));
         i = i + 1;
     }
     return sb.finish();

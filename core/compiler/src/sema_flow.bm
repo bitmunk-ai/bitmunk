@@ -3,6 +3,7 @@ module bitmunk.sema_flow uses {}
 import ast
 import manifest_scan
 import sema_types
+import builtins
 
 @desc("Local binding entry for immutability and contextual enum checking")
 struct SfBind { name: Str, is_var: Bool, is_buf: Bool, ty: BmType }
@@ -117,6 +118,8 @@ fn sf_infer_ty(ctx: SfCtx, e: BmExpr) -> BmType {
             let ns = match recv { .EIdent(n) => n, _ => "" };
             if ns == "StrBuf" && meth == "new" { return .TyStrBuf; }
             if ns == "ByteBuf" && meth == "new" { return .TyByteBuf; }
+            if ns == "http" && (meth == "get" || meth == "post_json" || meth == "request") { return .TyResult(.TyNamed("HttpResponse"), .TyNamed("Str")); }
+            if meth == "kind" && (ns == "" || sf_find_bind_idx(ctx.binds, ns) >= 1) { return .TyNamed("JsonKind"); }
             if ns != "" && sf_find_bind_idx(ctx.binds, ns) == 0 && sf_enum_has_var(ctx.all_mods, ns, meth) { return .TyNamed(ns); }
             yield .TyUnit;
         },
@@ -380,7 +383,11 @@ fn sf_walk_stmts(ctx_in: SfCtx, ss: List<BmStmt>) -> SfCtx {
 pub fn sf_check_module_flow(m: BmModule, all_mods: List<BmModule>) -> List<SemaIssue> {
     var aliases: List<BmAliasDecl> = [ast_seed_alias()]; var mi = 1;
     while mi < all_mods.len() { var ai = 1; while ai < all_mods[mi].aliases.len() { aliases.push(all_mods[mi].aliases[ai]); ai = ai + 1; } mi = mi + 1; }
-    var ctx = SfCtx { file: m.file, line: 1, all_mods: all_mods, aliases: aliases, binds: [sf_seed_bind()], issues: [st_seed_issue()], fn_ret: .TyUnit, in_val_blk: false, blk_exp: .TyUnit };
+    var mods_bi: List<BmModule> = [ast_empty_module("", "")];
+    var ci = 1;
+    while ci < all_mods.len() { mods_bi.push(all_mods[ci]); ci = ci + 1; }
+    mods_bi.push(bi_builtin_module());
+    var ctx = SfCtx { file: m.file, line: 1, all_mods: mods_bi, aliases: aliases, binds: [sf_seed_bind()], issues: [st_seed_issue()], fn_ret: .TyUnit, in_val_blk: false, blk_exp: .TyUnit };
     var si = 1; while si < m.structs.len() { ctx.line = m.structs[si].line; var fi = 1; while fi < m.structs[si].fields.len() { ctx = sf_check_ty(ctx, m.structs[si].fields[fi].ty); fi = fi + 1; } si = si + 1; }
     var ei = 1;
     while ei < m.enums.len() {

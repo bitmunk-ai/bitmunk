@@ -379,8 +379,8 @@ fn build_model(trace: List<LiaElimStep>, atoms: List<Str>, orig_rows: List<LiaRo
     }
     let sb = StrBuf.new(); var ai = 1;
     while ai < atoms.len() {
-        if ai > 1 { sb.push_str(", "); }
-        sb.push_str(atoms[ai]); sb.push_str(" = "); sb.push_str(Str.from_int(model[ai]));
+        if ai > 1 { sb.push(", "); }
+        sb.push(atoms[ai]); sb.push(" = "); sb.push(Str.from_int(model[ai]));
         ai = ai + 1;
     }
     return .Some(sb.finish());

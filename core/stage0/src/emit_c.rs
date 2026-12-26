@@ -1226,6 +1226,7 @@ impl<'a> Emitter<'a> {
         Some(match (ns, meth) {
             ("Str", "from_int") => CVal { code: format!("bm_int_to_str({})", a[0].code), ty: Ty::Str },
             ("Str", "from_bool") => CVal { code: format!("bm_bool_to_str({})", a[0].code), ty: Ty::Str },
+            ("Str", "from_codepoint") => CVal { code: format!("bm_str_from_codepoint({})", a[0].code), ty: Ty::Str },
             ("StrBuf", "new") => CVal { code: "bm_strbuf_new()".into(), ty: Ty::StrBuf },
             ("env", "args") => CVal { code: "bm_cli_args()".into(), ty: Ty::List(Box::new(Ty::Str)) },
             ("env", "cwd") => CVal { code: "bm_env_cwd()".into(), ty: Ty::Str },
@@ -1237,7 +1238,13 @@ impl<'a> Emitter<'a> {
             }
             ("fs", "exists") => CVal { code: format!("bm_fs_exists({})", a[0].code), ty: Ty::Bool },
             ("fs", "is_dir") => CVal { code: format!("bm_fs_is_dir({})", a[0].code), ty: Ty::Bool },
-            ("fs", "mtime_ms") => CVal { code: format!("bm_fs_mtime_ms({})", a[0].code), ty: Ty::Int },
+            ("fs", "mtime_ms") => {
+                let m = self.fresh("fms");
+                let e = self.fresh("fmse");
+                let k = res_int.mangled_key();
+                let _ = writeln!(w, "    int64_t {m} = 0; BmStr {e} = {{0}};\n    bool {m}_ok = bm_fs_mtime_ms({}, &{m}, &{e});", a[0].code);
+                CVal { code: format!("({m}_ok ? __bm_ok_{k}({m}) : __bm_err_{k}({e}))"), ty: res_int }
+            }
             ("fs", "read_to_str") | ("fs", "canonicalize") => {
                 let s = self.fresh("fss");
                 let e = self.fresh("fse");

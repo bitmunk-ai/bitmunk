@@ -40,24 +40,24 @@ pub fn fs_doc_url(cfg: FsConfig, doc_id: Str) -> Str {
 @intent("Encode a RegPkg as a Firestore REST v1 document JSON payload")
 pub fn pkg_to_firestore_doc(pkg: RegPkg) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("{\"fields\":{");
-    sb.push_str("\"name\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.name));
-    sb.push_str("\"},\"version\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.version));
-    sb.push_str("\"},\"summary\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.summary));
-    sb.push_str("\"},\"category\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.category));
-    sb.push_str("\"},\"capabilities\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.capabilities));
-    sb.push_str("\"},\"deps\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.deps));
-    sb.push_str("\"},\"ai_profile\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.ai_profile));
-    sb.push_str("\"},\"merkle_sha256\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.merkle_sha256));
-    sb.push_str("\"},\"repository\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.repository));
-    sb.push_str("\"},\"author\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.author));
-    sb.push_str("\"},\"manifest_text\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.manifest_text));
-    sb.push_str("\"},\"source_snippet\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.source_snippet));
-    sb.push_str("\"},\"status\":{\"stringValue\":\""); sb.push_str(json_escape(pkg.status));
-    sb.push_str("\"},\"symbol_count\":{\"integerValue\":\""); sb.push_str(Str.from_int(pkg.symbol_count));
-    sb.push_str("\"},\"test_count\":{\"integerValue\":\""); sb.push_str(Str.from_int(pkg.test_count));
-    sb.push_str("\"},\"line_count\":{\"integerValue\":\""); sb.push_str(Str.from_int(pkg.line_count));
-    sb.push_str("\"}}}");
+    sb.push("{\"fields\":{");
+    sb.push("\"name\":{\"stringValue\":\""); sb.push(json_escape(pkg.name));
+    sb.push("\"},\"version\":{\"stringValue\":\""); sb.push(json_escape(pkg.version));
+    sb.push("\"},\"summary\":{\"stringValue\":\""); sb.push(json_escape(pkg.summary));
+    sb.push("\"},\"category\":{\"stringValue\":\""); sb.push(json_escape(pkg.category));
+    sb.push("\"},\"capabilities\":{\"stringValue\":\""); sb.push(json_escape(pkg.capabilities));
+    sb.push("\"},\"deps\":{\"stringValue\":\""); sb.push(json_escape(pkg.deps));
+    sb.push("\"},\"ai_profile\":{\"stringValue\":\""); sb.push(json_escape(pkg.ai_profile));
+    sb.push("\"},\"merkle_sha256\":{\"stringValue\":\""); sb.push(json_escape(pkg.merkle_sha256));
+    sb.push("\"},\"repository\":{\"stringValue\":\""); sb.push(json_escape(pkg.repository));
+    sb.push("\"},\"author\":{\"stringValue\":\""); sb.push(json_escape(pkg.author));
+    sb.push("\"},\"manifest_text\":{\"stringValue\":\""); sb.push(json_escape(pkg.manifest_text));
+    sb.push("\"},\"source_snippet\":{\"stringValue\":\""); sb.push(json_escape(pkg.source_snippet));
+    sb.push("\"},\"status\":{\"stringValue\":\""); sb.push(json_escape(pkg.status));
+    sb.push("\"},\"symbol_count\":{\"integerValue\":\""); sb.push(Str.from_int(pkg.symbol_count));
+    sb.push("\"},\"test_count\":{\"integerValue\":\""); sb.push(Str.from_int(pkg.test_count));
+    sb.push("\"},\"line_count\":{\"integerValue\":\""); sb.push(Str.from_int(pkg.line_count));
+    sb.push("\"}}}");
     return sb.finish();
 }
 
@@ -123,10 +123,10 @@ pub fn fs_fetch_token(cfg: FsConfig) -> Result<Secret<Str>, Str> {
     if !on_cloud_run {
         return .Err("not running on Cloud Run and ACORN_FIRESTORE_TOKEN is unset");
     }
-    let hdrs: List<Str> = ["Metadata-Flavor: Google"];
+    var hdrs: Map<Str, Str> = Map.new<Str, Str>();
+    hdrs.insert("Metadata-Flavor", "Google");
     let url = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
-    let raw = http.request("GET", url, hdrs, Bytes.from_str(""))?;
-    let resp = Json.decode_validated<HttpResp>(raw)?;
+    let resp = http.request("GET", url, hdrs, Bytes.from_str(""))?;
     if resp.status < 200 || resp.status >= 300 {
         return .Err(f"metadata token HTTP {resp.status}");
     }
@@ -137,15 +137,13 @@ pub fn fs_fetch_token(cfg: FsConfig) -> Result<Secret<Str>, Str> {
 
 @intent("Execute an authenticated HTTP request against the Firestore REST API")
 @allow_untested
-fn fs_http(method: Str, url: Str, body: Str, token: Secret<Str>) -> Result<HttpResp, Str> {
-    let raw = Secret.expose(token, fn(tok: Str) -> Result<Str, Str> {
-        let hdrs: List<Str> = [
-            "Authorization: Bearer " + tok,
-            "Content-Type: application/json",
-        ];
+fn fs_http(method: Str, url: Str, body: Str, token: Secret<Str>) -> Result<HttpResponse, Str> {
+    return Secret.expose(token, fn(tok: Str) -> Result<HttpResponse, Str> {
+        var hdrs: Map<Str, Str> = Map.new<Str, Str>();
+        hdrs.insert("Authorization", "Bearer " + tok);
+        hdrs.insert("Content-Type", "application/json");
         return http.request(method, url, hdrs, Bytes.from_str(body));
-    })?;
-    return Json.decode_validated<HttpResp>(raw);
+    });
 }
 
 @intent("List all Acorn packages stored in Firestore")

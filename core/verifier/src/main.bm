@@ -14,12 +14,12 @@ fn json_esc(s: Str) -> Str {
     var i = 0;
     while i < s.len() {
         let ch = s.slice(i, i + 1);
-        if ch == "\"" { sb.push_str("\\\""); }
-        else if ch == "\\" { sb.push_str("\\\\"); }
-        else if ch == "\n" { sb.push_str("\\n"); }
-        else if ch == "\r" { sb.push_str("\\r"); }
-        else if ch == "\t" { sb.push_str("\\t"); }
-        else { sb.push_str(ch); }
+        if ch == "\"" { sb.push("\\\""); }
+        else if ch == "\\" { sb.push("\\\\"); }
+        else if ch == "\n" { sb.push("\\n"); }
+        else if ch == "\r" { sb.push("\\r"); }
+        else if ch == "\t" { sb.push("\\t"); }
+        else { sb.push(ch); }
         i = i + 1;
     }
     return sb.finish();
@@ -32,7 +32,7 @@ fn json_str(s: Str) -> Str {
 
 @intent("Print usage summary for bitmunk-core")
 fn usage() -> Int {
-    println("bitmunk-core 0.2.1 (pure-Bitmunk proof certificate checker)");
+    println("bitmunk-core 0.3.0 (pure-Bitmunk proof certificate checker)");
     println("usage:");
     println("  bitmunk-core check <cert-file> [--json]");
     println("  bitmunk-core show <cert-file> [--symbol <name>] [--json]");
@@ -85,67 +85,67 @@ fn cmd_check(file: Str, json: Bool) -> Int {
 @intent("Render a single CertBlock summary as JSON")
 fn cert_show_json(b: CertBlock) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("{\"fn_key\":");
-    sb.push_str(json_str(b.fn_key));
-    sb.push_str(",\"check_id\":");
-    sb.push_str(json_str(b.check_id));
-    sb.push_str(",\"goal\":");
-    sb.push_str(json_str(pred_to_str(b.goal)));
-    sb.push_str(",\"deps\":[");
+    sb.push("{\"fn_key\":");
+    sb.push(json_str(b.fn_key));
+    sb.push(",\"check_id\":");
+    sb.push(json_str(b.check_id));
+    sb.push(",\"goal\":");
+    sb.push(json_str(pred_to_str(b.goal)));
+    sb.push(",\"deps\":[");
     var di = 1;
     while di < b.deps.len() {
-        if di > 1 { sb.push_str(","); }
+        if di > 1 { sb.push(","); }
         let d = b.deps[di];
-        sb.push_str("{\"sym\":");
-        sb.push_str(json_str(d.sym));
-        sb.push_str(",\"kind\":");
-        sb.push_str(json_str(d.kind));
-        sb.push_str(",\"sha256\":");
-        sb.push_str(json_str(d.sha256));
-        sb.push_str("}");
+        sb.push("{\"sym\":");
+        sb.push(json_str(d.sym));
+        sb.push(",\"kind\":");
+        sb.push(json_str(d.kind));
+        sb.push(",\"sha256\":");
+        sb.push(json_str(d.sha256));
+        sb.push("}");
         di = di + 1;
     }
-    sb.push_str("],\"axioms\":[");
+    sb.push("],\"axioms\":[");
     var ai = 1;
     var first_ax = true;
     while ai < b.axioms.len() {
-        if !first_ax { sb.push_str(","); }
-        sb.push_str(json_str(b.axioms[ai]));
+        if !first_ax { sb.push(","); }
+        sb.push(json_str(b.axioms[ai]));
         first_ax = false;
         ai = ai + 1;
     }
     let unfolds = collect_unfolds(b);
     var ui = 1;
     while ui < unfolds.len() {
-        if !first_ax { sb.push_str(","); }
-        sb.push_str(json_str(unfolds[ui]));
+        if !first_ax { sb.push(","); }
+        sb.push(json_str(unfolds[ui]));
         first_ax = false;
         ui = ui + 1;
     }
-    sb.push_str("]}");
+    sb.push("]}");
     return sb.finish();
 }
 
 @intent("Render a single CertBlock summary as plain text")
 fn cert_show_text(b: CertBlock) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("fn: " + b.fn_key + "  check: " + b.check_id + "\n");
-    sb.push_str("  goal: " + pred_to_str(b.goal) + "\n");
+    sb.push("fn: " + b.fn_key + "  check: " + b.check_id + "\n");
+    sb.push("  goal: " + pred_to_str(b.goal) + "\n");
     var di = 1;
     while di < b.deps.len() {
         let d = b.deps[di];
-        sb.push_str("  dep: " + d.sym + " " + d.kind + " " + d.sha256 + "\n");
+        sb.push("  dep: " + d.sym + " " + d.kind + " " + d.sha256 + "\n");
         di = di + 1;
     }
     var ai = 1;
     while ai < b.axioms.len() {
-        sb.push_str("  axiom: " + b.axioms[ai] + "\n");
+        sb.push("  axiom: " + b.axioms[ai] + "\n");
         ai = ai + 1;
     }
     let unfolds = collect_unfolds(b);
     var ui = 1;
     while ui < unfolds.len() {
-        sb.push_str("  axiom: " + unfolds[ui] + "\n");
+        sb.push("  axiom: " + unfolds[ui] + "\n");
         ui = ui + 1;
     }
     return sb.finish();
@@ -167,24 +167,24 @@ fn cmd_show(file: Str, symbol: Str, json: Bool) -> Int {
         .Err(err) => { return emit_check_err(file, "", "", err, json); },
     }
     let sb = StrBuf.new();
-    if json { sb.push_str("["); }
+    if json { sb.push("["); }
     var shown = 0;
     var i = 1;
     while i < blocks.len() {
         let b = blocks[i];
         if symbol == "" || b.fn_key == symbol {
             if json {
-                if shown > 0 { sb.push_str(","); }
-                sb.push_str(cert_show_json(b));
+                if shown > 0 { sb.push(","); }
+                sb.push(cert_show_json(b));
             } else {
-                sb.push_str(cert_show_text(b));
+                sb.push(cert_show_text(b));
             }
             shown = shown + 1;
         }
         i = i + 1;
     }
     if json {
-        sb.push_str("]");
+        sb.push("]");
         println(sb.finish());
     } else {
         let out = sb.finish();
@@ -204,7 +204,7 @@ pub fn core_main(args: List<Str>) -> Int {
     }
     let cmd = args[1];
     if cmd == "--version" || cmd == "-V" || cmd == "version" {
-        println("bitmunk-core 0.2.1");
+        println("bitmunk-core 0.3.0");
         return 0;
     }
     if cmd == "--help" || cmd == "-h" || cmd == "help" {

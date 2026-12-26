@@ -6,9 +6,9 @@ import bm_web_kit.security;
 @intent("Format a Dep manifest snippet for acorn.bm")
 pub fn mk_dep_snippet(name: Str, caps: Str) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("Dep { name: \"");
-    sb.push_str(name);
-    sb.push_str("\", path: \"store:<sha256>\", allow_uses: [");
+    sb.push("Dep { name: \"");
+    sb.push(name);
+    sb.push("\", path: \"store:<sha256>\", allow_uses: [");
     if caps.trim() != "" {
         var pos = 0;
         var first = true;
@@ -17,16 +17,16 @@ pub fn mk_dep_snippet(name: Str, caps: Str) -> Str {
             let c = str_find(tail, ",");
             let seg = (if c < 0 { tail } else { tail.slice(0, c) }).trim();
             if seg != "" {
-                if !first { sb.push_str(", "); }
-                sb.push_str("\"");
-                sb.push_str(seg);
-                sb.push_str("\"");
+                if !first { sb.push(", "); }
+                sb.push("\"");
+                sb.push(seg);
+                sb.push("\"");
                 first = false;
             }
             pos = if c < 0 { caps.len() + 1 } else { pos + c + 1 };
         }
     }
-    sb.push_str("] }");
+    sb.push("] }");
     return sb.finish();
 }
 

@@ -305,6 +305,30 @@ BmMap* bm_req_headers_all(void);
 void bm_req_headers_set_test(const BmMap* hdrs);
 void bm_req_headers_clear_test(void);
 
+typedef struct BmRawHttpReq {
+    BmStr method;
+    BmStr path;
+    BmMap* headers;
+    BmStr body;
+} BmRawHttpReq;
+
+typedef struct BmHttpResp {
+    int64_t status;
+    BmMap* headers;
+    BmStr body;
+} BmHttpResp;
+
+static inline BmStr bm_str_from_codepoint(int64_t cp) {
+    if (cp <= 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+        return bm_str_lit("");
+    }
+    BmStrBuf* sb = bm_strbuf_new();
+    bm_strbuf_push_char(sb, (uint32_t)cp);
+    BmStr out = bm_strbuf_finish(sb);
+    bm_strbuf_free(sb);
+    return out;
+}
+
 typedef struct BmSet BmSet;
 
 BmSet* bm_set_new(void);

@@ -38,7 +38,7 @@ fn wkui_safe_tag(tag: Str) -> Str {
     }
     var i = 0;
     while i < n {
-        let b = bs.byte_at(i);
+        let b = bs.byte_at(i).unwrap_or(-1);
         let ok_alpha = b >= 97 && b <= 122;
         let ok_digit = b >= 48 && b <= 57;
         let ok_dash = b == 45;
@@ -57,57 +57,57 @@ pub fn render_html_document(meta: PageMeta, body_html: Str) -> Str {
     let safe_title_attr = escape_attr(meta.title);
     let safe_desc_attr = escape_attr(meta.description);
     let sb = StrBuf.new();
-    sb.push_str("<!DOCTYPE html><html lang=\"en\" data-site-mode=\"");
-    sb.push_str(def_mode);
-    sb.push_str("\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-    sb.push_str("<script>(function(){try{var p=new URLSearchParams(window.location.search).get('mode');var m=(p==='agent'||p==='human')?p:window.localStorage.getItem('bm-site-mode');document.documentElement.dataset.siteMode=(m==='agent'||m==='human')?m:'");
-    sb.push_str(def_mode);
-    sb.push_str("';}catch(err){document.documentElement.dataset.siteMode='");
-    sb.push_str(def_mode);
-    sb.push_str("';}})();</script>");
-    sb.push_str("<title>");
-    sb.push_str(safe_title);
-    sb.push_str("</title><meta name=\"description\" content=\"");
-    sb.push_str(safe_desc_attr);
-    sb.push_str("\"><meta property=\"og:title\" content=\"");
-    sb.push_str(safe_title_attr);
-    sb.push_str("\"><meta property=\"og:description\" content=\"");
-    sb.push_str(safe_desc_attr);
-    sb.push_str("\">");
+    sb.push("<!DOCTYPE html><html lang=\"en\" data-site-mode=\"");
+    sb.push(def_mode);
+    sb.push("\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+    sb.push("<script>(function(){try{var p=new URLSearchParams(window.location.search).get('mode');var m=(p==='agent'||p==='human')?p:window.localStorage.getItem('bm-site-mode');document.documentElement.dataset.siteMode=(m==='agent'||m==='human')?m:'");
+    sb.push(def_mode);
+    sb.push("';}catch(err){document.documentElement.dataset.siteMode='");
+    sb.push(def_mode);
+    sb.push("';}})();</script>");
+    sb.push("<title>");
+    sb.push(safe_title);
+    sb.push("</title><meta name=\"description\" content=\"");
+    sb.push(safe_desc_attr);
+    sb.push("\"><meta property=\"og:title\" content=\"");
+    sb.push(safe_title_attr);
+    sb.push("\"><meta property=\"og:description\" content=\"");
+    sb.push(safe_desc_attr);
+    sb.push("\">");
     if meta.favicon_uri.trim() != "" {
-        sb.push_str("<link rel=\"icon\" href=\"");
-        sb.push_str(escape_attr(meta.favicon_uri));
-        sb.push_str("\">");
+        sb.push("<link rel=\"icon\" href=\"");
+        sb.push(escape_attr(meta.favicon_uri));
+        sb.push("\">");
     }
     if meta.fonts_url.trim() != "" {
-        sb.push_str("<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link rel=\"stylesheet\" href=\"");
-        sb.push_str(escape_attr(meta.fonts_url));
-        sb.push_str("\">");
+        sb.push("<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin><link rel=\"stylesheet\" href=\"");
+        sb.push(escape_attr(meta.fonts_url));
+        sb.push("\">");
     }
     if meta.css_path.trim() != "" {
-        sb.push_str("<link rel=\"stylesheet\" href=\"");
-        sb.push_str(escape_attr(meta.css_path));
-        sb.push_str("\">");
+        sb.push("<link rel=\"stylesheet\" href=\"");
+        sb.push(escape_attr(meta.css_path));
+        sb.push("\">");
     }
-    sb.push_str("</head><body>");
-    sb.push_str(body_html);
+    sb.push("</head><body>");
+    sb.push(body_html);
     if meta.js_path.trim() != "" {
-        sb.push_str("<script src=\"");
-        sb.push_str(escape_attr(meta.js_path));
-        sb.push_str("\" defer></script>");
+        sb.push("<script src=\"");
+        sb.push(escape_attr(meta.js_path));
+        sb.push("\" defer></script>");
     }
-    sb.push_str("</body></html>");
+    sb.push("</body></html>");
     return sb.finish();
 }
 
 @intent("Render the accessible Humans versus Agents dual-mode toggle switch")
 pub fn mode_switch_html(human_label: Str, agent_label: Str) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("<div class=\"bm-mode-dock\"><button type=\"button\" class=\"bm-mode-switch\" role=\"switch\" aria-checked=\"false\" aria-label=\"Switch between Humans and Agents view\" data-bm-mode-switch data-mode=\"human\"><span class=\"bm-mode-track\"><span class=\"bm-mode-thumb\" data-bm-mode-thumb></span><span class=\"bm-mode-label is-human\">");
-    sb.push_str(escape_html(human_label));
-    sb.push_str("</span><span class=\"bm-mode-label is-agent\">");
-    sb.push_str(escape_html(agent_label));
-    sb.push_str("</span></span></button></div>");
+    sb.push("<div class=\"bm-mode-dock\"><button type=\"button\" class=\"bm-mode-switch\" role=\"switch\" aria-checked=\"false\" aria-label=\"Switch between Humans and Agents view\" data-bm-mode-switch data-mode=\"human\"><span class=\"bm-mode-track\"><span class=\"bm-mode-thumb\" data-bm-mode-thumb></span><span class=\"bm-mode-label is-human\">");
+    sb.push(escape_html(human_label));
+    sb.push("</span><span class=\"bm-mode-label is-agent\">");
+    sb.push(escape_html(agent_label));
+    sb.push("</span></span></button></div>");
     return sb.finish();
 }
 
@@ -115,37 +115,37 @@ pub fn mode_switch_html(human_label: Str, agent_label: Str) -> Str {
 pub fn dual_mode_el(tag: Str, cls: Str, human_text: Str, agent_text: Str) -> Str {
     let safe_tag = wkui_safe_tag(tag);
     let sb = StrBuf.new();
-    sb.push_str("<");
-    sb.push_str(safe_tag);
+    sb.push("<");
+    sb.push(safe_tag);
     if cls != "" {
-        sb.push_str(" class=\"");
-        sb.push_str(escape_attr(cls));
-        sb.push_str("\"");
+        sb.push(" class=\"");
+        sb.push(escape_attr(cls));
+        sb.push("\"");
     }
-    sb.push_str(" data-mode-human=\"");
-    sb.push_str(escape_attr(human_text));
-    sb.push_str("\" data-mode-agent=\"");
-    sb.push_str(escape_attr(agent_text));
-    sb.push_str("\">");
-    sb.push_str(escape_html(human_text));
-    sb.push_str("</");
-    sb.push_str(safe_tag);
-    sb.push_str(">");
+    sb.push(" data-mode-human=\"");
+    sb.push(escape_attr(human_text));
+    sb.push("\" data-mode-agent=\"");
+    sb.push(escape_attr(agent_text));
+    sb.push("\">");
+    sb.push(escape_html(human_text));
+    sb.push("</");
+    sb.push(safe_tag);
+    sb.push(">");
     return sb.finish();
 }
 
 @intent("Render a standard llms.txt document from site title, tagline, and markdown sections")
 pub fn render_llms_txt(site_title: Str, tagline: Str, sections: List<Str>) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("# ");
-    sb.push_str(site_title);
-    sb.push_str("\n\n> ");
-    sb.push_str(tagline);
+    sb.push("# ");
+    sb.push(site_title);
+    sb.push("\n\n> ");
+    sb.push(tagline);
     var i = 0;
     while i < sections.len() {
         if sections[i] != "" {
-            sb.push_str("\n\n");
-            sb.push_str(sections[i]);
+            sb.push("\n\n");
+            sb.push(sections[i]);
         }
         i = i + 1;
     }

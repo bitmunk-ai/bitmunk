@@ -3,6 +3,7 @@ module bitmunk.typecheck_expr uses {}
 import ast
 import manifest_scan
 import sema_types
+import builtins
 
 @desc("Single-pass cross-module index for type checking and exhaustiveness")
 pub struct TcIndex {
@@ -66,8 +67,10 @@ pub fn tc_err(ctx_in: TcCtx, code: Str, msg: Str) -> TcCtx {
 pub fn tc_build_index(all_mods: List<BmModule>) -> TcIndex {
     var idx = TcIndex {
         aliases: [ast_seed_alias()],
-        struct_names: [""], structs: [ast_seed_struct()],
-        enum_names: [""], enums: [ast_seed_enum()],
+        struct_names: ["", "HttpRequest", "HttpResponse"],
+        structs: [ast_seed_struct(), bi_http_request_decl(), bi_http_response_decl()],
+        enum_names: ["", "JsonKind"],
+        enums: [ast_seed_enum(), bi_json_kind_decl()],
         fn_names: [""], fn_mods: [""], fn_decls: [ast_seed_fn()],
     };
     var mi = 1;
@@ -120,13 +123,28 @@ pub fn tc_is_str(idx: TcIndex, ty: BmType) -> Bool {
     return match st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Str", _ => false };
 }
 
-@intent("Return true if ty is an integer-like scalar (Int, Byte, Score, Duration)")
+@intent("Return true if ty is an integer-like scalar (Int or Score)")
 pub fn tc_is_int_like(idx: TcIndex, ty: BmType) -> Bool {
     return match st_peel_alias(idx.aliases, ty) {
         .TyScore(_, _) => true,
-        .TyNamed(n) => n == "Int" || n == "Byte" || n == "Duration",
+        .TyNamed(n) => n == "Int",
         _ => false,
     };
+}
+
+@intent("Return true if ty is a Float scalar")
+pub fn tc_is_float(idx: TcIndex, ty: BmType) -> Bool {
+    return match st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Float", _ => false };
+}
+
+@intent("Return true if ty is a Duration scalar")
+pub fn tc_is_dur(idx: TcIndex, ty: BmType) -> Bool {
+    return match st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Duration", _ => false };
+}
+
+@intent("Return true if ty is a Byte scalar")
+pub fn tc_is_byte(idx: TcIndex, ty: BmType) -> Bool {
+    return match st_peel_alias(idx.aliases, ty) { .TyNamed(n) => n == "Byte", _ => false };
 }
 
 @intent("Return true if ty is a numeric scalar (Int, Byte, Float, Dec, Decimal, Score, Duration)")
@@ -148,7 +166,7 @@ pub fn tc_ty_wrapper_kind(idx: TcIndex, ty: BmType) -> Str {
 }
 
 @intent("Return true if ty is a decimal scalar (Dec or Decimal)")
-fn tc_is_dec(idx: TcIndex, ty: BmType) -> Bool {
+pub fn tc_is_dec(idx: TcIndex, ty: BmType) -> Bool {
     return match st_peel_alias(idx.aliases, ty) {
         .TyNamed(n) => n == "Dec" || n == "Decimal",
         _ => false,
@@ -279,16 +297,16 @@ pub fn tc_infer_tail_stmts(ctx: TcCtx, ss: List<BmStmt>, d: Int) -> BmType {
 fn tc_infer_static_method(ctx: TcCtx, ns: Str, meth: Str, args: List<BmExpr>) -> BmType {
     let str_ty: BmType = .TyNamed("Str");
     let unit_ty: BmType = .TyUnit;
-    if ns == "Str" && (meth == "from_int" || meth == "from_bool" || meth == "from_float" || meth == "from_decimal" || meth == "from_uuid") { return str_ty; }
+    if ns == "Str" && (meth == "from_int" || meth == "from_bool" || meth == "from_float" || meth == "from_decimal" || meth == "from_uuid" || meth == "from_codepoint") { return str_ty; }
     if ns == "StrBuf" && meth == "new" { return .TyStrBuf; }
     if ns == "ByteBuf" && meth == "new" { return .TyByteBuf; }
     if ns == "Bytes" && (meth == "from_str" || meth == "gzip" || meth == "concat") { return .TyNamed("Bytes"); }
-    if (ns == "Untrusted" || ns == "untrusted") && (meth == "new" || meth == "wrap") {
+    if ns == "Untrusted" && meth == "new" {
         let inner = if args.len() >= 2 { tc_infer_expr(ctx, args[1]) } else { str_ty };
         return .TyUntrusted(if tc_is_unknown(ctx.idx, inner) { str_ty } else { inner });
     }
-    if (ns == "Untrusted" || ns == "untrusted") && meth == "validate" { return .TyResult(str_ty, str_ty); }
-    if (ns == "Secret" || ns == "secret") && meth == "new" {
+    if ns == "Untrusted" && meth == "validate" { return .TyResult(str_ty, str_ty); }
+    if ns == "Secret" && meth == "new" {
         let inner = if args.len() >= 2 { tc_infer_expr(ctx, args[1]) } else { str_ty };
         return .TySecret(if tc_is_unknown(ctx.idx, inner) { str_ty } else { inner });
     }
@@ -298,25 +316,22 @@ fn tc_infer_static_method(ctx: TcCtx, ns: Str, meth: Str, args: List<BmExpr>) ->
         if meth == "read_bytes" { return .TyResult(.TyNamed("Bytes"), str_ty); }
         if meth == "write_str" || meth == "append_str" || meth == "write_bytes" || meth == "mkdir_all" || meth == "remove_file" || meth == "rename" || meth == "link" { return .TyResult(unit_ty, str_ty); }
         if meth == "read_dir" { return .TyResult(.TyList(str_ty), str_ty); }
-        if meth == "mtime_ms" { return .TyNamed("Int"); }
+        if meth == "mtime_ms" { return .TyResult(.TyNamed("Int"), str_ty); }
     }
     if ns == "proc" {
-        if meth == "run" || meth == "run_checked" { return .TyResult(str_ty, str_ty); }
+        if meth == "run" { return .TyResult(str_ty, str_ty); }
         if meth == "exec_inherit" { return .TyResult(.TyNamed("Int"), str_ty); }
     }
     if ns == "http" {
-        if meth == "get" || meth == "post_json" || meth == "request" || meth == "call_raw" || meth == "gcp_project_id" || meth == "gcp_firestore" { return .TyResult(str_ty, str_ty); }
+        if meth == "get" || meth == "post_json" || meth == "request" { return .TyResult(.TyNamed("HttpResponse"), str_ty); }
+        if meth == "call_raw" || meth == "gcp_project_id" || meth == "gcp_firestore" { return .TyResult(str_ty, str_ty); }
         if meth == "serve" { return .TyResult(unit_ty, str_ty); }
-        if meth == "req_header" { return .TyOption(str_ty); }
-        if meth == "req_headers" { return .TyMap(str_ty, str_ty); }
-        if meth == "set_test_headers" || meth == "clear_test_headers" { return unit_ty; }
     }
     if ns == "env" {
         if meth == "args" { return .TyList(str_ty); }
         if meth == "get" { return .TyOption(str_ty); }
         if meth == "cwd" { return str_ty; }
     }
-    if ns == "io" && (meth == "println" || meth == "eprintln") { return unit_ty; }
     if ns == "crypto" {
         if meth == "sha256_hex" || meth == "hmac_sha256_hex" { return str_ty; }
         if meth == "argon2_hash" { return .TyResult(str_ty, str_ty); }
@@ -326,7 +341,6 @@ fn tc_infer_static_method(ctx: TcCtx, ns: Str, meth: Str, args: List<BmExpr>) ->
         if meth == "parse" { return .TyResult(.TyNamed("Json"), str_ty); }
         if meth == "stringify" || meth == "fs_decimal_sort_key" || meth == "fs_format_rfc3339_ms" || meth == "fs_encode_fields" || meth == "fs_decode_doc" || meth == "fs_decode_batch" || meth == "fs_decode_query" { return str_ty; }
         if meth == "fs_parse_rfc3339_ms" { return .TyNamed("Int"); }
-        if meth == "obj_keys" { return .TyList(str_ty); }
     }
     if ns == "Decimal" && meth == "parse" { return .TyResult(.TyNamed("Decimal"), str_ty); }
     if ns == "Uuid" {
@@ -337,7 +351,6 @@ fn tc_infer_static_method(ctx: TcCtx, ns: Str, meth: Str, args: List<BmExpr>) ->
         if meth == "now" { return .TyNamed("Instant"); }
         if meth == "unix_ms" || meth == "unix_sec" { return .TyNamed("Int"); }
     }
-    if ns == "Set" && meth == "new" { return .TySet(str_ty); }
     if ns == "cache" {
         if meth == "get" { return .TyOption(str_ty); }
         if meth == "contains" || meth == "put_if_absent" || meth == "put_scored_if_absent" || meth == "remove" { return .TyNamed("Bool"); }
@@ -362,12 +375,15 @@ fn tc_infer_method(ctx: TcCtx, recv: BmExpr, meth: Str, args: List<BmExpr>) -> B
     if meth == "unwrap_or" {
         return match rty { .TyOption(el) => el, .TyResult(ok, _) => ok, _ => tc_unknown() };
     }
-    if meth == "validate" { return match rty { .TyUntrusted(el) => .TyResult(el, .TyNamed("Str")), _ => tc_unknown() }; }
-    if meth == "expose" { return match rty { .TySecret(el) => el, _ => tc_unknown() }; }
-    if meth == "push" || meth == "push_str" || meth == "push_html" || meth == "push_json" || meth == "set" || meth == "sort" || meth == "extend" { return .TyUnit; }
-    if meth == "len" || meth == "byte_at" || meth == "find_byte" || meth == "hash" || meth == "kind" || meth == "elapsed_ms" { return .TyNamed("Int"); }
+    if meth == "push_str" {
+        return match rty { .TyByteBuf => .TyUnit, .TyNamed(n) => if n == "ByteBuf" { .TyUnit } else { tc_unknown() }, _ => tc_unknown() };
+    }
+    if meth == "push" || meth == "push_html" || meth == "push_json" || meth == "set" || meth == "sort" || meth == "extend" { return .TyUnit; }
+    if meth == "len" || meth == "hash" || meth == "elapsed_ms" { return .TyNamed("Int"); }
+    if meth == "byte_at" || meth == "find_byte" { return .TyOption(.TyNamed("Int")); }
+    if meth == "kind" { return .TyNamed("JsonKind"); }
     if meth == "is_empty" || meth == "is_some" || meth == "is_none" || meth == "is_ok" || meth == "is_err" || meth == "contains" || meth == "starts_with" || meth == "ends_with" || meth == "is_arg_tainted" { return .TyNamed("Bool"); }
-    if meth == "trim" || meth == "to_lower" || meth == "to_upper" || meth == "replace" || meth == "html_escape" || meth == "json_escape" || meth == "json_quote" || meth == "slice" || meth == "to_str" || meth == "to_json" || meth == "stringify" || meth == "render" || meth == "tag_name" {
+    if meth == "trim" || meth == "to_lower" || meth == "to_upper" || meth == "replace" || meth == "html_escape" || meth == "json_escape" || meth == "json_quote" || meth == "slice" || meth == "to_str" || meth == "to_json" || meth == "stringify" || meth == "render" {
         return match rty { .TyNamed(n) => if n == "Bytes" && meth == "slice" { .TyNamed("Bytes") } else { .TyNamed("Str") }, _ => .TyNamed("Str") };
     }
     if meth == "keys" { return match rty { .TyMap(_, _) => .TyList(.TyNamed("Str")), _ => tc_unknown() }; }
@@ -379,7 +395,6 @@ fn tc_infer_method(ctx: TcCtx, recv: BmExpr, meth: Str, args: List<BmExpr>) -> B
     if meth == "as_bool" { return .TyOption(.TyNamed("Bool")); }
     if meth == "obj_keys" || meth == "parts" || meth == "args" || meth == "split" { return .TyList(.TyNamed("Str")); }
     if meth == "get_field" || meth == "at" { return .TyNamed("Json"); }
-    if meth == "gzip" { return .TyNamed("Bytes"); }
     if meth == "finish" {
         return match rty {
             .TyStrBuf => .TyNamed("Str"),
@@ -432,19 +447,23 @@ fn tc_infer_expr_d(ctx: TcCtx, e: BmExpr, d: Int) -> BmType {
         .EMethod(recv, meth, args) => tc_infer_method(ctx, recv, meth, args),
         .EMethodGen(recv, meth, targs, _) => {
             let ns = match recv { .EIdent(n) => n, _ => "" };
-            if (ns == "Json" || ns == "json") && meth == "decode_validated" && targs.len() >= 2 { return .TyResult(targs[1], .TyNamed("Str")); }
-            if (ns == "Json" || ns == "json") && meth == "schema" && targs.len() >= 2 { return .TyNamed("Str"); }
+            if ns == "Json" && meth == "decode_validated" && targs.len() >= 2 { return .TyResult(targs[1], .TyNamed("Str")); }
+            if ns == "Json" && meth == "schema" && targs.len() >= 2 { return .TyNamed("Str"); }
             if ns == "List" && meth == "new" && targs.len() >= 2 { return .TyList(targs[1]); }
             if ns == "Map" && meth == "new" && targs.len() >= 3 { return .TyMap(targs[1], targs[2]); }
             if ns == "Set" && meth == "new" && targs.len() >= 2 { return .TySet(targs[1]); }
-            if (ns == "Secret" || ns == "secret") && meth == "new" && targs.len() >= 2 { return .TySecret(targs[1]); }
-            if (ns == "Untrusted" || ns == "untrusted") && (meth == "new" || meth == "wrap") && targs.len() >= 2 { return .TyUntrusted(targs[1]); }
+            if ns == "Secret" && meth == "new" && targs.len() >= 2 { return .TySecret(targs[1]); }
+            if ns == "Untrusted" && meth == "new" && targs.len() >= 2 { return .TyUntrusted(targs[1]); }
             yield tc_unknown();
         },
-        .EField(obj, fname) => match st_peel_alias(ctx.idx.aliases, tc_infer_expr_d(ctx, obj, nd)) {
-            .TyNamed(sn) => if sn == "Interp" && fname == "tag" { .TyNamed("Str") } else { tc_struct_field_ty(ctx.idx, sn, fname) },
-            .TyDecision(inner) => match fname { "value" => inner, "confidence" => .TyNamed("Float"), "expected" => .TyNamed("Float"), "probs" => .TyMap(.TyNamed("Str"), .TyNamed("Float")), "route_review" => .TyNamed("Bool"), "model_used" => .TyNamed("Str"), _ => tc_unknown() },
-            _ => tc_unknown(),
+        .EField(obj, fname) => {
+            let en = match obj { .EIdent(n) => if tc_is_unknown(ctx.idx, tc_lookup_bind(ctx.binds, n)) && man_str_list_has(ctx.idx.enum_names, n) { n } else { "" }, _ => "" };
+            if en != "" { return .TyNamed(en); }
+            yield match st_peel_alias(ctx.idx.aliases, tc_infer_expr_d(ctx, obj, nd)) {
+                .TyNamed(sn) => if sn == "Interp" && fname == "tag" { .TyNamed("Str") } else { tc_struct_field_ty(ctx.idx, sn, fname) },
+                .TyDecision(inner) => match fname { "value" => inner, "confidence" => .TyNamed("Float"), "expected" => .TyNamed("Float"), "probs" => .TyMap(.TyNamed("Str"), .TyNamed("Float")), "route_review" => .TyNamed("Bool"), "model_used" => .TyNamed("Str"), _ => tc_unknown() },
+                _ => tc_unknown(),
+            };
         },
         .EIndex(obj, _) => match st_peel_alias(ctx.idx.aliases, tc_infer_expr_d(ctx, obj, nd)) { .TyList(it) => it, .TyMap(_, vt) => vt, _ => tc_unknown() },
         .ETry(x) => match st_peel_alias(ctx.idx.aliases, tc_infer_expr_d(ctx, x, nd)) { .TyResult(ok, _) => ok, .TyOption(it) => it, _ => tc_unknown() },

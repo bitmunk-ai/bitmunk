@@ -48,60 +48,72 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
     let banner = startup_banner("127.0.0.1", 8080, db);
     assert(banner.contains("db=ledger-db") && banner.contains("/rpc/schema.json"));
 
-    let h_resp = handle_request("GET", "/healthz", "");
-    assert(h_resp.starts_with("HTTP/1.1 200 OK") && h_resp.contains("firestore_odm_service"));
-    assert(dispatch_ledger_http(db, "OPTIONS", "/rpc/pay_order", "").starts_with("HTTP/1.1 204"));
-    assert(dispatch_ledger_http(db, "GET", "/rpc/schema.json", "").contains("\"protocol\":\"bitmunk-rpc/1.0\""));
-    assert(dispatch_ledger_http(db, "GET", "/rpc/client.js", "").contains("window.rpc="));
-    assert(dispatch_ledger_http(db, "GET", "/unknown", "").starts_with("HTTP/1.1 404"));
-    assert(dispatch_ledger_http(db, "POST", "/rpc/unknown_op", "{}").starts_with("HTTP/1.1 404"));
+    let h_resp = handle_request(http_test_req("GET", "/healthz", ""));
+    assert(h_resp.status == 200 && h_resp.body.contains("firestore_odm_service"));
+    assert_eq(dispatch_ledger_http(db, http_test_req("OPTIONS", "/rpc/pay_order", "")).status, 204);
+    assert(dispatch_ledger_http(db, http_test_req("GET", "/rpc/schema.json", "")).body.contains("\"protocol\":\"bitmunk-rpc/1.0\""));
+    assert(dispatch_ledger_http(db, http_test_req("GET", "/rpc/client.js", "")).body.contains("window.rpc="));
+    assert_eq(dispatch_ledger_http(db, http_test_req("GET", "/unknown", "")).status, 404);
+    assert_eq(dispatch_ledger_http(db, http_test_req("POST", "/rpc/unknown_op", "{}")).status, 404);
 
     let cw_resp = dispatch_ledger_http(
         db,
-        "POST",
-        "/rpc/create_wallet",
-        "{\"wallet_id\":\"w_acme\",\"tenant_id\":\"acme\",\"owner_name\":\"Acme Treasury\",\"initial_balance\":\"100.00\"}",
+        http_test_req(
+            "POST",
+            "/rpc/create_wallet",
+            "{\"wallet_id\":\"w_acme\",\"tenant_id\":\"acme\",\"owner_name\":\"Acme Treasury\",\"initial_balance\":\"100.00\"}",
+        ),
     );
-    assert(cw_resp.starts_with("HTTP/1.1 200 OK") && cw_resp.contains("\"balance\":\"100.00\""));
+    assert(cw_resp.status == 200 && cw_resp.body.contains("\"balance\":\"100.00\""));
 
     let dup_w = dispatch_ledger_http(
         db,
-        "POST",
-        "/rpc/create_wallet",
-        "{\"wallet_id\":\"w_acme\",\"tenant_id\":\"acme\",\"owner_name\":\"Acme Treasury\",\"initial_balance\":\"50.00\"}",
+        http_test_req(
+            "POST",
+            "/rpc/create_wallet",
+            "{\"wallet_id\":\"w_acme\",\"tenant_id\":\"acme\",\"owner_name\":\"Acme Treasury\",\"initial_balance\":\"50.00\"}",
+        ),
     );
-    assert(dup_w.starts_with("HTTP/1.1 409 Conflict") && dup_w.contains("E_ODM_ALREADY_EXISTS"));
+    assert(dup_w.status == 409 && dup_w.body.contains("E_ODM_ALREADY_EXISTS"));
 
     let over_debit = dispatch_ledger_http(
         db,
-        "POST",
-        "/rpc/adjust_wallet",
-        "{\"wallet_id\":\"w_acme\",\"delta\":\"-250.00\"}",
+        http_test_req(
+            "POST",
+            "/rpc/adjust_wallet",
+            "{\"wallet_id\":\"w_acme\",\"delta\":\"-250.00\"}",
+        ),
     );
-    assert(over_debit.starts_with("HTTP/1.1 422 Unprocessable Entity"));
+    assert_eq(over_debit.status, 422);
 
     let credit_ok = dispatch_ledger_http(
         db,
-        "POST",
-        "/rpc/adjust_wallet",
-        "{\"wallet_id\":\"w_acme\",\"delta\":\"25.50\"}",
+        http_test_req(
+            "POST",
+            "/rpc/adjust_wallet",
+            "{\"wallet_id\":\"w_acme\",\"delta\":\"25.50\"}",
+        ),
     );
-    assert(credit_ok.starts_with("HTTP/1.1 200 OK") && credit_ok.contains("\"125.50\""));
+    assert(credit_ok.status == 200 && credit_ok.body.contains("\"125.50\""));
 
     let o1_resp = dispatch_ledger_http(
         db,
-        "POST",
-        "/rpc/place_order",
-        "{\"order_id\":\"ord_1\",\"tenant_id\":\"acme\",\"wallet_id\":\"w_acme\",\"total\":\"19.99\",\"tags\":[\"q4\"]}",
+        http_test_req(
+            "POST",
+            "/rpc/place_order",
+            "{\"order_id\":\"ord_1\",\"tenant_id\":\"acme\",\"wallet_id\":\"w_acme\",\"total\":\"19.99\",\"tags\":[\"q4\"]}",
+        ),
     );
     let o2_resp = dispatch_ledger_http(
         db,
-        "POST",
-        "/rpc/place_order",
-        "{\"order_id\":\"ord_2\",\"tenant_id\":\"acme\",\"wallet_id\":\"w_acme\",\"total\":\"30.51\",\"tags\":[\"q4\",\"priority\"]}",
+        http_test_req(
+            "POST",
+            "/rpc/place_order",
+            "{\"order_id\":\"ord_2\",\"tenant_id\":\"acme\",\"wallet_id\":\"w_acme\",\"total\":\"30.51\",\"tags\":[\"q4\",\"priority\"]}",
+        ),
     );
-    assert(o1_resp.starts_with("HTTP/1.1 200 OK") && o2_resp.starts_with("HTTP/1.1 200 OK"));
-    assert(o2_resp.contains("\"wallet_owner\":\"Acme Treasury\""));
+    assert(o1_resp.status == 200 && o2_resp.status == 200);
+    assert(o2_resp.body.contains("\"wallet_owner\":\"Acme Treasury\""));
 
     let p1 = list_orders(db, ListOrdersReq {
         tenant_id: "acme",
@@ -118,13 +130,15 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
             assert(page1.has_more);
             let p2_rpc = dispatch_ledger_http(
                 db,
-                "POST",
-                "/rpc/list_orders",
-                "{\"tenant_id\":\"acme\",\"status\":\"Pending\",\"page_size\":1,\"cursor\":"
-                    + page1.next_cursor.unwrap_or("").json_quote()
-                    + "}",
+                http_test_req(
+                    "POST",
+                    "/rpc/list_orders",
+                    "{\"tenant_id\":\"acme\",\"status\":\"Pending\",\"page_size\":1,\"cursor\":"
+                        + page1.next_cursor.unwrap_or("").json_quote()
+                        + "}",
+                ),
             );
-            assert(p2_rpc.starts_with("HTTP/1.1 200 OK") && p2_rpc.contains("\"order_id\":\"ord_1\""));
+            assert(p2_rpc.status == 200 && p2_rpc.body.contains("\"order_id\":\"ord_1\""));
         },
         .Err(e) => { assert(false, e); },
     }
@@ -132,27 +146,33 @@ test "ledger service offline end-to-end: exact Decimal math, CAS conflict, curso
     odm_test_inject_conflict_once(db);
     let conf_pay = dispatch_ledger_http(
         db,
-        "POST",
-        "/rpc/pay_order",
-        "{\"order_id\":\"ord_1\",\"wallet_id\":\"w_acme\"}",
+        http_test_req(
+            "POST",
+            "/rpc/pay_order",
+            "{\"order_id\":\"ord_1\",\"wallet_id\":\"w_acme\"}",
+        ),
     );
-    assert(conf_pay.starts_with("HTTP/1.1 409 Conflict") && conf_pay.contains("E_ODM_CONFLICT"));
+    assert(conf_pay.status == 409 && conf_pay.body.contains("E_ODM_CONFLICT"));
 
     let ok_pay = dispatch_ledger_http(
         db,
-        "POST",
-        "/rpc/pay_order",
-        "{\"order_id\":\"ord_1\",\"wallet_id\":\"w_acme\"}",
+        http_test_req(
+            "POST",
+            "/rpc/pay_order",
+            "{\"order_id\":\"ord_1\",\"wallet_id\":\"w_acme\"}",
+        ),
     );
-    assert(ok_pay.starts_with("HTTP/1.1 200 OK"));
-    assert(ok_pay.contains("\"wallet_balance\":\"105.51\""));
-    assert(ok_pay.contains("\"settled\""));
+    assert_eq(ok_pay.status, 200);
+    assert(ok_pay.body.contains("\"wallet_balance\":\"105.51\""));
+    assert(ok_pay.body.contains("\"settled\""));
 
     let ok_cancel = dispatch_ledger_http(
         db,
-        "POST",
-        "/rpc/cancel_order",
-        "{\"order_id\":\"ord_2\"}",
+        http_test_req(
+            "POST",
+            "/rpc/cancel_order",
+            "{\"order_id\":\"ord_2\"}",
+        ),
     );
-    assert(ok_cancel.starts_with("HTTP/1.1 200 OK") && ok_cancel.contains("\"Cancelled\""));
+    assert(ok_cancel.status == 200 && ok_cancel.body.contains("\"Cancelled\""));
 }

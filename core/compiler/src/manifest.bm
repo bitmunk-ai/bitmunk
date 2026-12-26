@@ -365,9 +365,9 @@ pub fn manifest_format_lock_json(entries: List<AcornLockEntry>) -> Str {
         sb.push("    \"sha256_merkle\": \"" + man_escape_str(e.merkle_sha256) + "\",\n");
         let caps = man_sort_dedup_strs(e.allow_uses);
         if caps.len() <= 1 {
-            sb.push("    \"allowed_uses\": []\n");
+            sb.push("    \"allow_uses\": []\n");
         } else {
-            sb.push("    \"allowed_uses\": [\n");
+            sb.push("    \"allow_uses\": [\n");
             var ci = 1;
             while ci < caps.len() {
                 sb.push("      \"" + man_escape_str(caps[ci]) + "\"");
@@ -417,7 +417,7 @@ pub fn manifest_parse_lock_json(raw: Str) -> List<AcornLockEntry> {
                     let sr = mc_read_str(c); c = sr.cur; src = sr.val;
                 } else if fk.val == "sha256_merkle" && mc_peek(c) == "\"" {
                     let sr = mc_read_str(c); c = sr.cur; sha = sr.val;
-                } else if fk.val == "allowed_uses" {
+                } else if fk.val == "allow_uses" {
                     let lr = mc_read_str_list(c); c = lr.cur; caps = man_sort_dedup_strs(lr.items);
                 } else { c = mc_skip_val(c); }
                 c = mc_skip_ws(c);
@@ -446,11 +446,11 @@ test "manifest parses and formats acorn.bm and acorn.lock.json deterministically
     assert_eq(m2.deps[1].path, "../kit");
     let leg = manifest_parse_lock_json("{\"dependencies\": {}}");
     assert_eq(leg.len(), 1);
-    let lock_txt = "{\n  \"kit\": {\n    \"path\": \"../kit\",\n    \"sha256_merkle\": \"abcd\",\n    \"allowed_uses\": [\"crypto\"]\n  }\n}\n";
+    let lock_txt = "{\n  \"kit\": {\n    \"path\": \"../kit\",\n    \"sha256_merkle\": \"abcd\",\n    \"allow_uses\": [\"crypto\"]\n  }\n}\n";
     let entries = manifest_parse_lock_json(lock_txt);
     assert_eq(entries.len(), 2);
     assert_eq(entries[1].merkle_sha256, "abcd");
-    assert(manifest_format_lock_json(entries).contains("\"sha256_merkle\": \"abcd\""), "formatted lockfile");
+    assert(manifest_format_lock_json(entries).contains("\"allow_uses\":"), "formatted lockfile allow_uses");
     assert_eq(manifest_resolve_dep_dir("/a/b/", "../c"), "/a/b/../c");
     assert_eq(man_infer_pkg_name("/tmp/my_pkg/"), "my_pkg");
 }

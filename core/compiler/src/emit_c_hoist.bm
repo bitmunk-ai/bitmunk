@@ -157,7 +157,7 @@ fn ec_push_f_arg(ce_in: CEmit, sb_name: Str, ev: EVal) -> CEmit {
             if n == "Bool" { ce_in.sb.push("    bm_strbuf_push_bool(" + sb_name + ", " + ev.code + ");\n"); return ce_in; }
             if n == "Float" { ce_in.sb.push("    bm_strbuf_push_f64(" + sb_name + ", " + ev.code + ");\n"); return ce_in; }
             if n == "Str" { ce_in.sb.push("    bm_strbuf_push_str(" + sb_name + ", " + ev.code + ");\n"); return ce_in; }
-            if ec_is_struct_name(ce_in.tab, n) || ec_is_enum_name(ce_in.tab, n) {
+            if n != "HttpRequest" && (ec_is_struct_name(ce_in.tab, n) || ec_is_enum_name(ce_in.tab, n)) {
                 ce_in.sb.push("    __bm_write_json_" + ec_mangle(n) + "(" + sb_name + ", " + ev.code + ");\n");
                 return ce_in;
             }

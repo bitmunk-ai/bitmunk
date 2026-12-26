@@ -1,4 +1,4 @@
-module bm_odm.types uses {}
+module bm_odm.types uses { clock, rand }
 
 @intent("Query validation dialect seam for multi-DB portability")
 pub enum OdmDialect {
@@ -171,8 +171,8 @@ pub fn odm_portable_flat_collection_name(path: Str) -> Str {
     var i = 0;
     while i < parts.len() {
         if (i % 2) == 0 && parts[i] != "" {
-            if wrote > 0 { sb.push_str("__"); }
-            sb.push_str(parts[i]);
+            if wrote > 0 { sb.push("__"); }
+            sb.push(parts[i]);
             wrote = wrote + 1;
         }
         i = i + 1;
@@ -304,26 +304,28 @@ pub fn odm_classify_err(err: Str) -> OdmErrKind {
     return .Transport;
 }
 
-@intent("Map an OdmErrKind to an HTTP/1.1 status line for Typed RPC responses")
-fn odm_types_http_status(kind: OdmErrKind) -> Str {
+@intent("Map an OdmErrKind to an HTTP status code for Typed RPC responses")
+fn odm_types_http_status(kind: OdmErrKind) -> Int {
     return match kind {
-        .NotFound => "404 Not Found", .AlreadyExists => "409 Conflict", .Conflict => "409 Conflict",
-        .Validation => "422 Unprocessable Entity", .InvalidQuery => "400 Bad Request",
-        .IndexRequired => "400 Bad Request", .PermissionDenied => "403 Forbidden",
-        .QuotaExhausted => "429 Too Many Requests", .Transport => "502 Bad Gateway",
+        .NotFound => 404, .AlreadyExists => 409, .Conflict => 409,
+        .Validation => 422, .InvalidQuery => 400,
+        .IndexRequired => 400, .PermissionDenied => 403,
+        .QuotaExhausted => 429, .Transport => 502,
     };
 }
 
-@intent("Convert an ODM error string into a bm_web_kit-compatible Typed RPC HTTP error envelope")
-pub fn odm_rpc_err(proc_name: Str, err: Str) -> Str {
+@intent("Convert an ODM error string into a bm_web_kit-compatible Typed RPC HttpResponse envelope")
+pub fn odm_rpc_err(proc_name: Str, err: Str) -> HttpResponse {
     let kind = odm_classify_err(err);
     let status = odm_types_http_status(kind);
     let code = odm_err_prefix(kind);
     let body = "{\"ok\":false,\"proc\":" + proc_name.json_quote()
         + ",\"error\":{\"code\":" + code.json_quote() + ",\"message\":" + err.json_quote() + "}}";
-    return "HTTP/1.1 " + status
-        + "\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store"
-        + "\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n" + body;
+    var hdrs: Map<Str, Str> = Map.new<Str, Str>();
+    hdrs.insert("content-type", "application/json; charset=utf-8");
+    hdrs.insert("cache-control", "no-store");
+    hdrs.insert("x-content-type-options", "nosniff");
+    return HttpResponse { status: status, headers: hdrs, body: body };
 }
 
 @intent("Check whether comma-separated field list csv contains exact trimmed field name")
@@ -399,10 +401,11 @@ test "types validates DocId, generic collections, error classifiers, RPC envelop
     assert_eq(odm_classify_err("E_ODM_QUOTA_EXHAUSTED: r"), .QuotaExhausted);
     assert_eq(odm_classify_err("net err"), .Transport);
 
-    assert(odm_rpc_err("p", "E_ODM_NOT_FOUND: x").starts_with("HTTP/1.1 404 Not Found\r\n"));
-    assert(odm_rpc_err("p", "E_ODM_VALIDATION: x").starts_with("HTTP/1.1 422 Unprocessable Entity\r\n"));
-    assert(odm_rpc_err("p", "E_ODM_ALREADY_EXISTS: x").contains("409") && odm_rpc_err("p", "E_ODM_CONFLICT: x").contains("409"));
-    assert(odm_rpc_err("p", "E_ODM_INDEX_REQUIRED: x").contains("400") && odm_rpc_err("p", "E_ODM_INVALID_QUERY: x").contains("400"));
-    assert(odm_rpc_err("p", "E_ODM_PERMISSION_DENIED: x").contains("403") && odm_rpc_err("p", "E_ODM_QUOTA_EXHAUSTED: x").contains("429"));
-    assert(odm_rpc_err("p", "E_ODM_TRANSPORT: x").contains("502"));
+    assert_eq(odm_rpc_err("p", "E_ODM_NOT_FOUND: x").status, 404);
+    assert(odm_rpc_err("p", "E_ODM_NOT_FOUND: x").body.contains("E_ODM_NOT_FOUND"));
+    assert_eq(odm_rpc_err("p", "E_ODM_VALIDATION: x").status, 422);
+    assert(odm_rpc_err("p", "E_ODM_ALREADY_EXISTS: x").status == 409 && odm_rpc_err("p", "E_ODM_CONFLICT: x").status == 409);
+    assert(odm_rpc_err("p", "E_ODM_INDEX_REQUIRED: x").status == 400 && odm_rpc_err("p", "E_ODM_INVALID_QUERY: x").status == 400);
+    assert(odm_rpc_err("p", "E_ODM_PERMISSION_DENIED: x").status == 403 && odm_rpc_err("p", "E_ODM_QUOTA_EXHAUSTED: x").status == 429);
+    assert_eq(odm_rpc_err("p", "E_ODM_TRANSPORT: x").status, 502);
 }

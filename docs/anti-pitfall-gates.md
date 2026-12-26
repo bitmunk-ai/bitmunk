@@ -32,7 +32,7 @@ Exact fields emitted per diagnostic: `severity`, `code`, `message`, `fix_hint`, 
 |---|---|---|
 | `E_PROSE_COMMENT_BANNED` | Stale, verbose AI comments polluting context | Lexer rejects `//` and `/* */` in `.bm` and `acorn.bm`. |
 | `E_LEX_ERROR` | Malformed literals, escapes, or unterminated tagged strings | Lexer rejects bad escapes (use `\{`/`\}` in `f"..."`), bad tokens, or unterminated strings. |
-| `E_PARSE_ERROR` | Invalid LL(1) grammar or reserved keyword misuse (e.g., `limit`) | Parser rejects malformed declarations, expressions, or statements. |
+| `E_PARSE_ERROR` | Invalid LL(1) grammar or malformed declarations | Parser rejects malformed declarations, expressions, or statements (`limit:` is contextual in `par_map`). |
 | `E_BUDGET_EXCEEDED` | 2,500-line LLM "God-files" & mega-functions | Enforces `max_file_lines` (default 500), `max_file_ast_nodes` (3500), and `max_fn_lines` (100). |
 | `E_IMPORT_CYCLE` | Tangled circular module dependencies | Module imports must form a strict DAG. |
 | `E_ORPHAN_MODULE` | Abandoned `.bm` files left behind after refactors | Every `.bm` file in `src/` must be reachable from the package root. |
@@ -43,7 +43,7 @@ Exact fields emitted per diagnostic: `severity`, `code`, `message`, `fix_hint`, 
 | `E_TAUTOLOGICAL_TEST` | Fake tests like `assert(true)` or empty bodies | Rejects empty tests, `assert(true)`, and `assert_eq(x, x)`. |
 | `E_UNUSED_MUST_USE` | Dropped `Result`/`Option`/`Decision` or ignored return values | Every non-`Unit` expression—including `Result<T, E>` and `Decision<T>` calls—must be bound, propagated with `?`, or explicitly discarded with `let _ = ...`. |
 | `E_SILENT_ERROR_SWALLOW` | Fail-open `.Err(_) => {}` error hiding | Bans empty/no-op error match arms. |
-| `E_MISSING_CAPABILITY` | Hidden I/O, network, or AI side effects | Modules must declare `uses { ... }` matching all side-effectful calls. |
+| `E_MISSING_CAPABILITY` | Hidden I/O, network, cache, clock, rand, or AI side effects | Modules must declare `uses { ... }` using the 12 canonical capabilities (`io`, `fs`, `env`, `net`, `crypto`, `proc`, `cache`, `clock`, `rand`, `ai.decide`, `ai.answer`, `secret.expose`); `uses {}` is strictly pure. |
 | `E_DEP_CAPABILITY_VIOLATION` | Supply-chain privilege escalation in dependencies | External Acorn packages cannot use capabilities outside `allow_uses`. |
 | `E_LOCKFILE_MISMATCH` | Tampered or hallucinated dependencies | `acorn verify` and `bitmunk` compare live dependency SHA-256 Merkle hashes against `acorn.lock.json`. |
 | `E_TAINT_VIOLATION` | SQLi, command injection, and prompt injection | Blocks `Untrusted<T>` from sinks, `f"..."`, and `decide`/`answer` instruction slots until sanitized. |
@@ -61,10 +61,10 @@ Exact fields emitted per diagnostic: `severity`, `code`, `message`, `fix_hint`, 
 | `E_VERIFIER_MISSING` | Missing standalone `bitmunk-core` verifier binary | `@verified` functions fail closed when `bitmunk-core` is absent (`exit 1`); non-`@verified` builds retain all runtime checks and report `trust.clean: false`. |
 | `E_INVALID_DECIDE_TYPE` | Passing open-ended structs/strings into `decide<T>` | Restricts `decide<T>` to `Bool`, finite payload-less `enum`s (2..=255 variants), or `Score<MIN, MAX>`. |
 | `E_AI_PROFILE_CONFLICT` | Runtime crash from `ai_profile: "none"` with AI calls | Rejects packages setting `ai_profile: "none"` (in `acorn.bm` or `--ai-profile none`) when `uses_ai == true`. |
-| `E_TYPE_MISMATCH` | Incompatible types, branch mismatches, or invalid `Option`/`Result` ops | Rejects mismatched `if`/`else` branches, invalid `Ok()` arity, and `==`/`!=` on `Option`/`Result`. |
+| `E_TYPE_MISMATCH` | Incompatible types, numeric mixing, bare generics, or invalid `Option`/`Result` ops | Rejects mismatched `if`/`else` branches, mixing `Int`/`Score`/`Float`/`Decimal`/`Duration`/`Byte` (incl. `==`/`!=`), bare generic calls (`List.new()`, `Map.new()`, `Set.new()`, `Json.schema()`, `Json.decode_validated()`), invalid `Ok()` arity, and `==`/`!=` on `Option`/`Result`. |
 | `E_UNKNOWN_FUNCTION` | Calling a non-existent function | Rejects unresolved function identifiers instead of emitting fallback code. |
-| `E_UNKNOWN_NAMESPACE` | Calling a method on an unknown module/namespace | Rejects unresolved `ns.fn(...)` static calls instead of silent `= 0;` codegen. |
-| `E_UNKNOWN_METHOD` | Calling an unimplemented method on a type/value | Rejects unresolved `x.method(...)` calls instead of silent `= 0;` codegen. |
+| `E_UNKNOWN_NAMESPACE` | Calling a method on an unknown/removed namespace | Rejects unresolved or removed `ns.fn(...)` calls (`io`, `json`, `untrusted`, `secret`) with replacement hints. |
+| `E_UNKNOWN_METHOD` | Calling an unimplemented or removed method on a type/value | Rejects unresolved or removed aliases (`StrBuf.push_str`, `proc.run_checked`, `b.gzip()`, `Interp.tag_name()`, `http.req_header`, etc.) with replacement hints. |
 | `E_RUST_SYNTAX` | Ambiguous Rust syntax hallucinated by LLMs | Rejects `::`, `let mut`/`var mut`/`mut` params, `()`, `(A, B)` tuples, `name!(...)`/`vec![...]` macros, `&`, `'a` lifetimes, `\|x\|` closures, `.unwrap()`/`.expect()`, and unimplemented `trait`/`impl`/`extern`/`use`/`mod`/`const`. |
 | `E_NONCANONICAL_TYPE` | Cross-language type alias drift | Rejects Rust type names (`i64`, `i32`, `u8`, `usize`, `f64`, `str`, `String`, `bool`, `char`, `Vec`, `HashMap`, `BTreeMap`, `HashSet`, `BTreeSet`, `Box`, `Arc`, `Rc`). |
 | `E_IMMUTABLE_BINDING` | Accidental mutation of read-only bindings | Rejects reassigning, field-writing, or mutating methods on `let` bindings, params, `for` vars, and `match` bindings (builder handles `StrBuf`/`ByteBuf` remain appendable via `let`). |

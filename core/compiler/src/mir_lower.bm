@@ -197,6 +197,8 @@ fn ml_cap_for_ns(ns: Str, meth: Str) -> Str {
     if ns == "proc" { return "proc"; }
     if ns == "crypto" { return "crypto"; }
     if ns == "cache" { return "cache"; }
+    if ns == "Instant" && (meth == "now" || meth == "unix_ms" || meth == "unix_sec") { return "clock"; }
+    if ns == "Uuid" && meth == "v4" { return "rand"; }
     if ns == "Secret" && meth == "expose" { return "secret.expose"; }
     return "";
 }
@@ -208,12 +210,15 @@ fn ml_lower_method(ctx_in: MlCtx, recv: BmExpr, meth: Str, args: List<BmExpr>, o
     while i < args.len() { ctx = ml_lower_expr(ctx, args[i]); i = i + 1; }
     let rty = tc_infer_expr(ml_tc_snap(ctx), orig);
     let ns = match recv { .EIdent(n) => n, _ => "" };
-    if (ns == "Json" || ns == "json") && meth == "decode_validated" {
+    if ns == "Json" && meth == "decode_validated" {
         return ml_emit_world(ctx, .WorldDecodeValidated, "Json.decode_validated", rty);
     }
     let cap = ml_cap_for_ns(ns, meth);
     if cap != "" {
         return ml_emit_world(ctx, .WorldCap(cap), ns + "." + meth, rty);
+    }
+    if meth == "elapsed_ms" {
+        return ml_emit_world(ctx, .WorldCap("clock"), "Instant.elapsed_ms", rty);
     }
     ctx = ml_alloc_tmp(ctx);
     let sym = if ns != "" { ns + "." + meth } else { "." + meth };

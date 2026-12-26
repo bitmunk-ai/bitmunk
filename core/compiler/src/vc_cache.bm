@@ -49,7 +49,11 @@ pub fn vcc_kernel_sha256(bin_path: Str) -> Str {
         },
         .Err(e) => { let _d = e.len(); },
     }
-    return crypto.sha256_hex("mtime:" + bin_path + ":" + Str.from_int(fs.mtime_ms(bin_path)));
+    let ms = match fs.mtime_ms(bin_path) {
+        .Ok(v) => v,
+        .Err(e) => { let _d = e.len(); yield 0; },
+    };
+    return crypto.sha256_hex("mtime:" + bin_path + ":" + Str.from_int(ms));
 }
 
 @intent("Split a string on newline into a 1-indexed list")
@@ -120,9 +124,9 @@ pub fn vcc_split_certs(bundle: Str) -> List<Str> {
             if in_blk { out.push(sb.finish()); }
             sb = StrBuf.new();
             in_blk = true;
-            sb.push_str(ln + "\n");
+            sb.push(ln + "\n");
         } else if in_blk {
-            sb.push_str(ln + "\n");
+            sb.push(ln + "\n");
             if ln == "PROOF_END" {
                 out.push(sb.finish());
                 in_blk = false;
@@ -155,7 +159,7 @@ pub fn vcc_parse_and_validate(
         let ln = lines[i];
         if in_cert {
             if ln == "CERT_END" { in_cert = false; saw_cert_end = true; }
-            else { cert_sb.push_str(ln + "\n"); }
+            else { cert_sb.push(ln + "\n"); }
         } else if ln == "CERT_BEGIN" {
             in_cert = true;
         } else if ln.starts_with("KERNEL ") {
@@ -221,30 +225,30 @@ pub fn vcc_store(
     let dir = vcc_cache_dir(proj_dir);
     match fs.mkdir_all(dir) { .Ok(_) => {}, .Err(e) => { let _d = e.len(); return false; }, }
     let sb = StrBuf.new();
-    sb.push_str("BMCACHE 1\n");
-    sb.push_str("KERNEL " + kernel_sha + "\n");
-    sb.push_str("IFACE " + iface_sha + "\n");
-    sb.push_str("BODY " + body_sha + "\n");
-    sb.push_str("STATUS " + status + "\n");
-    sb.push_str("DEPS " + Str.from_int(deps.len() - 1) + "\n");
+    sb.push("BMCACHE 1\n");
+    sb.push("KERNEL " + kernel_sha + "\n");
+    sb.push("IFACE " + iface_sha + "\n");
+    sb.push("BODY " + body_sha + "\n");
+    sb.push("STATUS " + status + "\n");
+    sb.push("DEPS " + Str.from_int(deps.len() - 1) + "\n");
     var di = 1;
     while di < deps.len() {
         let d = deps[di];
-        sb.push_str("DEP " + d.sym + " " + d.kind + " " + d.sha256 + "\n");
+        sb.push("DEP " + d.sym + " " + d.kind + " " + d.sha256 + "\n");
         di = di + 1;
     }
-    sb.push_str("CHECKS " + Str.from_int(checks.len() - 1) + "\n");
+    sb.push("CHECKS " + Str.from_int(checks.len() - 1) + "\n");
     var ci = 1;
     while ci < checks.len() {
-        sb.push_str("CHECK " + checks[ci] + "\n");
+        sb.push("CHECK " + checks[ci] + "\n");
         ci = ci + 1;
     }
-    sb.push_str("CERT_BEGIN\n");
+    sb.push("CERT_BEGIN\n");
     if cert_bundle != "" {
-        sb.push_str(cert_bundle);
-        if !cert_bundle.ends_with("\n") { sb.push_str("\n"); }
+        sb.push(cert_bundle);
+        if !cert_bundle.ends_with("\n") { sb.push("\n"); }
     }
-    sb.push_str("CERT_END\n");
+    sb.push("CERT_END\n");
     let dst = vcc_cache_path(proj_dir, fn_key, kernel_sha);
     let tmp = dst + ".tmp." + crypto.sha256_hex(fn_key + ":" + body_sha + ":" + status).slice(0, 8);
     match fs.write_str(tmp, sb.finish()) {

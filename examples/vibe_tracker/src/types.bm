@@ -176,7 +176,7 @@ pub fn make_habit_id(name: Str) -> Str {
     var prev_dash = true;
     var i = 0;
     while i < bs.len() && i < 48 {
-        let b = bs.byte_at(i);
+        let b = bs.byte_at(i).unwrap_or(0);
         let is_alnum = (b >= 97 && b <= 122) || (b >= 48 && b <= 57);
         if is_alnum {
             bb.push_byte(b);

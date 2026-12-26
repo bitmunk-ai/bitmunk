@@ -24,34 +24,34 @@ fn b64_encode_alpha(bs: Bytes, alpha: Str, pad: Bool) -> Str {
     let n = bs.len();
     var i = 0;
     while i + 2 < n {
-        let n24 = bs.byte_at(i) * 65536 + bs.byte_at(i + 1) * 256 + bs.byte_at(i + 2);
+        let n24 = bs.byte_at(i).unwrap_or(0) * 65536 + bs.byte_at(i + 1).unwrap_or(0) * 256 + bs.byte_at(i + 2).unwrap_or(0);
         let c0 = (n24 / 262144) % 64;
         let c1 = (n24 / 4096) % 64;
         let c2 = (n24 / 64) % 64;
         let c3 = n24 % 64;
-        sb.push_str(alpha.slice(c0, c0 + 1));
-        sb.push_str(alpha.slice(c1, c1 + 1));
-        sb.push_str(alpha.slice(c2, c2 + 1));
-        sb.push_str(alpha.slice(c3, c3 + 1));
+        sb.push(alpha.slice(c0, c0 + 1));
+        sb.push(alpha.slice(c1, c1 + 1));
+        sb.push(alpha.slice(c2, c2 + 1));
+        sb.push(alpha.slice(c3, c3 + 1));
         i = i + 3;
     }
     let rem = n - i;
     if rem == 1 {
-        let n24 = bs.byte_at(i) * 65536;
+        let n24 = bs.byte_at(i).unwrap_or(0) * 65536;
         let c0 = (n24 / 262144) % 64;
         let c1 = (n24 / 4096) % 64;
-        sb.push_str(alpha.slice(c0, c0 + 1));
-        sb.push_str(alpha.slice(c1, c1 + 1));
-        if pad { sb.push_str("=="); }
+        sb.push(alpha.slice(c0, c0 + 1));
+        sb.push(alpha.slice(c1, c1 + 1));
+        if pad { sb.push("=="); }
     } else if rem == 2 {
-        let n24 = bs.byte_at(i) * 65536 + bs.byte_at(i + 1) * 256;
+        let n24 = bs.byte_at(i).unwrap_or(0) * 65536 + bs.byte_at(i + 1).unwrap_or(0) * 256;
         let c0 = (n24 / 262144) % 64;
         let c1 = (n24 / 4096) % 64;
         let c2 = (n24 / 64) % 64;
-        sb.push_str(alpha.slice(c0, c0 + 1));
-        sb.push_str(alpha.slice(c1, c1 + 1));
-        sb.push_str(alpha.slice(c2, c2 + 1));
-        if pad { sb.push_str("="); }
+        sb.push(alpha.slice(c0, c0 + 1));
+        sb.push(alpha.slice(c1, c1 + 1));
+        sb.push(alpha.slice(c2, c2 + 1));
+        if pad { sb.push("="); }
     }
     return sb.finish();
 }
@@ -90,7 +90,7 @@ pub fn base64_decode(b64: Str) -> Bytes {
     var bits = 0;
     var i = 0;
     while i < b64.len() {
-        let b = b64.byte_at(i);
+        let b = b64.byte_at(i).unwrap_or(-1);
         if b == 61 { break; }
         let v = b64_sextet(b);
         if v >= 0 {
@@ -115,7 +115,7 @@ pub fn base64_decode_checked(b64: Str) -> Result<Bytes, Str> {
     var bits = 0;
     var i = 0;
     while i < b64.len() {
-        let b = b64.byte_at(i);
+        let b = b64.byte_at(i).unwrap_or(-1);
         if b == 61 { break; }
         if !b64_is_space(b) {
             let v = b64_sextet(b);
@@ -176,7 +176,7 @@ test "bm_base64 satisfies RFC 4648 vectors, URL-safe high bytes, whitespace, and
     let hi_bytes = hi.finish();
     assert_eq(base64_encode(hi_bytes), "+//+");
     assert_eq(base64_encode_url(hi_bytes), "-__-");
-    assert_eq(base64_decode("-__-").byte_at(0), 251);
+    assert_eq(base64_decode("-__-").byte_at(0).unwrap_or(-1), 251);
     assert_eq(base64_decode_checked("TWFu").unwrap_or(Bytes.from_str("")).to_str(), "Man");
     assert(base64_decode_checked("abc$").is_err());
     assert(base64_decode_checked("A").is_err());

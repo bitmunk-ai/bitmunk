@@ -209,30 +209,30 @@ pub fn vc_expr_to_wire(e: VcExpr) -> Str {
         .VTag(x, ename, vname) => { return "(tag " + vc_expr_to_wire(x) + " " + ename + " " + vname + ")"; },
         .VCtor(sname, keys, vals) => {
             let sb = StrBuf.new();
-            sb.push_str("(ctor ");
-            sb.push_str(sname);
+            sb.push("(ctor ");
+            sb.push(sname);
             var i = 1;
             while i < keys.len() && i < vals.len() {
-                sb.push_str(" ");
-                sb.push_str(keys[i]);
-                sb.push_str(" ");
-                sb.push_str(vc_expr_to_wire(vals[i]));
+                sb.push(" ");
+                sb.push(keys[i]);
+                sb.push(" ");
+                sb.push(vc_expr_to_wire(vals[i]));
                 i = i + 1;
             }
-            sb.push_str(")");
+            sb.push(")");
             return sb.finish();
         },
         .VCall(fname, args) => {
             let sb = StrBuf.new();
-            sb.push_str("(call ");
-            sb.push_str(fname);
+            sb.push("(call ");
+            sb.push(fname);
             var i = 1;
             while i < args.len() {
-                sb.push_str(" ");
-                sb.push_str(vc_expr_to_wire(args[i]));
+                sb.push(" ");
+                sb.push(vc_expr_to_wire(args[i]));
                 i = i + 1;
             }
-            sb.push_str(")");
+            sb.push(")");
             return sb.finish();
         },
     }
@@ -311,14 +311,14 @@ fn vc_cong_step_to_wire(st: VcCongStep) -> Str {
     if st.kind == "EQ_TRANS" { return "EQ_TRANS " + Str.from_int(st.a) + " " + Str.from_int(st.b); }
     let arity = st.args.len() - 1;
     let sb = StrBuf.new();
-    sb.push_str("EQ_CONG ");
-    sb.push_str(st.head);
-    sb.push_str(" ");
-    sb.push_str(Str.from_int(arity));
+    sb.push("EQ_CONG ");
+    sb.push(st.head);
+    sb.push(" ");
+    sb.push(Str.from_int(arity));
     var i = 1;
     while i < st.args.len() {
-        sb.push_str(" ");
-        sb.push_str(Str.from_int(st.args[i]));
+        sb.push(" ");
+        sb.push(Str.from_int(st.args[i]));
         i = i + 1;
     }
     return sb.finish();
@@ -328,60 +328,60 @@ fn vc_cong_step_to_wire(st: VcCongStep) -> Str {
 fn vc_write_proof(sb: StrBuf, p: VcProof) {
     match p {
         .PAssume(i) => {
-            sb.push_str("ASSUME ");
-            sb.push_str(Str.from_int(i));
-            sb.push_str("\n");
+            sb.push("ASSUME ");
+            sb.push(Str.from_int(i));
+            sb.push("\n");
         },
-        .PTrivialTrue => { sb.push_str("TRIVIAL_TRUE\n"); },
-        .PRefl => { sb.push_str("REFL\n"); },
-        .PTagDisjoint => { sb.push_str("TAG_DISJOINT\n"); },
-        .PFieldProj => { sb.push_str("FIELD_PROJ\n"); },
+        .PTrivialTrue => { sb.push("TRIVIAL_TRUE\n"); },
+        .PRefl => { sb.push("REFL\n"); },
+        .PTagDisjoint => { sb.push("TAG_DISJOINT\n"); },
+        .PFieldProj => { sb.push("FIELD_PROJ\n"); },
         .PFarkas(terms) => {
-            sb.push_str("FARKAS ");
-            sb.push_str(Str.from_int(terms.len() - 1));
-            sb.push_str("\n");
+            sb.push("FARKAS ");
+            sb.push(Str.from_int(terms.len() - 1));
+            sb.push("\n");
             var i = 1;
             while i < terms.len() {
                 let t = terms[i];
-                sb.push_str("TERM ");
-                sb.push_str(Str.from_int(t.weight));
-                sb.push_str(" ");
-                sb.push_str(vc_farkas_src_to_wire(t.src));
-                sb.push_str("\n");
+                sb.push("TERM ");
+                sb.push(Str.from_int(t.weight));
+                sb.push(" ");
+                sb.push(vc_farkas_src_to_wire(t.src));
+                sb.push("\n");
                 i = i + 1;
             }
         },
         .PCaseSplit(sp, lp, rp) => {
-            sb.push_str("CASE_SPLIT ");
-            sb.push_str(vc_pred_to_wire(sp));
-            sb.push_str("\nLEFT\n");
+            sb.push("CASE_SPLIT ");
+            sb.push(vc_pred_to_wire(sp));
+            sb.push("\nLEFT\n");
             vc_write_proof(sb, lp);
-            sb.push_str("RIGHT\n");
+            sb.push("RIGHT\n");
             vc_write_proof(sb, rp);
-            sb.push_str("END_SPLIT\n");
+            sb.push("END_SPLIT\n");
         },
         .PCong(steps) => {
-            sb.push_str("CONG ");
-            sb.push_str(Str.from_int(steps.len() - 1));
-            sb.push_str("\n");
+            sb.push("CONG ");
+            sb.push(Str.from_int(steps.len() - 1));
+            sb.push("\n");
             var i = 1;
             while i < steps.len() {
-                sb.push_str(vc_cong_step_to_wire(steps[i]));
-                sb.push_str("\n");
+                sb.push(vc_cong_step_to_wire(steps[i]));
+                sb.push("\n");
                 i = i + 1;
             }
-            sb.push_str("END_CONG\n");
+            sb.push("END_CONG\n");
         },
         .PSpecUnfold(sym, sha, eq_p, sub) => {
-            sb.push_str("SPEC_UNFOLD ");
-            sb.push_str(sym);
-            sb.push_str(" ");
-            sb.push_str(sha);
-            sb.push_str(" ");
-            sb.push_str(vc_pred_to_wire(eq_p));
-            sb.push_str("\n");
+            sb.push("SPEC_UNFOLD ");
+            sb.push(sym);
+            sb.push(" ");
+            sb.push(sha);
+            sb.push(" ");
+            sb.push(vc_pred_to_wire(eq_p));
+            sb.push("\n");
             vc_write_proof(sb, sub);
-            sb.push_str("END_UNFOLD\n");
+            sb.push("END_UNFOLD\n");
         },
     }
 }
@@ -396,52 +396,52 @@ pub fn vc_proof_to_wire(p: VcProof) -> Str {
 @intent("Emit a single canonical BMCERT 1 certificate block ending in newline")
 pub fn vc_emit_cert(g: VcGoal, p: VcProof) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("BMCERT 1\nFN ");
-    sb.push_str(g.fn_key);
-    sb.push_str("\nCHECK ");
-    sb.push_str(g.check_id);
-    sb.push_str("\nDEPS ");
-    sb.push_str(Str.from_int(g.deps.len() - 1));
-    sb.push_str("\n");
+    sb.push("BMCERT 1\nFN ");
+    sb.push(g.fn_key);
+    sb.push("\nCHECK ");
+    sb.push(g.check_id);
+    sb.push("\nDEPS ");
+    sb.push(Str.from_int(g.deps.len() - 1));
+    sb.push("\n");
     var i = 1;
     while i < g.deps.len() {
         let d = g.deps[i];
-        sb.push_str("DEP ");
-        sb.push_str(d.sym);
-        sb.push_str(" ");
-        sb.push_str(d.kind);
-        sb.push_str(" ");
-        sb.push_str(d.sha256);
-        sb.push_str("\n");
+        sb.push("DEP ");
+        sb.push(d.sym);
+        sb.push(" ");
+        sb.push(d.kind);
+        sb.push(" ");
+        sb.push(d.sha256);
+        sb.push("\n");
         i = i + 1;
     }
-    sb.push_str("AXIOMS ");
-    sb.push_str(Str.from_int(g.axioms.len() - 1));
-    sb.push_str("\n");
+    sb.push("AXIOMS ");
+    sb.push(Str.from_int(g.axioms.len() - 1));
+    sb.push("\n");
     i = 1;
     while i < g.axioms.len() {
-        sb.push_str("AXIOM ");
-        sb.push_str(g.axioms[i]);
-        sb.push_str("\n");
+        sb.push("AXIOM ");
+        sb.push(g.axioms[i]);
+        sb.push("\n");
         i = i + 1;
     }
-    sb.push_str("KNOWN ");
-    sb.push_str(Str.from_int(g.known.len() - 1));
-    sb.push_str("\n");
+    sb.push("KNOWN ");
+    sb.push(Str.from_int(g.known.len() - 1));
+    sb.push("\n");
     i = 1;
     while i < g.known.len() {
-        sb.push_str("K ");
-        sb.push_str(Str.from_int(i - 1));
-        sb.push_str(" ");
-        sb.push_str(vc_pred_to_wire(g.known[i]));
-        sb.push_str("\n");
+        sb.push("K ");
+        sb.push(Str.from_int(i - 1));
+        sb.push(" ");
+        sb.push(vc_pred_to_wire(g.known[i]));
+        sb.push("\n");
         i = i + 1;
     }
-    sb.push_str("GOAL ");
-    sb.push_str(vc_pred_to_wire(g.goal));
-    sb.push_str("\nPROOF_BEGIN\n");
+    sb.push("GOAL ");
+    sb.push(vc_pred_to_wire(g.goal));
+    sb.push("\nPROOF_BEGIN\n");
     vc_write_proof(sb, p);
-    sb.push_str("PROOF_END\n");
+    sb.push("PROOF_END\n");
     return sb.finish();
 }
 
@@ -450,8 +450,8 @@ pub fn vc_emit_bundle(certs: List<Str>) -> Str {
     let sb = StrBuf.new();
     var i = 1;
     while i < certs.len() {
-        if i > 1 { sb.push_str("\n"); }
-        sb.push_str(certs[i]);
+        if i > 1 { sb.push("\n"); }
+        sb.push(certs[i]);
         i = i + 1;
     }
     return sb.finish();

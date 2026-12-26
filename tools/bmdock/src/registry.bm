@@ -48,23 +48,17 @@ pub fn parse_bearer_param(header: Str, key: Str) -> Str {
 fn authed_http_request(
     method: Str,
     url: Str,
-    extra_headers: List<Str>,
+    extra_headers: Map<Str, Str>,
     body: Bytes,
     token: Secret<Str>,
-) -> Result<HttpResp, Str> {
-    let raw_json = Secret.expose(token, fn(tok: Str) -> Result<Str, Str> {
-        var hdrs: List<Str> = [];
-        var i = 0;
-        while i < extra_headers.len() {
-            hdrs.push(extra_headers[i]);
-            i = i + 1;
-        }
+) -> Result<HttpResponse, Str> {
+    return Secret.expose(token, fn(tok: Str) -> Result<HttpResponse, Str> {
+        var hdrs = extra_headers;
         if tok != "" {
-            hdrs.push("Authorization: Bearer " + tok);
+            hdrs.insert("Authorization", "Bearer " + tok);
         }
         return http.request(method, url, hdrs, body);
-    })?;
-    return Json.decode_validated<HttpResp>(raw_json);
+    });
 }
 
 @intent("Exchange a WWW-Authenticate Bearer challenge for a registry token wrapped in Secret")
@@ -84,8 +78,7 @@ fn fetch_bearer_token(www_auth: Str, initial_token: Secret<Str>) -> Result<Secre
     if scope != "" {
         url = url + (if has_q { "&" } else { "?" }) + "scope=" + scope;
     }
-    let empty_hdrs: List<Str> = [];
-    let resp = authed_http_request("GET", url, empty_hdrs, Bytes.from_str(""), initial_token)?;
+    let resp = authed_http_request("GET", url, Map.new<Str, Str>(), Bytes.from_str(""), initial_token)?;
     if resp.status < 200 || resp.status >= 300 {
         return .Err("token endpoint failed with HTTP " + Str.from_int(resp.status) + ": " + resp.body);
     }
@@ -102,24 +95,26 @@ fn push_blob(
     token: Secret<Str>,
 ) -> Result<Unit, Str> {
     let check_url = base_url + "/v2/" + repo + "/blobs/sha256:" + digest;
-    let empty_hdrs: List<Str> = [];
-    let head_resp = authed_http_request("HEAD", check_url, empty_hdrs, Bytes.from_str(""), token)?;
+    let head_resp = authed_http_request("HEAD", check_url, Map.new<Str, Str>(), Bytes.from_str(""), token)?;
     if head_resp.status == 200 {
         return .Ok();
     }
 
     let init_url = base_url + "/v2/" + repo + "/blobs/uploads/";
-    let init_hdrs: List<Str> = ["Content-Length: 0"];
+    var init_hdrs: Map<Str, Str> = Map.new<Str, Str>();
+    init_hdrs.insert("Content-Length", "0");
     let post_resp = authed_http_request("POST", init_url, init_hdrs, Bytes.from_str(""), token)?;
     if post_resp.status != 202 && post_resp.status != 201 {
         return .Err("blob upload initiation failed (HTTP " + Str.from_int(post_resp.status) + "): " + post_resp.body);
     }
-    if post_resp.location == "" {
+    let location = post_resp.headers.get("location").unwrap_or("");
+    if location == "" {
         return .Err("registry upload initiation response missing Location header");
     }
 
-    let put_url = resolve_upload_url(base_url, post_resp.location, digest);
-    let put_hdrs: List<Str> = ["Content-Type: application/octet-stream"];
+    let put_url = resolve_upload_url(base_url, location, digest);
+    var put_hdrs: Map<Str, Str> = Map.new<Str, Str>();
+    put_hdrs.insert("Content-Type", "application/octet-stream");
     let put_resp = authed_http_request("PUT", put_url, put_hdrs, data, token)?;
     if put_resp.status != 201 && put_resp.status != 200 {
         return .Err("blob upload PUT failed (HTTP " + Str.from_int(put_resp.status) + "): " + put_resp.body);
@@ -137,17 +132,18 @@ pub fn push_oci_bundle(
     let base_url = registry_base_url(img_ref.registry, insecure);
     var active_token = initial_token;
 
-    let ping_hdrs: List<Str> = [];
-    let ping = authed_http_request("GET", base_url + "/v2/", ping_hdrs, Bytes.from_str(""), active_token)?;
-    if ping.status == 401 && ping.www_authenticate != "" {
-        active_token = fetch_bearer_token(ping.www_authenticate, active_token)?;
+    let ping = authed_http_request("GET", base_url + "/v2/", Map.new<Str, Str>(), Bytes.from_str(""), active_token)?;
+    let www_auth = ping.headers.get("www-authenticate").unwrap_or("");
+    if ping.status == 401 && www_auth != "" {
+        active_token = fetch_bearer_token(www_auth, active_token)?;
     }
 
     push_blob(base_url, img_ref.repository, bundle.config_digest, bundle.config_bytes, active_token)?;
     push_blob(base_url, img_ref.repository, bundle.layer_digest, bundle.layer_tar_gz, active_token)?;
 
     let man_url = base_url + "/v2/" + img_ref.repository + "/manifests/" + img_ref.tag;
-    let man_hdrs: List<Str> = ["Content-Type: application/vnd.oci.image.manifest.v1+json"];
+    var man_hdrs: Map<Str, Str> = Map.new<Str, Str>();
+    man_hdrs.insert("Content-Type", "application/vnd.oci.image.manifest.v1+json");
     let man_resp = authed_http_request("PUT", man_url, man_hdrs, bundle.manifest_bytes, active_token)?;
     if man_resp.status != 201 && man_resp.status != 200 {
         return .Err("manifest PUT failed (HTTP " + Str.from_int(man_resp.status) + "): " + man_resp.body);

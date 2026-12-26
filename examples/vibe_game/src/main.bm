@@ -16,7 +16,7 @@ pub fn main() -> Int {
     let host = resolve_host_opt(env.get("HOST"), "127.0.0.1");
     let port = resolve_port_opt(env.get("PORT"), 8080);
     if is_dry_run(env.get("BM_DRY_RUN")) {
-        let health = handle_request("GET", "/health", "");
+        let health = handle_request(http_test_req("GET", "/health", "")).body;
         let seed = current_day_seed(0);
         println(f"acorn-rush dry-run ok host={host} port={port} day_seed={seed}");
         if health.contains("\"ok\":true") {

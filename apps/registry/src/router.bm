@@ -45,8 +45,8 @@ pub fn missing_capabilities(pkg: RegPkg, allow_uses_csv: Str) -> Str {
         let c = str_find(tail, ",");
         let need = (if c < 0 { tail } else { tail.slice(0, c) }).trim();
         if need != "" && !csv_contains(allow_uses_csv, need) {
-            if !first { sb.push_str(","); }
-            sb.push_str(need);
+            if !first { sb.push(","); }
+            sb.push(need);
             first = false;
         }
         pos = if c < 0 { pkg.capabilities.len() + 1 } else { pos + c + 1 };
@@ -100,23 +100,23 @@ pub fn check_publish_token(expected: Secret<Str>, provided: Str) -> Bool {
 }
 
 @intent("Handle POST /v1/packages with Secret token verification and schema validation")
-pub fn handle_publish_package(body: Str, cfg: FsConfig) -> Str {
+pub fn handle_publish_package(body: Str, cfg: FsConfig) -> HttpResponse {
     let env_tok = match env.get("ACORN_PUBLISH_TOKEN") {
         .Some(v) => v.trim(),
         .None => "",
     };
     if env_tok == "" {
-        return http_response("503 Service Unavailable", "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"ACORN_PUBLISH_TOKEN is not configured\"}");
+        return http_response(503, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"ACORN_PUBLISH_TOKEN is not configured\"}");
     }
     let provided = json_get_str(body, "token");
     if !check_publish_token(Secret.new(env_tok), provided) {
-        return http_response("401 Unauthorized", "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"invalid publish token\"}");
+        return http_response(401, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"invalid publish token\"}");
     }
     let name = json_get_str(body, "name");
     let ver = json_get_str(body, "version");
     let summary = json_get_str(body, "summary");
     if !is_valid_pkg_name(name) || !is_valid_version(ver) || summary.trim() == "" || summary.len() > 500 {
-        return http_response("422 Unprocessable Entity", "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"invalid name, version, or summary\"}");
+        return http_response(422, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"invalid name, version, or summary\"}");
     }
     let caps = json_get_str(body, "capabilities");
     let ai_raw = json_get_str(body, "ai_profile");
@@ -135,112 +135,115 @@ pub fn handle_publish_package(body: Str, cfg: FsConfig) -> Str {
     );
     match fs_upsert_package(cfg, pkg) {
         .Ok(_) => {
-            return http_response("201 Created", "application/json; charset=utf-8", "{\"ok\":true,\"package\":" + pkg_to_json(pkg) + "}");
+            return http_response(201, "application/json; charset=utf-8", "{\"ok\":true,\"package\":" + pkg_to_json(pkg) + "}");
         },
         .Err(err) => {
-            return http_response("502 Bad Gateway", "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"" + json_escape(err) + "\"}");
+            return http_response(502, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"" + json_escape(err) + "\"}");
         },
     }
 }
 
 @intent("Dispatch HTTP requests for acorns.bitmunk.ai across UI, health, and REST API routes")
-pub fn handle_http_request(method: Str, raw_path: Str, body: Str) -> Str {
-    let path = strip_query(raw_path);
-    let is_get = method == "GET" || method == "HEAD";
-    if method == "OPTIONS" { return http_response("204 No Content", "text/plain; charset=utf-8", ""); }
-    if is_get && path == "/favicon.ico" { return http_response("204 No Content", "image/x-icon", ""); }
+pub fn handle_http_request(req: HttpRequest) -> HttpResponse {
+    let path = strip_query(req.path);
+    let is_get = req.method == "GET" || req.method == "HEAD";
+    if req.method == "OPTIONS" { return http_response(204, "text/plain; charset=utf-8", ""); }
+    if is_get && path == "/favicon.ico" { return http_response(204, "image/x-icon", ""); }
     if is_get && (path == "/" || path == "/index.html") {
-        return http_response_cached("200 OK", "text/html; charset=utf-8", "public, max-age=60, s-maxage=300", render_registry_html());
+        return http_response_cached(200, "text/html; charset=utf-8", "public, max-age=60, s-maxage=300", render_registry_html());
     }
     if is_get && path == "/styles.css" {
-        return http_response_cached("200 OK", "text/css; charset=utf-8", "public, max-age=300, s-maxage=3600", registry_css());
+        return http_response_cached(200, "text/css; charset=utf-8", "public, max-age=300, s-maxage=3600", registry_css());
     }
     if is_get && path == "/app.js" {
-        return http_response_cached("200 OK", "application/javascript; charset=utf-8", "public, max-age=300, s-maxage=3600", registry_js());
+        return http_response_cached(200, "application/javascript; charset=utf-8", "public, max-age=300, s-maxage=3600", registry_js());
     }
     let cfg = load_fs_config();
     if is_get && path == "/health" {
         let cat = load_catalog(cfg);
-        let payload = f"\{\"status\":\"ok\",\"service\":\"acorns-registry\",\"engine\":\"Bitmunk 0.2.1\",\"database\":\"{json_escape(cfg.database_id)}\",\"region\":\"{json_escape(cfg.region)}\",\"backend\":\"{cat.backend}\",\"package_count\":{cat.pkgs.len()}}";
-        return http_response("200 OK", "application/json; charset=utf-8", payload);
+        let payload = f"\{\"status\":\"ok\",\"service\":\"acorns-registry\",\"engine\":\"Bitmunk 0.3.0\",\"database\":\"{json_escape(cfg.database_id)}\",\"region\":\"{json_escape(cfg.region)}\",\"backend\":\"{cat.backend}\",\"package_count\":{cat.pkgs.len()}}";
+        return http_response(200, "application/json; charset=utf-8", payload);
     }
     if is_get && path == "/v1/packages" {
         let cat = load_catalog(cfg);
-        let q = query_param(raw_path, "q");
-        let cap = query_param(raw_path, "cap");
-        let ctg = query_param(raw_path, "cat");
-        let ai_raw = query_param(raw_path, "ai_free");
+        let q = query_param(req.path, "q");
+        let cap = query_param(req.path, "cap");
+        let ctg = query_param(req.path, "cat");
+        let ai_raw = query_param(req.path, "ai_free");
         let ai_free = ai_raw == "1" || ai_raw == "true";
         let matched = filter_packages(cat.pkgs, q, cap, ctg, ai_free);
         let body_out = f"\{\"ok\":true,\"backend\":\"{cat.backend}\",\"database\":\"{json_escape(cfg.database_id)}\",\"count\":{matched.len()},\"packages\":{pkgs_to_json_array(matched)}}";
-        return http_response_cached("200 OK", "application/json; charset=utf-8", "public, max-age=15, s-maxage=60", body_out);
+        return http_response_cached(200, "application/json; charset=utf-8", "public, max-age=15, s-maxage=60", body_out);
     }
     if is_get && path.starts_with("/v1/packages/") {
         let name = path.slice(13, path.len());
         if !is_valid_pkg_name(name) {
-            return http_response("400 Bad Request", "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"invalid package name\"}");
+            return http_response(400, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"invalid package name\"}");
         }
         let cat = load_catalog(cfg);
         match find_pkg_by_name(cat.pkgs, name) {
             .Some(pkg) => {
                 let b = f"\{\"ok\":true,\"backend\":\"{cat.backend}\",\"package\":{pkg_to_json(pkg)}}";
-                return http_response_cached("200 OK", "application/json; charset=utf-8", "public, max-age=30, s-maxage=120", b);
+                return http_response_cached(200, "application/json; charset=utf-8", "public, max-age=30, s-maxage=120", b);
             },
             .None => {
-                return http_response("404 Not Found", "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"package not found\"}");
+                return http_response(404, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"package not found\"}");
             },
         }
     }
-    if method == "POST" && path == "/v1/verify" {
-        match Json.decode_validated<VerifyReq>(body) {
-            .Ok(req) => {
+    if req.method == "POST" && path == "/v1/verify" {
+        match Json.decode_validated<VerifyReq>(req.body) {
+            .Ok(vr) => {
                 let cat = load_catalog(cfg);
-                match find_pkg_by_name(cat.pkgs, req.package_name) {
+                match find_pkg_by_name(cat.pkgs, vr.package_name) {
                     .Some(pkg) => {
-                        let out = verify_pkg_policy(pkg, req.allow_uses, req.lock_hash);
-                        let st = if out.contains("\"ok\":true") { "200 OK" } else { "422 Unprocessable Entity" };
+                        let out = verify_pkg_policy(pkg, vr.allow_uses, vr.lock_hash);
+                        let st = if out.contains("\"ok\":true") { 200 } else { 422 };
                         return http_response(st, "application/json; charset=utf-8", out);
                     },
                     .None => {
-                        return http_response("404 Not Found", "application/json; charset=utf-8", "{\"ok\":false,\"verified\":false,\"error\":\"package not found\"}");
+                        return http_response(404, "application/json; charset=utf-8", "{\"ok\":false,\"verified\":false,\"error\":\"package not found\"}");
                     },
                 }
             },
             .Err(err) => {
-                return http_response("422 Unprocessable Entity", "application/json; charset=utf-8", "{\"ok\":false,\"verified\":false,\"error\":\"" + json_escape(err) + "\"}");
+                return http_response(422, "application/json; charset=utf-8", "{\"ok\":false,\"verified\":false,\"error\":\"" + json_escape(err) + "\"}");
             },
         }
     }
-    if method == "POST" && path == "/v1/packages" {
-        return handle_publish_package(body, cfg);
+    if req.method == "POST" && path == "/v1/packages" {
+        return match Untrusted.validate(req.body) {
+            .Ok(raw_body) => handle_publish_package(raw_body, cfg),
+            .Err(err) => http_response(400, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"" + json_escape(err) + "\"}"),
+        };
     }
-    return http_response("404 Not Found", "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"route not found\"}");
+    return http_response(404, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"route not found\"}");
 }
 
 test "router serves cached UI, health, filtered catalog, verify, and publish auth checks" {
-    let idx = handle_http_request("GET", "/", "");
-    assert(idx.contains("<!DOCTYPE html>"));
-    assert(idx.contains("Cache-Control: public, max-age=60, s-maxage=300"));
-    assert(handle_http_request("GET", "/styles.css", "").contains("Cache-Control: public, max-age=300, s-maxage=3600"));
-    assert(handle_http_request("GET", "/app.js", "").contains("Cache-Control: public, max-age=300, s-maxage=3600"));
-    let h = handle_http_request("GET", "/health", "");
-    assert(h.contains("\"service\":\"acorns-registry\""));
-    assert(h.contains("Cache-Control: no-store"));
-    let pkgs = handle_http_request("GET", "/v1/packages?q=bmdock&ai_free=1", "");
-    assert(pkgs.contains("bmdock"));
-    assert(pkgs.contains("Cache-Control: public, max-age=15, s-maxage=60"));
-    let one = handle_http_request("GET", "/v1/packages/bm_web_kit", "");
-    assert(one.contains("25ecde4ef534453d51ad17643d966042da5d07115ea3efa1350f78a97aba878a"));
-    assert(handle_http_request("GET", "/v1/packages/missing_pkg", "").contains("404 Not Found"));
-    assert(handle_http_request("GET", "/v1/packages/BAD!", "").contains("400 Bad Request"));
-    let ok_ver = handle_http_request("POST", "/v1/verify", "{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"crypto,fs,secret.expose\",\"lock_hash\":\"\"}");
-    assert(ok_ver.contains("\"verified\":true"));
-    let bad_ver = handle_http_request("POST", "/v1/verify", "{\"package_name\":\"bmdock\",\"allow_uses\":\"io\",\"lock_hash\":\"\"}");
-    assert(bad_ver.contains("E_DEP_CAPABILITY_VIOLATION"));
-    assert(handle_http_request("POST", "/v1/packages", "{}").contains("503 Service Unavailable"));
+    let idx = handle_http_request(http_test_req("GET", "/", ""));
+    assert(idx.body.contains("<!DOCTYPE html>"));
+    assert_eq(idx.headers.get("cache-control").unwrap_or(""), "public, max-age=60, s-maxage=300");
+    assert_eq(handle_http_request(http_test_req("GET", "/styles.css", "")).headers.get("cache-control").unwrap_or(""), "public, max-age=300, s-maxage=3600");
+    assert_eq(handle_http_request(http_test_req("GET", "/app.js", "")).headers.get("cache-control").unwrap_or(""), "public, max-age=300, s-maxage=3600");
+    let h = handle_http_request(http_test_req("GET", "/health", ""));
+    assert(h.body.contains("\"service\":\"acorns-registry\""));
+    assert_eq(h.headers.get("cache-control").unwrap_or(""), "no-store");
+    let pkgs = handle_http_request(http_test_req("GET", "/v1/packages?q=bmdock&ai_free=1", ""));
+    assert(pkgs.body.contains("bmdock"));
+    assert_eq(pkgs.headers.get("cache-control").unwrap_or(""), "public, max-age=15, s-maxage=60");
+    let one = handle_http_request(http_test_req("GET", "/v1/packages/bm_web_kit", ""));
+    assert(one.body.contains("25ecde4ef534453d51ad17643d966042da5d07115ea3efa1350f78a97aba878a"));
+    assert_eq(handle_http_request(http_test_req("GET", "/v1/packages/missing_pkg", "")).status, 404);
+    assert_eq(handle_http_request(http_test_req("GET", "/v1/packages/BAD!", "")).status, 400);
+    let ok_ver = handle_http_request(http_test_req("POST", "/v1/verify", "{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"crypto,fs,secret.expose\",\"lock_hash\":\"\"}"));
+    assert(ok_ver.body.contains("\"verified\":true"));
+    let bad_ver = handle_http_request(http_test_req("POST", "/v1/verify", "{\"package_name\":\"bmdock\",\"allow_uses\":\"io\",\"lock_hash\":\"\"}"));
+    assert(bad_ver.body.contains("E_DEP_CAPABILITY_VIOLATION"));
+    assert_eq(handle_http_request(http_test_req("POST", "/v1/packages", "{}")).status, 503);
     assert(check_publish_token(Secret.new("abc"), "abc"));
     assert(!check_publish_token(Secret.new("abc"), "xyz"));
-    assert_eq(handle_publish_package("{}", load_fs_config()).contains("503"), true);
+    assert_eq(handle_publish_package("{}", load_fs_config()).status, 503);
     assert_eq(missing_capabilities(seed_packages()[0], "io"), "crypto,fs,secret.expose");
     assert_eq(filter_packages(seed_packages(), "", "crypto", "web", true).len(), 2);
 }

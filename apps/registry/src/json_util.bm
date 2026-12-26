@@ -57,14 +57,14 @@ pub fn pkg_to_json(pkg: RegPkg) -> Str {
 @intent("Serialize a list of RegPkg records to a JSON array")
 pub fn pkgs_to_json_array(pkgs: List<RegPkg>) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("[");
+    sb.push("[");
     var i = 0;
     while i < pkgs.len() {
-        if i > 0 { sb.push_str(","); }
-        sb.push_str(pkg_to_json(pkgs[i]));
+        if i > 0 { sb.push(","); }
+        sb.push(pkg_to_json(pkgs[i]));
         i = i + 1;
     }
-    sb.push_str("]");
+    sb.push("]");
     return sb.finish();
 }
 

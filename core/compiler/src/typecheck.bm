@@ -5,6 +5,7 @@ import manifest_scan
 import sema_types
 import typecheck_expr
 import typecheck_calls
+import builtins
 
 @intent("Check match exhaustiveness on Bool, Option, Result, and user enum scrutinees")
 fn tc_check_match(ctx_in: TcCtx, sc: BmExpr, arms: List<BmMatchArm>) -> TcCtx {
@@ -75,6 +76,16 @@ fn tc_is_opt_or_res(ty: BmType) -> Bool {
     return match ty { .TyOption(_) => true, .TyResult(_, _) => true, _ => false };
 }
 
+@intent("Return true if lt and rt belong to the same numeric domain")
+fn tc_same_num_domain(idx: TcIndex, lt: BmType, rt: BmType, allow_dur: Bool, allow_dec: Bool) -> Bool {
+    if tc_is_int_like(idx, lt) && tc_is_int_like(idx, rt) { return true; }
+    if tc_is_float(idx, lt) && tc_is_float(idx, rt) { return true; }
+    if allow_dec && tc_is_dec(idx, lt) && tc_is_dec(idx, rt) { return true; }
+    if allow_dur && tc_is_dur(idx, lt) && tc_is_dur(idx, rt) { return true; }
+    if tc_is_byte(idx, lt) && tc_is_byte(idx, rt) { return true; }
+    return false;
+}
+
 @intent("Check binary operand compatibility when both sides have known concrete types")
 fn tc_check_binop(ctx_in: TcCtx, op: BmBinOp, l: BmExpr, r: BmExpr) -> TcCtx {
     var ctx = tc_check_expr(tc_check_expr(ctx_in, l), r);
@@ -86,18 +97,19 @@ fn tc_check_binop(ctx_in: TcCtx, op: BmBinOp, l: BmExpr, r: BmExpr) -> TcCtx {
         return tc_err(ctx, "E_TYPE_MISMATCH", "cannot compare `Option`/`Result` with `" + ast_binop_sym(op) + "`; use `match` or `.is_some()`/`.is_none()`/`.is_ok()`/`.is_err()`");
     }
     let bad = match op {
-        .Add => !((tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt)) || (tc_is_num(ctx.idx, lt) && tc_is_num(ctx.idx, rt))),
-        .Sub => !(tc_is_num(ctx.idx, lt) && tc_is_num(ctx.idx, rt)),
-        .Mul => !(tc_is_num(ctx.idx, lt) && tc_is_num(ctx.idx, rt)),
-        .Div => !(tc_is_num(ctx.idx, lt) && tc_is_num(ctx.idx, rt)),
-        .Mod => !(tc_is_num(ctx.idx, lt) && tc_is_num(ctx.idx, rt)),
+        .Add => !((tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt)) || tc_same_num_domain(ctx.idx, lt, rt, true, true)),
+        .Sub => !tc_same_num_domain(ctx.idx, lt, rt, true, true),
+        .Mul => !tc_same_num_domain(ctx.idx, lt, rt, false, true),
+        .Div => !tc_same_num_domain(ctx.idx, lt, rt, false, true),
+        .Mod => !tc_same_num_domain(ctx.idx, lt, rt, false, false),
         .And => !(tc_is_bool(ctx.idx, lt) && tc_is_bool(ctx.idx, rt)),
         .Or => !(tc_is_bool(ctx.idx, lt) && tc_is_bool(ctx.idx, rt)),
-        .Lt => !((tc_is_num(ctx.idx, lt) && tc_is_num(ctx.idx, rt)) || (tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt))),
-        .LtEq => !((tc_is_num(ctx.idx, lt) && tc_is_num(ctx.idx, rt)) || (tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt))),
-        .Gt => !((tc_is_num(ctx.idx, lt) && tc_is_num(ctx.idx, rt)) || (tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt))),
-        .GtEq => !((tc_is_num(ctx.idx, lt) && tc_is_num(ctx.idx, rt)) || (tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt))),
-        _ => false,
+        .Eq => !tc_types_compat(ctx.idx, lt, rt),
+        .Neq => !tc_types_compat(ctx.idx, lt, rt),
+        .Lt => !(tc_same_num_domain(ctx.idx, lt, rt, true, true) || (tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt))),
+        .LtEq => !(tc_same_num_domain(ctx.idx, lt, rt, true, true) || (tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt))),
+        .Gt => !(tc_same_num_domain(ctx.idx, lt, rt, true, true) || (tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt))),
+        .GtEq => !(tc_same_num_domain(ctx.idx, lt, rt, true, true) || (tc_is_str(ctx.idx, lt) && tc_is_str(ctx.idx, rt))),
     };
     if bad {
         ctx = tc_err(ctx, "E_TYPE_MISMATCH", "incompatible operands for `" + ast_binop_sym(op) + "`: `" + ast_type_key(lt) + "` and `" + ast_type_key(rt) + "`");
@@ -147,6 +159,29 @@ fn tc_check_call(ctx_in: TcCtx, nm: Str, args: List<BmExpr>) -> TcCtx {
     return ctx;
 }
 
+@intent("Validate generic static method type arguments and check receiver and argument expressions")
+fn tc_check_method_gen(ctx_in: TcCtx, recv: BmExpr, meth: Str, targs: List<BmType>, args: List<BmExpr>) -> TcCtx {
+    var ctx = ctx_in;
+    let ns = match recv { .EIdent(n) => n, _ => "" };
+    let tn = targs.len() - 1;
+    if ns == "Map" && meth == "new" {
+        if tn != 2 { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Map.new<Str, V>()` expects 2 type arguments, got " + Str.from_int(tn)); }
+        else if !tc_is_unknown(ctx.idx, targs[1]) && !tc_is_str(ctx.idx, targs[1]) { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Map.new<K, V>()` currently requires `Str` keys"); }
+    } else if ns == "Set" && meth == "new" {
+        if tn != 1 { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Set.new<Str>()` expects 1 type argument, got " + Str.from_int(tn)); }
+        else if !tc_is_unknown(ctx.idx, targs[1]) && !tc_is_str(ctx.idx, targs[1]) { ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Set.new<T>()` currently requires `Str` elements"); }
+    } else if ns == "List" && meth == "new" && tn != 1 {
+        ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`List.new<T>()` expects 1 type argument, got " + Str.from_int(tn));
+    } else if ns == "Json" && (meth == "schema" || meth == "decode_validated") && tn != 1 {
+        ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`Json." + meth + "<T>` expects 1 type argument, got " + Str.from_int(tn));
+    } else if (ns == "Untrusted" || ns == "Secret") && meth == "new" && tn != 1 {
+        ctx = tc_err(ctx, "E_TYPE_MISMATCH", "`" + ns + ".new<T>` expects 1 type argument, got " + Str.from_int(tn));
+    }
+    ctx = tc_check_expr(tcc_check_method_call(ctx, recv, meth, args), recv);
+    var i = 1; while i < args.len() { ctx = tc_check_expr(ctx, args[i]); i = i + 1; }
+    return ctx;
+}
+
 @intent("Check expression tree for exhaustiveness, call validity, type mismatches, and wrapped-field leaks")
 fn tc_check_expr(ctx_in: TcCtx, e: BmExpr) -> TcCtx {
     var ctx = ctx_in;
@@ -167,9 +202,13 @@ fn tc_check_expr(ctx_in: TcCtx, e: BmExpr) -> TcCtx {
         .ECallGen(_, _, args) => { var i = 1; while i < args.len() { ctx = tc_check_expr(ctx, args[i]); i = i + 1; } yield ctx; },
         .EMethod(recv, meth, args) => {
             let ns = match recv { .EIdent(n) => n, _ => "" };
+            if ns != "" && !tcc_has_bind(ctx.binds, ns) {
+                let bg = bi_bare_generic_err(ns, meth);
+                if bg != "" { ctx = tc_err(ctx, "E_TYPE_MISMATCH", bg); }
+            }
             if (ns == "fs" || ns == "proc") && args.len() >= 2 { ctx = tc_check_field_sink(ctx, args[1], "untrusted", ns + "." + meth); }
-            if (ns == "Json" || ns == "json") && (meth == "stringify" || meth == "encode") {
-                var k = 1; while k < args.len() { ctx = tc_check_field_sink(ctx, args[k], "secret", ns + "." + meth); k = k + 1; }
+            if ns == "Json" && meth == "stringify" {
+                var k = 1; while k < args.len() { ctx = tc_check_field_sink(ctx, args[k], "secret", "Json.stringify"); k = k + 1; }
             }
             if meth == "to_str" || meth == "to_json" { ctx = tc_check_field_sink(ctx, recv, "secret", "." + meth + "()"); }
             ctx = tcc_check_method_call(ctx, recv, meth, args);
@@ -177,12 +216,7 @@ fn tc_check_expr(ctx_in: TcCtx, e: BmExpr) -> TcCtx {
             var i = 1; while i < args.len() { ctx = tc_check_expr(ctx, args[i]); i = i + 1; }
             yield ctx;
         },
-        .EMethodGen(recv, meth, _, args) => {
-            ctx = tcc_check_method_call(ctx, recv, meth, args);
-            ctx = tc_check_expr(ctx, recv);
-            var i = 1; while i < args.len() { ctx = tc_check_expr(ctx, args[i]); i = i + 1; }
-            yield ctx;
-        },
+        .EMethodGen(recv, meth, targs, args) => tc_check_method_gen(ctx, recv, meth, targs, args),
         .EDecide(_, c, q) => tc_check_expr(tc_check_expr(tc_check_field_sink(tc_check_field_sink(ctx, c, "untrusted", "decide<T>"), q, "untrusted", "decide<T>"), c), q),
         .EAnswer(_, c, p) => tc_check_expr(tc_check_expr(tc_check_field_sink(tc_check_field_sink(ctx, c, "untrusted", "answer<T>"), p, "untrusted", "answer<T>"), c), p),
         .ETaggedStr(tag, ps) => {
@@ -378,4 +412,17 @@ test "typecheck detects arity, op, condition, return, and wrapped-field mismatch
     var gf = ast_seed_fn(); gf.name = "score_ok"; gf.start_line = 2; gf.ret_ty = .TyNamed("Whole");
     gf.params.push(BmParam { name: "s", ty: .TyScore(1, 5) }); gf.body.push(.SReturn(true, .EIdent("s"))); gm.fns.push(gf);
     assert(tc_check_module(gm, [ast_empty_module("", ""), gm]).len() == 1, "Score and aliased Int are compatible");
+    var bm = ast_empty_module("strict", "strict.bm");
+    var bf = ast_seed_fn(); bf.name = "bad_mix"; bf.start_line = 2; bf.ret_ty = .TyUnit;
+    bf.body.push(.SExpr(.EBinary(.Add, .ELitInt(1), .ELitFloat("2.5")), true));
+    bf.body.push(.SExpr(.EBinary(.Add, .ELitInt(1), .ELitDur(1000)), true));
+    bf.body.push(.SExpr(.EBinary(.Eq, .ELitInt(1), .ELitFloat("1.0")), true));
+    bf.body.push(.SExpr(.EMethod(.EIdent("Map"), "new", [.ENone]), true));
+    bf.body.push(.SExpr(.EMethod(.EIdent("List"), "new", [.ENone]), true));
+    bf.body.push(.SExpr(.EMethod(.EIdent("Set"), "new", [.ENone]), true));
+    bf.body.push(.SExpr(.EMethod(.EIdent("Json"), "schema", [.ENone]), true));
+    bf.body.push(.SExpr(.EMethod(.EIdent("Json"), "decode_validated", [.ENone, .ELitStr("{}")]), true));
+    bm.fns.push(bf);
+    let bsig = tc_issues_sig(tc_check_module(bm, [ast_empty_module("", ""), bm]));
+    assert(bsig.contains("`Int` and `Float`") && bsig.contains("`Int` and `Duration`") && bsig.contains("Map.new<Str, V>()") && bsig.contains("List.new<T>()") && bsig.contains("Set.new<Str>()") && bsig.contains("Json.schema<T>()") && bsig.contains("Json.decode_validated<T>(raw)"), "strict numeric domains and bare generic bans enforced");
 }

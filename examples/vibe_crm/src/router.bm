@@ -1,4 +1,4 @@
-module router uses { io, env, fs, crypto, secret.expose, ai.decide }
+module router uses { io, env, fs, crypto, clock, secret.expose, ai.decide }
 import types;
 import pipeline;
 import triage;
@@ -26,9 +26,9 @@ pub fn demo_mode_enabled() -> Bool {
 }
 
 @intent("Verify an incoming session cookie or Authorization Bearer token returning the operator actor")
-pub fn resolve_authenticated_actor(now_sec: Int) -> Option<Str> {
+pub fn resolve_authenticated_actor(req: HttpRequest, now_sec: Int) -> Option<Str> {
     let key = crm_signing_key();
-    match req_cookie_secret("bm_crm_sess") {
+    match req_cookie_secret(req, "bm_crm_sess") {
         .Some(tok) => match verify_session(key, tok, now_sec) {
             .Some(sub) => {
                 return .Some(sub);
@@ -41,7 +41,7 @@ pub fn resolve_authenticated_actor(now_sec: Int) -> Option<Str> {
             let _no_cookie = 0;
         },
     }
-    return match req_bearer_token() {
+    return match req_bearer_token(req) {
         .Some(tok) => match verify_session(key, tok, now_sec) {
             .Some(sub) => .Some(sub),
             .None => verify_signed_api_key("crm", key, tok),
@@ -77,8 +77,8 @@ fn passcode_matches(candidate: Str) -> Bool {
 }
 
 @intent("Handle auth.login RPC issuing a signed Secret<Str> HttpOnly session cookie")
-fn rpc_auth_login(body: Str, now_sec: Int) -> Str {
-    let req = match Json.decode_validated<LoginReq>(Untrusted.new(body)) {
+fn rpc_auth_login(body: Untrusted<Str>, now_sec: Int) -> HttpResponse {
+    let req = match Json.decode_validated<LoginReq>(body) {
         .Ok(r) => r,
         .Err(err) => {
             return rpc_validation_err("auth.login", err);
@@ -104,12 +104,13 @@ fn rpc_auth_login(body: Str, now_sec: Int) -> Str {
         at_sec: now_sec,
     });
     let envelope = "{\"ok\":true,\"proc\":\"auth.login\",\"data\":" + f"{resp}" + "}";
-    return http_response_set_secret_cookie("200 OK", "application/json; charset=utf-8", "bm_crm_sess", sess, 86400, envelope);
+    return http_response_set_secret_cookie(200, "application/json; charset=utf-8", "bm_crm_sess", sess, 86400, envelope);
 }
 
 @intent("Handle deals.list RPC returning filtered deals and exact Decimal pipeline rollups")
-fn rpc_deals_list(body: Str) -> Str {
-    let req_body = if body.trim() == "" { "{\"stage\":\"\",\"search\":\"\"}" } else { body };
+fn rpc_deals_list(body: Untrusted<Str>) -> HttpResponse {
+    let raw = Untrusted.validate(body).unwrap_or("");
+    let req_body = if raw.trim() == "" { "{\"stage\":\"\",\"search\":\"\"}" } else { raw };
     let req = match Json.decode_validated<DealFilterReq>(Untrusted.new(req_body)) {
         .Ok(r) => r,
         .Err(err) => {
@@ -127,14 +128,14 @@ fn rpc_deals_list(body: Str) -> Str {
 }
 
 @intent("Handle deals.create RPC persisting a validated deal and recording an audit event")
-fn rpc_deals_create(body: Str, now_sec: Int) -> Str {
-    let req = match Json.decode_validated<CreateDealReq>(Untrusted.new(body)) {
+fn rpc_deals_create(http_req: HttpRequest, now_sec: Int) -> HttpResponse {
+    let req = match Json.decode_validated<CreateDealReq>(http_req.body) {
         .Ok(r) => r,
         .Err(err) => {
             return rpc_validation_err("deals.create", err);
         },
     };
-    let actor = resolve_authenticated_actor(now_sec).unwrap_or("sandbox-intake");
+    let actor = resolve_authenticated_actor(http_req, now_sec).unwrap_or("sandbox-intake");
     let deal = Deal {
         id: next_record_id("dl", "crm_deals", now_sec),
         company: req.company,
@@ -161,14 +162,14 @@ fn rpc_deals_create(body: Str, now_sec: Int) -> Str {
             return rpc_ok("deals.create", deal_to_json(deal));
         },
         .Err(err) => {
-            return rpc_err("500 Internal Server Error", "deals.create", "E_STORE_WRITE", err);
+            return rpc_err(500, "deals.create", "E_STORE_WRITE", err);
         },
     }
 }
 
 @intent("Handle auth-protected deals.move_stage RPC updating a deal stage in WAL storage")
-fn rpc_deals_move_stage(body: Str, now_sec: Int) -> Str {
-    let actor = match resolve_authenticated_actor(now_sec) {
+fn rpc_deals_move_stage(http_req: HttpRequest, now_sec: Int) -> HttpResponse {
+    let actor = match resolve_authenticated_actor(http_req, now_sec) {
         .Some(a) => a,
         .None => if demo_mode_enabled() {
             "demo-mode@acorncrm.local"
@@ -176,7 +177,7 @@ fn rpc_deals_move_stage(body: Str, now_sec: Int) -> Str {
             return rpc_unauthorized("deals.move_stage", "Sign in via auth.login, supply Authorization: Bearer token, or set BM_CRM_DEMO_MODE=1.");
         },
     };
-    let req = match Json.decode_validated<MoveStageReq>(Untrusted.new(body)) {
+    let req = match Json.decode_validated<MoveStageReq>(http_req.body) {
         .Ok(r) => r,
         .Err(err) => {
             return rpc_validation_err("deals.move_stage", err);
@@ -185,7 +186,7 @@ fn rpc_deals_move_stage(body: Str, now_sec: Int) -> Str {
     let prev = match find_deal("crm_deals", req.id) {
         .Some(d) => d,
         .None => {
-            return rpc_err("404 Not Found", "deals.move_stage", "E_NOT_FOUND", "Deal not found: " + req.id);
+            return rpc_err(404, "deals.move_stage", "E_NOT_FOUND", "Deal not found: " + req.id);
         },
     };
     let updated = Deal {
@@ -214,21 +215,21 @@ fn rpc_deals_move_stage(body: Str, now_sec: Int) -> Str {
             return rpc_ok("deals.move_stage", deal_to_json(updated));
         },
         .Err(err) => {
-            return rpc_err("500 Internal Server Error", "deals.move_stage", "E_STORE_WRITE", err);
+            return rpc_err(500, "deals.move_stage", "E_STORE_WRITE", err);
         },
     }
 }
 
 @intent("Handle leads.triage RPC using concurrent AI decide with safe offline fallback")
-fn rpc_leads_triage(body: Str, now_sec: Int) -> Str {
-    let req = match Json.decode_validated<LeadIntakeReq>(Untrusted.new(body)) {
+fn rpc_leads_triage(http_req: HttpRequest, now_sec: Int) -> HttpResponse {
+    let req = match Json.decode_validated<LeadIntakeReq>(http_req.body) {
         .Ok(r) => r,
         .Err(err) => {
             return rpc_validation_err("leads.triage", err);
         },
     };
     let resp = triage_lead(req);
-    let actor = resolve_authenticated_actor(now_sec).unwrap_or("sandbox-triage");
+    let actor = resolve_authenticated_actor(http_req, now_sec).unwrap_or("sandbox-triage");
     let _aud = append_audit(audit_wal_path(), "crm_audit", AuditEntry {
         id: next_record_id("aud", "crm_audit", now_sec),
         actor: actor,
@@ -241,8 +242,8 @@ fn rpc_leads_triage(body: Str, now_sec: Int) -> Str {
 }
 
 @intent("Handle auth-protected audit.list RPC returning recent append-only audit events")
-fn rpc_audit_list(body: Str, now_sec: Int) -> Str {
-    let _actor = match resolve_authenticated_actor(now_sec) {
+fn rpc_audit_list(http_req: HttpRequest, now_sec: Int) -> HttpResponse {
+    let _actor = match resolve_authenticated_actor(http_req, now_sec) {
         .Some(a) => a,
         .None => if demo_mode_enabled() {
             "demo-mode@acorncrm.local"
@@ -250,7 +251,8 @@ fn rpc_audit_list(body: Str, now_sec: Int) -> Str {
             return rpc_unauthorized("audit.list", "Sign in via auth.login, supply Authorization: Bearer token, or set BM_CRM_DEMO_MODE=1.");
         },
     };
-    let req_body = if body.trim() == "" { "{\"max_items\":25}" } else { body };
+    let raw = Untrusted.validate(http_req.body).unwrap_or("");
+    let req_body = if raw.trim() == "" { "{\"max_items\":25}" } else { raw };
     let req = match Json.decode_validated<AuditFilterReq>(Untrusted.new(req_body)) {
         .Ok(r) => r,
         .Err(err) => {
@@ -263,15 +265,15 @@ fn rpc_audit_list(body: Str, now_sec: Int) -> Str {
 }
 
 @intent("Dispatch a matched Typed RPC procedure by name")
-fn dispatch_rpc(proc_name: Str, body: Str, now_sec: Int) -> Str {
+fn dispatch_rpc(proc_name: Str, http_req: HttpRequest, now_sec: Int) -> HttpResponse {
     return match proc_name {
-        "auth.login" => rpc_auth_login(body, now_sec),
-        "deals.list" => rpc_deals_list(body),
-        "deals.create" => rpc_deals_create(body, now_sec),
-        "deals.move_stage" => rpc_deals_move_stage(body, now_sec),
-        "leads.triage" => rpc_leads_triage(body, now_sec),
-        "audit.list" => rpc_audit_list(body, now_sec),
-        _ => rpc_err("404 Not Found", proc_name, "E_RPC_UNKNOWN_PROC", "Unknown procedure: " + proc_name),
+        "auth.login" => rpc_auth_login(http_req.body, now_sec),
+        "deals.list" => rpc_deals_list(http_req.body),
+        "deals.create" => rpc_deals_create(http_req, now_sec),
+        "deals.move_stage" => rpc_deals_move_stage(http_req, now_sec),
+        "leads.triage" => rpc_leads_triage(http_req, now_sec),
+        "audit.list" => rpc_audit_list(http_req, now_sec),
+        _ => rpc_err(404, proc_name, "E_RPC_UNKNOWN_PROC", "Unknown procedure: " + proc_name),
     };
 }
 
@@ -289,16 +291,16 @@ fn render_health_json() -> Str {
 }
 
 @intent("Top-level HTTP request handler serving AcornCRM UI, Typed RPC, CSV export, and health")
-pub fn handle_request(method: Str, raw_path: Str, body: Str) -> Str {
-    let m = to_lower(method.trim());
+pub fn handle_request(req: HttpRequest) -> HttpResponse {
+    let m = to_lower(req.method.trim());
     if m == "options" {
         return respond_no_content();
     }
-    let clean = strip_query(raw_path);
+    let clean = strip_query(req.path);
     let now_sec = Instant.unix_sec();
     if is_get_or_head(m) {
         if clean == "/health" {
-            return respond_json("200 OK", render_health_json());
+            return respond_json(200, render_health_json());
         }
         if clean == "/llms.txt" {
             return respond_text(render_llms_txt(), "public, max-age=300");
@@ -310,68 +312,73 @@ pub fn handle_request(method: Str, raw_path: Str, body: Str) -> Str {
             return respond_js(render_crm_app_js());
         }
         if clean == "/rpc/schema.json" {
-            return respond_json("200 OK", rpc_schema_manifest_json("vibe_crm", crm_rpc_procs()));
+            return respond_json(200, rpc_schema_manifest_json("vibe_crm", crm_rpc_procs()));
         }
         if clean == "/rpc/client.js" {
             return respond_js(rpc_client_js(crm_rpc_procs()));
         }
         if clean == "/export.csv" {
             let csv = export_deals_csv(load_deals("crm_deals"));
-            return "HTTP/1.1 200 OK\r\nContent-Type: text/csv; charset=utf-8\r\nContent-Disposition: attachment; filename=\"acorncrm-deals.csv\"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n" + csv;
+            return http_with_header(
+                http_response_cached(200, "text/csv; charset=utf-8", "no-store", csv),
+                "content-disposition",
+                "attachment; filename=\"acorncrm-deals.csv\"",
+            );
         }
         if clean == "/" {
-            let op = resolve_authenticated_actor(now_sec).unwrap_or("");
+            let op = resolve_authenticated_actor(req, now_sec).unwrap_or("");
             let aud = if op != "" || demo_mode_enabled() { load_audit("crm_audit", 12) } else { [] };
             return respond_html(render_crm_page(load_deals("crm_deals"), aud, op, demo_mode_enabled()), "no-store");
         }
         return respond_not_found("Route not found: " + clean);
     }
     if m == "post" {
-        match rpc_match_proc(raw_path) {
+        match rpc_match_proc(req.path) {
             .Some(proc_name) => {
-                return dispatch_rpc(proc_name, body, now_sec);
+                return dispatch_rpc(proc_name, req, now_sec);
             },
             .None => {
                 return respond_not_found("POST route not found: " + clean);
             },
         }
     }
-    return respond_bad_request("E_METHOD_NOT_ALLOWED", "Unsupported HTTP method: " + method);
+    return respond_bad_request("E_METHOD_NOT_ALLOWED", "Unsupported HTTP method: " + req.method);
 }
 
 test "HTTP routes serve health, UI, CSS, JS, schema, client SDK, CSV, and llms.txt" {
     let _seed = ensure_crm_seeded(Instant.unix_sec());
-    assert(handle_request("OPTIONS", "/rpc/deals.list", "").starts_with("HTTP/1.1 204 No Content"));
-    let health = handle_request("GET", "/health", "");
-    assert(health.starts_with("HTTP/1.1 200 OK") && health.contains("\"service\":\"vibe_crm\""));
-    let ui_resp = handle_request("GET", "/", "");
-    assert(ui_resp.starts_with("HTTP/1.1 200 OK") && ui_resp.contains("AcornCRM"));
-    assert(handle_request("GET", "/styles.css", "").contains(".crm-board"));
-    assert(handle_request("GET", "/app.js", "").contains("window.rpc.call"));
-    assert(handle_request("GET", "/llms.txt", "").contains("/rpc/schema.json"));
-    let sch = handle_request("GET", "/rpc/schema.json", "");
+    assert_eq(handle_request(http_test_req("OPTIONS", "/rpc/deals.list", "")).status, 204);
+    let health = handle_request(http_test_req("GET", "/health", ""));
+    assert(health.status == 200 && health.body.contains("\"service\":\"vibe_crm\""));
+    let ui_resp = handle_request(http_test_req("GET", "/", ""));
+    assert(ui_resp.status == 200 && ui_resp.body.contains("AcornCRM"));
+    assert(handle_request(http_test_req("GET", "/styles.css", "")).body.contains(".crm-board"));
+    assert(handle_request(http_test_req("GET", "/app.js", "")).body.contains("window.rpc.call"));
+    assert(handle_request(http_test_req("GET", "/llms.txt", "")).body.contains("/rpc/schema.json"));
+    let sch = handle_request(http_test_req("GET", "/rpc/schema.json", "")).body;
     assert(sch.contains("\"protocol\":\"bitmunk-rpc/1.0\"") && sch.contains("deals.move_stage") && sch.contains("leads.triage"));
-    assert(handle_request("GET", "/rpc/client.js", "").contains("window.rpc="));
-    assert(handle_request("GET", "/export.csv", "").contains("text/csv; charset=utf-8"));
-    assert(handle_request("GET", "/nope", "").starts_with("HTTP/1.1 404 Not Found"));
-    assert(handle_request("DELETE", "/rpc/deals.list", "").starts_with("HTTP/1.1 400 Bad Request"));
+    assert(handle_request(http_test_req("GET", "/rpc/client.js", "")).body.contains("window.rpc="));
+    let csv_resp = handle_request(http_test_req("GET", "/export.csv", ""));
+    assert(csv_resp.headers.get("content-type").unwrap_or("").contains("text/csv; charset=utf-8"));
+    assert_eq(handle_request(http_test_req("GET", "/nope", "")).status, 404);
+    assert_eq(handle_request(http_test_req("DELETE", "/rpc/deals.list", "")).status, 400);
 }
 
 test "auth.login issues Secret<Str> cookie and protects deals.move_stage and audit.list" {
     let _seed = ensure_crm_seeded(Instant.unix_sec());
-    http.clear_test_headers();
-    let bad_login = handle_request("POST", "/rpc/auth.login", "{\"email\":\"ops@acorncrm.local\",\"passcode\":\"wrong\"}");
-    assert(bad_login.starts_with("HTTP/1.1 401 Unauthorized"));
-    let good_login = handle_request("POST", "/rpc/auth.login", "{\"email\":\"ops@acorncrm.local\",\"passcode\":\"acorn-demo-2026\"}");
-    assert(good_login.starts_with("HTTP/1.1 200 OK"));
-    assert(good_login.contains("Set-Cookie: bm_crm_sess=") && good_login.contains("HttpOnly; SameSite=Lax"));
-    assert(!good_login.contains("acorn-demo-2026"));
+    let bad_login = handle_request(http_test_req("POST", "/rpc/auth.login", "{\"email\":\"ops@acorncrm.local\",\"passcode\":\"wrong\"}"));
+    assert_eq(bad_login.status, 401);
+    let good_login = handle_request(http_test_req("POST", "/rpc/auth.login", "{\"email\":\"ops@acorncrm.local\",\"passcode\":\"acorn-demo-2026\"}"));
+    assert_eq(good_login.status, 200);
+    let set_cookie = good_login.headers.get("set-cookie").unwrap_or("");
+    assert(set_cookie.starts_with("bm_crm_sess=") && set_cookie.contains("HttpOnly; SameSite=Lax"));
+    assert(!good_login.body.contains("acorn-demo-2026"));
 
     if !demo_mode_enabled() {
-        let unauth_move = handle_request("POST", "/rpc/deals.move_stage", "{\"id\":\"dl-104\",\"stage\":\"Qualified\"}");
-        assert(unauth_move.starts_with("HTTP/1.1 401 Unauthorized"));
-        let unauth_aud = handle_request("POST", "/rpc/audit.list", "{\"max_items\":5}");
-        assert(unauth_aud.starts_with("HTTP/1.1 401 Unauthorized"));
+        let unauth_move = handle_request(http_test_req("POST", "/rpc/deals.move_stage", "{\"id\":\"dl-104\",\"stage\":\"Qualified\"}"));
+        assert_eq(unauth_move.status, 401);
+        let unauth_aud = handle_request(http_test_req("POST", "/rpc/audit.list", "{\"max_items\":5}"));
+        assert_eq(unauth_aud.status, 401);
     }
 
     let now = Instant.unix_sec();
@@ -382,10 +389,10 @@ test "auth.login issues Secret<Str> cookie and protects deals.move_stage and aud
     });
     var chdrs: Map<Str, Str> = Map.new<Str, Str>();
     chdrs.insert("cookie", cookie_val);
-    http.set_test_headers(chdrs);
-    assert_eq(resolve_authenticated_actor(now).unwrap_or(""), "ops@acorncrm.local");
-    let cookie_aud = handle_request("POST", "/rpc/audit.list", "{\"max_items\":5}");
-    assert(cookie_aud.starts_with("HTTP/1.1 200 OK") && cookie_aud.contains("auth.login"));
+    let cookie_req = http_test_req_hdrs("POST", "/rpc/audit.list", chdrs, "{\"max_items\":5}");
+    assert_eq(resolve_authenticated_actor(cookie_req, now).unwrap_or(""), "ops@acorncrm.local");
+    let cookie_aud = handle_request(cookie_req);
+    assert(cookie_aud.status == 200 && cookie_aud.body.contains("auth.login"));
 
     let api_key = issue_signed_api_key("crm", sk, "ci-bot");
     let hdr_val = Secret.expose(api_key, fn(raw: Str) -> Str {
@@ -393,22 +400,21 @@ test "auth.login issues Secret<Str> cookie and protects deals.move_stage and aud
     });
     var hdrs: Map<Str, Str> = Map.new<Str, Str>();
     hdrs.insert("authorization", hdr_val);
-    http.set_test_headers(hdrs);
-    assert_eq(resolve_authenticated_actor(now).unwrap_or(""), "ci-bot");
+    let bearer_req = http_test_req_hdrs("POST", "/rpc/deals.move_stage", hdrs, "{\"id\":\"dl-104\",\"stage\":\"Qualified\"}");
+    assert_eq(resolve_authenticated_actor(bearer_req, now).unwrap_or(""), "ci-bot");
 
-    let list_resp = handle_request("POST", "/rpc/deals.list", "{\"stage\":\"\",\"search\":\"\"}");
-    assert(list_resp.starts_with("HTTP/1.1 200 OK") && list_resp.contains("Northstar Logistics"));
-    let move_resp = handle_request("POST", "/rpc/deals.move_stage", "{\"id\":\"dl-104\",\"stage\":\"Qualified\"}");
-    assert(move_resp.starts_with("HTTP/1.1 200 OK") && move_resp.contains("\"stage\":\"Qualified\""));
-    let aud_resp = handle_request("POST", "/rpc/audit.list", "{\"max_items\":5}");
-    assert(aud_resp.starts_with("HTTP/1.1 200 OK") && aud_resp.contains("deal.stage_moved"));
-    let triage_resp = handle_request("POST", "/rpc/leads.triage", "{\"company\":\"Orbit AI\",\"contact_name\":\"Tia\",\"contact_email\":\"tia@orbit.ai\",\"arr\":\"140000.00\",\"notes\":\"Urgent SOC2 rollout\"}");
-    assert(triage_resp.starts_with("HTTP/1.1 200 OK") && triage_resp.contains("\"tier\":\"Enterprise\"") && triage_resp.contains("\"suggested_stage\":\"Qualified\""));
-    let bad_triage = handle_request("POST", "/rpc/leads.triage", "{\"company\":\"Bad\",\"contact_name\":\"X\",\"contact_email\":\"not-email\",\"arr\":\"-5.00\",\"notes\":\"hi\"}");
-    assert(bad_triage.starts_with("HTTP/1.1 422 Unprocessable Entity"));
-    let created = handle_request("POST", "/rpc/deals.create", "{\"company\":\"Nova Cloud\",\"contact_name\":\"Leo\",\"contact_email\":\"leo@nova.io\",\"arr\":\"52000.00\",\"stage\":\"Lead\",\"tier\":\"MidMarket\",\"owner\":\"Elena Vance\",\"notes\":\"Demo scheduled\"}");
-    assert(created.starts_with("HTTP/1.1 200 OK") && created.contains("Nova Cloud") && created.contains("\"tier\":\"MidMarket\""));
-    let unknown = handle_request("POST", "/rpc/no.such_proc", "{}");
-    assert(unknown.starts_with("HTTP/1.1 404 Not Found"));
-    http.clear_test_headers();
+    let list_resp = handle_request(http_test_req_hdrs("POST", "/rpc/deals.list", hdrs, "{\"stage\":\"\",\"search\":\"\"}"));
+    assert(list_resp.status == 200 && list_resp.body.contains("Northstar Logistics"));
+    let move_resp = handle_request(bearer_req);
+    assert(move_resp.status == 200 && move_resp.body.contains("\"stage\":\"Qualified\""));
+    let aud_resp = handle_request(http_test_req_hdrs("POST", "/rpc/audit.list", hdrs, "{\"max_items\":5}"));
+    assert(aud_resp.status == 200 && aud_resp.body.contains("deal.stage_moved"));
+    let triage_resp = handle_request(http_test_req_hdrs("POST", "/rpc/leads.triage", hdrs, "{\"company\":\"Orbit AI\",\"contact_name\":\"Tia\",\"contact_email\":\"tia@orbit.ai\",\"arr\":\"140000.00\",\"notes\":\"Urgent SOC2 rollout\"}"));
+    assert(triage_resp.status == 200 && triage_resp.body.contains("\"tier\":\"Enterprise\"") && triage_resp.body.contains("\"suggested_stage\":\"Qualified\""));
+    let bad_triage = handle_request(http_test_req_hdrs("POST", "/rpc/leads.triage", hdrs, "{\"company\":\"Bad\",\"contact_name\":\"X\",\"contact_email\":\"not-email\",\"arr\":\"-5.00\",\"notes\":\"hi\"}"));
+    assert_eq(bad_triage.status, 422);
+    let created = handle_request(http_test_req_hdrs("POST", "/rpc/deals.create", hdrs, "{\"company\":\"Nova Cloud\",\"contact_name\":\"Leo\",\"contact_email\":\"leo@nova.io\",\"arr\":\"52000.00\",\"stage\":\"Lead\",\"tier\":\"MidMarket\",\"owner\":\"Elena Vance\",\"notes\":\"Demo scheduled\"}"));
+    assert(created.status == 200 && created.body.contains("Nova Cloud") && created.body.contains("\"tier\":\"MidMarket\""));
+    let unknown = handle_request(http_test_req_hdrs("POST", "/rpc/no.such_proc", hdrs, "{}"));
+    assert_eq(unknown.status, 404);
 }

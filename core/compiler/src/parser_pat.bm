@@ -179,9 +179,34 @@ pub fn p_split_tagged_str(lexeme: Str) -> TaggedSplitRes {
     while i < blen {
         let ch = body.slice(i, i + 1);
         if ch == "\\" && i + 1 < blen {
-            sb.push(p_decode_tagged_esc(body.slice(i + 1, i + 2)));
-            lit_nonempty = true;
-            i = i + 2;
+            let nxt = body.slice(i + 1, i + 2);
+            if nxt == "u" {
+                if i + 2 >= blen || body.slice(i + 2, i + 3) != "{" {
+                    return TaggedSplitRes { ok: false, tag: tag, segs: segs, err: "invalid unicode escape in tagged string" };
+                }
+                var j = i + 3;
+                var cp = 0;
+                var digits = 0;
+                while j < blen && body.slice(j, j + 1) != "}" {
+                    let hv = lex_hex_val(body.slice(j, j + 1));
+                    if hv < 0 || digits >= 6 {
+                        return TaggedSplitRes { ok: false, tag: tag, segs: segs, err: "invalid unicode escape in tagged string" };
+                    }
+                    cp = cp * 16 + hv;
+                    digits = digits + 1;
+                    j = j + 1;
+                }
+                if j >= blen || body.slice(j, j + 1) != "}" || digits == 0 || cp > 1114111 || (cp >= 55296 && cp <= 57343) {
+                    return TaggedSplitRes { ok: false, tag: tag, segs: segs, err: "invalid unicode escape in tagged string" };
+                }
+                sb.push(lex_unicode_char(cp));
+                lit_nonempty = true;
+                i = j + 1;
+            } else {
+                sb.push(p_decode_tagged_esc(nxt));
+                lit_nonempty = true;
+                i = i + 2;
+            }
         } else if ch == "{" && i + 1 < blen && body.slice(i + 1, i + 2) == "{" {
             sb.push("{"); lit_nonempty = true; i = i + 2;
         } else if ch == "}" && i + 1 < blen && body.slice(i + 1, i + 2) == "}" {
@@ -237,4 +262,8 @@ test "parser_pat parses dot and qualified variants rejects :: and splits tagged 
     let nested = p_split_tagged_str("html:<p>\\n{f(\"a}b\")}</p>");
     assert(nested.ok && nested.segs[2].is_expr, "nested quote brace handled");
     assert(!p_split_tagged_str("sql:SELECT {unclosed").ok, "unterminated interpolation rejected");
+    let tu = p_split_tagged_str("f:\\u{E9} \\u{1F43F} {x}");
+    assert(tu.ok && tu.segs[1].text == "é 🐿 ", "tagged string unicode escape decoded");
+    assert(!p_split_tagged_str("f:\\u{}").ok, "empty tagged unicode escape rejected");
+    assert(!p_split_tagged_str("f:\\u{D800}").ok, "surrogate tagged unicode escape rejected");
 }

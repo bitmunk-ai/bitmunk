@@ -17,30 +17,30 @@ pub fn expr_to_str(e: CertExpr) -> Str {
         .ExMul(a, b) => { return "(* " + expr_to_str(a) + " " + expr_to_str(b) + ")"; },
         .ExCtor(st, keys, vals) => {
             let sb = StrBuf.new();
-            sb.push_str("(ctor ");
-            sb.push_str(st);
+            sb.push("(ctor ");
+            sb.push(st);
             var i = 1;
             while i < keys.len() && i < vals.len() {
-                sb.push_str(" ");
-                sb.push_str(keys[i]);
-                sb.push_str(" ");
-                sb.push_str(expr_to_str(vals[i]));
+                sb.push(" ");
+                sb.push(keys[i]);
+                sb.push(" ");
+                sb.push(expr_to_str(vals[i]));
                 i = i + 1;
             }
-            sb.push_str(")");
+            sb.push(")");
             return sb.finish();
         },
         .ExCall(fn_name, args) => {
             let sb = StrBuf.new();
-            sb.push_str("(call ");
-            sb.push_str(fn_name);
+            sb.push("(call ");
+            sb.push(fn_name);
             var i = 1;
             while i < args.len() {
-                sb.push_str(" ");
-                sb.push_str(expr_to_str(args[i]));
+                sb.push(" ");
+                sb.push(expr_to_str(args[i]));
                 i = i + 1;
             }
-            sb.push_str(")");
+            sb.push(")");
             return sb.finish();
         },
     }

@@ -7,7 +7,7 @@ fn wkh_escape_bytes(raw: Str, extra_attr: Bool) -> Str {
     let n = bs.len();
     var i = 0;
     while i < n {
-        let b = bs.byte_at(i);
+        let b = bs.byte_at(i).unwrap_or(-1);
         if b == 38 {
             bb.push_str("&amp;");
         } else if b == 60 {

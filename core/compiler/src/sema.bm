@@ -210,7 +210,7 @@ pub fn sema_fix_hint(code: Str, msg: Str) -> Str {
         "E_PROSE_COMMENT_BANNED" => "Remove // or /* */ comments and use @intent(\"...\") or @desc(\"...\").",
         "E_STUB_FORBIDDEN" => "Replace empty bodies, todo(), and unimplemented() with real logic.",
         "E_SILENT_ERROR_SWALLOW" => "Return, log, or propagate errors with '?' instead of an empty Err arm.",
-        "E_MISSING_CAPABILITY" => "Add the required capability to the module header 'uses { ... }'.",
+        "E_MISSING_CAPABILITY" => if msg.contains("; use ") { msg } else { "Add the required capability to the module header 'uses { ... }'." },
         "E_TAINT_VIOLATION" => "Validate Untrusted<T> via Untrusted.validate(x)? or Json.decode_validated<T>(x)? first.",
         "E_SECRET_LEAK" => "Redact secrets or unwrap only inside Secret.expose(s, fn(raw: Str) -> R { ... }).",
         "E_TAUTOLOGICAL_TEST" => "Add real assertions comparing computed outputs to expected values.",
@@ -226,9 +226,9 @@ pub fn sema_fix_hint(code: Str, msg: Str) -> Str {
         "E_VERIFIER_MISSING" => "Build bitmunk-core ('bin/bitmunk build core/verifier -o bin/bitmunk-core') or add it to PATH.",
         "E_UNUSED_MUST_USE" => "Handle the Result or Decision value, propagate it with '?', or explicitly discard it with 'let _ = ...'.",
         "E_NON_EXHAUSTIVE_MATCH" => "Add the missing match arms to cover every variant/value, or add a catch-all '_ => ...' arm.",
-        "E_UNKNOWN_FUNCTION" => "Define the function, import its module, or use a supported builtin (println, eprintln, assert, assert_eq, Ok, Err, Some, None).",
-        "E_UNKNOWN_NAMESPACE" => "Use a supported stdlib namespace (fs, proc, env, crypto, http, io, Json, Uuid, Decimal, Str, StrBuf, ByteBuf, Bytes, Secret, Untrusted, List, Map, Set, Instant) or import the module directly.",
-        "E_UNKNOWN_METHOD" => "Check the receiver type and method spelling/arity against the Bitmunk stdlib reference.",
+        "E_UNKNOWN_FUNCTION" => if msg.contains("; use ") { msg } else { "Define the function, import its module, or use a supported builtin (println, eprintln, assert, assert_eq, Ok, Err, Some, None)." },
+        "E_UNKNOWN_NAMESPACE" => if msg.contains("; use ") { msg } else { "Use a supported stdlib namespace (fs, proc, env, crypto, http, Json, Uuid, Decimal, Str, StrBuf, ByteBuf, Bytes, Secret, Untrusted, List, Map, Set, Instant, cache) or import the module directly." },
+        "E_UNKNOWN_METHOD" => if msg.contains("; use ") { msg } else { "Check the receiver type and method spelling/arity against the Bitmunk stdlib reference." },
         "E_AI_PROFILE_CONFLICT" => "Set ai_profile to \"cascade\", \"local\", or \"cloud\" in acorn.bm, or pass --ai-profile <profile>.",
         "E_DEP_CAPABILITY_VIOLATION" => "Grant the capability in the dependency's allow_uses list in acorn.bm or remove the capability use from the dependency.",
         "E_LOCKFILE_MISMATCH" => "Run 'acorn lock' (or 'acorn install') to refresh acorn.lock.json after reviewing dependency changes.",
@@ -255,13 +255,13 @@ test "sema catches empty stubs and formats JSON diagnostics with fix_hint" {
 }
 
 test "sema enforces net capability and runs full project check" {
-    let bad = parse_source("module bad_srv uses {}\nfn h(m: Str, p: Str, b: Str) -> Str { return \"ok\"; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, h); return 0; }", "bad_srv.bm");
+    let bad = parse_source("module bad_srv uses {}\nfn h(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: req.path }; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, h); return 0; }", "bad_srv.bm");
     var bmods: List<BmModule> = [ast_empty_module("", "")];
     bmods.push(bad.mod_val);
     let r_bad = sema_check_modules(bmods, 500, 100);
     assert(!r_bad.ok, "http.serve without net cap rejected");
     assert(sema_diags_to_json(r_bad.diags).contains("E_MISSING_CAPABILITY"), "missing net capability reported");
-    let good = parse_source("module good_srv uses { net }\nfn h(m: Str, p: Str, b: Str) -> Str { return \"ok\"; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, h); return 0; }\ntest \"h\" { assert_eq(h(\"G\", \"/\", \"\"), \"ok\"); }", "good_srv.bm");
+    let good = parse_source("module good_srv uses { net }\nfn h(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: req.path }; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, h); return 0; }\ntest \"h\" { let r = HttpRequest { method: \"GET\", path: \"/\", headers: Map.new<Str, Untrusted<Str>>(), body: Untrusted.new(\"\") }; assert_eq(h(r).status, 200); }", "good_srv.bm");
     var gmods: List<BmModule> = [ast_empty_module("", "")];
     gmods.push(good.mod_val);
     let r_good = sema_check_modules(gmods, 500, 100);

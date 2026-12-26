@@ -1,4 +1,4 @@
-module router uses { env, fs, crypto, secret.expose }
+module router uses { env, fs, crypto, clock, secret.expose }
 import types;
 import streaks;
 import ui;
@@ -40,9 +40,9 @@ pub fn backup_token_preview() -> Str {
 }
 
 @intent("Verify an optional or required Authorization Bearer token against the signing secret")
-pub fn is_export_authorized() -> Bool {
+pub fn is_export_authorized(req: HttpRequest) -> Bool {
     let require_auth = env.get("PULSETRACK_EXPORT_REQUIRE_AUTH").unwrap_or("").trim() == "1";
-    return match req_bearer_token() {
+    return match req_bearer_token(req) {
         .Some(tok) => verify_signed_api_key("ptk", signing_secret(), tok).is_some(),
         .None => !require_auth,
     };
@@ -155,8 +155,8 @@ pub fn rpc_procs() -> List<RpcProc> {
 }
 
 @intent("Handle habits.list RPC returning KPI summary and serialized collections")
-fn rpc_habits_list(proc_name: Str, body: Str) -> Str {
-    return match Json.decode_validated<HabitListReq>(Untrusted.new(body)) {
+fn rpc_habits_list(proc_name: Str, body: Untrusted<Str>) -> HttpResponse {
+    return match Json.decode_validated<HabitListReq>(body) {
         .Ok(req) => {
             let habits = load_habits(req.max_items);
             var done_sum = 0;
@@ -187,8 +187,8 @@ fn rpc_habits_list(proc_name: Str, body: Str) -> Str {
 }
 
 @intent("Handle habits.create RPC inserting a validated new HabitEntry")
-fn rpc_habits_create(proc_name: Str, body: Str) -> Str {
-    return match Json.decode_validated<CreateHabitReq>(Untrusted.new(body)) {
+fn rpc_habits_create(proc_name: Str, body: Untrusted<Str>) -> HttpResponse {
+    return match Json.decode_validated<CreateHabitReq>(body) {
         .Ok(req) => {
             let base_id = make_habit_id(req.name);
             let slug = if find_habit(base_id).is_some() { base_id + "-" + Str.from_int(Instant.unix_ms() % 10000) } else { base_id };
@@ -205,7 +205,7 @@ fn rpc_habits_create(proc_name: Str, body: Str) -> Str {
             };
             yield match save_habit(entry) {
                 .Ok(_) => rpc_ok(proc_name, f"{entry}"),
-                .Err(err) => rpc_err("500 Internal Server Error", proc_name, "E_STORE", err),
+                .Err(err) => rpc_err(500, proc_name, "E_STORE", err),
             };
         },
         .Err(err) => rpc_validation_err(proc_name, err),
@@ -213,8 +213,8 @@ fn rpc_habits_create(proc_name: Str, body: Str) -> Str {
 }
 
 @intent("Handle habits.checkin RPC applying @verified streak and goal progress math")
-fn rpc_habits_checkin(proc_name: Str, body: Str) -> Str {
-    return match Json.decode_validated<CheckinReq>(Untrusted.new(body)) {
+fn rpc_habits_checkin(proc_name: Str, body: Untrusted<Str>) -> HttpResponse {
+    return match Json.decode_validated<CheckinReq>(body) {
         .Ok(req) => match find_habit(req.habit_id) {
             .Some(existing) => {
                 let bounded_done = if existing.completed_today <= 240 { existing.completed_today } else { 240 };
@@ -233,18 +233,18 @@ fn rpc_habits_checkin(proc_name: Str, body: Str) -> Str {
                 let resp = CheckinResp { habit: updated, pct: completion_pct(new_done, updated.target_per_day), remaining: remaining_goal(new_done, updated.target_per_day), goal_met: now_met };
                 yield match save_habit(updated) {
                     .Ok(_) => rpc_ok(proc_name, f"{resp}"),
-                    .Err(err) => rpc_err("500 Internal Server Error", proc_name, "E_STORE", err),
+                    .Err(err) => rpc_err(500, proc_name, "E_STORE", err),
                 };
             },
-            .None => rpc_err("404 Not Found", proc_name, "E_HABIT_NOT_FOUND", "habit not found"),
+            .None => rpc_err(404, proc_name, "E_HABIT_NOT_FOUND", "habit not found"),
         },
         .Err(err) => rpc_validation_err(proc_name, err),
     };
 }
 
 @intent("Handle focus.log RPC recording a FocusSession and updating habit focus minutes")
-fn rpc_focus_log(proc_name: Str, body: Str) -> Str {
-    return match Json.decode_validated<LogFocusReq>(Untrusted.new(body)) {
+fn rpc_focus_log(proc_name: Str, body: Untrusted<Str>) -> HttpResponse {
+    return match Json.decode_validated<LogFocusReq>(body) {
         .Ok(req) => match find_habit(req.habit_id) {
             .Some(existing) => {
                 let bounded_min = if existing.focus_minutes <= 1000000 { existing.focus_minutes } else { 1000000 };
@@ -265,65 +265,69 @@ fn rpc_focus_log(proc_name: Str, body: Str) -> Str {
                 let resp = FocusResp { session: sess, habit_focus_minutes: next_min, total_focus_minutes: sum_focus_minutes(load_habits(100)) };
                 yield rpc_ok(proc_name, f"{resp}");
             },
-            .None => rpc_err("404 Not Found", proc_name, "E_HABIT_NOT_FOUND", "habit not found"),
+            .None => rpc_err(404, proc_name, "E_HABIT_NOT_FOUND", "habit not found"),
         },
         .Err(err) => rpc_validation_err(proc_name, err),
     };
 }
 
 @intent("Dispatch a matched Typed RPC procedure name")
-fn handle_rpc(proc_name: Str, body: Str) -> Str {
+fn handle_rpc(proc_name: Str, body: Untrusted<Str>) -> HttpResponse {
     if proc_name == "habits.list" { return rpc_habits_list(proc_name, body); }
     if proc_name == "habits.create" { return rpc_habits_create(proc_name, body); }
     if proc_name == "habits.checkin" { return rpc_habits_checkin(proc_name, body); }
     if proc_name == "focus.log" { return rpc_focus_log(proc_name, body); }
-    return rpc_err("404 Not Found", proc_name, "E_RPC_NOT_FOUND", "unknown rpc procedure");
+    return rpc_err(404, proc_name, "E_RPC_NOT_FOUND", "unknown rpc procedure");
 }
 
 @intent("Export all persisted habits as a formula-safe RFC 4180 CSV download")
 fn build_export_csv() -> Str {
     let habits = load_habits(100);
     let sb = StrBuf.new();
-    sb.push_str(csv_row(["id", "name", "category", "completed_today", "target_per_day", "completion_pct", "streak_days", "best_streak", "focus_minutes"]));
-    sb.push_str("\n");
+    sb.push(csv_row(["id", "name", "category", "completed_today", "target_per_day", "completion_pct", "streak_days", "best_streak", "focus_minutes"]));
+    sb.push("\n");
     var i = 0;
     while i < habits.len() {
         let h = habits[i];
         let pct = completion_pct(h.completed_today, h.target_per_day);
-        sb.push_str(csv_row([h.id, h.name, h.category, Str.from_int(h.completed_today), Str.from_int(h.target_per_day), Str.from_int(pct), Str.from_int(h.streak_days), Str.from_int(h.best_streak), Str.from_int(h.focus_minutes)]));
-        sb.push_str("\n");
+        sb.push(csv_row([h.id, h.name, h.category, Str.from_int(h.completed_today), Str.from_int(h.target_per_day), Str.from_int(pct), Str.from_int(h.streak_days), Str.from_int(h.best_streak), Str.from_int(h.focus_minutes)]));
+        sb.push("\n");
         i = i + 1;
     }
     return sb.finish();
 }
 
 @intent("Route incoming HTTP requests for PulseTrack UI, RPC, CSV export, and health endpoints")
-pub fn handle_request(method: Str, raw_path: Str, body: Str) -> Str {
-    if method == "OPTIONS" { return respond_no_content(); }
-    let path = strip_query(raw_path);
-    if method == "GET" && path == "/health" {
+pub fn handle_request(req: HttpRequest) -> HttpResponse {
+    if req.method == "OPTIONS" { return respond_no_content(); }
+    let path = strip_query(req.path);
+    if req.method == "GET" && path == "/health" {
         let wal_on = wal_file_path("habits.wal") != "";
         let payload = "{\"ok\":true,\"service\":\"pulsetrack\",\"habits_count\":" + Str.from_int(store_count(habits_table())) + ",\"sessions_count\":" + Str.from_int(store_count(sessions_table())) + ",\"wal_enabled\":" + Str.from_bool(wal_on) + ",\"backup_key_preview\":" + json_quote(backup_token_preview()) + "}";
-        return respond_json("200 OK", payload);
+        return respond_json(200, payload);
     }
-    if method == "GET" && path == "/styles.css" { return respond_css(build_styles_css()); }
-    if method == "GET" && path == "/app.js" { return respond_js(build_app_js()); }
-    if method == "GET" && path == "/rpc/schema.json" { return respond_json("200 OK", rpc_schema_manifest_json("pulsetrack", rpc_procs())); }
-    if method == "GET" && path == "/rpc/client.js" { return respond_js(rpc_client_js(rpc_procs())); }
-    if method == "GET" && path == "/llms.txt" {
+    if req.method == "GET" && path == "/styles.css" { return respond_css(build_styles_css()); }
+    if req.method == "GET" && path == "/app.js" { return respond_js(build_app_js()); }
+    if req.method == "GET" && path == "/rpc/schema.json" { return respond_json(200, rpc_schema_manifest_json("pulsetrack", rpc_procs())); }
+    if req.method == "GET" && path == "/rpc/client.js" { return respond_js(rpc_client_js(rpc_procs())); }
+    if req.method == "GET" && path == "/llms.txt" {
         return respond_text("PulseTrack (bitmunk-rpc/1.0)\n- Schema: /rpc/schema.json\n- Client SDK: /rpc/client.js\n- Export CSV: /export.csv\n- Health: /health\n", "no-store");
     }
-    if method == "GET" && path == "/export.csv" {
-        if !is_export_authorized() { return rpc_unauthorized("export.csv", "invalid bearer backup token"); }
-        return "HTTP/1.1 200 OK\r\nContent-Type: text/csv; charset=utf-8\r\nContent-Disposition: attachment; filename=\"pulsetrack-habits.csv\"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n" + build_export_csv();
+    if req.method == "GET" && path == "/export.csv" {
+        if !is_export_authorized(req) { return rpc_unauthorized("export.csv", "invalid bearer backup token"); }
+        return http_with_header(
+            http_response_cached(200, "text/csv; charset=utf-8", "no-store", build_export_csv()),
+            "content-disposition",
+            "attachment; filename=\"pulsetrack-habits.csv\"",
+        );
     }
-    if method == "POST" {
-        match rpc_match_proc(raw_path) {
-            .Some(pname) => { return handle_rpc(pname, body); },
+    if req.method == "POST" {
+        match rpc_match_proc(req.path) {
+            .Some(pname) => { return handle_rpc(pname, req.body); },
             .None => { let _unmatched = path.len(); },
         }
     }
-    if method == "GET" && path == "/" {
+    if req.method == "GET" && path == "/" {
         let habits = load_habits(100);
         return respond_html(render_dashboard_html(habits, load_sessions(12), sum_focus_minutes(habits), backup_token_preview()), "no-store");
     }
@@ -335,45 +339,43 @@ test "router seeds store, serves Typed RPC, validates refinements, checks bearer
     store_clear(sessions_table());
     assert_eq(bootstrap_store(), 4);
     assert_eq(seed_starter_habits_if_empty(), 0);
-    assert(handle_request("OPTIONS", "/rpc/habits.list", "").starts_with("HTTP/1.1 204"));
-    let health = handle_request("GET", "/health", "");
+    assert_eq(handle_request(http_test_req("OPTIONS", "/rpc/habits.list", "")).status, 204);
+    let health = handle_request(http_test_req("GET", "/health", "")).body;
     assert(health.contains("\"service\":\"pulsetrack\"") && health.contains("\"habits_count\":4"));
-    assert(handle_request("GET", "/styles.css", "").contains("--bm-accent:#0d9488"));
-    assert(handle_request("GET", "/app.js", "").contains("window.rpc.call"));
-    assert(handle_request("GET", "/rpc/schema.json", "").contains("habits.create"));
-    assert(handle_request("GET", "/rpc/client.js", "").contains("window.rpc="));
-    assert(handle_request("GET", "/llms.txt", "").contains("/rpc/schema.json"));
-    assert(handle_request("GET", "/", "").contains("PulseTrack"));
-    assert(handle_request("GET", "/missing", "").contains("404 Not Found"));
-    assert(handle_request("POST", "/rpc/unknown.op", "{}").contains("E_RPC_NOT_FOUND"));
-    let created = handle_request("POST", "/rpc/habits.create", "{\"name\":\"=Formula Run\",\"category\":\"health\",\"target_per_day\":2}");
+    assert(handle_request(http_test_req("GET", "/styles.css", "")).body.contains("--bm-accent:#0d9488"));
+    assert(handle_request(http_test_req("GET", "/app.js", "")).body.contains("window.rpc.call"));
+    assert(handle_request(http_test_req("GET", "/rpc/schema.json", "")).body.contains("habits.create"));
+    assert(handle_request(http_test_req("GET", "/rpc/client.js", "")).body.contains("window.rpc="));
+    assert(handle_request(http_test_req("GET", "/llms.txt", "")).body.contains("/rpc/schema.json"));
+    assert(handle_request(http_test_req("GET", "/", "")).body.contains("PulseTrack"));
+    assert_eq(handle_request(http_test_req("GET", "/missing", "")).status, 404);
+    assert(handle_request(http_test_req("POST", "/rpc/unknown.op", "{}")).body.contains("E_RPC_NOT_FOUND"));
+    let created = handle_request(http_test_req("POST", "/rpc/habits.create", "{\"name\":\"=Formula Run\",\"category\":\"health\",\"target_per_day\":2}")).body;
     assert(created.contains("\"ok\":true") && created.contains("\"id\":\"formula-run\""));
-    assert(handle_request("POST", "/rpc/habits.create", "{\"name\":\"Bad\",\"category\":\"health\",\"target_per_day\":99}").contains("422 Unprocessable Entity"));
-    assert(handle_request("POST", "/rpc/habits.checkin", "{\"habit_id\":\"formula-run\",\"delta\":1}").contains("\"pct\":50"));
-    let c2 = handle_request("POST", "/rpc/habits.checkin", "{\"habit_id\":\"formula-run\",\"delta\":1}");
+    assert_eq(handle_request(http_test_req("POST", "/rpc/habits.create", "{\"name\":\"Bad\",\"category\":\"health\",\"target_per_day\":99}")).status, 422);
+    assert(handle_request(http_test_req("POST", "/rpc/habits.checkin", "{\"habit_id\":\"formula-run\",\"delta\":1}")).body.contains("\"pct\":50"));
+    let c2 = handle_request(http_test_req("POST", "/rpc/habits.checkin", "{\"habit_id\":\"formula-run\",\"delta\":1}")).body;
     assert(c2.contains("\"pct\":100") && c2.contains("\"goal_met\":true") && c2.contains("\"streak_days\":1"));
-    assert(handle_request("POST", "/rpc/habits.checkin", "{\"habit_id\":\"nope\",\"delta\":1}").contains("E_HABIT_NOT_FOUND"));
-    let flog = handle_request("POST", "/rpc/focus.log", "{\"habit_id\":\"formula-run\",\"minutes\":25,\"note\":\"Solid tempo\"}");
+    assert(handle_request(http_test_req("POST", "/rpc/habits.checkin", "{\"habit_id\":\"nope\",\"delta\":1}")).body.contains("E_HABIT_NOT_FOUND"));
+    let flog = handle_request(http_test_req("POST", "/rpc/focus.log", "{\"habit_id\":\"formula-run\",\"minutes\":25,\"note\":\"Solid tempo\"}")).body;
     assert(flog.contains("\"ok\":true") && flog.contains("\"habit_focus_minutes\":25"));
-    assert(handle_request("POST", "/rpc/focus.log", "{\"habit_id\":\"formula-run\",\"minutes\":500,\"note\":\"bad\"}").contains("422 Unprocessable Entity"));
-    let listed = handle_request("POST", "/rpc/habits.list", "{\"max_items\":20}");
+    assert_eq(handle_request(http_test_req("POST", "/rpc/focus.log", "{\"habit_id\":\"formula-run\",\"minutes\":500,\"note\":\"bad\"}")).status, 422);
+    let listed = handle_request(http_test_req("POST", "/rpc/habits.list", "{\"max_items\":20}")).body;
     assert(listed.contains("\"total\":5") && listed.contains("ptk_"));
-    let csv_ok = handle_request("GET", "/export.csv", "");
-    assert(csv_ok.contains("text/csv") && csv_ok.contains("'=Formula Run"));
-    http.clear_test_headers();
+    let csv_ok = handle_request(http_test_req("GET", "/export.csv", ""));
+    assert(csv_ok.headers.get("content-type").unwrap_or("").contains("text/csv") && csv_ok.body.contains("'=Formula Run"));
     var bad_hdrs: Map<Str, Str> = Map.new<Str, Str>();
     bad_hdrs.insert("authorization", "Bearer ptk_export_invalid");
-    http.set_test_headers(bad_hdrs);
-    assert(!is_export_authorized());
-    assert(handle_request("GET", "/export.csv", "").contains("401 Unauthorized"));
+    let bad_req = http_test_req_hdrs("GET", "/export.csv", bad_hdrs, "");
+    assert(!is_export_authorized(bad_req));
+    assert_eq(handle_request(bad_req).status, 401);
     let valid_tok = mint_backup_token("export");
     let auth_ok = Secret.expose(valid_tok, fn(raw: Str) -> Bool {
         var ok_hdrs: Map<Str, Str> = Map.new<Str, Str>();
         ok_hdrs.insert("authorization", "Bearer " + raw);
-        http.set_test_headers(ok_hdrs);
-        return is_export_authorized() && handle_request("GET", "/export.csv", "").contains("HTTP/1.1 200 OK");
+        let ok_req = http_test_req_hdrs("GET", "/export.csv", ok_hdrs, "");
+        return is_export_authorized(ok_req) && handle_request(ok_req).status == 200;
     });
     assert(auth_ok);
-    http.clear_test_headers();
     assert(backup_token_preview().starts_with("ptk_"));
 }

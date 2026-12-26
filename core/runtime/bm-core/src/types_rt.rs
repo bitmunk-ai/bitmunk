@@ -798,7 +798,24 @@ fn trim_ascii_ows_bytes(mut s: &[u8]) -> &[u8] {
     s
 }
 
-pub fn bm_req_headers_enter_raw(head: &[u8]) {
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct BmRawHttpReq {
+    pub method: BmStr,
+    pub path: BmStr,
+    pub headers: *mut BmMap,
+    pub body: BmStr,
+}
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct BmHttpResp {
+    pub status: i64,
+    pub headers: *mut BmMap,
+    pub body: BmStr,
+}
+
+pub fn parse_http_headers_to_vec(head: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
     let mut parsed: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     let mut lines = head.split(|&b| b == b'\n');
     let _ = lines.next();
@@ -824,6 +841,25 @@ pub fn bm_req_headers_enter_raw(head: &[u8]) {
             parsed.push((name, val.to_vec()));
         }
     }
+    parsed
+}
+
+pub unsafe fn parse_http_headers_to_map(head: &[u8]) -> *mut BmMap {
+    let mut map = bm_map_new(std::mem::size_of::<BmStr>());
+    for (k, v) in parse_http_headers_to_vec(head) {
+        let ks = BmStr {
+            ptr: k.as_ptr(),
+            len: k.len() as u64,
+            arc: ptr::null_mut(),
+        };
+        let vs = BmStr::from_rust_bytes(&v);
+        unsafe { bm_map_insert(&mut map, ks, (&vs as *const BmStr) as *const c_void) };
+    }
+    map
+}
+
+pub fn bm_req_headers_enter_raw(head: &[u8]) {
+    let parsed = parse_http_headers_to_vec(head);
     REQ_HEADERS.with(|h| {
         *h.borrow_mut() = parsed;
     });

@@ -36,12 +36,12 @@ pub fn is_breaking_line(line: Str) -> Bool {
 pub fn build_brief_context(req: BriefRequest) -> Str {
     let ver = if req.version.trim() == "" { "unreleased" } else { req.version.trim() };
     let sb = StrBuf.new();
-    sb.push_str("Product: ");
-    sb.push_str(req.product_name.trim());
-    sb.push_str("\nVersion: ");
-    sb.push_str(ver);
-    sb.push_str("\nRelease Notes:\n");
-    sb.push_str(req.raw_notes.trim());
+    sb.push("Product: ");
+    sb.push(req.product_name.trim());
+    sb.push("\nVersion: ");
+    sb.push(ver);
+    sb.push("\nRelease Notes:\n");
+    sb.push(req.raw_notes.trim());
     return sb.finish();
 }
 

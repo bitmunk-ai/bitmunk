@@ -203,7 +203,7 @@ fn p_parse_par_map(p_in: Parser) -> PExprRes {
     while p.ok && p_at(p, .Comma) {
         p = p_bump(p);
         if p_at(p, .RParen) { break; }
-        if p_at(p, .KwLimit) {
+        if p_at(p, .Ident) && p_peek(p).lexeme == "limit" && p_peek_at(p, 1).kind == .Colon {
             let e = p_parse_expr(p_expect(p_bump(p), .Colon, "`:`")); p = e.p; has_lim = true; lim = e.expr;
         } else if p_at(p, .KwTimeout) {
             let e = p_parse_expr(p_expect(p_bump(p), .Colon, "`:`")); p = e.p; has_to = true; to = e.expr;
@@ -447,6 +447,7 @@ test "parser_expr parses dot variants var par race yield and rejects Rust idioms
     assert(p_parse_expr(p_new(lex_source("fn(x: Str) -> Int { return x.len(); }").tokens)).p.ok, "closure");
     assert(p_parse_expr(p_new(lex_source("par { a: 1, b: 2 } timeout(5s)").tokens)).p.ok, "par");
     assert(p_parse_expr(p_new(lex_source("par_map(xs, limit: 4, timeout: 2s, fn(x: Str) -> Str { return x; })").tokens)).p.ok, "par_map");
+    assert(p_parse_block(p_new(lex_source("{ let limit: Int = 2; return par_map(xs, limit: limit, fn(x: Int) -> Int { return x; }); }").tokens)).p.ok, "limit as var and par_map label");
     assert(p_parse_expr(p_new(lex_source("race { 1, 2 } timeout(1s)").tokens)).p.ok, "race");
     assert(p_parse_expr(p_new(lex_source("Json.decode_validated<OrderRequest>(raw)").tokens)).p.ok, "generic method");
     assert(p_parse_expr(p_new(lex_source("decode<Int>(x)").tokens)).p.ok, "generic call");

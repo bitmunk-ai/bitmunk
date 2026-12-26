@@ -18,7 +18,7 @@ fn wku_find_from(haystack: Str, needle: Str, start: Int) -> Int {
         var j = 0;
         var matched = true;
         while j < nn && matched {
-            if hb.byte_at(i + j) != nb.byte_at(j) {
+            if hb.byte_at(i + j).unwrap_or(-1) != nb.byte_at(j).unwrap_or(-2) {
                 matched = false;
             }
             j = j + 1;
@@ -71,7 +71,7 @@ pub fn to_lower(raw: Str) -> Str {
     let bb = ByteBuf.new();
     var i = 0;
     while i < n {
-        let b = bs.byte_at(i);
+        let b = bs.byte_at(i).unwrap_or(-1);
         if b >= 65 && b <= 90 {
             bb.push_byte(b + 32);
         } else {
@@ -87,7 +87,7 @@ pub fn hex_val(ch: Str) -> Int {
     if ch.len() != 1 {
         return -1;
     }
-    return wku_hex_byte(Bytes.from_str(ch).byte_at(0));
+    return wku_hex_byte(Bytes.from_str(ch).byte_at(0).unwrap_or(-1));
 }
 
 @intent("Decode form-URL plus spaces and arbitrary percent-encoded UTF-8 byte sequences")
@@ -97,13 +97,13 @@ pub fn url_decode(raw: Str) -> Str {
     let bb = ByteBuf.new();
     var i = 0;
     while i < n {
-        let b = bs.byte_at(i);
+        let b = bs.byte_at(i).unwrap_or(-1);
         if b == 43 {
             bb.push_byte(32);
             i = i + 1;
         } else if b == 37 && i + 2 < n {
-            let hi = wku_hex_byte(bs.byte_at(i + 1));
-            let lo = wku_hex_byte(bs.byte_at(i + 2));
+            let hi = wku_hex_byte(bs.byte_at(i + 1).unwrap_or(-1));
+            let lo = wku_hex_byte(bs.byte_at(i + 2).unwrap_or(-1));
             if hi >= 0 && lo >= 0 {
                 bb.push_byte(hi * 16 + lo);
                 i = i + 3;
@@ -248,7 +248,7 @@ pub fn join_chunks(chunks: List<Str>) -> Str {
     let sb = StrBuf.new();
     var i = 0;
     while i < chunks.len() {
-        sb.push_str(chunks[i]);
+        sb.push(chunks[i]);
         i = i + 1;
     }
     return sb.finish();

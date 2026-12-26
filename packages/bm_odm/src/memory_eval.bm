@@ -12,7 +12,7 @@ pub fn odm_mv_encode_record(doc: OdmRawDoc) -> Str {
 @intent("Deserialize a stored cache envelope JSON string back into an OdmRawDoc")
 pub fn odm_mv_decode_record(raw: Str) -> Result<OdmRawDoc, Str> {
     let j = Json.parse(raw)?;
-    if j.kind() != 6 { return .Err("E_ODM_TRANSPORT: corrupted memory record envelope"); }
+    if j.kind() != .Object { return .Err("E_ODM_TRANSPORT: corrupted memory record envelope"); }
     let c_ms = j.get_field("create_time_ms").as_int().unwrap_or(0);
     let u_ms = j.get_field("update_time_ms").as_int().unwrap_or(0);
     return .Ok(OdmRawDoc {
@@ -26,32 +26,32 @@ pub fn odm_mv_decode_record(raw: Str) -> Result<OdmRawDoc, Str> {
 @intent("Normalize top-level JSON object fields and apply RFC3339 ms round-trip parity on ts_csv fields")
 pub fn odm_mv_normalize_json(payload_json: Str, ts_csv: Str) -> Result<Str, Str> {
     let root = Json.parse(payload_json)?;
-    if root.kind() != 6 { return .Err("E_ODM_VALIDATION: document payload must be a JSON object"); }
+    if root.kind() != .Object { return .Err("E_ODM_VALIDATION: document payload must be a JSON object"); }
     if ts_csv.trim() == "" { return .Ok(root.stringify()); }
     let keys = root.obj_keys();
     let sb = StrBuf.new();
-    sb.push_str("{");
+    sb.push("{");
     var i = 0;
     while i < keys.len() {
         let k = keys[i];
         let v = root.get_field(k);
-        if i > 0 { sb.push_str(","); }
-        sb.push_str(k.json_quote() + ":");
-        if odm_csv_has(ts_csv, k) && v.kind() == 2 {
-            sb.push_str(Str.from_int(Json.fs_parse_rfc3339_ms(Json.fs_format_rfc3339_ms(v.as_int().unwrap_or(0)))));
-        } else if odm_csv_has(ts_csv, k) && v.kind() == 4 {
-            sb.push_str(Str.from_int(Json.fs_parse_rfc3339_ms(v.as_str().unwrap_or(""))));
-        } else { sb.push_str(v.stringify()); }
+        if i > 0 { sb.push(","); }
+        sb.push(k.json_quote() + ":");
+        if odm_csv_has(ts_csv, k) && v.kind() == .Int {
+            sb.push(Str.from_int(Json.fs_parse_rfc3339_ms(Json.fs_format_rfc3339_ms(v.as_int().unwrap_or(0)))));
+        } else if odm_csv_has(ts_csv, k) && v.kind() == .Str {
+            sb.push(Str.from_int(Json.fs_parse_rfc3339_ms(v.as_str().unwrap_or(""))));
+        } else { sb.push(v.stringify()); }
         i = i + 1;
     }
-    sb.push_str("}");
+    sb.push("}");
     return .Ok(sb.finish());
 }
 
 @intent("Extract string elements from a JSON array ignoring non-string entries")
 fn odm_mv_json_str_list(arr: Json) -> List<Str> {
     var out = List.new<Str>();
-    if arr.kind() != 5 { return out; }
+    if arr.kind() != .Array { return out; }
     var i = 0;
     while i < arr.len() { match arr.at(i).as_str() { .Some(s) => { out.push(s); }, .None => {} } i = i + 1; }
     return out;
@@ -67,10 +67,10 @@ fn odm_mv_list_contains(xs: List<Str>, s: Str) -> Bool {
 @intent("Serialize a List<Str> into a compact JSON string array")
 fn odm_mv_encode_str_array(xs: List<Str>) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("[");
+    sb.push("[");
     var i = 0;
-    while i < xs.len() { if i > 0 { sb.push_str(","); } sb.push_str(xs[i].json_quote()); i = i + 1; }
-    sb.push_str("]");
+    while i < xs.len() { if i > 0 { sb.push(","); } sb.push(xs[i].json_quote()); i = i + 1; }
+    sb.push("]");
     return sb.finish();
 }
 
@@ -81,9 +81,9 @@ fn odm_mv_eval_op(cur: Json, op: OdmTransform, now_ms: TimestampMs) -> Result<St
         .SetDec(_, v) => .Ok(Str.from_decimal(v).json_quote()), .SetBool(_, v) => .Ok(Str.from_bool(v)),
         .Unset(_) => .Ok("null"), .IncInt(_, delta) => .Ok(Str.from_int(cur.as_int().unwrap_or(0) + delta)),
         .IncDec(_, delta) => {
-            let raw_s = if cur.kind() == 4 { cur.as_str().unwrap_or("0") }
-                else if cur.kind() == 2 { Str.from_int(cur.as_int().unwrap_or(0)) }
-                else if cur.kind() == 0 { "0" } else { cur.stringify() };
+            let raw_s = if cur.kind() == .Str { cur.as_str().unwrap_or("0") }
+                else if cur.kind() == .Int { Str.from_int(cur.as_int().unwrap_or(0)) }
+                else if cur.kind() == .Null { "0" } else { cur.stringify() };
             let base_d = Decimal.parse(raw_s)?;
             yield .Ok(Str.from_decimal(base_d + delta).json_quote());
         },
@@ -119,27 +119,27 @@ pub fn odm_mv_apply_transforms(base_json: Str, ops: List<OdmTransform>, now_ms: 
     var oi = 0;
     while oi < ops.len() {
         let root = Json.parse(cur_str)?;
-        if root.kind() != 6 { return .Err("E_ODM_VALIDATION: cannot patch non-object JSON"); }
+        if root.kind() != .Object { return .Err("E_ODM_VALIDATION: cannot patch non-object JSON"); }
         let target = odm_mv_op_field(ops[oi]);
         let next_val = odm_mv_eval_op(root.get_field(target), ops[oi], now_ms)?;
         let keys = root.obj_keys();
         let sb = StrBuf.new();
-        sb.push_str("{");
+        sb.push("{");
         var found = false;
         var ki = 0;
         while ki < keys.len() {
-            if ki > 0 { sb.push_str(","); }
+            if ki > 0 { sb.push(","); }
             let k = keys[ki];
-            sb.push_str(k.json_quote() + ":");
-            if k == target { sb.push_str(next_val); found = true; }
-            else { sb.push_str(root.get_field(k).stringify()); }
+            sb.push(k.json_quote() + ":");
+            if k == target { sb.push(next_val); found = true; }
+            else { sb.push(root.get_field(k).stringify()); }
             ki = ki + 1;
         }
         if !found {
-            if !keys.is_empty() { sb.push_str(","); }
-            sb.push_str(target.json_quote() + ":" + next_val);
+            if !keys.is_empty() { sb.push(","); }
+            sb.push(target.json_quote() + ":" + next_val);
         }
-        sb.push_str("}");
+        sb.push("}");
         cur_str = sb.finish();
         oi = oi + 1;
     }
@@ -158,27 +158,27 @@ fn odm_mv_get_path(root: Json, field_path: Str) -> Json {
 
 @intent("Extract normalized string from a JSON string or 1-key Bitmunk unit-enum {\"tag\":\"Variant\"} object")
 fn odm_mv_as_str_or_enum(j: Json) -> Option<Str> {
-    if j.kind() == 4 { return j.as_str(); }
-    if j.kind() == 6 && j.len() == 1 && j.get_field("tag").kind() == 4 { return j.get_field("tag").as_str(); }
+    if j.kind() == .Str { return j.as_str(); }
+    if j.kind() == .Object && j.len() == 1 && j.get_field("tag").kind() == .Str { return j.get_field("tag").as_str(); }
     return .None;
 }
 
 @intent("Convert a JSON scalar or Decimal field into its 59-byte order-preserving Decimal sort key")
 fn odm_mv_dec_key_from_json(j: Json) -> Str {
-    if j.kind() == 4 {
+    if j.kind() == .Str {
         let s = j.as_str().unwrap_or("");
         if s.len() == 59 && (s.starts_with("P") || s.starts_with("N")) { return s; }
         return Json.fs_decimal_sort_key(s);
     }
-    if j.kind() == 2 { return Json.fs_decimal_sort_key(Str.from_int(j.as_int().unwrap_or(0))); }
-    if j.kind() == 3 { return Json.fs_decimal_sort_key(Str.from_float(j.as_float().unwrap_or(0.0))); }
+    if j.kind() == .Int { return Json.fs_decimal_sort_key(Str.from_int(j.as_int().unwrap_or(0))); }
+    if j.kind() == .Float { return Json.fs_decimal_sort_key(Str.from_float(j.as_float().unwrap_or(0.0))); }
     return "";
 }
 
 @intent("Compare a JSON field value against a typed OdmVal returning -1, 0, 1, or -99 on incompatible types")
 fn odm_mv_cmp_json_val(j: Json, is_dec: Bool, is_ts: Bool, v: OdmVal) -> Int {
     return match v {
-        .NullVal => if j.kind() == 0 { 0 } else { 0 - 99 },
+        .NullVal => if j.kind() == .Null { 0 } else { 0 - 99 },
         .BoolVal(b) => match j.as_bool() {
             .Some(jb) => if jb == b { 0 } else if !jb && b { 0 - 1 } else { 1 },
             .None => 0 - 99,
@@ -188,8 +188,8 @@ fn odm_mv_cmp_json_val(j: Json, is_dec: Bool, is_ts: Bool, v: OdmVal) -> Int {
             .None => 0 - 99,
         },
         .TimeMsVal(ms) => {
-            let jms_opt: Option<Int> = if j.kind() == 2 { j.as_int() }
-                else if is_ts && j.kind() == 4 { .Some(Json.fs_parse_rfc3339_ms(j.as_str().unwrap_or(""))) }
+            let jms_opt: Option<Int> = if j.kind() == .Int { j.as_int() }
+                else if is_ts && j.kind() == .Str { .Some(Json.fs_parse_rfc3339_ms(j.as_str().unwrap_or(""))) }
                 else { .None };
             yield match jms_opt {
                 .Some(jms) => if jms < ms { 0 - 1 } else if jms > ms { 1 } else { 0 },
@@ -246,18 +246,18 @@ fn odm_mv_eval_filter(doc_id: Str, root: Json, dec_csv: Str, ts_csv: Str, f: Odm
     let is_dec = odm_csv_has(dec_csv, f.field) || match f.val { .DecVal(_) => true, _ => false };
     let is_ts = odm_csv_has(ts_csv, f.field) || match f.val { .TimeMsVal(_) => true, _ => false };
     return match f.op {
-        .IsNull => j.kind() == 0,
-        .IsNotNull => j.kind() != 0,
+        .IsNull => j.kind() == .Null,
+        .IsNotNull => j.kind() != .Null,
         .Eq => odm_mv_cmp_json_val(j, is_dec, is_ts, f.val) == 0,
-        .NotEq => j.kind() != 0 && odm_mv_cmp_json_val(j, is_dec, is_ts, f.val) != 0,
+        .NotEq => j.kind() != .Null && odm_mv_cmp_json_val(j, is_dec, is_ts, f.val) != 0,
         .Lt => { let c = odm_mv_cmp_json_val(j, is_dec, is_ts, f.val); yield c != (0 - 99) && c < 0; },
         .Lte => { let c = odm_mv_cmp_json_val(j, is_dec, is_ts, f.val); yield c != (0 - 99) && c <= 0; },
         .Gt => { let c = odm_mv_cmp_json_val(j, is_dec, is_ts, f.val); yield c != (0 - 99) && c > 0; },
         .Gte => { let c = odm_mv_cmp_json_val(j, is_dec, is_ts, f.val); yield c != (0 - 99) && c >= 0; },
         .InList => match f.val { .ListVal(xs) => odm_mv_in_val_list(j, is_dec, is_ts, xs), _ => false },
-        .NotInList => match f.val { .ListVal(xs) => j.kind() != 0 && !odm_mv_in_val_list(j, is_dec, is_ts, xs), _ => false },
+        .NotInList => match f.val { .ListVal(xs) => j.kind() != .Null && !odm_mv_in_val_list(j, is_dec, is_ts, xs), _ => false },
         .ArrayContains => {
-            if j.kind() != 5 { yield false; }
+            if j.kind() != .Array { yield false; }
             var hit = false;
             var i = 0;
             while i < j.len() { if odm_mv_cmp_json_val(j.at(i), false, false, f.val) == 0 { hit = true; } i = i + 1; }
@@ -265,7 +265,7 @@ fn odm_mv_eval_filter(doc_id: Str, root: Json, dec_csv: Str, ts_csv: Str, f: Odm
         },
         .ArrayContainsAny => match f.val {
             .ListVal(xs) => {
-                if j.kind() != 5 { yield false; }
+                if j.kind() != .Array { yield false; }
                 var hit = false;
                 var a = 0;
                 while a < j.len() { if odm_mv_in_val_list(j.at(a), false, false, xs) { hit = true; } a = a + 1; }
@@ -294,11 +294,11 @@ pub fn odm_mv_doc_matches(doc: OdmRawDoc, dec_csv: Str, ts_csv: Str, filters: Li
 
 @intent("Firestore cross-type canonical rank for comparing heterogeneous JSON values")
 fn odm_mv_type_rank(j: Json, is_dec: Bool) -> Int {
-    if j.kind() == 0 { return 0; }
-    if j.kind() == 1 { return 1; }
-    if is_dec || j.kind() == 2 || j.kind() == 3 { return 2; }
+    if j.kind() == .Null { return 0; }
+    if j.kind() == .Bool { return 1; }
+    if is_dec || j.kind() == .Int || j.kind() == .Float { return 2; }
     if odm_mv_as_str_or_enum(j).is_some() { return 4; }
-    if j.kind() == 5 { return 5; }
+    if j.kind() == .Array { return 5; }
     return 6;
 }
 
@@ -318,9 +318,9 @@ fn odm_mv_cmp_two_json(a: Json, b: Json, is_dec: Bool, is_ts: Bool) -> Int {
         let kb = odm_mv_dec_key_from_json(b);
         return if ka < kb { 0 - 1 } else if ka > kb { 1 } else { 0 };
     }
-    if is_ts || (a.kind() == 2 && b.kind() == 2) {
-        let ia = if a.kind() == 2 { a.as_int().unwrap_or(0) } else { Json.fs_parse_rfc3339_ms(a.as_str().unwrap_or("")) };
-        let ib = if b.kind() == 2 { b.as_int().unwrap_or(0) } else { Json.fs_parse_rfc3339_ms(b.as_str().unwrap_or("")) };
+    if is_ts || (a.kind() == .Int && b.kind() == .Int) {
+        let ia = if a.kind() == .Int { a.as_int().unwrap_or(0) } else { Json.fs_parse_rfc3339_ms(a.as_str().unwrap_or("")) };
+        let ib = if b.kind() == .Int { b.as_int().unwrap_or(0) } else { Json.fs_parse_rfc3339_ms(b.as_str().unwrap_or("")) };
         return if ia < ib { 0 - 1 } else if ia > ib { 1 } else { 0 };
     }
     if ra == 2 {
@@ -399,22 +399,22 @@ fn odm_mv_sort_vals_json(doc: OdmRawDoc, orders: List<OdmOrder>) -> Str {
     return match Json.parse(doc.data_json) {
         .Ok(jd) => {
             let sb = StrBuf.new();
-            sb.push_str("[");
+            sb.push("[");
             var i = 0;
             while i < orders.len() {
-                if i > 0 { sb.push_str(","); }
+                if i > 0 { sb.push(","); }
                 let f = orders[i].field;
-                if f == "__name__" { sb.push_str(doc.id.json_quote()); }
+                if f == "__name__" { sb.push(doc.id.json_quote()); }
                 else {
                     let v = odm_mv_get_path(jd, f);
                     match odm_mv_as_str_or_enum(v) {
-                        .Some(s) => { sb.push_str(s.json_quote()); },
-                        .None => { sb.push_str(if v.kind() == 0 { "null" } else { v.stringify() }); },
+                        .Some(s) => { sb.push(s.json_quote()); },
+                        .None => { sb.push(if v.kind() == .Null { "null" } else { v.stringify() }); },
                     }
                 }
                 i = i + 1;
             }
-            sb.push_str("]");
+            sb.push("]");
             yield sb.finish();
         },
         .Err(_) => "[]",

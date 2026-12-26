@@ -6,7 +6,7 @@ import bm_web_kit.http;
 pub fn main() -> Int {
     let _seeded = bootstrap_store();
     if env.get("BM_DRY_RUN").is_some() {
-        println(handle_request("GET", "/health", ""));
+        println(handle_request(http_test_req("GET", "/health", "")).body);
         return 0;
     }
     let host = resolve_host_opt(env.get("HOST"), "0.0.0.0");

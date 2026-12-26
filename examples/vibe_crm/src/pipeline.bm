@@ -90,19 +90,19 @@ pub fn format_arr_usd(amount: Decimal) -> Str {
     let n = digits.len();
     let sb = StrBuf.new();
     if neg {
-        sb.push_str("-");
+        sb.push("-");
     }
-    sb.push_str("$");
+    sb.push("$");
     var i = 0;
     while i < n {
         if i > 0 && (n - i) % 3 == 0 {
-            sb.push_str(",");
+            sb.push(",");
         }
-        sb.push_str(digits.slice(i, i + 1));
+        sb.push(digits.slice(i, i + 1));
         i = i + 1;
     }
-    sb.push_str(".");
-    sb.push_str(frac);
+    sb.push(".");
+    sb.push(frac);
     return sb.finish();
 }
 
@@ -212,12 +212,12 @@ pub fn filter_deals(deals: List<Deal>, stage_filter: Str, query: Str) -> List<De
 @intent("Export deals as RFC 4180 CSV with formula-injection protection")
 pub fn export_deals_csv(deals: List<Deal>) -> Str {
     let sb = StrBuf.new();
-    sb.push_str(csv_row(["id", "company", "contact_name", "contact_email", "stage", "tier", "arr_usd", "weighted_arr_usd", "owner", "urgency", "notes"]));
-    sb.push_str("\n");
+    sb.push(csv_row(["id", "company", "contact_name", "contact_email", "stage", "tier", "arr_usd", "weighted_arr_usd", "owner", "urgency", "notes"]));
+    sb.push("\n");
     var i = 0;
     while i < deals.len() {
         let d = deals[i];
-        sb.push_str(csv_row([
+        sb.push(csv_row([
             d.id,
             d.company,
             d.contact_name,
@@ -230,7 +230,7 @@ pub fn export_deals_csv(deals: List<Deal>) -> Str {
             Str.from_int(d.urgency),
             d.notes,
         ]));
-        sb.push_str("\n");
+        sb.push("\n");
         i = i + 1;
     }
     return sb.finish();

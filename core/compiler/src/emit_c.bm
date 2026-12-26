@@ -3,6 +3,7 @@ module bitmunk.emit_c uses {}
 import ast
 import parser_items
 import emit_c_types
+import builtins
 import emit_c_wrappers
 import emit_c_schema
 import emit_c_json
@@ -286,6 +287,7 @@ pub fn emit_program_c_full_proved(mods: List<BmModule>, uses_ai: Bool, is_test: 
     ec_emit_preamble(sb, uses_ai, is_test);
     sb.push(ec_emit_wrappers_split(mods, tab, true));
     ec_emit_structs_and_enums(sb, tab);
+    bi_emit_c_builtins(sb);
     sb.push(ec_emit_wrappers_split(mods, tab, false));
     sb.push(ec_emit_reflection_tables(mods, tab));
     sb.push(ec_emit_validators_and_json_codecs(mods, tab));
@@ -355,13 +357,13 @@ test "emit_program_c_full produces deterministic C11 with reflection json codecs
 }
 
 test "emit_program_c_full emits hoisted trampoline for http.serve" {
-    let src = "module srv uses { net }\nfn handle_req(m: Str, p: Str, b: Str) -> Str { return \"ok\"; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, handle_req); return 0; }";
+    let src = "module srv uses { net }\nfn handle_req(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: req.path }; }\npub fn main() -> Int { let _ = http.serve(\"127.0.0.1\", 8080, handle_req); return 0; }";
     let pr = parse_source(src, "srv.bm");
     assert(pr.ok, "server sample parses");
     var mods: List<BmModule> = [ast_empty_module("", "")];
     mods.push(pr.mod_val);
     let c = emit_program_c_full(mods, false, false, "none", "", [""], false, false);
-    assert(c.contains("__bm_http_srv_"), "hoisted trampoline emitted");
+    assert(c.contains("__bm_http_srv_") && c.contains("BmRawHttpReq") && c.contains("BmHttpResp"), "hoisted typed trampoline emitted");
     assert(c.contains("bm_http_serve("), "bm_http_serve runtime call emitted");
 }
 

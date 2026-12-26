@@ -19,7 +19,7 @@ fn nb3_b64_decode_str(b64: Str) -> Str {
     var bits = 0;
     var i = 0;
     while i < b64.len() {
-        let b = b64.byte_at(i);
+        let b = b64.byte_at(i).unwrap_or(-1);
         if b == 61 { break; }
         let v = nb3_b64_sextet(b);
         if v >= 0 {
@@ -40,7 +40,7 @@ fn nb3_b64_decode_str(b64: Str) -> Str {
 @intent("Extract inlineData object supporting camelCase and snake_case JSON keys")
 fn nb3_inline_obj(part: Json) -> Json {
     let camel = part.get_field("inlineData");
-    if camel.kind() == 6 {
+    if camel.kind() == .Object {
         return camel;
     }
     return part.get_field("inline_data");
@@ -54,15 +54,12 @@ fn nb3_inline_mime(inl: Json) -> Str {
     };
 }
 
-@intent("Unwrap an http.request JSON envelope returning body on HTTP 2xx")
-fn nb3_unwrap_http(env_json: Str) -> Result<Str, Str> {
-    let doc = Json.parse(env_json)?;
-    let status = doc.get_field("status").as_int().unwrap_or(0);
-    let body = doc.get_field("body").as_str().unwrap_or("");
-    if status >= 200 && status < 300 {
-        return .Ok(body);
+@intent("Unwrap a typed HttpResponse returning body on HTTP 2xx")
+fn nb3_unwrap_http(resp: HttpResponse) -> Result<Str, Str> {
+    if resp.status >= 200 && resp.status < 300 {
+        return .Ok(resp.body);
     }
-    return .Err("Gemini NB3 HTTP status " + Str.from_int(status));
+    return .Err("Gemini NB3 HTTP status " + Str.from_int(resp.status));
 }
 
 @intent("Load GEMINI_API_KEY or BITMUNK_GEMINI_API_KEY wrapped as Secret<Str>")
@@ -150,19 +147,19 @@ pub fn nb3_extract_svg(resp_json: Str, root_id: Str) -> Result<Nb3SvgResult, Str
 @intent("Serialize an ImageConfig JSON object with optional background or task fields")
 fn nb3_image_cfg_json(aspect: Str, size: Str, bg: Str, task: Str) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("{\"aspectRatio\":");
-    sb.push_str(nb3_normalize_aspect(aspect).json_quote());
-    sb.push_str(",\"imageSize\":");
-    sb.push_str(nb3_normalize_size(size).json_quote());
+    sb.push("{\"aspectRatio\":");
+    sb.push(nb3_normalize_aspect(aspect).json_quote());
+    sb.push(",\"imageSize\":");
+    sb.push(nb3_normalize_size(size).json_quote());
     if bg != "" {
-        sb.push_str(",\"background\":");
-        sb.push_str(bg.json_quote());
+        sb.push(",\"background\":");
+        sb.push(bg.json_quote());
     }
     if task != "" {
-        sb.push_str(",\"task\":");
-        sb.push_str(task.json_quote());
+        sb.push(",\"task\":");
+        sb.push(task.json_quote());
     }
-    sb.push_str("}");
+    sb.push("}");
     return sb.finish();
 }
 
@@ -190,14 +187,13 @@ fn nb3_blobs_to_results(cfg: Nb3Config, blobs: List<Nb3Blob>, aspect: Str, size:
 pub fn nb3_post_generate_with_key(cfg: Nb3Config, api_key: Secret<Str>, parts_json: Str, image_cfg_json: Str) -> Result<Str, Str> {
     let payload = "{\"contents\":[{\"parts\":" + parts_json + "}],\"generationConfig\":{\"responseModalities\":[\"IMAGE\"],\"imageConfig\":" + image_cfg_json + "}}";
     let url = cfg.base_url + "/v1beta/models/" + cfg.model + ":generateContent";
-    let env_resp = Secret.expose(api_key, fn(raw_key: Str) -> Result<Str, Str> {
-        let hdrs: List<Str> = [
-            "x-goog-api-key: " + raw_key,
-            "Content-Type: application/json",
-        ];
+    let resp = Secret.expose(api_key, fn(raw_key: Str) -> Result<HttpResponse, Str> {
+        var hdrs: Map<Str, Str> = Map.new<Str, Str>();
+        hdrs.insert("x-goog-api-key", raw_key);
+        hdrs.insert("Content-Type", "application/json");
         return http.request("POST", url, hdrs, Bytes.from_str(payload));
     })?;
-    return nb3_unwrap_http(env_resp);
+    return nb3_unwrap_http(resp);
 }
 
 @intent("POST a generateContent payload using GEMINI_API_KEY or BITMUNK_GEMINI_API_KEY from env")
@@ -226,21 +222,21 @@ pub fn nb3_generate_image(prompt: Str, aspect_ratio: Str, transparent: Bool) -> 
 @intent("Edit or decompose one or more input images into aligned output images with explicit Nb3Config")
 pub fn nb3_edit_or_decompose_with(cfg: Nb3Config, inputs: List<Nb3Blob>, prompt: Str, aspect_ratio: Str, transparent: Bool) -> Result<List<Nb3ImageResult>, Str> {
     let sb = StrBuf.new();
-    sb.push_str("[");
+    sb.push("[");
     var i = 0;
     while i < inputs.len() {
-        if i > 0 { sb.push_str(","); }
-        sb.push_str("{\"inlineData\":{\"mimeType\":");
-        sb.push_str(inputs[i].mime_type.json_quote());
-        sb.push_str(",\"data\":");
-        sb.push_str(inputs[i].base64_data.json_quote());
-        sb.push_str("}}");
+        if i > 0 { sb.push(","); }
+        sb.push("{\"inlineData\":{\"mimeType\":");
+        sb.push(inputs[i].mime_type.json_quote());
+        sb.push(",\"data\":");
+        sb.push(inputs[i].base64_data.json_quote());
+        sb.push("}}");
         i = i + 1;
     }
-    if inputs.len() > 0 { sb.push_str(","); }
-    sb.push_str("{\"text\":");
-    sb.push_str(prompt.json_quote());
-    sb.push_str("}]");
+    if inputs.len() > 0 { sb.push(","); }
+    sb.push("{\"text\":");
+    sb.push(prompt.json_quote());
+    sb.push("}]");
     let bg = if transparent { "TRANSPARENT" } else { "OPAQUE" };
     let cfg_json = nb3_image_cfg_json(aspect_ratio, cfg.image_size, bg, "");
     let body = nb3_post_generate(cfg, sb.finish(), cfg_json)?;
@@ -283,8 +279,8 @@ pub fn nb3_upscale_image(input: Nb3Blob, target_size: Str) -> Result<Nb3ImageRes
 test "bm_nb3 client extracts blobs, SVG previews, builds configs, and handles missing keys" {
     assert_eq(nb3_b64_sextet(65), 0);
     assert_eq(nb3_b64_decode_str("TWFu"), "Man");
-    assert(nb3_unwrap_http("{\"status\":200,\"body\":\"ok\"}").is_ok());
-    assert(nb3_unwrap_http("{\"status\":400,\"body\":\"bad\"}").is_err());
+    assert(nb3_unwrap_http(HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: "ok" }).is_ok());
+    assert(nb3_unwrap_http(HttpResponse { status: 400, headers: Map.new<Str, Str>(), body: "bad" }).is_err());
     let _k = nb3_load_api_key();
     let cfg = nb3_env_config();
     assert(cfg.base_url.starts_with("http"));

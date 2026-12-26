@@ -113,17 +113,17 @@ pub fn json_escape(raw: Str) -> Str {
     while i < n {
         let ch = raw.slice(i, i + 1);
         if ch == "\"" {
-            sb.push_str("\\\"");
+            sb.push("\\\"");
         } else if ch == "\\" {
-            sb.push_str("\\\\");
+            sb.push("\\\\");
         } else if ch == "\n" {
-            sb.push_str("\\n");
+            sb.push("\\n");
         } else if ch == "\r" {
-            sb.push_str("\\r");
+            sb.push("\\r");
         } else if ch == "\t" {
-            sb.push_str("\\t");
+            sb.push("\\t");
         } else {
-            sb.push_str(ch);
+            sb.push(ch);
         }
         i = i + 1;
     }

@@ -2,6 +2,7 @@ module bitmunk.sema_types uses {}
 
 import ast
 import manifest_scan
+import builtins
 
 @desc("Structured semantic issue collected by type, capability, and arch checkers")
 pub struct SemaIssue {
@@ -47,7 +48,6 @@ fn st_push_err(st_in: StWalk, code: Str, msg: Str) -> StWalk {
 @intent("Require a module capability in uses header unless already declared")
 fn st_req_cap(st_in: StWalk, cap: Str, why: Str) -> StWalk {
     if man_str_list_has(st_in.caps, cap) { return st_in; }
-    if cap == "net" && man_str_list_has(st_in.caps, "http") { return st_in; }
     return st_push_err(st_in, "E_MISSING_CAPABILITY", why + " requires capability `" + cap + "`");
 }
 
@@ -85,7 +85,7 @@ fn st_expr_is_untrusted(st: StWalk, e: BmExpr) -> Bool {
         .EIdent(nm) => man_str_list_has(st.untrusted_vars, nm),
         .EMethod(recv, meth, _) => {
             let ns = match recv { .EIdent(n) => n, _ => "" };
-            return ns == "Untrusted" && (meth == "new" || meth == "wrap");
+            return ns == "Untrusted" && meth == "new";
         },
         _ => false,
     };
@@ -155,17 +155,17 @@ fn st_check_call(st_in: StWalk, name: Str, args: List<BmExpr>) -> StWalk {
     return st_walk_exprs(st, args);
 }
 
-@intent("Check whether method name belongs to fs, proc, env, crypto, net, or io stdlib namespace")
+@intent("Check whether method name belongs to fs, proc, env, crypto, or net stdlib namespace")
 fn st_is_stdlib_meth(ns: Str, meth: Str) -> Bool {
     if ns == "fs" {
         return meth == "read_to_str" || meth == "write_str" || meth == "append_str" || meth == "read_bytes" || meth == "write_bytes" || meth == "mkdir_all" || meth == "exists" || meth == "read_dir" || meth == "is_dir" || meth == "remove_file" || meth == "mtime_ms" || meth == "canonicalize" || meth == "rename" || meth == "link";
     }
-    if ns == "proc" { return meth == "run" || meth == "run_checked" || meth == "exec_inherit"; }
+    if ns == "proc" { return meth == "run" || meth == "exec_inherit"; }
     if ns == "env" { return meth == "get" || meth == "args" || meth == "cwd"; }
     if ns == "crypto" { return meth == "sha256_hex" || meth == "hmac_sha256_hex" || meth == "argon2_hash" || meth == "argon2_verify"; }
     if ns == "http" || ns == "net" { return meth == "serve" || meth == "serve_once" || meth == "get" || meth == "post_json" || meth == "request" || meth == "call_raw" || meth == "gcp_project_id" || meth == "gcp_firestore"; }
-    if ns == "io" { return meth == "println" || meth == "eprintln" || meth == "print"; }
-    return false;
+    if ns == "Instant" { return meth == "now" || meth == "unix_ms" || meth == "unix_sec"; }
+    return ns == "Uuid" && meth == "v4";
 }
 
 @intent("Check capability, taint, secret, and Rust method traps for a method or module-qualified call")
@@ -184,24 +184,19 @@ fn st_check_method(st_in: StWalk, recv: BmExpr, meth: Str, args: List<BmExpr>) -
         st = st_req_cap(st, ns, ns + "." + meth);
     } else if (ns == "http" || ns == "net") && st_is_stdlib_meth(ns, meth) {
         st = st_req_cap(st, "net", ns + "." + meth);
-    } else if ns == "io" && st_is_stdlib_meth(ns, meth) {
-        if !st.in_test { st = st_req_cap(st, "io", "io." + meth); }
+    } else if ns == "Instant" && st_is_stdlib_meth(ns, meth) {
+        st = st_req_cap(st, "clock", "Instant." + meth);
+    } else if ns == "Uuid" && st_is_stdlib_meth(ns, meth) {
+        st = st_req_cap(st, "rand", "Uuid.v4");
+    } else if meth == "elapsed_ms" {
+        st = st_req_cap(st, "clock", "Instant.elapsed_ms");
     } else if ns == "Secret" && meth == "expose" {
         st = st_req_cap(st, "secret.expose", "Secret.expose");
     } else if ns == "cache" {
-        var i = 1;
-        while i < args.len() {
-            if st_expr_is_secret(st, args[i]) { st = st_push_err(st, "E_SECRET_LEAK", "cannot store Secret<T> in cache." + meth); }
-            i = i + 1;
-        }
-    } else if (ns == "Json" || ns == "json") && (meth == "stringify" || meth == "encode") {
-        var i = 1;
-        while i < args.len() {
-            if st_expr_is_secret(st, args[i]) {
-                st = st_push_err(st, "E_SECRET_LEAK", "cannot serialize Secret<T> via Json." + meth);
-            }
-            i = i + 1;
-        }
+        st = st_req_cap(st, "cache", "cache." + meth);
+        var i = 1; while i < args.len() { if st_expr_is_secret(st, args[i]) { st = st_push_err(st, "E_SECRET_LEAK", "cannot store Secret<T> in cache." + meth); } i = i + 1; }
+    } else if ns == "Json" && meth == "stringify" {
+        var i = 1; while i < args.len() { if st_expr_is_secret(st, args[i]) { st = st_push_err(st, "E_SECRET_LEAK", "cannot serialize Secret<T> via Json.stringify"); } i = i + 1; }
     }
     if (meth == "to_str" || meth == "to_json") && st_expr_is_secret(st, recv) {
         st = st_push_err(st, "E_SECRET_LEAK", "cannot call ." + meth + "() on Secret<T>");
@@ -402,6 +397,12 @@ pub fn st_check_module_types(m: BmModule, all_mods: List<BmModule>) -> SemaModTy
         in_test: false, has_assert: false, file: m.file, line: 1,
         untrusted_vars: [""], secret_vars: [""], unit_enums: unit_enums, aliases: aliases,
     };
+    var ci = 1;
+    while ci < m.uses_caps.len() {
+        let cerr = bi_cap_err(m.uses_caps[ci]);
+        if cerr != "" { st = st_push_err(st, "E_MISSING_CAPABILITY", cerr); }
+        ci = ci + 1;
+    }
     var fi = 1;
     while fi < m.fns.len() {
         let f = m.fns[fi];
@@ -444,51 +445,39 @@ pub fn st_check_module_types(m: BmModule, all_mods: List<BmModule>) -> SemaModTy
 }
 
 test "sema_types enforces capabilities, taint, secrets, f-strings, unwrap, decide, and tests" {
-    var m = ast_empty_module("sec", "sec.bm");
+    var m = ast_empty_module("sec", "sec.bm"); m.uses_caps.push("http"); m.uses_caps.push("bogus");
     var f = ast_seed_fn();
     f.name = "bad"; f.start_line = 5;
     f.params.push(BmParam { name: "raw", ty: .TyUntrusted(.TyNamed("Str")) });
     f.params.push(BmParam { name: "tok", ty: .TySecret(.TyNamed("Str")) });
-    var fs_a: List<BmExpr> = [.ENone]; fs_a.push(.EIdent("raw"));
-    f.body.push(.SExpr(.EMethod(.EIdent("fs"), "read_to_str", fs_a), true));
-    var rn_a: List<BmExpr> = [.ENone]; rn_a.push(.ELitStr("a")); rn_a.push(.EIdent("raw"));
-    f.body.push(.SExpr(.EMethod(.EIdent("fs"), "rename", rn_a), true));
-    var pr_a: List<BmExpr> = [.ENone]; pr_a.push(.EIdent("tok"));
-    f.body.push(.SExpr(.ECall("println", pr_a), true));
+    f.body.push(.SExpr(.EMethod(.EIdent("fs"), "read_to_str", [.ENone, .EIdent("raw")]), true));
+    f.body.push(.SExpr(.EMethod(.EIdent("fs"), "rename", [.ENone, .ELitStr("a"), .EIdent("raw")]), true));
+    f.body.push(.SExpr(.ECall("println", [.ENone, .EIdent("tok")]), true));
     f.body.push(.SExpr(.EMethod(.EIdent("r"), "unwrap", [.ENone]), true));
+    f.body.push(.SExpr(.EMethod(.EIdent("cache"), "get", [.ENone, .ELitStr("t"), .ELitStr("k")]), true));
+    f.body.push(.SExpr(.EMethod(.EIdent("Instant"), "now", [.ENone]), true));
+    f.body.push(.SExpr(.EMethod(.EIdent("Uuid"), "v4", [.ENone]), true));
     f.body.push(.SExpr(.ETaggedStr("f", [ast_seed_tagged_part(), BmTaggedPart { is_expr: true, text: "", expr: .EIdent("raw") }, BmTaggedPart { is_expr: true, text: "", expr: .EIdent("tok") }]), true));
     f.body.push(.SExpr(.EDecide(.TyNamed("Str"), .ELitStr("c"), .ELitStr("q")), true));
-    var arms: List<BmMatchArm> = [ast_seed_arm()];
-    var ebinds: List<Str> = [""]; ebinds.push("_");
     let empty_ss: List<BmStmt> = [.SBreak];
-    arms.push(BmMatchArm { pat: BmPat { kind: "builtin_var", name: "Err", var_name: "Err", binds: ebinds }, body: .EBlock(empty_ss) });
-    f.body.push(.SExpr(.EMatch(.EIdent("r"), arms), true));
+    f.body.push(.SExpr(.EMatch(.EIdent("r"), [ast_seed_arm(), BmMatchArm { pat: BmPat { kind: "builtin_var", name: "Err", var_name: "Err", binds: ["", "_"] }, body: .EBlock(empty_ss) }]), true));
     m.fns.push(f);
-    var td = ast_seed_test();
-    td.name = "taut"; td.line = 20;
-    var ta: List<BmExpr> = [.ENone]; ta.push(.ELitBool(true));
-    td.body.push(.SExpr(.ECall("assert", ta), true));
+    var td = ast_seed_test(); td.name = "taut"; td.line = 20; td.body.push(.SExpr(.ECall("assert", [.ENone, .ELitBool(true)]), true));
     m.tests.push(td);
-    var mods: List<BmModule> = [ast_empty_module("", "")]; mods.push(m);
-    let res = st_check_module_types(m, mods);
+    let res = st_check_module_types(m, [ast_empty_module("", ""), m]);
     let sb = StrBuf.new(); var i = 1;
-    while i < res.issues.len() { sb.push(res.issues[i].code + "|"); i = i + 1; }
+    while i < res.issues.len() { sb.push(res.issues[i].code + ":" + res.issues[i].msg + "|"); i = i + 1; }
     let codes = sb.finish();
-    assert(res.uses_ai, "decide sets uses_ai");
-    assert(codes.contains("E_MISSING_CAPABILITY"), "missing caps detected");
-    assert(codes.contains("E_TAINT_VIOLATION"), "taint violation detected");
-    assert(codes.contains("E_SECRET_LEAK"), "secret leak detected");
-    assert(codes.contains("E_RUST_SYNTAX"), "unwrap rejected");
-    assert(codes.contains("E_INVALID_DECIDE_TYPE"), "invalid decide type detected");
-    assert(codes.contains("E_SILENT_ERROR_SWALLOW"), "silent Err swallow detected");
-    assert(codes.contains("E_TAUTOLOGICAL_TEST"), "tautological assert(true) detected");
+    assert(res.uses_ai && codes.contains("uses { net }") && codes.contains("unknown capability"), "cap validation");
+    assert(codes.contains("capability `cache`") && codes.contains("capability `clock`") && codes.contains("capability `rand`"), "pure gates");
+    assert(codes.contains("E_TAINT_VIOLATION") && codes.contains("E_SECRET_LEAK") && codes.contains("E_RUST_SYNTAX"), "taint/secret/unwrap");
+    assert(codes.contains("E_INVALID_DECIDE_TYPE") && codes.contains("E_SILENT_ERROR_SWALLOW") && codes.contains("E_TAUTOLOGICAL_TEST"), "decide/swallow/test");
     var m2 = ast_empty_module("fs2", "fs2.bm"); m2.uses_caps.push("fs");
     var f2 = ast_seed_fn(); f2.name = "rn"; f2.start_line = 2;
     f2.params.push(BmParam { name: "dst", ty: .TyUntrusted(.TyNamed("Str")) }); f2.params.push(BmParam { name: "sec", ty: .TySecret(.TyNamed("Str")) });
     f2.body.push(.SExpr(.EMethod(.EIdent("fs"), "rename", [.ENone, .ELitStr("a"), .EIdent("dst")]), true));
     f2.body.push(.SExpr(.EMethod(.EIdent("fs"), "append_str", [.ENone, .ELitStr("a"), .EIdent("sec")]), true));
-    f2.body.push(.SExpr(.EMethod(.EIdent("http"), "req_header", [.ENone, .ELitStr("host")]), true));
     m2.fns.push(f2);
     let r2 = st_check_module_types(m2, [ast_empty_module("", ""), m2]);
-    assert(r2.issues.len() == 3 && r2.issues[1].code == "E_TAINT_VIOLATION" && r2.issues[2].code == "E_SECRET_LEAK", "fs taint/secret and req_header no-cap");
+    assert(r2.issues.len() == 3 && r2.issues[1].code == "E_TAINT_VIOLATION" && r2.issues[2].code == "E_SECRET_LEAK", "fs taint/secret");
 }

@@ -224,6 +224,10 @@ fn wr_reg_builtins(reg_in: WrapReg, st: SymTab) -> WrapReg {
     r = wr_reg_type(r, st, .TyResult(.TyNamed("Decimal"), s));
     r = wr_reg_type(r, st, .TyResult(.TyNamed("Uuid"), s));
     r = wr_reg_type(r, st, .TyUntrusted(s));
+    r = wr_reg_type(r, st, .TyOption(.TyUntrusted(s)));
+    r = wr_reg_type(r, st, .TyMap(s, .TyUntrusted(s)));
+    r = wr_reg_type(r, st, .TyMap(s, s));
+    r = wr_reg_type(r, st, .TyResult(.TyNamed("HttpResponse"), s));
     r = wr_reg_type(r, st, .TySecret(s));
     return r;
 }

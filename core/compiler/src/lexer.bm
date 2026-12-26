@@ -114,7 +114,7 @@ struct ScanEscRes {
 }
 
 @intent("Convert a single ASCII hex digit to 0..15, or -1 if invalid")
-fn lex_hex_val(ch: Str) -> Int {
+pub fn lex_hex_val(ch: Str) -> Int {
     return match ch {
         "0" => 0, "1" => 1, "2" => 2, "3" => 3, "4" => 4,
         "5" => 5, "6" => 6, "7" => 7, "8" => 8, "9" => 9,
@@ -124,17 +124,10 @@ fn lex_hex_val(ch: Str) -> Int {
     };
 }
 
-@intent("Map a Unicode scalar value to a Str (exact ASCII/control, safe fallback for non-ASCII)")
-fn lex_unicode_char(cp: Int) -> Str {
+@intent("Map a Unicode scalar value to a UTF-8 Str (empty for NUL)")
+pub fn lex_unicode_char(cp: Int) -> Str {
     if cp == 0 { return ""; }
-    if cp == 9 { return "\t"; }
-    if cp == 10 { return "\n"; }
-    if cp == 13 { return "\r"; }
-    if cp >= 32 && cp <= 126 {
-        let ascii = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
-        return ascii.slice(cp - 32, cp - 31);
-    }
-    return "?";
+    return Str.from_codepoint(cp);
 }
 
 @intent("Decode one escape sequence starting immediately after backslash")
@@ -428,7 +421,7 @@ test "lexer handles concurrency keywords and tagged strings" {
     assert(kw.tokens[2].kind == .KwParMap, "par_map");
     assert(kw.tokens[3].kind == .KwRace, "race");
     assert(kw.tokens[4].kind == .KwTimeout, "timeout");
-    assert(kw.tokens[5].kind == .KwLimit, "limit");
+    assert(kw.tokens[5].kind == .Ident && kw.tokens[5].lexeme == "limit", "limit is contextual ident");
     assert(kw.tokens[6].kind == .KwReturn, "keyword not tagged");
     assert(kw.tokens[7].kind == .StrLit, "following string literal");
     assert_eq(kw.tokens[7].lexeme, "foo");
@@ -451,7 +444,8 @@ test "lexer handles escapes numeric separators durations and scientific floats" 
     assert_eq(es.tokens[2].lexeme, "");
     assert_eq(es.tokens[3].lexeme, "'");
     assert_eq(es.tokens[4].lexeme, "{");
-    assert_eq(lex_unicode_char(233), "?");
+    assert_eq(lex_unicode_char(233), "é");
+    assert_eq(lex_unicode_char(128063), "🐿");
     assert(!lex_source("\"\\x\"").ok, "invalid escape rejected");
     assert(!lex_source("\"\\u{}\"").ok, "empty unicode escape rejected");
     let nu = lex_source("1_000 500ns 25us 2h 1e10 1.5e-3 2.5E+1_0 1_234.50d");

@@ -5,6 +5,45 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-26
+
+### Added
+- **The Bitmunk Manifesto (`MANIFESTO.md`)**: Codified Bitmunk's design philosophy, core principles, and decision compass for humans and AI agents (committed in `ca7c38c`).
+- **Built-in Typed HTTP & JSON Primitives**:
+  - Built-in `HttpRequest { method: Str, path: Str, headers: Map<Str, Untrusted<Str>>, body: Untrusted<Str> }` and `HttpResponse { status: Int, headers: Map<Str, Str>, body: Str }` structs injected into every compilation unit.
+  - Built-in `JsonKind` enum (`.Null`, `.Bool`, `.Int`, `.Float`, `.Str`, `.Array`, `.Object`) returned by `Json.kind()`.
+  - `Str.from_codepoint(cp: Int) -> Str` for exact Unicode scalar encoding.
+- **Granular Pure-Capability Model**: Added `cache`, `clock`, and `rand` capabilities so `uses {}` denotes genuinely pure, deterministic, side-effect-free modules across the 12 canonical capabilities (`io`, `fs`, `env`, `net`, `crypto`, `proc`, `cache`, `clock`, `rand`, `ai.decide`, `ai.answer`, `secret.expose`).
+
+### Changed
+- **Explicit Generic Arguments & Strict Numeric Domains**:
+  - Required explicit `<...>` type arguments on `List.new<T>()`, `Map.new<Str, V>()`, `Set.new<Str>()`, `Json.schema<T>()`, and `Json.decode_validated<T>(raw)`.
+  - Enforced strictly disjoint numeric domains across `Int`/`Score`, `Float`, `Decimal`, `Duration`, and `Byte` (including `==`/`!=`).
+- **Typed, Tainted HTTP Ingress & Egress**:
+  - `http.serve(host, port, handler_fn)` now requires `fn(req: HttpRequest) -> HttpResponse` with untrusted headers/body at ingress and structured integer status codes on egress.
+  - `http.get`, `http.post_json`, and `http.request` now return `Result<HttpResponse, Str>` (`http.request` takes `headers: Map<Str, Str>`).
+- **Capability-Gated Core Operations**:
+  - `cache.*` requires `uses { cache }`, `Instant.{now,unix_ms,unix_sec}` and `.elapsed_ms()` require `uses { clock }`, and `Uuid.v4()` requires `uses { rand }`.
+  - Validated all `module ... uses { ... }` entries against the 12 canonical capabilities.
+- **Contextual `limit:` Argument**: Removed `limit` from global reserved keywords; it is now parsed contextually as a named argument in `par_map(xs, limit: N, ...)`.
+- **Single Canonical Lockfile Key**: Unified `acorn.lock.json` on `allow_uses` (matching `acorn.bm`).
+- **Eliminated C-Style Error Sentinels**:
+  - `Str.byte_at`, `Bytes.byte_at`, `Str.find_byte`, and `Bytes.find_byte` now return `Option<Int>` instead of `-1`.
+  - `fs.mtime_ms` now returns `Result<Int, Str>` instead of `0`.
+  - `Json.kind()` now returns `JsonKind` instead of raw integers `0..6`.
+- **Bundled Packages & Examples**:
+  - Bumped `packages/bm_web_kit` to `0.4.0` (`allow_uses: ["cache", "crypto", "fs", "secret.expose"]`, typed `HttpRequest`/`HttpResponse` helpers, `http_test_req`/`http_test_req_hdrs`).
+  - Bumped `packages/bm_odm` to `0.2.0` (`allow_uses: ["cache", "clock", "crypto", "env", "fs", "net", "rand", "secret.expose"]`, `odm_rpc_err -> HttpResponse`).
+  - Bumped `packages/{bm_json,bm_base64,bm_nb3}` to `0.1.1` and migrated `tools/bmdock`, `apps/{website,registry}`, and all `examples/*` (bumping `firestore_odm_service` and `vibe_*` to `0.2.0`).
+
+### Removed
+- Removed duplicate aliases with actionable replacement diagnostics: `io.println`/`io.eprintln`, `uses { http }`, `StrBuf.push_str` (keeping `ByteBuf.push_str`), `Untrusted.wrap`, lowercase `untrusted`/`secret`/`json` namespaces, instance `Secret.expose` and `Untrusted.validate`, `proc.run_checked`, `Interp.tag_name()`, instance `Bytes.gzip()`, static `Json.obj_keys(j)`, and `acorn.lock.json`'s `allowed_uses`.
+- Removed ambient thread-local HTTP header globals: `http.req_header`, `http.req_headers`, `http.set_test_headers`, and `http.clear_test_headers`.
+
+### Fixed
+- **Full UTF-8 `\u{HEX}` Escape Decoding**: Replaced silent `"?"` corruption for codepoints `> 0x7e` with exact UTF-8 encoding via `Str.from_codepoint(cp)`.
+- **List Aliasing OOM in `sema_flow.bm`**: Copied `all_mods` into a fresh list before appending synthetic built-in module declarations to prevent unbounded growth during contract checking.
+
 ## [0.2.1] - 2026-12-21
 
 ### Added

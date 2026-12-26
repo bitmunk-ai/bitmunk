@@ -1,4 +1,4 @@
-module auth uses { crypto, secret.expose }
+module auth uses { cache, crypto, secret.expose }
 import http;
 import security;
 
@@ -25,18 +25,24 @@ pub fn parse_cookie(cookie_header: Str, cookie_name: Str) -> Option<Str> {
     return .None;
 }
 
-@intent("Read a named request cookie wrapped as Secret<Str>")
-pub fn req_cookie_secret(cookie_name: Str) -> Option<Secret<Str>> {
-    let hdr = http.req_header("cookie").unwrap_or("");
+@intent("Read a named request cookie from HttpRequest wrapped as Secret<Str>")
+pub fn req_cookie_secret(req: HttpRequest, cookie_name: Str) -> Option<Secret<Str>> {
+    let hdr = match req_header(req, "cookie") {
+        .Some(u) => Untrusted.validate(u).unwrap_or(""),
+        .None => "",
+    };
     return match parse_cookie(hdr, cookie_name) {
         .Some(v) => if v == "" { .None } else { .Some(Secret.new(v)) },
         .None => .None,
     };
 }
 
-@intent("Read a bearer token from the Authorization request header wrapped as Secret<Str>")
-pub fn req_bearer_token() -> Option<Secret<Str>> {
-    let hdr = http.req_header("authorization").unwrap_or("").trim();
+@intent("Read a bearer token from the Authorization header of HttpRequest wrapped as Secret<Str>")
+pub fn req_bearer_token(req: HttpRequest) -> Option<Secret<Str>> {
+    let hdr = (match req_header(req, "authorization") {
+        .Some(u) => Untrusted.validate(u).unwrap_or(""),
+        .None => "",
+    }).trim();
     if hdr.len() <= 7 {
         return .None;
     }
@@ -113,34 +119,22 @@ pub fn verify_session(signing_key: Secret<Str>, token: Secret<Str>, now_unix_sec
     return .Some(payload.slice(0, bar));
 }
 
-@intent("Build an HTTP response setting an HttpOnly SameSite=Lax cookie from a Secret<Str> token")
+@intent("Build an HttpResponse setting an HttpOnly SameSite=Lax cookie from a Secret<Str> token")
 pub fn http_response_set_secret_cookie(
-    status_line: Str,
+    status: Int,
     content_type: Str,
     cookie_name: Str,
     token: Secret<Str>,
     max_age_sec: Int,
     body: Str,
-) -> Str {
+) -> HttpResponse {
     let tok_val = Secret.expose(token, fn(raw: Str) -> Str {
         return raw.replace("\r", "").replace("\n", "").replace(";", "");
     });
-    let sb = StrBuf.new();
-    sb.push_str("HTTP/1.1 ");
-    sb.push_str(status_line);
-    sb.push_str("\r\nContent-Type: ");
-    sb.push_str(content_type);
-    sb.push_str("\r\nCache-Control: no-store");
-    sb.push_str("\r\nX-Content-Type-Options: nosniff");
-    sb.push_str("\r\nSet-Cookie: ");
-    sb.push_str(cookie_name.replace("\r", "").replace("\n", ""));
-    sb.push_str("=");
-    sb.push_str(tok_val);
-    sb.push_str("; HttpOnly; SameSite=Lax; Path=/; Max-Age=");
-    sb.push_str(Str.from_int(if max_age_sec < 0 { 0 } else { max_age_sec }));
-    sb.push_str("\r\nConnection: close\r\n\r\n");
-    sb.push_str(body);
-    return sb.finish();
+    let clean_name = cookie_name.replace("\r", "").replace("\n", "");
+    let age = if max_age_sec < 0 { 0 } else { max_age_sec };
+    let cookie_val = clean_name + "=" + tok_val + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + Str.from_int(age);
+    return http_with_header(http_response(status, content_type, body), "set-cookie", cookie_val);
 }
 
 @intent("Issue a signed API key formatted as <prefix>_<key_id>_<sig16> wrapped in Secret<Str>")
@@ -244,16 +238,14 @@ test "auth cookies, bearer headers, sessions, API keys, previews, and rate limit
     assert_eq(parse_cookie("theme=dark; bm_sess=tok123; lang=en", "bm_sess").unwrap_or(""), "tok123");
     assert(parse_cookie("theme=dark", "bm_sess").is_none());
     assert(parse_cookie("", "bm_sess").is_none());
-    http.clear_test_headers();
     var hdrs: Map<Str, Str> = Map.new<Str, Str>();
     hdrs.insert("cookie", "bm_sess=cookie_tok_99");
     hdrs.insert("authorization", "Bearer api_tok_88");
-    http.set_test_headers(hdrs);
-    assert(req_cookie_secret("bm_sess").is_some());
-    assert(req_cookie_secret("missing").is_none());
-    assert(req_bearer_token().is_some());
-    http.clear_test_headers();
-    assert(req_bearer_token().is_none());
+    let treq = http_test_req_hdrs("GET", "/", hdrs, "");
+    assert(req_cookie_secret(treq, "bm_sess").is_some());
+    assert(req_cookie_secret(treq, "missing").is_none());
+    assert(req_bearer_token(treq).is_some());
+    assert(req_bearer_token(http_test_req("GET", "/", "")).is_none());
 
     let sk = load_signing_secret(.Some("  prod-key  "), "dev-key");
     let sk_dev = load_signing_secret(.None, "dev-key");
@@ -261,8 +253,9 @@ test "auth cookies, bearer headers, sessions, API keys, previews, and rate limit
     assert_eq(verify_session(sk, sess, 1500).unwrap_or(""), "user@example.com");
     assert(verify_session(sk, sess, 2500).is_none());
     assert(verify_session(sk_dev, sess, 1500).is_none());
-    let resp = http_response_set_secret_cookie("200 OK", "text/html", "bm_sess", sess, 3600, "ok");
-    assert(resp.contains("Set-Cookie: bm_sess=") && resp.contains("HttpOnly; SameSite=Lax; Path=/; Max-Age=3600"));
+    let resp = http_response_set_secret_cookie(200, "text/html", "bm_sess", sess, 3600, "ok");
+    let sc = resp.headers.get("set-cookie").unwrap_or("");
+    assert(resp.status == 200 && sc.contains("bm_sess=") && sc.contains("HttpOnly; SameSite=Lax; Path=/; Max-Age=3600"));
 
     let ak = issue_signed_api_key("lp", sk, "key42");
     assert_eq(verify_signed_api_key("lp", sk, ak).unwrap_or(""), "key42");

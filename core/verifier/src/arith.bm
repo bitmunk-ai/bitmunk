@@ -152,10 +152,10 @@ fn pad9(v: Int) -> Str {
     var pad = 9 - raw.len();
     let sb = StrBuf.new();
     while pad > 0 {
-        sb.push_str("0");
+        sb.push("0");
         pad = pad - 1;
     }
-    sb.push_str(raw);
+    sb.push(raw);
     return sb.finish();
 }
 
@@ -166,13 +166,13 @@ pub fn bi_to_str(a: BigInt) -> Str {
     }
     let sb = StrBuf.new();
     if a.neg {
-        sb.push_str("-");
+        sb.push("-");
     }
     let top = a.limbs.len() - 1;
-    sb.push_str(Str.from_int(a.limbs[top]));
+    sb.push(Str.from_int(a.limbs[top]));
     var i = top - 1;
     while i >= 1 {
-        sb.push_str(pad9(a.limbs[i]));
+        sb.push(pad9(a.limbs[i]));
         i = i - 1;
     }
     return sb.finish();

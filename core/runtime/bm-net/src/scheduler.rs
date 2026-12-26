@@ -12,8 +12,10 @@ use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinSet;
 
 use bm_core::{
-    bm_list_get, bm_list_len, bm_request_arena_enter, bm_request_arena_exit, bm_str_release,
-    list_elem_size, map_extract_str_headers, write_err, BmBytes, BmDuration, BmList, BmMap, BmStr,
+    bm_list_get, bm_list_len, bm_map_insert, bm_map_key_at, bm_map_len, bm_map_new, bm_map_release,
+    bm_map_val_at, bm_request_arena_enter, bm_request_arena_exit, bm_str_release, list_elem_size,
+    map_extract_str_headers, parse_http_headers_to_map, write_err, BmBytes, BmDuration,
+    BmHttpResp, BmList, BmMap, BmRawHttpReq, BmStr,
 };
 
 // ============================================================================
@@ -588,11 +590,39 @@ pub unsafe extern "C" fn bm_channel_release(ch: *mut BmChannel) {
 // HTTP Client & Server
 // ============================================================================
 
+fn build_resp_headers_map(hdrs: &reqwest::header::HeaderMap) -> *mut BmMap {
+    let mut parsed: Vec<(String, String)> = Vec::new();
+    for (name, val) in hdrs.iter() {
+        let k = name.as_str().to_ascii_lowercase();
+        let Ok(v_str) = val.to_str() else { continue };
+        if let Some((_, existing)) = parsed.iter_mut().find(|(ek, _)| ek == &k) {
+            if k == "cookie" || k == "set-cookie" {
+                existing.push_str("; ");
+            } else {
+                existing.push_str(", ");
+            }
+            existing.push_str(v_str);
+        } else {
+            parsed.push((k, v_str.to_string()));
+        }
+    }
+    let mut map = bm_map_new(std::mem::size_of::<BmStr>());
+    for (k, v) in parsed {
+        let ks = BmStr {
+            ptr: k.as_ptr(),
+            len: k.len() as u64,
+            arc: std::ptr::null_mut(),
+        };
+        let vs = BmStr::from_rust_str(&v);
+        unsafe { bm_map_insert(&mut map, ks, (&vs as *const BmStr) as *const c_void) };
+    }
+    map
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn bm_http_get(
     url: BmStr,
-    out_status: *mut i32,
-    out_body: *mut BmStr,
+    out_resp: *mut BmHttpResp,
     out_err: *mut BmStr,
 ) -> bool {
     let client = match http_client() {
@@ -605,18 +635,25 @@ pub unsafe extern "C" fn bm_http_get(
     let url_str = url.to_owned_string();
     match client.get(&url_str).send() {
         Ok(resp) => {
-            let status = resp.status().as_u16() as i32;
+            let status = resp.status().as_u16() as i64;
+            let resp_headers = build_resp_headers_map(resp.headers());
             match resp.text() {
                 Ok(text) => {
-                    if !out_status.is_null() {
-                        unsafe { *out_status = status };
-                    }
-                    if !out_body.is_null() {
-                        unsafe { *out_body = BmStr::from_rust_str(&text) };
+                    if !out_resp.is_null() {
+                        unsafe {
+                            *out_resp = BmHttpResp {
+                                status,
+                                headers: resp_headers,
+                                body: BmStr::from_rust_str(&text),
+                            };
+                        }
+                    } else {
+                        bm_map_release(resp_headers);
                     }
                     true
                 }
                 Err(e) => {
+                    bm_map_release(resp_headers);
                     unsafe { write_err(out_err, &e.to_string()) };
                     false
                 }
@@ -634,8 +671,7 @@ pub unsafe extern "C" fn bm_http_post_json(
     url: BmStr,
     body: BmStr,
     headers: *const BmMap,
-    out_status: *mut i32,
-    out_body: *mut BmStr,
+    out_resp: *mut BmHttpResp,
     out_err: *mut BmStr,
 ) -> bool {
     let client = match http_client() {
@@ -659,18 +695,25 @@ pub unsafe extern "C" fn bm_http_post_json(
 
     match req.send() {
         Ok(resp) => {
-            let status = resp.status().as_u16() as i32;
+            let status = resp.status().as_u16() as i64;
+            let resp_headers = build_resp_headers_map(resp.headers());
             match resp.text() {
                 Ok(text) => {
-                    if !out_status.is_null() {
-                        unsafe { *out_status = status };
-                    }
-                    if !out_body.is_null() {
-                        unsafe { *out_body = BmStr::from_rust_str(&text) };
+                    if !out_resp.is_null() {
+                        unsafe {
+                            *out_resp = BmHttpResp {
+                                status,
+                                headers: resp_headers,
+                                body: BmStr::from_rust_str(&text),
+                            };
+                        }
+                    } else {
+                        bm_map_release(resp_headers);
                     }
                     true
                 }
                 Err(e) => {
+                    bm_map_release(resp_headers);
                     unsafe { write_err(out_err, &e.to_string()) };
                     false
                 }
@@ -861,9 +904,9 @@ async fn get_gcp_metadata_token(invalidate_token: Option<&str>) -> Result<String
 pub unsafe extern "C" fn bm_http_request(
     method: BmStr,
     url: BmStr,
-    headers: *const BmList,
+    headers: *const BmMap,
     body: BmBytes,
-    out_resp_json: *mut BmStr,
+    out_resp: *mut BmHttpResp,
     out_err: *mut BmStr,
 ) -> bool {
     let client = match async_http_client() {
@@ -882,10 +925,10 @@ pub unsafe extern "C" fn bm_http_request(
         }
     };
     let url_str = url.to_owned_string();
-    let header_pairs = unsafe { extract_list_header_pairs(headers) };
+    let header_pairs = unsafe { map_extract_str_headers(headers) };
     let body_vec = body.as_bytes().to_vec();
 
-    let res: Result<String, String> = block_on(async move {
+    let res: Result<(i64, Vec<(String, String)>, String), String> = block_on(async move {
         let mut req = client
             .request(req_method, &url_str)
             .timeout(Duration::from_secs(120));
@@ -897,33 +940,45 @@ pub unsafe extern "C" fn bm_http_request(
         }
         let resp = req.send().await.map_err(|e| e.to_string())?;
         let status = resp.status().as_u16() as i64;
-        let header_str = |name: &str| -> String {
-            resp.headers()
-                .get(name)
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("")
-                .to_string()
-        };
-        let location = header_str("location");
-        let www_authenticate = header_str("www-authenticate");
-        let docker_content_digest = header_str("docker-content-digest");
-        let content_type = header_str("content-type");
+        let mut resp_hdrs: Vec<(String, String)> = Vec::new();
+        for (name, val) in resp.headers().iter() {
+            let k = name.as_str().to_ascii_lowercase();
+            let Ok(v_str) = val.to_str() else { continue };
+            if let Some((_, existing)) = resp_hdrs.iter_mut().find(|(ek, _)| ek == &k) {
+                if k == "cookie" || k == "set-cookie" {
+                    existing.push_str("; ");
+                } else {
+                    existing.push_str(", ");
+                }
+                existing.push_str(v_str);
+            } else {
+                resp_hdrs.push((k, v_str.to_string()));
+            }
+        }
         let resp_body = resp.text().await.map_err(|e| e.to_string())?;
-        let payload = serde_json::json!({
-            "status": status,
-            "location": location,
-            "www_authenticate": www_authenticate,
-            "docker_content_digest": docker_content_digest,
-            "content_type": content_type,
-            "body": resp_body,
-        });
-        Ok(payload.to_string())
+        Ok((status, resp_hdrs, resp_body))
     });
 
     match res {
-        Ok(json_str) => {
-            if !out_resp_json.is_null() {
-                unsafe { *out_resp_json = BmStr::from_rust_str(&json_str) };
+        Ok((status, resp_hdrs, resp_body)) => {
+            if !out_resp.is_null() {
+                let mut map = bm_map_new(std::mem::size_of::<BmStr>());
+                for (k, v) in resp_hdrs {
+                    let ks = BmStr {
+                        ptr: k.as_ptr(),
+                        len: k.len() as u64,
+                        arc: std::ptr::null_mut(),
+                    };
+                    let vs = BmStr::from_rust_str(&v);
+                    unsafe { bm_map_insert(&mut map, ks, (&vs as *const BmStr) as *const c_void) };
+                }
+                unsafe {
+                    *out_resp = BmHttpResp {
+                        status,
+                        headers: map,
+                        body: BmStr::from_rust_str(&resp_body),
+                    };
+                }
             }
             true
         }
@@ -1307,64 +1362,89 @@ fn parse_http_head(head: &[u8]) -> ((usize, usize), (usize, usize), usize) {
     (method_range, path_range, content_length)
 }
 
-fn contains_header_prefix(head: &[u8], prefix: &[u8]) -> bool {
-    head.split(|&b| b == b'\n').any(|raw| {
-        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
-        line.len() >= prefix.len() && line[..prefix.len()].eq_ignore_ascii_case(prefix)
-    })
+fn http_reason_phrase(status: i64) -> &'static str {
+    match status {
+        200 => "OK",
+        201 => "Created",
+        202 => "Accepted",
+        204 => "No Content",
+        301 => "Moved Permanently",
+        302 => "Found",
+        303 => "See Other",
+        304 => "Not Modified",
+        307 => "Temporary Redirect",
+        308 => "Permanent Redirect",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        409 => "Conflict",
+        413 => "Payload Too Large",
+        422 => "Unprocessable Entity",
+        429 => "Too Many Requests",
+        500 => "Internal Server Error",
+        502 => "Bad Gateway",
+        503 => "Service Unavailable",
+        _ if (200..300).contains(&status) => "OK",
+        _ => "Response",
+    }
 }
 
-fn build_http_wire_resp(resp_bytes: &[u8], is_head: bool, allow_raw_and_html: bool) -> Vec<u8> {
-    use std::io::Write as _;
-    if allow_raw_and_html && resp_bytes.starts_with(b"HTTP/1.1 ") {
-        if let Some(pos) = find_header_end(resp_bytes) {
-            let resp_head = &resp_bytes[..pos];
-            let resp_body = &resp_bytes[(pos + 4)..];
-            let has_cl = contains_header_prefix(resp_head, b"content-length:");
-            let has_conn = if has_cl {
-                true
-            } else {
-                contains_header_prefix(resp_head, b"connection:")
-            };
-            let body_out = if is_head { &[][..] } else { resp_body };
-            let mut wire = Vec::with_capacity(resp_head.len() + 64 + body_out.len());
-            wire.extend_from_slice(resp_head);
-            if !has_cl {
-                let _ = write!(&mut wire, "\r\nContent-Length: {}", resp_body.len());
-            }
-            if !has_conn {
-                wire.extend_from_slice(b"\r\nConnection: close");
-            }
-            wire.extend_from_slice(b"\r\n\r\n");
-            wire.extend_from_slice(body_out);
-            return wire;
+fn push_crlf_sanitized(out: &mut Vec<u8>, bytes: &[u8]) {
+    for &b in bytes {
+        if b != b'\r' && b != b'\n' {
+            out.push(b);
         }
     }
+}
 
-    let trimmed = resp_bytes
-        .iter()
-        .copied()
-        .find(|b| !b.is_ascii_whitespace());
-    let content_type = if matches!(trimmed, Some(b'{') | Some(b'[')) {
-        b"application/json; charset=utf-8".as_slice()
-    } else if allow_raw_and_html
-        && (resp_bytes.starts_with(b"<!DOCTYPE")
-            || resp_bytes.starts_with(b"<!doctype")
-            || resp_bytes.starts_with(b"<html"))
-    {
-        b"text/html; charset=utf-8".as_slice()
+fn build_http_wire_resp(resp: BmHttpResp, is_head: bool) -> Vec<u8> {
+    use std::io::Write as _;
+    let status = if resp.status > 0 { resp.status } else { 200 };
+    let reason = http_reason_phrase(status);
+    let body_bytes = resp.body.as_bytes();
+    let body_out = if is_head || status == 204 || status == 304 {
+        &[][..]
     } else {
-        b"text/plain; charset=utf-8".as_slice()
+        body_bytes
     };
-    let body_out = if is_head { &[][..] } else { resp_bytes };
-    let mut wire = Vec::with_capacity(128 + body_out.len());
-    wire.extend_from_slice(b"HTTP/1.1 200 OK\r\nContent-Type: ");
-    wire.extend_from_slice(content_type);
-    let _ = write!(
-        &mut wire,
-        "\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        resp_bytes.len()
-    );
+    let mut wire = Vec::with_capacity(256 + body_out.len());
+    let _ = write!(&mut wire, "HTTP/1.1 {} {}\r\n", status, reason);
+    let mut has_cl = false;
+    let mut has_conn = false;
+    if !resp.headers.is_null() {
+        let n = unsafe { bm_map_len(resp.headers) };
+        for i in 0..n {
+            let k = unsafe { bm_map_key_at(resp.headers, i) };
+            let mut v = BmStr::empty();
+            let got = unsafe { bm_map_val_at(resp.headers, i, (&mut v as *mut BmStr) as *mut c_void) };
+            if !got {
+                continue;
+            }
+            let kb = k.as_bytes();
+            if kb.is_empty() {
+                continue;
+            }
+            if kb.eq_ignore_ascii_case(b"content-length") {
+                has_cl = true;
+            }
+            if kb.eq_ignore_ascii_case(b"connection") {
+                has_conn = true;
+            }
+            push_crlf_sanitized(&mut wire, kb);
+            wire.extend_from_slice(b": ");
+            push_crlf_sanitized(&mut wire, v.as_bytes());
+            wire.extend_from_slice(b"\r\n");
+        }
+    }
+    if !has_cl {
+        let _ = write!(&mut wire, "Content-Length: {}\r\n", body_bytes.len());
+    }
+    if !has_conn {
+        wire.extend_from_slice(b"Connection: close\r\n");
+    }
+    wire.extend_from_slice(b"\r\n");
     wire.extend_from_slice(body_out);
     wire
 }
@@ -1382,7 +1462,7 @@ where
 #[no_mangle]
 pub unsafe extern "C" fn bm_http_serve_once(
     port: u16,
-    handler: Option<unsafe extern "C" fn(BmStr, BmStr, BmStr, *mut c_void) -> BmStr>,
+    handler: Option<unsafe extern "C" fn(BmRawHttpReq, *mut c_void) -> BmHttpResp>,
     user_ctx: *mut c_void,
     out_err: *mut BmStr,
 ) -> bool {
@@ -1443,7 +1523,7 @@ pub unsafe extern "C" fn bm_http_serve_once(
 
         let wire_resp = run_in_place_or_blocking(move || {
             let _arena = RequestArenaGuard::enter();
-            bm_core::bm_req_headers_enter_raw(&buf[..head_end]);
+            let req_headers = unsafe { parse_http_headers_to_map(&buf[..head_end]) };
             let method = if method_range.0 < method_range.1 {
                 &buf[method_range.0..method_range.1]
             } else {
@@ -1455,15 +1535,26 @@ pub unsafe extern "C" fn bm_http_serve_once(
                 b"/"
             };
             let body = &buf[body_start..];
+            let is_head = method.eq_ignore_ascii_case(b"HEAD");
             let m = BmStr::from_rust_bytes(method);
             let p = BmStr::from_rust_bytes(path);
             let b = BmStr::from_rust_bytes(body);
-            let r = unsafe { handler_fn(m, p, b, ctx_ptr.as_ptr()) };
-            let wire = build_http_wire_resp(r.as_bytes(), false, false);
+            let req = BmRawHttpReq {
+                method: m,
+                path: p,
+                headers: req_headers,
+                body: b,
+            };
+            let r = unsafe { handler_fn(req, ctx_ptr.as_ptr()) };
+            let wire = build_http_wire_resp(r, is_head);
             bm_str_release(m);
             bm_str_release(p);
             bm_str_release(b);
-            bm_str_release(r);
+            unsafe {
+                bm_map_release(req_headers);
+                bm_map_release(r.headers);
+            }
+            bm_str_release(r.body);
             wire
         })
         .await?;
@@ -1487,12 +1578,11 @@ pub unsafe extern "C" fn bm_http_serve_once(
 
 async fn handle_http_conn(
     mut stream: tokio::net::TcpStream,
-    handler_fn: unsafe extern "C" fn(BmStr, BmStr, BmStr, *mut c_void) -> BmStr,
+    handler_fn: unsafe extern "C" fn(BmRawHttpReq, *mut c_void) -> BmHttpResp,
     ctx_ptr: SendMutPtr,
 ) -> Result<(), String> {
     const MAX_HEADER_BYTES: usize = 64 * 1024;
     const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
-
     let _ = stream.set_nodelay(true);
 
     let mut buf = Vec::with_capacity(4096);
@@ -1553,7 +1643,7 @@ async fn handle_http_conn(
 
     let wire_resp = run_in_place_or_blocking(move || {
         let _arena = RequestArenaGuard::enter();
-        bm_core::bm_req_headers_enter_raw(&buf[..head_end]);
+        let req_headers = unsafe { parse_http_headers_to_map(&buf[..head_end]) };
         let method = if method_range.0 < method_range.1 {
             &buf[method_range.0..method_range.1]
         } else {
@@ -1569,12 +1659,22 @@ async fn handle_http_conn(
         let m = BmStr::from_rust_bytes(method);
         let p = BmStr::from_rust_bytes(path);
         let b = BmStr::from_rust_bytes(body);
-        let r = unsafe { handler_fn(m, p, b, ctx_ptr.as_ptr()) };
-        let wire = build_http_wire_resp(r.as_bytes(), is_head, true);
+        let req = BmRawHttpReq {
+            method: m,
+            path: p,
+            headers: req_headers,
+            body: b,
+        };
+        let r = unsafe { handler_fn(req, ctx_ptr.as_ptr()) };
+        let wire = build_http_wire_resp(r, is_head);
         bm_str_release(m);
         bm_str_release(p);
         bm_str_release(b);
-        bm_str_release(r);
+        unsafe {
+            bm_map_release(req_headers);
+            bm_map_release(r.headers);
+        }
+        bm_str_release(r.body);
         wire
     })
     .await?;
@@ -1591,7 +1691,7 @@ async fn handle_http_conn(
 pub unsafe extern "C" fn bm_http_serve(
     host: BmStr,
     port: u16,
-    handler: Option<unsafe extern "C" fn(BmStr, BmStr, BmStr, *mut c_void) -> BmStr>,
+    handler: Option<unsafe extern "C" fn(BmRawHttpReq, *mut c_void) -> BmHttpResp>,
     user_ctx: *mut c_void,
     out_err: *mut BmStr,
 ) -> bool {
@@ -1802,7 +1902,11 @@ mod tests {
             let u = bms(&format!("{}/via_req", base));
             let payload_s = bms(r#"{"hello":true}"#);
             let payload_b = bm_bytes_from_str(payload_s);
-            let mut resp_json = BmStr::empty();
+            let mut resp = BmHttpResp {
+                status: 0,
+                headers: std::ptr::null_mut(),
+                body: BmStr::empty(),
+            };
             let mut err = BmStr::empty();
             let ok = unsafe {
                 bm_http_request(
@@ -1810,7 +1914,7 @@ mod tests {
                     u,
                     std::ptr::null(),
                     payload_b,
-                    &mut resp_json,
+                    &mut resp,
                     &mut err,
                 )
             };
@@ -1819,8 +1923,10 @@ mod tests {
             bm_bytes_release(payload_b);
             bm_str_release(payload_s);
             assert!(ok);
-            let env: serde_json::Value = serde_json::from_str(&take_str(resp_json)).unwrap();
-            assert_eq!(env["status"], 200);
+            assert_eq!(resp.status, 200);
+            assert!(!resp.headers.is_null());
+            unsafe { bm_map_release(resp.headers) };
+            bm_str_release(resp.body);
         }
 
         assert_eq!(req_count.load(Ordering::SeqCst), 6);

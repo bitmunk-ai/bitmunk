@@ -46,7 +46,7 @@ fn pw_pkg_badges(caps: Str, ai_profile: Str) -> Str {
         html"<span class=\"badge badge-ai\">{ai_profile}</span>".render()
     };
     let sb = StrBuf.new();
-    sb.push_str(ai_badge);
+    sb.push(ai_badge);
     let trimmed = caps.trim();
     if trimmed == "" {
         return sb.finish();
@@ -59,7 +59,7 @@ fn pw_pkg_badges(caps: Str, ai_profile: Str) -> Str {
         let comma = str_find(tail, ",");
         let seg = (if comma < 0 { tail } else { tail.slice(0, comma) }).trim();
         if seg != "" {
-            sb.push_str(html"<span class=\"badge\">{seg}</span>".render());
+            sb.push(html"<span class=\"badge\">{seg}</span>".render());
             count = count + 1;
         }
         if comma < 0 {
@@ -88,9 +88,9 @@ fn pw_cap_checkboxes(granted_csv: Str) -> Str {
     while i < all_caps.len() {
         let cap = all_caps[i];
         if csv_contains(granted_csv, cap) {
-            sb.push_str(html"<label class=\"cap-check\"><input type=\"checkbox\" class=\"allow-cap\" value=\"{cap}\" checked> {cap}</label>".render());
+            sb.push(html"<label class=\"cap-check\"><input type=\"checkbox\" class=\"allow-cap\" value=\"{cap}\" checked> {cap}</label>".render());
         } else {
-            sb.push_str(html"<label class=\"cap-check\"><input type=\"checkbox\" class=\"allow-cap\" value=\"{cap}\"> {cap}</label>".render());
+            sb.push(html"<label class=\"cap-check\"><input type=\"checkbox\" class=\"allow-cap\" value=\"{cap}\"> {cap}</label>".render());
         }
         i = i + 1;
     }
@@ -176,24 +176,24 @@ pub fn render_gate_report_html(rep: GateReport) -> Str {
     let sb = StrBuf.new();
     let count = rep.diags.len();
     if rep.passed {
-        sb.push_str(html"<div class=\"result-banner ok\"><span>Clean &mdash; passed all 10 checks</span><span class=\"mono\">{rep.line_count} lines &middot; {rep.fn_count} fn &middot; {rep.test_count} tests</span></div>".render());
-        sb.push_str("<div class=\"kv-box\">Zero issues across stale comments, placeholder stubs, hidden errors, untrusted input, leaked secrets, undeclared permissions, missing yields, implicit type conversions, impure contracts, unsolved holes, failing @verified proofs, missing tests, and file budgets.</div>");
+        sb.push(html"<div class=\"result-banner ok\"><span>Clean &mdash; passed all 10 checks</span><span class=\"mono\">{rep.line_count} lines &middot; {rep.fn_count} fn &middot; {rep.test_count} tests</span></div>".render());
+        sb.push("<div class=\"kv-box\">Zero issues across stale comments, placeholder stubs, hidden errors, untrusted input, leaked secrets, undeclared permissions, missing yields, implicit type conversions, impure contracts, unsolved holes, failing @verified proofs, missing tests, and file budgets.</div>");
     } else {
         let plural = if count == 1 { "" } else { "s" };
-        sb.push_str(html"<div class=\"result-banner err\"><span>Stopped {count} AI mistake{plural} before compile</span><span class=\"mono\">{rep.line_count} lines &middot; {rep.test_count} tests</span></div>".render());
+        sb.push(html"<div class=\"result-banner err\"><span>Stopped {count} AI mistake{plural} before compile</span><span class=\"mono\">{rep.line_count} lines &middot; {rep.test_count} tests</span></div>".render());
         var i = 0;
         while i < count {
             let d = rep.diags[i];
-            sb.push_str(html"<div class=\"diag-card\"><div class=\"diag-head\"><span>{d.code}</span><span>Line {d.line}</span></div><div class=\"diag-msg\">{d.message}</div>".render());
+            sb.push(html"<div class=\"diag-card\"><div class=\"diag-head\"><span>{d.code}</span><span>Line {d.line}</span></div><div class=\"diag-msg\">{d.message}</div>".render());
             if d.invariant != "" {
-                sb.push_str(html"<div class=\"diag-msg\">{d.invariant}</div>".render());
+                sb.push(html"<div class=\"diag-msg\">{d.invariant}</div>".render());
             }
-            sb.push_str(html"<div class=\"diag-hint\">How your AI fixes it: {d.fix_hint}</div></div>".render());
+            sb.push(html"<div class=\"diag-hint\">How your AI fixes it: {d.fix_hint}</div></div>".render());
             i = i + 1;
         }
     }
     if rep.detected_csv != "" {
-        sb.push_str(html"<div class=\"kv-box\"><div class=\"kv-head\">Permissions used in this file</div><span class=\"mono\">{rep.detected_csv}</span></div>".render());
+        sb.push(html"<div class=\"kv-box\"><div class=\"kv-head\">Permissions used in this file</div><span class=\"mono\">{rep.detected_csv}</span></div>".render());
     }
     return sb.finish();
 }
@@ -207,25 +207,25 @@ pub fn render_triage_report_html(rep: TriageReport) -> Str {
     let why = pw_triage_reason(rep.reason);
     let sb = StrBuf.new();
     if rep.escalated {
-        sb.push_str(html"<div class=\"result-banner err\"><span>Escalated to human ({why})</span><span class=\"mono\">{rep.exec_mode}</span></div>".render());
+        sb.push(html"<div class=\"result-banner err\"><span>Escalated to human ({why})</span><span class=\"mono\">{rep.exec_mode}</span></div>".render());
     } else {
-        sb.push_str(html"<div class=\"result-banner ok\"><span>Handled safely &mdash; reply drafted</span><span class=\"mono\">{rep.exec_mode}</span></div>".render());
+        sb.push(html"<div class=\"result-banner ok\"><span>Handled safely &mdash; reply drafted</span><span class=\"mono\">{rep.exec_mode}</span></div>".render());
     }
-    sb.push_str(html"<div class=\"metric-row\"><div class=\"metric\"><div class=\"metric-k\">Route</div><div class=\"metric-v\">{rep.queue}</div></div><div class=\"metric\"><div class=\"metric-k\">Urgency</div><div class=\"metric-v\">{rep.urgency} / 5</div></div><div class=\"metric\"><div class=\"metric-k\">Confidence</div><div class=\"metric-v\">{rep.confidence_pct}%</div></div></div>".render());
-    sb.push_str("<div class=\"prob-list\">");
-    sb.push_str(pw_prob_row("billing", rep.prob_billing));
-    sb.push_str(pw_prob_row("technical", rep.prob_technical));
-    sb.push_str(pw_prob_row("security", rep.prob_security));
-    sb.push_str(pw_prob_row("enterprise", rep.prob_enterprise));
-    sb.push_str("</div>");
+    sb.push(html"<div class=\"metric-row\"><div class=\"metric\"><div class=\"metric-k\">Route</div><div class=\"metric-v\">{rep.queue}</div></div><div class=\"metric\"><div class=\"metric-k\">Urgency</div><div class=\"metric-v\">{rep.urgency} / 5</div></div><div class=\"metric\"><div class=\"metric-k\">Confidence</div><div class=\"metric-v\">{rep.confidence_pct}%</div></div></div>".render());
+    sb.push("<div class=\"prob-list\">");
+    sb.push(pw_prob_row("billing", rep.prob_billing));
+    sb.push(pw_prob_row("technical", rep.prob_technical));
+    sb.push(pw_prob_row("security", rep.prob_security));
+    sb.push(pw_prob_row("enterprise", rep.prob_enterprise));
+    sb.push("</div>");
     if rep.reply_body != "" {
-        sb.push_str(html"<div class=\"kv-box\"><div class=\"kv-head\">Drafted reply (answer&lt;DraftReply&gt;)</div><div><strong>{rep.reply_subject}</strong></div><div>{rep.reply_body}</div></div>".render());
+        sb.push(html"<div class=\"kv-box\"><div class=\"kv-head\">Drafted reply (answer&lt;DraftReply&gt;)</div><div><strong>{rep.reply_subject}</strong></div><div>{rep.reply_body}</div></div>".render());
     }
-    sb.push_str(html"<div class=\"kv-box\"><div class=\"kv-head\">Order total (Decimal)</div><span class=\"mono\">${rep.subtotal} + 8% tax ${rep.tax_8pct} = ${rep.total}</span></div>".render());
-    sb.push_str(html"<div class=\"kv-box\"><div class=\"kv-head\">XSS-escaped preview (safe html&quot;...&quot;)</div><div class=\"preview-ticket\"><strong>{rep.customer_name}</strong> &middot; <span>{rep.subject}</span><div class=\"mono\">queue={rep.queue} &middot; total=${rep.total}</div></div></div>".render());
+    sb.push(html"<div class=\"kv-box\"><div class=\"kv-head\">Order total (Decimal)</div><span class=\"mono\">${rep.subtotal} + 8% tax ${rep.tax_8pct} = ${rep.total}</span></div>".render());
+    sb.push(html"<div class=\"kv-box\"><div class=\"kv-head\">XSS-escaped preview (safe html&quot;...&quot;)</div><div class=\"preview-ticket\"><strong>{rep.customer_name}</strong> &middot; <span>{rep.subject}</span><div class=\"mono\">queue={rep.queue} &middot; total=${rep.total}</div></div></div>".render());
     let sig_len = rep.hmac_sig.len();
     let sig_short = if sig_len > 24 { rep.hmac_sig.slice(0, 24) } else { rep.hmac_sig };
-    sb.push_str(html"<div class=\"kv-box\"><div class=\"kv-head\">Redacted Secret&lt;Str&gt; and HMAC signature</div><span class=\"mono\">secret: {rep.secret_log} &middot; hmac: {sig_short}...</span></div>".render());
+    sb.push(html"<div class=\"kv-box\"><div class=\"kv-head\">Redacted Secret&lt;Str&gt; and HMAC signature</div><span class=\"mono\">secret: {rep.secret_log} &middot; hmac: {sig_short}...</span></div>".render());
     return sb.finish();
 }
 
@@ -240,9 +240,9 @@ pub fn render_pkg_list_html(pkgs: List<AcornPkg>, selected: Str) -> Str {
         let p = pkgs[i];
         let btn_cls = if p.name == selected { "pkg-item active" } else { "pkg-item" };
         let badges = pw_pkg_badges(p.capabilities, p.ai_profile);
-        sb.push_str(html"<button class=\"{btn_cls}\" data-pkg=\"{p.name}\" type=\"button\"><div class=\"pkg-item-head\"><span class=\"pkg-name\">{p.name}</span><span class=\"pkg-ver\">v{p.version}</span></div><p class=\"pkg-sum\">{p.summary}</p><div class=\"badge-row\">".render());
-        sb.push_str(badges);
-        sb.push_str("</div></button>");
+        sb.push(html"<button class=\"{btn_cls}\" data-pkg=\"{p.name}\" type=\"button\"><div class=\"pkg-item-head\"><span class=\"pkg-name\">{p.name}</span><span class=\"pkg-ver\">v{p.version}</span></div><p class=\"pkg-sum\">{p.summary}</p><div class=\"badge-row\">".render());
+        sb.push(badges);
+        sb.push("</div></button>");
         i = i + 1;
     }
     return sb.finish();
@@ -258,19 +258,19 @@ pub fn render_pkg_detail_html(pkg: AcornPkg, merkle_hex: Str) -> Str {
     };
     let deps_text = if pkg.deps.trim() != "" { pkg.deps } else { "none (zero external deps)" };
     let sb = StrBuf.new();
-    sb.push_str(html"<div class=\"pkg-item-head\"><div><span class=\"pkg-name\" style=\"font-size:20px\">{pkg.name}</span> <span class=\"pkg-ver\">v{pkg.version} ({pkg.category})</span></div>".render());
-    sb.push_str(ai_badge);
-    sb.push_str(html"</div><p class=\"pkg-sum\" style=\"font-size:14px;margin:8px 0 14px\">{pkg.summary}</p>".render());
-    sb.push_str(html"<div class=\"metric-row\"><div class=\"metric\"><div class=\"metric-k\">Symbols</div><div class=\"metric-v\">{pkg.symbol_count}</div></div><div class=\"metric\"><div class=\"metric-k\">Inline tests</div><div class=\"metric-v\">{pkg.test_count}</div></div><div class=\"metric\"><div class=\"metric-k\">Source lines</div><div class=\"metric-v\">{pkg.line_count}</div></div></div>".render());
-    sb.push_str(html"<div class=\"kv-box\"><div class=\"kv-head\">Dependencies</div><span class=\"mono\">{deps_text}</span></div>".render());
-    sb.push_str("<div class=\"kv-box\"><div class=\"kv-head\"><span>acorn.bm dependency snippet</span><button id=\"btn-copy-manifest\" class=\"btn btn-secondary btn-sm\" data-bm-copy=\"#pkg-manifest-pre\" type=\"button\">Copy</button></div><div class=\"code-block\"><pre id=\"pkg-manifest-pre\">");
-    sb.push_str(escape_html(pkg.manifest_text));
-    sb.push_str("</pre></div></div>");
-    sb.push_str(html"<div class=\"kv-box\"><div class=\"kv-head\">Source preview</div><div class=\"code-block\"><pre>{pkg.source_snippet}</pre></div></div>".render());
-    sb.push_str("<div class=\"kv-box\"><div class=\"kv-head\">Permission and lock-hash verifier</div><div class=\"cap-checks\">");
-    sb.push_str(pw_cap_checkboxes(pkg.capabilities));
-    sb.push_str(html"</div><div class=\"field\"><label for=\"verify-hash\">acorn.lock.json sha256_merkle</label><input id=\"verify-hash\" class=\"mono\" type=\"text\" value=\"{merkle_hex}\"></div>".render());
-    sb.push_str("<div style=\"display:flex;gap:8px;flex-wrap:wrap;\"><button id=\"btn-verify-pkg\" class=\"btn btn-primary btn-sm\" type=\"button\">Verify Policy</button><button id=\"btn-tamper-hash\" class=\"btn btn-secondary btn-sm\" type=\"button\">Simulate Hash Tamper</button></div><div id=\"verify-output\" style=\"margin-top:10px\"></div></div>");
+    sb.push(html"<div class=\"pkg-item-head\"><div><span class=\"pkg-name\" style=\"font-size:20px\">{pkg.name}</span> <span class=\"pkg-ver\">v{pkg.version} ({pkg.category})</span></div>".render());
+    sb.push(ai_badge);
+    sb.push(html"</div><p class=\"pkg-sum\" style=\"font-size:14px;margin:8px 0 14px\">{pkg.summary}</p>".render());
+    sb.push(html"<div class=\"metric-row\"><div class=\"metric\"><div class=\"metric-k\">Symbols</div><div class=\"metric-v\">{pkg.symbol_count}</div></div><div class=\"metric\"><div class=\"metric-k\">Inline tests</div><div class=\"metric-v\">{pkg.test_count}</div></div><div class=\"metric\"><div class=\"metric-k\">Source lines</div><div class=\"metric-v\">{pkg.line_count}</div></div></div>".render());
+    sb.push(html"<div class=\"kv-box\"><div class=\"kv-head\">Dependencies</div><span class=\"mono\">{deps_text}</span></div>".render());
+    sb.push("<div class=\"kv-box\"><div class=\"kv-head\"><span>acorn.bm dependency snippet</span><button id=\"btn-copy-manifest\" class=\"btn btn-secondary btn-sm\" data-bm-copy=\"#pkg-manifest-pre\" type=\"button\">Copy</button></div><div class=\"code-block\"><pre id=\"pkg-manifest-pre\">");
+    sb.push(escape_html(pkg.manifest_text));
+    sb.push("</pre></div></div>");
+    sb.push(html"<div class=\"kv-box\"><div class=\"kv-head\">Source preview</div><div class=\"code-block\"><pre>{pkg.source_snippet}</pre></div></div>".render());
+    sb.push("<div class=\"kv-box\"><div class=\"kv-head\">Permission and lock-hash verifier</div><div class=\"cap-checks\">");
+    sb.push(pw_cap_checkboxes(pkg.capabilities));
+    sb.push(html"</div><div class=\"field\"><label for=\"verify-hash\">acorn.lock.json sha256_merkle</label><input id=\"verify-hash\" class=\"mono\" type=\"text\" value=\"{merkle_hex}\"></div>".render());
+    sb.push("<div style=\"display:flex;gap:8px;flex-wrap:wrap;\"><button id=\"btn-verify-pkg\" class=\"btn btn-primary btn-sm\" type=\"button\">Verify Policy</button><button id=\"btn-tamper-hash\" class=\"btn btn-secondary btn-sm\" type=\"button\">Simulate Hash Tamper</button></div><div id=\"verify-output\" style=\"margin-top:10px\"></div></div>");
     return sb.finish();
 }
 

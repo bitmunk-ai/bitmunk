@@ -1,4 +1,4 @@
-module router uses { env, fs, crypto, secret.expose }
+module router uses { env, fs, crypto, clock, rand, secret.expose }
 import bm_web_kit.auth;
 import bm_web_kit.http;
 import bm_web_kit.lib;
@@ -168,7 +168,7 @@ fn record_entry(entry: LeaderboardEntry) {
 }
 
 @intent("Build a rejected SubmitScoreResp envelope without modifying the leaderboard")
-fn rejected_score_resp(reason: Str, player: Str, run_id: Str, score: Int) -> Str {
+fn rejected_score_resp(reason: Str, player: Str, run_id: Str, score: Int) -> HttpResponse {
     let resp = SubmitScoreResp {
         accepted: false,
         reason: reason,
@@ -183,8 +183,9 @@ fn rejected_score_resp(reason: Str, player: Str, run_id: Str, score: Int) -> Str
 }
 
 @intent("Handle game.start_run by computing today's map and minting a Secret<Str> challenge token")
-fn handle_start_run(body: Str) -> Str {
-    let raw = if body.trim() == "" { "{\"unix_sec\":0}" } else { body };
+fn handle_start_run(body: Untrusted<Str>) -> HttpResponse {
+    let raw_in = Untrusted.validate(body).unwrap_or("");
+    let raw = if raw_in.trim() == "" { "{\"unix_sec\":0}" } else { raw_in };
     let req = match Json.decode_validated<StartRunReq>(Untrusted.new(raw)) {
         .Ok(r) => r,
         .Err(err) => {
@@ -224,8 +225,8 @@ fn envelope_in_range(req: SubmitScoreReq) -> Bool {
 }
 
 @intent("Resolve the challenge token from Authorization Bearer header or request payload")
-fn resolve_challenge_token(req: SubmitScoreReq) -> Option<Secret<Str>> {
-    return match req_bearer_token() {
+fn resolve_challenge_token(http_req: HttpRequest, req: SubmitScoreReq) -> Option<Secret<Str>> {
+    return match req_bearer_token(http_req) {
         .Some(t) => .Some(t),
         .None => {
             let fallback = req.challenge_token.trim();
@@ -235,14 +236,14 @@ fn resolve_challenge_token(req: SubmitScoreReq) -> Option<Secret<Str>> {
 }
 
 @intent("Handle game.submit_score with HMAC challenge verification and @verified QF-LIA anti-cheat")
-fn handle_submit_score(body: Str) -> Str {
-    let req = match Json.decode_validated<SubmitScoreReq>(Untrusted.new(body)) {
+fn handle_submit_score(http_req: HttpRequest) -> HttpResponse {
+    let req = match Json.decode_validated<SubmitScoreReq>(http_req.body) {
         .Ok(r) => r,
         .Err(err) => {
             return rpc_validation_err("game.submit_score", err);
         },
     };
-    let tok_opt = resolve_challenge_token(req);
+    let tok_opt = resolve_challenge_token(http_req, req);
     let run_id = match tok_opt {
         .Some(tok) => match verify_session(signing_secret(), tok, now_sec()) {
             .Some(sub) => sub,
@@ -293,8 +294,9 @@ fn handle_submit_score(body: Str) -> Str {
 }
 
 @intent("Handle game.leaderboard returning descending top-ranked entries")
-fn handle_leaderboard(body: Str) -> Str {
-    let raw = if body.trim() == "" { "{\"max_items\":10}" } else { body };
+fn handle_leaderboard(body: Untrusted<Str>) -> HttpResponse {
+    let raw_in = Untrusted.validate(body).unwrap_or("");
+    let raw = if raw_in.trim() == "" { "{\"max_items\":10}" } else { raw_in };
     let req = match Json.decode_validated<LeaderboardReq>(Untrusted.new(raw)) {
         .Ok(r) => r,
         .Err(err) => {
@@ -314,29 +316,29 @@ fn handle_leaderboard(body: Str) -> Str {
 }
 
 @intent("Dispatch typed RPC procedure calls mounted at POST /rpc/<proc>")
-fn dispatch_rpc(method: Str, proc_name: Str, body: Str) -> Str {
+fn dispatch_rpc(method: Str, proc_name: Str, http_req: HttpRequest) -> HttpResponse {
     if method.to_upper() != "POST" {
-        return rpc_err("405 Method Not Allowed", proc_name, "E_METHOD_NOT_ALLOWED", "Use POST for RPC procedures.");
+        return rpc_err(405, proc_name, "E_METHOD_NOT_ALLOWED", "Use POST for RPC procedures.");
     }
     if proc_name == "game.start_run" {
-        return handle_start_run(body);
+        return handle_start_run(http_req.body);
     }
     if proc_name == "game.submit_score" {
-        return handle_submit_score(body);
+        return handle_submit_score(http_req);
     }
     if proc_name == "game.leaderboard" {
-        return handle_leaderboard(body);
+        return handle_leaderboard(http_req.body);
     }
-    return rpc_err("404 Not Found", proc_name, "E_RPC_UNKNOWN_PROC", "Unknown RPC procedure.");
+    return rpc_err(404, proc_name, "E_RPC_UNKNOWN_PROC", "Unknown RPC procedure.");
 }
 
 @intent("Top-level HTTP request handler serving Acorn Rush UI, assets, health, and Typed RPC")
-pub fn handle_request(method: Str, raw_path: Str, body: Str) -> Str {
-    let upper = method.to_upper();
+pub fn handle_request(req: HttpRequest) -> HttpResponse {
+    let upper = req.method.to_upper();
     if upper == "OPTIONS" {
         return respond_no_content();
     }
-    let clean = strip_query(raw_path);
+    let clean = strip_query(req.path);
     if is_get_or_head(upper) {
         let day_seed = current_day_seed(0);
         if clean == "/" {
@@ -353,7 +355,7 @@ pub fn handle_request(method: Str, raw_path: Str, body: Str) -> Str {
             seed_leaderboard_if_empty(day_seed);
             let total = store_count(lb_table());
             return respond_json(
-                "200 OK",
+                200,
                 "{\"ok\":true,\"service\":\"acorn-rush\",\"kit\":" + kit_version().json_quote()
                     + ",\"day_seed\":" + Str.from_int(day_seed)
                     + ",\"runs\":" + Str.from_int(total) + "}",
@@ -363,14 +365,14 @@ pub fn handle_request(method: Str, raw_path: Str, body: Str) -> Str {
             return respond_text(render_game_llms_txt(), "public, max-age=300");
         }
         if clean == "/rpc/schema.json" {
-            return respond_json("200 OK", rpc_schema_manifest_json("acorn-rush", build_rpc_procs()));
+            return respond_json(200, rpc_schema_manifest_json("acorn-rush", build_rpc_procs()));
         }
         if clean == "/rpc/client.js" {
             return respond_js(rpc_client_js(build_rpc_procs()));
         }
     }
-    return match rpc_match_proc(raw_path) {
-        .Some(proc_name) => dispatch_rpc(upper, proc_name, body),
+    return match rpc_match_proc(req.path) {
+        .Some(proc_name) => dispatch_rpc(upper, proc_name, req),
         .None => respond_not_found("Route not found."),
     };
 }
@@ -380,63 +382,60 @@ test "router serves pages, schema manifest, client SDK, and health endpoints" {
     store_clear(used_runs_table());
     bootstrap_state();
     assert_eq(store_count(lb_table()), 3);
-    assert(handle_request("OPTIONS", "/rpc/game.start_run", "").starts_with("HTTP/1.1 204"));
-    let home = handle_request("GET", "/", "");
-    assert(home.starts_with("HTTP/1.1 200 OK") && home.contains("gameCanvas"));
-    let css = handle_request("GET", "/styles.css", "");
-    assert(css.contains("text/css") && css.contains(".arena-card"));
-    let js = handle_request("GET", "/app.js", "");
-    assert(js.contains("application/javascript") && js.contains("game.start_run"));
-    let health = handle_request("GET", "/health", "");
+    assert_eq(handle_request(http_test_req("OPTIONS", "/rpc/game.start_run", "")).status, 204);
+    let home = handle_request(http_test_req("GET", "/", ""));
+    assert(home.status == 200 && home.body.contains("gameCanvas"));
+    let css = handle_request(http_test_req("GET", "/styles.css", ""));
+    assert(css.headers.get("content-type").unwrap_or("").contains("text/css") && css.body.contains(".arena-card"));
+    let js = handle_request(http_test_req("GET", "/app.js", ""));
+    assert(js.headers.get("content-type").unwrap_or("").contains("application/javascript") && js.body.contains("game.start_run"));
+    let health = handle_request(http_test_req("GET", "/health", "")).body;
     assert(health.contains("\"ok\":true") && health.contains("acorn-rush"));
-    let llms = handle_request("GET", "/llms.txt", "");
+    let llms = handle_request(http_test_req("GET", "/llms.txt", "")).body;
     assert(llms.contains("/rpc/schema.json") && llms.contains("game.submit_score"));
-    let schema = handle_request("GET", "/rpc/schema.json", "");
+    let schema = handle_request(http_test_req("GET", "/rpc/schema.json", "")).body;
     assert(schema.contains("bitmunk-rpc/1.0") && schema.contains("game.start_run"));
-    let client = handle_request("GET", "/rpc/client.js", "");
+    let client = handle_request(http_test_req("GET", "/rpc/client.js", "")).body;
     assert(client.contains("window.rpc=") && client.contains("game.leaderboard"));
-    assert(handle_request("GET", "/missing", "").starts_with("HTTP/1.1 404"));
-    assert(handle_request("GET", "/rpc/game.leaderboard", "").starts_with("HTTP/1.1 405"));
-    assert(handle_request("POST", "/rpc/game.nope", "{}").starts_with("HTTP/1.1 404"));
+    assert_eq(handle_request(http_test_req("GET", "/missing", "")).status, 404);
+    assert_eq(handle_request(http_test_req("GET", "/rpc/game.leaderboard", "")).status, 405);
+    assert_eq(handle_request(http_test_req("POST", "/rpc/game.nope", "{}")).status, 404);
 }
 
 test "RPC start_run, submit_score anti-cheat, replay block, and leaderboard work" {
     store_clear(lb_table());
     store_clear(used_runs_table());
-    http.clear_test_headers();
-    let bad_start = handle_request("POST", "/rpc/game.start_run", "{\"unix_sec\":-1}");
-    assert(bad_start.starts_with("HTTP/1.1 422"));
-    let start_res = handle_request("POST", "/rpc/game.start_run", "{\"unix_sec\":0}");
-    assert(start_res.starts_with("HTTP/1.1 200 OK") && start_res.contains("\"challenge_token\""));
-    let body_idx = start_res.find("\r\n\r\n").unwrap_or(0) + 4;
-    let parsed = Json.parse(start_res.slice(body_idx, start_res.len()));
+    let bad_start = handle_request(http_test_req("POST", "/rpc/game.start_run", "{\"unix_sec\":-1}"));
+    assert_eq(bad_start.status, 422);
+    let start_res = handle_request(http_test_req("POST", "/rpc/game.start_run", "{\"unix_sec\":0}"));
+    assert(start_res.status == 200 && start_res.body.contains("\"challenge_token\""));
+    let parsed = Json.parse(start_res.body);
     let tok = match parsed {
         .Ok(j) => j.get_field("data").get_field("challenge_token").as_str().unwrap_or(""),
         .Err(_) => "",
     };
     assert(tok != "");
-    let unauth = handle_request("POST", "/rpc/game.submit_score", "{\"player\":\"fox\",\"collected\":10,\"combo_bonus\":50,\"elapsed_ticks\":900,\"claimed_score\":150,\"challenge_token\":\"\"}");
-    assert(unauth.starts_with("HTTP/1.1 401"));
-    let forged = handle_request("POST", "/rpc/game.submit_score", "{\"player\":\"fox\",\"collected\":10,\"combo_bonus\":50,\"elapsed_ticks\":900,\"claimed_score\":150,\"challenge_token\":\"forged.sig\"}");
-    assert(forged.starts_with("HTTP/1.1 401"));
+    let unauth = handle_request(http_test_req("POST", "/rpc/game.submit_score", "{\"player\":\"fox\",\"collected\":10,\"combo_bonus\":50,\"elapsed_ticks\":900,\"claimed_score\":150,\"challenge_token\":\"\"}"));
+    assert_eq(unauth.status, 401);
+    let forged = handle_request(http_test_req("POST", "/rpc/game.submit_score", "{\"player\":\"fox\",\"collected\":10,\"combo_bonus\":50,\"elapsed_ticks\":900,\"claimed_score\":150,\"challenge_token\":\"forged.sig\"}"));
+    assert_eq(forged.status, 401);
     let cheat_body = "{\"player\":\"cheater\",\"collected\":10,\"combo_bonus\":50,\"elapsed_ticks\":900,\"claimed_score\":9999,\"challenge_token\":" + tok.json_quote() + "}";
-    let cheated = handle_request("POST", "/rpc/game.submit_score", cheat_body);
-    assert(cheated.starts_with("HTTP/1.1 200 OK") && cheated.contains("\"accepted\":false"));
+    let cheated = handle_request(http_test_req("POST", "/rpc/game.submit_score", cheat_body));
+    assert(cheated.status == 200 && cheated.body.contains("\"accepted\":false"));
     let oob_body = "{\"player\":\"cheater\",\"collected\":10,\"combo_bonus\":50,\"elapsed_ticks\":900,\"claimed_score\":99999999,\"challenge_token\":" + tok.json_quote() + "}";
-    let oob = handle_request("POST", "/rpc/game.submit_score", oob_body);
-    assert(oob.starts_with("HTTP/1.1 200 OK") && oob.contains("\"accepted\":false"));
+    let oob = handle_request(http_test_req("POST", "/rpc/game.submit_score", oob_body));
+    assert(oob.status == 200 && oob.body.contains("\"accepted\":false"));
     var hdrs: Map<Str, Str> = Map.new<Str, Str>();
     hdrs.insert("authorization", "Bearer " + tok);
-    http.set_test_headers(hdrs);
     let valid_body = "{\"player\":\"nova\",\"collected\":30,\"combo_bonus\":600,\"elapsed_ticks\":2500,\"claimed_score\":900,\"challenge_token\":\"\"}";
-    let accepted = handle_request("POST", "/rpc/game.submit_score", valid_body);
-    assert(accepted.starts_with("HTTP/1.1 200 OK") && accepted.contains("\"accepted\":true") && accepted.contains("\"rank\":1"));
-    let replay = handle_request("POST", "/rpc/game.submit_score", valid_body);
-    assert(replay.starts_with("HTTP/1.1 200 OK") && replay.contains("\"accepted\":false") && replay.contains("already redeemed"));
-    http.clear_test_headers();
-    let lb = handle_request("POST", "/rpc/game.leaderboard", "{\"max_items\":5}");
-    assert(lb.starts_with("HTTP/1.1 200 OK") && lb.contains("\"nova\"") && lb.contains("\"total_runs\":4"));
-    let bad_lb = handle_request("POST", "/rpc/game.leaderboard", "{\"max_items\":99}");
-    assert(bad_lb.starts_with("HTTP/1.1 422"));
-    assert(handle_request("POST", "/rpc/game.submit_score", "{\"player\":\"\"}").starts_with("HTTP/1.1 422"));
+    let valid_req = http_test_req_hdrs("POST", "/rpc/game.submit_score", hdrs, valid_body);
+    let accepted = handle_request(valid_req);
+    assert(accepted.status == 200 && accepted.body.contains("\"accepted\":true") && accepted.body.contains("\"rank\":1"));
+    let replay = handle_request(valid_req);
+    assert(replay.status == 200 && replay.body.contains("\"accepted\":false") && replay.body.contains("already redeemed"));
+    let lb = handle_request(http_test_req("POST", "/rpc/game.leaderboard", "{\"max_items\":5}"));
+    assert(lb.status == 200 && lb.body.contains("\"nova\"") && lb.body.contains("\"total_runs\":4"));
+    let bad_lb = handle_request(http_test_req("POST", "/rpc/game.leaderboard", "{\"max_items\":99}"));
+    assert_eq(bad_lb.status, 422);
+    assert_eq(handle_request(http_test_req("POST", "/rpc/game.submit_score", "{\"player\":\"\"}")).status, 422);
 }

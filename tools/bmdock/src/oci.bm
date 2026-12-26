@@ -11,31 +11,31 @@ pub fn build_config_json(
     prov: Provenance,
 ) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("{\"created\":\"1970-01-01T00:00:00Z\",\"architecture\":\"amd64\",\"os\":\"linux\",\"config\":{");
+    sb.push("{\"created\":\"1970-01-01T00:00:00Z\",\"architecture\":\"amd64\",\"os\":\"linux\",\"config\":{");
     if user != "" {
-        sb.push_str("\"User\":\"");
-        sb.push_str(json_escape(user));
-        sb.push_str("\",");
+        sb.push("\"User\":\"");
+        sb.push(json_escape(user));
+        sb.push("\",");
     }
     if exposed_port != "" {
-        sb.push_str("\"ExposedPorts\":{\"");
-        sb.push_str(json_escape(exposed_port));
-        sb.push_str("\":{}},");
+        sb.push("\"ExposedPorts\":{\"");
+        sb.push(json_escape(exposed_port));
+        sb.push("\":{}},");
     }
-    sb.push_str("\"Entrypoint\":[\"/");
-    sb.push_str(json_escape(app_name));
-    sb.push_str("\"],\"WorkingDir\":\"/\",\"Labels\":{");
-    sb.push_str("\"org.opencontainers.image.title\":\"");
-    sb.push_str(json_escape(app_name));
-    sb.push_str("\",\"dev.bitmunk.builder\":\"bmdock\",\"dev.bitmunk.merkle-root\":\"");
-    sb.push_str(json_escape(prov.merkle_root));
-    sb.push_str("\",\"dev.bitmunk.capabilities\":\"");
-    sb.push_str(json_escape(prov.capabilities));
-    sb.push_str("\",\"dev.bitmunk.uses-ai\":\"");
-    sb.push_str(Str.from_bool(prov.uses_ai));
-    sb.push_str("\"}},\"rootfs\":{\"type\":\"layers\",\"diff_ids\":[\"sha256:");
-    sb.push_str(diff_id);
-    sb.push_str("\"]},\"history\":[{\"created\":\"1970-01-01T00:00:00Z\",\"created_by\":\"bmdock static scratch build\"}]}");
+    sb.push("\"Entrypoint\":[\"/");
+    sb.push(json_escape(app_name));
+    sb.push("\"],\"WorkingDir\":\"/\",\"Labels\":{");
+    sb.push("\"org.opencontainers.image.title\":\"");
+    sb.push(json_escape(app_name));
+    sb.push("\",\"dev.bitmunk.builder\":\"bmdock\",\"dev.bitmunk.merkle-root\":\"");
+    sb.push(json_escape(prov.merkle_root));
+    sb.push("\",\"dev.bitmunk.capabilities\":\"");
+    sb.push(json_escape(prov.capabilities));
+    sb.push("\",\"dev.bitmunk.uses-ai\":\"");
+    sb.push(Str.from_bool(prov.uses_ai));
+    sb.push("\"}},\"rootfs\":{\"type\":\"layers\",\"diff_ids\":[\"sha256:");
+    sb.push(diff_id);
+    sb.push("\"]},\"history\":[{\"created\":\"1970-01-01T00:00:00Z\",\"created_by\":\"bmdock static scratch build\"}]}");
     return sb.finish();
 }
 
@@ -47,16 +47,16 @@ pub fn build_manifest_json(
     layer_size: Int,
 ) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("{\"schemaVersion\":2,\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"config\":{");
-    sb.push_str("\"mediaType\":\"application/vnd.oci.image.config.v1+json\",\"digest\":\"sha256:");
-    sb.push_str(config_digest);
-    sb.push_str("\",\"size\":");
-    sb.push_str(Str.from_int(config_size));
-    sb.push_str("},\"layers\":[{\"mediaType\":\"application/vnd.oci.image.layer.v1.tar+gzip\",\"digest\":\"sha256:");
-    sb.push_str(layer_digest);
-    sb.push_str("\",\"size\":");
-    sb.push_str(Str.from_int(layer_size));
-    sb.push_str("}]}");
+    sb.push("{\"schemaVersion\":2,\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"config\":{");
+    sb.push("\"mediaType\":\"application/vnd.oci.image.config.v1+json\",\"digest\":\"sha256:");
+    sb.push(config_digest);
+    sb.push("\",\"size\":");
+    sb.push(Str.from_int(config_size));
+    sb.push("},\"layers\":[{\"mediaType\":\"application/vnd.oci.image.layer.v1.tar+gzip\",\"digest\":\"sha256:");
+    sb.push(layer_digest);
+    sb.push("\",\"size\":");
+    sb.push(Str.from_int(layer_size));
+    sb.push("}]}");
     return sb.finish();
 }
 
@@ -72,30 +72,30 @@ pub fn containerd_image_name(img_ref: ImageRef) -> Str {
 pub fn build_index_json(manifest_digest: Str, manifest_size: Int, img_ref: ImageRef) -> Str {
     let containerd_name = containerd_image_name(img_ref);
     let sb = StrBuf.new();
-    sb.push_str("{\"schemaVersion\":2,\"mediaType\":\"application/vnd.oci.image.index.v1+json\",\"manifests\":[{");
-    sb.push_str("\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:");
-    sb.push_str(manifest_digest);
-    sb.push_str("\",\"size\":");
-    sb.push_str(Str.from_int(manifest_size));
-    sb.push_str(",\"platform\":{\"architecture\":\"amd64\",\"os\":\"linux\"},\"annotations\":{");
-    sb.push_str("\"org.opencontainers.image.ref.name\":\"");
-    sb.push_str(json_escape(img_ref.tag));
-    sb.push_str("\",\"io.containerd.image.name\":\"");
-    sb.push_str(json_escape(containerd_name));
-    sb.push_str("\"}}]}");
+    sb.push("{\"schemaVersion\":2,\"mediaType\":\"application/vnd.oci.image.index.v1+json\",\"manifests\":[{");
+    sb.push("\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:");
+    sb.push(manifest_digest);
+    sb.push("\",\"size\":");
+    sb.push(Str.from_int(manifest_size));
+    sb.push(",\"platform\":{\"architecture\":\"amd64\",\"os\":\"linux\"},\"annotations\":{");
+    sb.push("\"org.opencontainers.image.ref.name\":\"");
+    sb.push(json_escape(img_ref.tag));
+    sb.push("\",\"io.containerd.image.name\":\"");
+    sb.push(json_escape(containerd_name));
+    sb.push("\"}}]}");
     return sb.finish();
 }
 
 @intent("Build Docker-compatible manifest.json for docker load archives")
 pub fn build_docker_manifest_json(config_digest: Str, layer_digest: Str, image_full: Str) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("[{\"Config\":\"blobs/sha256/");
-    sb.push_str(config_digest);
-    sb.push_str("\",\"RepoTags\":[\"");
-    sb.push_str(json_escape(image_full));
-    sb.push_str("\"],\"Layers\":[\"blobs/sha256/");
-    sb.push_str(layer_digest);
-    sb.push_str("\"]}]");
+    sb.push("[{\"Config\":\"blobs/sha256/");
+    sb.push(config_digest);
+    sb.push("\",\"RepoTags\":[\"");
+    sb.push(json_escape(image_full));
+    sb.push("\"],\"Layers\":[\"blobs/sha256/");
+    sb.push(layer_digest);
+    sb.push("\"]}]");
     return sb.finish();
 }
 

@@ -1,4 +1,4 @@
-module bm_odm.lib uses { env, fs, net, secret.expose }
+module bm_odm.lib uses { cache, clock, env, fs, net, rand, secret.expose }
 import types;
 import query_lint;
 import memory_eval;
@@ -13,9 +13,9 @@ import odm_tests;
 
 @intent("Return package version label for bm_odm")
 pub fn odm_version() -> Str {
-    return "bm_odm/0.1.0";
+    return "bm_odm/0.2.0";
 }
 
 test "odm_version returns expected package version label" {
-    assert_eq(odm_version(), "bm_odm/0.1.0");
+    assert_eq(odm_version(), "bm_odm/0.2.0");
 }

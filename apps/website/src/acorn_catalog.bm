@@ -42,11 +42,11 @@ pub fn pkg_merkle(pkg: AcornPkg) -> Str {
 @intent("Format an Acorn package manifest dependency snippet for acorn.bm")
 fn ac_dep_manifest(name: Str, caps: Str) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("Dep { name: \"");
-    sb.push_str(name);
-    sb.push_str("\", path: \"../");
-    sb.push_str(name);
-    sb.push_str("\", allow_uses: [");
+    sb.push("Dep { name: \"");
+    sb.push(name);
+    sb.push("\", path: \"../");
+    sb.push(name);
+    sb.push("\", allow_uses: [");
     if caps != "" {
         var pos = 0;
         var first = true;
@@ -55,51 +55,51 @@ fn ac_dep_manifest(name: Str, caps: Str) -> Str {
             let c = str_find(tail, ",");
             let seg = (if c < 0 { tail } else { tail.slice(0, c) }).trim();
             if seg != "" {
-                if !first { sb.push_str(", "); }
-                sb.push_str("\""); sb.push_str(seg); sb.push_str("\"");
+                if !first { sb.push(", "); }
+                sb.push("\""); sb.push(seg); sb.push("\"");
                 first = false;
             }
             pos = if c < 0 { caps.len() + 1 } else { pos + c + 1 };
         }
     }
-    sb.push_str("] }");
+    sb.push("] }");
     return sb.finish();
 }
 
-@intent("Return core Bitmunk repository packages including bm_json and bm_web_kit v0.3.0")
+@intent("Return core Bitmunk repository packages including bm_json and bm_web_kit v0.4.0")
 fn ac_core_packages() -> List<AcornPkg> {
     let p1 = ac_mk_pkg(
-        "bitmunk", "0.1.0",
+        "bitmunk", "0.3.0",
         "Self-hosted modular Bitmunk compiler with @verified contracts, proof-producing solver, bitmunk report, and strict UB-free C11 output.",
         "core", "io,fs,env,proc", "", "none",
         "pub fn main() -> Int {\n    let opts = drv_parse_args(env.args());\n    return drv_execute(opts);\n}",
         94, 54, 2410,
     );
     let p2 = ac_mk_pkg(
-        "bmdock", "0.1.0",
+        "bmdock", "0.3.0",
         "Daemonless FROM scratch OCI and Docker container compiler written purely in Bitmunk.",
         "core", "io,fs,env,proc,crypto,net,secret.expose", "", "none",
         "let bundle = build_oci_bundle(app, elf_bytes, img_ref, \"65532:65532\", \"8080/tcp\", prov);",
         38, 8, 1369,
     );
     let p3 = ac_mk_pkg(
-        "bm_json", "0.1.0",
+        "bm_json", "0.1.1",
         "Pure zero-capability JSON encoder, escaper, and Unicode-aware field decoder.",
         "core", "", "", "none",
         "let body = json_object([json_kv_str(\"name\", \"bm_json\"), json_kv_bool(\"pure\", true)]);",
         26, 6, 554,
     );
     let p4 = ac_mk_pkg(
-        "bm_web_kit", "0.3.0",
+        "bm_web_kit", "0.4.0",
         "Declarative Bitmunk web framework: Typed RPC, Secret<Str> auth, durable WAL store, UI components, @verified guards, HTML5/llms.txt builders, and arcade game helpers.",
-        "web", "crypto,fs,secret.expose", "", "none",
+        "web", "cache,crypto,fs,secret.expose", "", "none",
         "pub fn greeting_template(name: Str) -> Interp {\n    return html\"<h1>Hello {escape_html(name)}</h1>\";\n}",
         101, 13, 2225,
     );
     let p_odm = ac_mk_pkg(
-        "bm_odm", "0.1.0",
+        "bm_odm", "0.2.0",
         "Typed document ODM for GCP Firestore REST v1 (named DBs, Metadata ADC, exact Decimal sort keys, defer transactions) with offline Memory TDD engine and multi-DB-ready core.",
-        "data", "crypto,env,fs,net,secret.expose", "", "none",
+        "data", "cache,clock,crypto,env,fs,net,rand,secret.expose", "", "none",
         "let page = odm_query<Order>(db, orders_col(), odm_on_index(\"by_org_created\", [odm_eq_str(\"org_id\", org)], .Desc, 25))?;",
         118, 12, 3890,
     );
@@ -123,7 +123,7 @@ fn ac_core_packages() -> List<AcornPkg> {
 @intent("Return formal verification core and example packages")
 fn ac_verification_packages() -> List<AcornPkg> {
     let p_core = ac_mk_pkg(
-        "bitmunk-core", "0.1.0",
+        "bitmunk-core", "0.3.0",
         "Standalone pure-Bitmunk .bmcert v1 proof certificate checker (core/verifier) with zero AI, net, or tokio deps.",
         "core", "io,fs,env", "", "none",
         "bitmunk-core check proof.bmcert --json\nbitmunk-core show proof.bmcert --symbol clamp_budget",
@@ -211,7 +211,7 @@ fn ac_pkg_to_json(pkg: AcornPkg, include_detail: Bool) -> Str {
         json_kv_int("line_count", pkg.line_count),
     ];
     if include_detail {
-        let lock_json = "{\"" + pkg.name + "\":{\"path\":\"../" + pkg.name + "\",\"sha256_merkle\":\"" + merkle + "\",\"allowed_uses\":" + csv_to_json_array(pkg.capabilities) + "}}";
+        let lock_json = "{\"" + pkg.name + "\":{\"path\":\"../" + pkg.name + "\",\"sha256_merkle\":\"" + merkle + "\",\"allow_uses\":" + csv_to_json_array(pkg.capabilities) + "}}";
         fields.push(json_kv_str("manifest_snippet", pkg.manifest_text));
         fields.push(json_kv_str("source_snippet", pkg.source_snippet));
         fields.push(json_kv_str("lock_entry", lock_json));
@@ -224,14 +224,14 @@ pub fn search_packages_json(query: Str, cap_filter: Str, ai_free_only: Bool) -> 
     let total = catalog_packages().len();
     let matched = filter_acorn_packages(query, cap_filter, ai_free_only);
     let sb = StrBuf.new();
-    sb.push_str("[");
+    sb.push("[");
     var i = 0;
     while i < matched.len() {
-        if i > 0 { sb.push_str(","); }
-        sb.push_str(ac_pkg_to_json(matched[i], false));
+        if i > 0 { sb.push(","); }
+        sb.push(ac_pkg_to_json(matched[i], false));
         i = i + 1;
     }
-    sb.push_str("]");
+    sb.push("]");
     return json_object([
         json_kv_bool("ok", true),
         json_kv_int("total_catalog", total),
@@ -312,7 +312,7 @@ test "acorn catalog includes bm_json, filters, computes merkle, and verifies pol
     assert(all.contains("verified_triage_core"));
 
     let wk_opt = find_acorn_package("bm_web_kit");
-    assert(match wk_opt { .Some(p) => p.version == "0.3.0", .None => false });
+    assert(match wk_opt { .Some(p) => p.version == "0.4.0", .None => false });
     let filtered = filter_acorn_packages("", "crypto", true);
     assert(filtered.len() >= 1);
     let crypto_only = search_packages_json("", "crypto", true);
@@ -332,12 +332,12 @@ test "acorn catalog includes bm_json, filters, computes merkle, and verifies pol
         .Some(p) => pkg_merkle(p),
         .None => "",
     };
-    let ok_rep = evaluate_policy_verify(Untrusted.new("{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"crypto,fs,secret.expose\",\"lock_hash\":\"" + expected + "\"}"));
+    let ok_rep = evaluate_policy_verify(Untrusted.new("{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"cache,crypto,fs,secret.expose\",\"lock_hash\":\"" + expected + "\"}"));
     assert(ok_rep.ok && ok_rep.verified && ok_rep.code == "OK");
     let cap_fail = evaluate_policy_verify(Untrusted.new("{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"io\",\"lock_hash\":\"" + expected + "\"}"));
     assert_eq(cap_fail.code, "E_DEP_CAPABILITY_VIOLATION");
-    assert(cap_fail.missing_csv.contains("crypto") && cap_fail.missing_csv.contains("fs") && cap_fail.missing_csv.contains("secret.expose"));
-    let hash_fail = verify_policy_json(Untrusted.new("{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"crypto,fs,secret.expose\",\"lock_hash\":\"deadbeef\"}"));
+    assert(cap_fail.missing_csv.contains("cache") && cap_fail.missing_csv.contains("crypto") && cap_fail.missing_csv.contains("fs") && cap_fail.missing_csv.contains("secret.expose"));
+    let hash_fail = verify_policy_json(Untrusted.new("{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"cache,crypto,fs,secret.expose\",\"lock_hash\":\"deadbeef\"}"));
     assert(hash_fail.contains("E_LOCKFILE_MISMATCH"));
     assert(!evaluate_policy_verify(Untrusted.new("{\"package_name\":\"missing_pkg\",\"allow_uses\":\"\",\"lock_hash\":\"\"}")).ok);
 }

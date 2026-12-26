@@ -299,7 +299,7 @@ pub fn manifest_format_lock_json(entries: List<AcornLockEntry>) -> Str {
         if e.version != "" { sb.push("    \"version\": \"" + man_escape_str(e.version) + "\",\n"); }
         if e.source != "" { sb.push("    \"path\": \"" + man_escape_str(e.source) + "\",\n"); }
         sb.push("    \"sha256_merkle\": \"" + man_escape_str(e.merkle_sha256) + "\",\n");
-        sb.push("    \"allowed_uses\": " + ac_json_str_array(man_sort_dedup_strs(e.allow_uses)) + "\n  }");
+        sb.push("    \"allow_uses\": " + ac_json_str_array(man_sort_dedup_strs(e.allow_uses)) + "\n  }");
         if i + 1 < entries.len() { sb.push(",\n"); } else { sb.push("\n"); }
         i = i + 1;
     }
@@ -329,7 +329,7 @@ pub fn manifest_parse_lock_json(raw: Str) -> List<AcornLockEntry> {
                 if fk.val == "version" && mc_peek(c) == "\"" { let sr = mc_read_str(c); c = sr.cur; ver = sr.val; }
                 else if fk.val == "path" && mc_peek(c) == "\"" { let sr = mc_read_str(c); c = sr.cur; src = sr.val; }
                 else if fk.val == "sha256_merkle" && mc_peek(c) == "\"" { let sr = mc_read_str(c); c = sr.cur; sha = sr.val; }
-                else if fk.val == "allowed_uses" { let lr = mc_read_str_list(c); c = lr.cur; caps = man_sort_dedup_strs(lr.items); }
+                else if fk.val == "allow_uses" { let lr = mc_read_str_list(c); c = lr.cur; caps = man_sort_dedup_strs(lr.items); }
                 else { c = mc_skip_val(c); }
                 c = mc_skip_ws(c);
                 if mc_peek(c) == "," { c = mc_bump(c); }
@@ -370,10 +370,10 @@ test "manifest round-trips acorn.bm lockfiles merkle hashes and resolves bitmunk
     assert_eq(sorted[1].name, "kit");
     let m2 = manifest_parse_text(manifest_format_bm(m), "x", true);
     assert_eq(m2.deps[1].path, "../kit");
-    let lock_txt = "{\n  \"kit\": {\n    \"version\": \"1.0.0\",\n    \"path\": \"store:abcd\",\n    \"sha256_merkle\": \"abcd\",\n    \"allowed_uses\": [\"crypto\"]\n  }\n}\n";
+    let lock_txt = "{\n  \"kit\": {\n    \"version\": \"1.0.0\",\n    \"path\": \"store:abcd\",\n    \"sha256_merkle\": \"abcd\",\n    \"allow_uses\": [\"crypto\"]\n  }\n}\n";
     let entries = manifest_parse_lock_json(lock_txt);
     assert_eq(entries[1].version, "1.0.0");
-    assert(manifest_format_lock_json(entries).contains("\"version\": \"1.0.0\""), "version formatted");
+    assert(manifest_format_lock_json(entries).contains("\"allow_uses\":"), "allow_uses formatted");
     let base = "/tmp/acorn_pkg_manifest_test";
     let _ = fs.mkdir_all(base + "/src");
     let _ = fs.write_str(base + "/src/lib.bm", "module k uses {}\npub fn ok() -> Int { return 1; }\n");

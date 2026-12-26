@@ -53,8 +53,9 @@ Running `acorn lock` computes a sorted SHA-256 Merkle hash over every file in ea
   "bm_web_kit": {
     "version": "0.3.0",
     "path": "../bm_web_kit",
-    "sha256_merkle": "25ecde4ef534453d51ad17643d966042da5d07115ea3efa1350f78a97aba878a",
-    "allowed_uses": [
+    "sha256_merkle": "<sha256_merkle>",
+    "allow_uses": [
+      "cache",
       "crypto",
       "fs",
       "secret.expose"
@@ -63,7 +64,7 @@ Running `acorn lock` computes a sorted SHA-256 Merkle hash over every file in ea
 }
 ```
 
-> **Field name difference:** `acorn.bm` manifests declare **`allow_uses: [...]`**, while generated `acorn.lock.json` lockfiles record **`allowed_uses: [...]`**.
+Both `acorn.bm` manifests and generated `acorn.lock.json` lockfiles use the single canonical field name **`allow_uses: [...]`**.
 
 When you add a dependency with `acorn add <name> --path <dir> --store`, Acorn imports the package tree into the `pnpm`-style content-addressable store at `~/.acorn/store/v1/<sha256_merkle>/` (override with `ACORN_STORE_DIR`) and records `"path": "store:<sha256_merkle>"` in `acorn.lock.json`.
 
@@ -75,10 +76,10 @@ Built-in catalog entries (`acorn search`):
 
 | Package | Version | Category | Capabilities (`allow_uses`) | Status | Summary |
 |---|---|---|---|---|---|
-| `bm_json` | `0.1.0` | `data` | `[]` | `bundled` | Pure Bitmunk JSON encoding, escaping, and decoding helpers. |
-| `bm_web_kit` | `0.3.0` | `web` | `["crypto", "fs", "secret.expose"]` | `bundled` | Typed RPC (`rpc`), `Secret<Str>` auth (`auth`), durable WAL storage (`store`), UI components (`components`), arcade game helpers (`game`), SQL/HTML escaping, and crypto helpers. |
-| `bmdock` | `0.1.0` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
-| `bm_odm` | `0.1.0` | `database` | `["crypto", "env", "fs", "net", "secret.expose"]` | `bundled` | Typed document ODM with GCP Firestore REST v1, named DBs, Metadata ADC, exact `Decimal` sort keys, `defer` transactions, offline Memory TDD engine, and multi-DB-ready core. |
+| `bm_json` | `0.1.1` | `data` | `[]` | `bundled` | Pure Bitmunk JSON encoding, escaping, and decoding helpers. |
+| `bm_web_kit` | `0.4.0` | `web` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Typed RPC (`rpc`), `Secret<Str>` auth (`auth`), durable WAL storage (`store`), UI components (`components`), arcade game helpers (`game`), SQL/HTML escaping, and crypto helpers. |
+| `bmdock` | `0.3.0` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
+| `bm_odm` | `0.2.0` | `database` | `["cache", "clock", "crypto", "env", "fs", "net", "rand", "secret.expose"]` | `bundled` | Typed document ODM with GCP Firestore REST v1, named DBs, Metadata ADC, exact `Decimal` sort keys, `defer` transactions, offline Memory TDD engine, and multi-DB-ready core. |
 | `macos_ui` | `0.1.0` | `macos` | `["io"]` | `planned-binding` | Native macOS AppKit/SwiftUI bindings. |
 | `android_sdk` | `0.1.0` | `android` | `["io", "fs", "net"]` | `planned-binding` | Android NDK/Jetpack activity, intent, and UI bindings. |
 | `metal_gpu` | `0.1.0` | `gpu` | `["io"]` | `planned-binding` | Apple Metal compute and render pipeline bindings. |
@@ -90,13 +91,13 @@ Both `bin/acorn` and the offline compiler `bin/bitmunk` resolve `path:` and `sto
 
 ## 3. Quick-Start & Platform Binding Templates (11 Built-In)
 
-Run `acorn templates` to list built-in starters, and `acorn new <dir> --template <id>` to scaffold one. The 4 **vibe-coding quick-start** templates (`tracker`, `crm`, `saas`, `game`) automatically import bundled `bm_web_kit` (`["crypto", "fs", "secret.expose"]`) and `bm_json` (`[]`) into the local store with real SHA-256 Merkle lockfiles, wire Bitmunk Typed RPC (`Json.schema<T>()` + `/rpc/schema.json` + `/rpc/client.js`), support `BM_DRY_RUN=1`, and ship with non-tautological inline tests.
+Run `acorn templates` to list built-in starters, and `acorn new <dir> --template <id>` to scaffold one. The 4 **vibe-coding quick-start** templates (`tracker`, `crm`, `saas`, `game`) automatically import bundled `bm_web_kit` (`["cache", "crypto", "fs", "secret.expose"]`) and `bm_json` (`[]`) into the local store with real SHA-256 Merkle lockfiles, wire Bitmunk Typed RPC (`Json.schema<T>()` + `/rpc/schema.json` + `/rpc/client.js`), support `BM_DRY_RUN=1`, and ship with non-tautological inline tests.
 
 | Template | Platform | AI Profile | Notes |
 |---|---|---|---|
 | `cli` | cross-platform | `none` | Default binary starter (`uses { io }`) with inline tests. |
 | `lib` | cross-platform | `none` | Pure library package (`--lib`, zero capabilities). |
-| `web` | server | `none` | HTTP server starter calling `http.serve("0.0.0.0", 8080, handle_request)` with raw `HTTP/1.1` responses. |
+| `web` | server | `none` | HTTP server starter calling `http.serve("0.0.0.0", 8080, handle_request)` with typed `HttpRequest -> HttpResponse`. |
 | `ai-agent` | ai | `cascade` | Typed `decide<Queue>(context, question)` triage agent with deterministic `with mock` tests. |
 | `macos-ui` | macOS | `none` | Declarative AppKit/SwiftUI window & action reducer ready for the `macos_ui` binding package. |
 | `android-app` | Android | `none` | Activity lifecycle, deep-link intent router & state starter ready for the `android_sdk` binding package. |
@@ -133,12 +134,12 @@ Run `acorn templates` to list built-in starters, and `acorn new <dir> --template
 
 ---
 
-## 5. Bundled Typed Document ODM (`bm_odm` v0.1.0)
+## 5. Bundled Typed Document ODM (`bm_odm` v0.2.0)
 
 Add `bm_odm` to any Bitmunk service with:
 
 ```sh
-acorn add bm_odm --allow-uses crypto,env,fs,net,secret.expose
+acorn add bm_odm --allow-uses cache,clock,crypto,env,fs,net,rand,secret.expose
 ```
 
 Key capabilities and ergonomic primitives (see `examples/firestore_odm_service/`):

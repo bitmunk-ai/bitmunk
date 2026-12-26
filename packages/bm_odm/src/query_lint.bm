@@ -196,12 +196,12 @@ pub fn odm_effective_orders(indexes: List<OdmIndex>, q: OdmQuery) -> List<OdmOrd
 @intent("Check whether top-level segment of field exists in schema_json properties when properties object is present")
 fn odm_ql_schema_allows(schema_json: Str, field: Str) -> Bool {
     if field == "__name__" || schema_json.trim() == "" { return true; }
-    let dot = field.find_byte(46, 0);
+    let dot = field.find_byte(46, 0).unwrap_or(-1);
     let top = if dot > 0 { field.slice(0, dot) } else { field };
     return match Json.parse(schema_json) {
         .Ok(sj) => {
             let props = sj.get_field("properties");
-            yield if props.kind() != 6 { true } else { props.get_field(top).kind() != 0 };
+            yield if props.kind() != .Object { true } else { props.get_field(top).kind() != .Null };
         },
         .Err(_) => true,
     };
@@ -251,23 +251,23 @@ pub fn odm_export_indexes_json(collection_id: Str, indexes: List<OdmIndex>) -> S
     let segs = collection_id.split("/");
     let col_group = if segs.is_empty() { collection_id } else { segs[segs.len() - 1] };
     let sb = StrBuf.new();
-    sb.push_str("{\"indexes\":[");
+    sb.push("{\"indexes\":[");
     var i = 0;
     while i < indexes.len() {
-        if i > 0 { sb.push_str(","); }
-        sb.push_str("{\"collectionGroup\":" + col_group.json_quote() + ",\"queryScope\":\"COLLECTION\",\"fields\":[");
+        if i > 0 { sb.push(","); }
+        sb.push("{\"collectionGroup\":" + col_group.json_quote() + ",\"queryScope\":\"COLLECTION\",\"fields\":[");
         let fs = indexes[i].fields;
         var j = 0;
         while j < fs.len() {
-            if j > 0 { sb.push_str(","); }
+            if j > 0 { sb.push(","); }
             let d_str = match fs[j].dir { .Asc => "ASCENDING", .Desc => "DESCENDING" };
-            sb.push_str("{\"fieldPath\":" + fs[j].field.json_quote() + ",\"order\":\"" + d_str + "\"}");
+            sb.push("{\"fieldPath\":" + fs[j].field.json_quote() + ",\"order\":\"" + d_str + "\"}");
             j = j + 1;
         }
-        sb.push_str("]}");
+        sb.push("]}");
         i = i + 1;
     }
-    sb.push_str("],\"fieldOverrides\":[]}");
+    sb.push("],\"fieldOverrides\":[]}");
     return sb.finish();
 }
 
@@ -401,9 +401,9 @@ pub fn odm_cursor_encode(sort_vals_json: Str, doc_id: Str) -> Str {
     let sv = if sort_vals_json.trim() == "" { "[]" } else { sort_vals_json.trim() };
     let payload = "{\"sort_vals\":" + sv + ",\"doc_id\":" + doc_id.json_quote() + "}";
     let sb = StrBuf.new();
-    sb.push_str("v1:");
+    sb.push("v1:");
     var i = 0;
-    while i < payload.len() { sb.push_str(odm_ql_byte_hex(payload.byte_at(i))); i = i + 1; }
+    while i < payload.len() { sb.push(odm_ql_byte_hex(payload.byte_at(i).unwrap_or(0))); i = i + 1; }
     return sb.finish();
 }
 
@@ -416,8 +416,8 @@ pub fn odm_cursor_decode(cursor: Str) -> Result<Str, Str> {
     let bb = ByteBuf.new();
     var i = 3;
     while i < raw.len() {
-        let hi = odm_ql_hex_val(raw.byte_at(i));
-        let lo = odm_ql_hex_val(raw.byte_at(i + 1));
+        let hi = odm_ql_hex_val(raw.byte_at(i).unwrap_or(-1));
+        let lo = odm_ql_hex_val(raw.byte_at(i + 1).unwrap_or(-1));
         if hi < 0 || lo < 0 { return .Err("E_ODM_INVALID_QUERY: invalid hex byte in pagination cursor"); }
         bb.push_byte(hi * 16 + lo);
         i = i + 2;
@@ -425,7 +425,7 @@ pub fn odm_cursor_decode(cursor: Str) -> Result<Str, Str> {
     let decoded = bb.finish().to_str();
     return match Json.parse(decoded) {
         .Ok(j) => {
-            if j.kind() != 6 || j.get_field("doc_id").kind() != 4 || j.get_field("sort_vals").kind() != 5 {
+            if j.kind() != .Object || j.get_field("doc_id").kind() != .Str || j.get_field("sort_vals").kind() != .Array {
                 return .Err("E_ODM_INVALID_QUERY: cursor JSON missing sort_vals array or doc_id");
             }
             yield .Ok(decoded);

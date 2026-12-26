@@ -12,108 +12,108 @@ fn vcg_no_pred() -> VcOptPred { return VcOptPred { ok: false, val: vc_seed_pred(
 @intent("Serialize a BmType canonically into a StrBuf for hashing")
 fn vcg_canon_type(sb: StrBuf, ty: BmType) {
     match ty {
-        .TyNamed(n) => { sb.push_str("N(" + n + ")"); },
-        .TyList(a) => { sb.push_str("L("); vcg_canon_type(sb, a); sb.push_str(")"); },
-        .TyMap(k, v) => { sb.push_str("M("); vcg_canon_type(sb, k); sb.push_str(","); vcg_canon_type(sb, v); sb.push_str(")"); },
-        .TySet(a) => { sb.push_str("S("); vcg_canon_type(sb, a); sb.push_str(")"); },
-        .TyOption(a) => { sb.push_str("O("); vcg_canon_type(sb, a); sb.push_str(")"); },
-        .TyResult(ok, er) => { sb.push_str("R("); vcg_canon_type(sb, ok); sb.push_str(","); vcg_canon_type(sb, er); sb.push_str(")"); },
-        .TyUntrusted(a) => { sb.push_str("U("); vcg_canon_type(sb, a); sb.push_str(")"); },
-        .TySecret(a) => { sb.push_str("Sec("); vcg_canon_type(sb, a); sb.push_str(")"); },
-        .TyScore(lo, hi) => { sb.push_str("Sc(" + Str.from_int(lo) + "," + Str.from_int(hi) + ")"); },
-        .TyDecision(a) => { sb.push_str("Dec("); vcg_canon_type(sb, a); sb.push_str(")"); },
+        .TyNamed(n) => { sb.push("N(" + n + ")"); },
+        .TyList(a) => { sb.push("L("); vcg_canon_type(sb, a); sb.push(")"); },
+        .TyMap(k, v) => { sb.push("M("); vcg_canon_type(sb, k); sb.push(","); vcg_canon_type(sb, v); sb.push(")"); },
+        .TySet(a) => { sb.push("S("); vcg_canon_type(sb, a); sb.push(")"); },
+        .TyOption(a) => { sb.push("O("); vcg_canon_type(sb, a); sb.push(")"); },
+        .TyResult(ok, er) => { sb.push("R("); vcg_canon_type(sb, ok); sb.push(","); vcg_canon_type(sb, er); sb.push(")"); },
+        .TyUntrusted(a) => { sb.push("U("); vcg_canon_type(sb, a); sb.push(")"); },
+        .TySecret(a) => { sb.push("Sec("); vcg_canon_type(sb, a); sb.push(")"); },
+        .TyScore(lo, hi) => { sb.push("Sc(" + Str.from_int(lo) + "," + Str.from_int(hi) + ")"); },
+        .TyDecision(a) => { sb.push("Dec("); vcg_canon_type(sb, a); sb.push(")"); },
         .TyFn(ps, ret) => {
-            sb.push_str("Fn("); var i = 1;
-            while i < ps.len() { if i > 1 { sb.push_str(","); } vcg_canon_type(sb, ps[i]); i = i + 1; }
-            sb.push_str("->"); vcg_canon_type(sb, ret); sb.push_str(")");
+            sb.push("Fn("); var i = 1;
+            while i < ps.len() { if i > 1 { sb.push(","); } vcg_canon_type(sb, ps[i]); i = i + 1; }
+            sb.push("->"); vcg_canon_type(sb, ret); sb.push(")");
         },
-        .TyStrBuf => { sb.push_str("SB"); },
-        .TyByteBuf => { sb.push_str("BB"); },
-        .TyUnit => { sb.push_str("Unit"); }, .TyApp(n, ts) => { sb.push_str("A(" + n + "," + ast_type_list_key(ts) + ")"); },
+        .TyStrBuf => { sb.push("SB"); },
+        .TyByteBuf => { sb.push("BB"); },
+        .TyUnit => { sb.push("Unit"); }, .TyApp(n, ts) => { sb.push("A(" + n + "," + ast_type_list_key(ts) + ")"); },
     }
 }
 
 @intent("Serialize a 1-indexed list of BmExpr canonically into a StrBuf")
 fn vcg_canon_exprs(sb: StrBuf, es: List<BmExpr>) {
     var i = 1;
-    while i < es.len() { if i > 1 { sb.push_str(","); } vcg_canon_expr(sb, es[i]); i = i + 1; }
+    while i < es.len() { if i > 1 { sb.push(","); } vcg_canon_expr(sb, es[i]); i = i + 1; }
 }
 
 @intent("Serialize a 1-indexed list of BmStmt canonically into a StrBuf")
 fn vcg_canon_stmts(sb: StrBuf, ss: List<BmStmt>) {
     var i = 1;
-    while i < ss.len() { if i > 1 { sb.push_str(";"); } vcg_canon_stmt(sb, ss[i]); i = i + 1; }
+    while i < ss.len() { if i > 1 { sb.push(";"); } vcg_canon_stmt(sb, ss[i]); i = i + 1; }
 }
 
 @intent("Serialize a BmExpr canonically into a StrBuf for SHA-256 hashing")
 fn vcg_canon_expr(sb: StrBuf, e: BmExpr) {
     match e {
-        .ELitInt(n) => { sb.push_str("i:" + Str.from_int(n)); },
-        .ELitFloat(s) => { sb.push_str("f:" + s); },
-        .ELitDec(s) => { sb.push_str("d:" + s); },
-        .ELitDur(n) => { sb.push_str("du:" + Str.from_int(n)); },
-        .ELitStr(s) => { sb.push_str("s:" + Str.from_int(s.len()) + ":" + s); },
-        .ELitChar(s) => { sb.push_str("c:" + s); },
-        .ELitBool(b) => { sb.push_str(if b { "b:1" } else { "b:0" }); },
-        .EIdent(n) => { sb.push_str("id:" + n); },
-        .EPath(a, b) => { sb.push_str("pa:" + a + "." + b); },
-        .EUnary(op, x) => { sb.push_str("u(" + ast_unop_sym(op) + ","); vcg_canon_expr(sb, x); sb.push_str(")"); },
-        .EBinary(op, l, r) => { sb.push_str("bi(" + ast_binop_sym(op) + ","); vcg_canon_expr(sb, l); sb.push_str(","); vcg_canon_expr(sb, r); sb.push_str(")"); },
-        .ECall(nm, args) => { sb.push_str("ca(" + nm + ":"); vcg_canon_exprs(sb, args); sb.push_str(")"); },
-        .EMethod(r, m, args) => { sb.push_str("me("); vcg_canon_expr(sb, r); sb.push_str("." + m + ":"); vcg_canon_exprs(sb, args); sb.push_str(")"); },
+        .ELitInt(n) => { sb.push("i:" + Str.from_int(n)); },
+        .ELitFloat(s) => { sb.push("f:" + s); },
+        .ELitDec(s) => { sb.push("d:" + s); },
+        .ELitDur(n) => { sb.push("du:" + Str.from_int(n)); },
+        .ELitStr(s) => { sb.push("s:" + Str.from_int(s.len()) + ":" + s); },
+        .ELitChar(s) => { sb.push("c:" + s); },
+        .ELitBool(b) => { sb.push(if b { "b:1" } else { "b:0" }); },
+        .EIdent(n) => { sb.push("id:" + n); },
+        .EPath(a, b) => { sb.push("pa:" + a + "." + b); },
+        .EUnary(op, x) => { sb.push("u(" + ast_unop_sym(op) + ","); vcg_canon_expr(sb, x); sb.push(")"); },
+        .EBinary(op, l, r) => { sb.push("bi(" + ast_binop_sym(op) + ","); vcg_canon_expr(sb, l); sb.push(","); vcg_canon_expr(sb, r); sb.push(")"); },
+        .ECall(nm, args) => { sb.push("ca(" + nm + ":"); vcg_canon_exprs(sb, args); sb.push(")"); },
+        .EMethod(r, m, args) => { sb.push("me("); vcg_canon_expr(sb, r); sb.push("." + m + ":"); vcg_canon_exprs(sb, args); sb.push(")"); },
         .ECallGen(nm, ts, args) => {
-            sb.push_str("cg(" + nm + "["); var i = 1;
-            while i < ts.len() { vcg_canon_type(sb, ts[i]); sb.push_str(","); i = i + 1; }
-            sb.push_str("]"); vcg_canon_exprs(sb, args); sb.push_str(")");
+            sb.push("cg(" + nm + "["); var i = 1;
+            while i < ts.len() { vcg_canon_type(sb, ts[i]); sb.push(","); i = i + 1; }
+            sb.push("]"); vcg_canon_exprs(sb, args); sb.push(")");
         },
         .EMethodGen(r, m, ts, args) => {
-            sb.push_str("mg("); vcg_canon_expr(sb, r); sb.push_str("." + m + "["); var i = 1;
-            while i < ts.len() { vcg_canon_type(sb, ts[i]); sb.push_str(","); i = i + 1; }
-            sb.push_str("]"); vcg_canon_exprs(sb, args); sb.push_str(")");
+            sb.push("mg("); vcg_canon_expr(sb, r); sb.push("." + m + "["); var i = 1;
+            while i < ts.len() { vcg_canon_type(sb, ts[i]); sb.push(","); i = i + 1; }
+            sb.push("]"); vcg_canon_exprs(sb, args); sb.push(")");
         },
-        .EField(o, f) => { sb.push_str("fl("); vcg_canon_expr(sb, o); sb.push_str("." + f + ")"); },
-        .EIndex(o, ix) => { sb.push_str("ix("); vcg_canon_expr(sb, o); sb.push_str(","); vcg_canon_expr(sb, ix); sb.push_str(")"); },
-        .ETry(x) => { sb.push_str("tr("); vcg_canon_expr(sb, x); sb.push_str(")"); },
+        .EField(o, f) => { sb.push("fl("); vcg_canon_expr(sb, o); sb.push("." + f + ")"); },
+        .EIndex(o, ix) => { sb.push("ix("); vcg_canon_expr(sb, o); sb.push(","); vcg_canon_expr(sb, ix); sb.push(")"); },
+        .ETry(x) => { sb.push("tr("); vcg_canon_expr(sb, x); sb.push(")"); },
         .EStructLit(sn, fs) => {
-            sb.push_str("st(" + sn + "{"); var i = 1;
-            while i < fs.len() { sb.push_str(fs[i].name + ":"); vcg_canon_expr(sb, fs[i].value); sb.push_str(","); i = i + 1; }
-            sb.push_str("})");
+            sb.push("st(" + sn + "{"); var i = 1;
+            while i < fs.len() { sb.push(fs[i].name + ":"); vcg_canon_expr(sb, fs[i].value); sb.push(","); i = i + 1; }
+            sb.push("})");
         },
-        .EList(es) => { sb.push_str("li["); vcg_canon_exprs(sb, es); sb.push_str("]"); },
+        .EList(es) => { sb.push("li["); vcg_canon_exprs(sb, es); sb.push("]"); },
         .ETaggedStr(tag, ps) => {
-            sb.push_str("ts(" + tag + ":"); var i = 1;
+            sb.push("ts(" + tag + ":"); var i = 1;
             while i < ps.len() {
-                if ps[i].is_expr { sb.push_str("${"); vcg_canon_expr(sb, ps[i].expr); sb.push_str("}"); }
-                else { sb.push_str(ps[i].text); }
+                if ps[i].is_expr { sb.push("${"); vcg_canon_expr(sb, ps[i].expr); sb.push("}"); }
+                else { sb.push(ps[i].text); }
                 i = i + 1;
             }
-            sb.push_str(")");
+            sb.push(")");
         },
         .EClosure(ps, hr, rty, b) => {
-            sb.push_str("cl("); var i = 1;
-            while i < ps.len() { sb.push_str(ps[i].name + ":"); vcg_canon_type(sb, ps[i].ty); sb.push_str(","); i = i + 1; }
+            sb.push("cl("); var i = 1;
+            while i < ps.len() { sb.push(ps[i].name + ":"); vcg_canon_type(sb, ps[i].ty); sb.push(","); i = i + 1; }
             if hr { vcg_canon_type(sb, rty); }
-            sb.push_str("=>"); vcg_canon_expr(sb, b); sb.push_str(")");
+            sb.push("=>"); vcg_canon_expr(sb, b); sb.push(")");
         },
         .EIf(c, th, he, el) => {
-            sb.push_str("if("); vcg_canon_expr(sb, c); sb.push_str("{"); vcg_canon_stmts(sb, th); sb.push_str("}");
-            if he { sb.push_str("else{"); vcg_canon_stmts(sb, el); sb.push_str("}"); }
-            sb.push_str(")");
+            sb.push("if("); vcg_canon_expr(sb, c); sb.push("{"); vcg_canon_stmts(sb, th); sb.push("}");
+            if he { sb.push("else{"); vcg_canon_stmts(sb, el); sb.push("}"); }
+            sb.push(")");
         },
         .EMatch(sc, arms) => {
-            sb.push_str("ma("); vcg_canon_expr(sb, sc); sb.push_str("{"); var i = 1;
-            while i < arms.len() { sb.push_str(arms[i].pat.kind + ":" + arms[i].pat.name + "=>"); vcg_canon_expr(sb, arms[i].body); sb.push_str(","); i = i + 1; }
-            sb.push_str("})");
+            sb.push("ma("); vcg_canon_expr(sb, sc); sb.push("{"); var i = 1;
+            while i < arms.len() { sb.push(arms[i].pat.kind + ":" + arms[i].pat.name + "=>"); vcg_canon_expr(sb, arms[i].body); sb.push(","); i = i + 1; }
+            sb.push("})");
         },
-        .EDecide(ty, c, q) => { sb.push_str("dec("); vcg_canon_type(sb, ty); sb.push_str(","); vcg_canon_expr(sb, c); sb.push_str(","); vcg_canon_expr(sb, q); sb.push_str(")"); },
-        .EAnswer(ty, c, p) => { sb.push_str("ans("); vcg_canon_type(sb, ty); sb.push_str(","); vcg_canon_expr(sb, c); sb.push_str(","); vcg_canon_expr(sb, p); sb.push_str(")"); },
-        .EBlock(ss) => { sb.push_str("bk{"); vcg_canon_stmts(sb, ss); sb.push_str("}"); },
-        .EProbe(x) => { sb.push_str("pr("); vcg_canon_expr(sb, x); sb.push_str(")"); },
-        .EHole(n) => { sb.push_str("ho:" + n); },
-        .EPar(_, _, _) => { sb.push_str("par"); },
-        .EParMap(_, _, _, _, _, _) => { sb.push_str("pmap"); },
-        .ERace(_, _, _) => { sb.push_str("race"); },
-        .ENone => { sb.push_str("none"); },
+        .EDecide(ty, c, q) => { sb.push("dec("); vcg_canon_type(sb, ty); sb.push(","); vcg_canon_expr(sb, c); sb.push(","); vcg_canon_expr(sb, q); sb.push(")"); },
+        .EAnswer(ty, c, p) => { sb.push("ans("); vcg_canon_type(sb, ty); sb.push(","); vcg_canon_expr(sb, c); sb.push(","); vcg_canon_expr(sb, p); sb.push(")"); },
+        .EBlock(ss) => { sb.push("bk{"); vcg_canon_stmts(sb, ss); sb.push("}"); },
+        .EProbe(x) => { sb.push("pr("); vcg_canon_expr(sb, x); sb.push(")"); },
+        .EHole(n) => { sb.push("ho:" + n); },
+        .EPar(_, _, _) => { sb.push("par"); },
+        .EParMap(_, _, _, _, _, _) => { sb.push("pmap"); },
+        .ERace(_, _, _) => { sb.push("race"); },
+        .ENone => { sb.push("none"); },
     }
 }
 
@@ -121,54 +121,54 @@ fn vcg_canon_expr(sb: StrBuf, e: BmExpr) {
 fn vcg_canon_stmt(sb: StrBuf, s: BmStmt) {
     match s {
         .SLet(im, nm, ht, ty, v) => {
-            sb.push_str(if im { "var " } else { "let " }); sb.push_str(nm);
-            if ht { sb.push_str(":"); vcg_canon_type(sb, ty); }
-            sb.push_str("="); vcg_canon_expr(sb, v);
+            sb.push(if im { "var " } else { "let " }); sb.push(nm);
+            if ht { sb.push(":"); vcg_canon_type(sb, ty); }
+            sb.push("="); vcg_canon_expr(sb, v);
         },
-        .SAssign(l, v) => { sb.push_str("as("); vcg_canon_expr(sb, l); sb.push_str("="); vcg_canon_expr(sb, v); sb.push_str(")"); },
-        .SReturn(hv, v) => { sb.push_str("ret("); if hv { vcg_canon_expr(sb, v); } sb.push_str(")"); },
-        .SYield(v) => { sb.push_str("yld("); vcg_canon_expr(sb, v); sb.push_str(")"); },
+        .SAssign(l, v) => { sb.push("as("); vcg_canon_expr(sb, l); sb.push("="); vcg_canon_expr(sb, v); sb.push(")"); },
+        .SReturn(hv, v) => { sb.push("ret("); if hv { vcg_canon_expr(sb, v); } sb.push(")"); },
+        .SYield(v) => { sb.push("yld("); vcg_canon_expr(sb, v); sb.push(")"); },
         .SWhile(c, invs, b) => {
-            sb.push_str("wh("); vcg_canon_expr(sb, c); sb.push_str("["); vcg_canon_exprs(sb, invs);
-            sb.push_str("]{"); vcg_canon_stmts(sb, b); sb.push_str("})");
+            sb.push("wh("); vcg_canon_expr(sb, c); sb.push("["); vcg_canon_exprs(sb, invs);
+            sb.push("]{"); vcg_canon_stmts(sb, b); sb.push("})");
         },
-        .SFor(nm, it, b) => { sb.push_str("for(" + nm + " in "); vcg_canon_expr(sb, it); sb.push_str("{"); vcg_canon_stmts(sb, b); sb.push_str("})"); },
-        .SBreak => { sb.push_str("brk"); },
-        .SContinue => { sb.push_str("cnt"); },
-        .SDefer(b) => { sb.push_str("def{"); vcg_canon_stmts(sb, b); sb.push_str("}"); },
-        .SExpr(e, hs) => { sb.push_str("ex("); vcg_canon_expr(sb, e); if hs { sb.push_str(";"); } sb.push_str(")"); },
+        .SFor(nm, it, b) => { sb.push("for(" + nm + " in "); vcg_canon_expr(sb, it); sb.push("{"); vcg_canon_stmts(sb, b); sb.push("})"); },
+        .SBreak => { sb.push("brk"); },
+        .SContinue => { sb.push("cnt"); },
+        .SDefer(b) => { sb.push("def{"); vcg_canon_stmts(sb, b); sb.push("}"); },
+        .SExpr(e, hs) => { sb.push("ex("); vcg_canon_expr(sb, e); if hs { sb.push(";"); } sb.push(")"); },
     }
 }
 
 @intent("Serialize a 1-indexed contract clause list canonically without line numbers")
 fn vcg_canon_clauses(sb: StrBuf, cs: List<BmContractClause>) {
     var i = 1;
-    while i < cs.len() { sb.push_str(cs[i].label + ":"); vcg_canon_expr(sb, cs[i].expr); sb.push_str("|"); i = i + 1; }
+    while i < cs.len() { sb.push(cs[i].label + ":"); vcg_canon_expr(sb, cs[i].expr); sb.push("|"); i = i + 1; }
 }
 
 @intent("Compute canonical SHA-256 of a function interface independent of its body")
 pub fn vcg_hash_interface(fd: BmFnDecl) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("IFACE1|" + fd.module_name + "::" + fd.name);
-    sb.push_str(if fd.is_pub { "|pub" } else { "|priv" });
-    sb.push_str(if fd.is_verified { "|ver" } else { "|nover" });
-    sb.push_str(if fd.is_spec { "|spec" } else { "|nospec" });
-    sb.push_str("|P("); var i = 1;
+    sb.push("IFACE1|" + fd.module_name + "::" + fd.name);
+    sb.push(if fd.is_pub { "|pub" } else { "|priv" });
+    sb.push(if fd.is_verified { "|ver" } else { "|nover" });
+    sb.push(if fd.is_spec { "|spec" } else { "|nospec" });
+    sb.push("|P("); var i = 1;
     while i < fd.params.len() {
-        if i > 1 { sb.push_str(","); }
-        sb.push_str(fd.params[i].name + ":"); vcg_canon_type(sb, fd.params[i].ty); i = i + 1;
+        if i > 1 { sb.push(","); }
+        sb.push(fd.params[i].name + ":"); vcg_canon_type(sb, fd.params[i].ty); i = i + 1;
     }
-    sb.push_str(")|R("); vcg_canon_type(sb, fd.ret_ty);
-    sb.push_str(")|REQ("); vcg_canon_clauses(sb, fd.requires_clauses);
-    sb.push_str(")|ENS("); vcg_canon_clauses(sb, fd.ensures_clauses); sb.push_str(")");
+    sb.push(")|R("); vcg_canon_type(sb, fd.ret_ty);
+    sb.push(")|REQ("); vcg_canon_clauses(sb, fd.requires_clauses);
+    sb.push(")|ENS("); vcg_canon_clauses(sb, fd.ensures_clauses); sb.push(")");
     return crypto.sha256_hex(sb.finish());
 }
 
 @intent("Compute canonical SHA-256 of a function interface plus body statements")
 pub fn vcg_hash_body(fd: BmFnDecl) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("BODY1|" + vcg_hash_interface(fd) + "|B{");
-    vcg_canon_stmts(sb, fd.body); sb.push_str("}");
+    sb.push("BODY1|" + vcg_hash_interface(fd) + "|B{");
+    vcg_canon_stmts(sb, fd.body); sb.push("}");
     return crypto.sha256_hex(sb.finish());
 }
 

@@ -1,24 +1,63 @@
 module http uses {}
 import url;
 
-@intent("Build an HTTP/1.1 response with explicit Cache-Control, security, and CORS headers")
-pub fn http_response_cached(status_line: Str, content_type: Str, cache_control: Str, body: Str) -> Str {
-    let sb = StrBuf.new();
-    sb.push_str("HTTP/1.1 ");
-    sb.push_str(status_line);
-    sb.push_str("\r\nContent-Type: ");
-    sb.push_str(content_type);
-    sb.push_str("\r\nCache-Control: ");
-    sb.push_str(cache_control);
-    sb.push_str("\r\nX-Content-Type-Options: nosniff");
-    sb.push_str("\r\nReferrer-Policy: strict-origin-when-cross-origin");
-    sb.push_str("\r\nX-Powered-By: Bitmunk/0.2.1");
-    sb.push_str("\r\nAccess-Control-Allow-Origin: *");
-    sb.push_str("\r\nAccess-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    sb.push_str("\r\nAccess-Control-Allow-Headers: Content-Type, Authorization, Accept");
-    sb.push_str("\r\nConnection: close\r\n\r\n");
-    sb.push_str(body);
-    return sb.finish();
+@intent("Build a typed HttpResponse with explicit Cache-Control, security, and CORS headers")
+pub fn http_response_cached(status: Int, content_type: Str, cache_control: Str, body: Str) -> HttpResponse {
+    var hdrs: Map<Str, Str> = Map.new<Str, Str>();
+    hdrs.insert("content-type", content_type);
+    hdrs.insert("cache-control", cache_control);
+    hdrs.insert("x-content-type-options", "nosniff");
+    hdrs.insert("referrer-policy", "strict-origin-when-cross-origin");
+    hdrs.insert("x-powered-by", "Bitmunk/0.3.0");
+    hdrs.insert("access-control-allow-origin", "*");
+    hdrs.insert("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    hdrs.insert("access-control-allow-headers", "Content-Type, Authorization, Accept");
+    return HttpResponse { status: status, headers: hdrs, body: body };
+}
+
+@intent("Return a copy of resp with one lowercased CR/LF-sanitized response header inserted")
+pub fn http_with_header(resp: HttpResponse, key: Str, val: Str) -> HttpResponse {
+    var hdrs = resp.headers;
+    let ck = to_lower(key.replace("\r", "").replace("\n", ""));
+    let cv = val.replace("\r", "").replace("\n", "");
+    hdrs.insert(ck, cv);
+    return HttpResponse { status: resp.status, headers: hdrs, body: resp.body };
+}
+
+@intent("Read a lowercased untrusted request header from HttpRequest")
+pub fn req_header(req: HttpRequest, name: Str) -> Option<Untrusted<Str>> {
+    return req.headers.get(to_lower(name.trim()));
+}
+
+@intent("Construct a typed HttpRequest with empty headers for deterministic tests and dry runs")
+pub fn http_test_req(method: Str, path: Str, body: Str) -> HttpRequest {
+    return HttpRequest {
+        method: method,
+        path: path,
+        headers: Map.new<Str, Untrusted<Str>>(),
+        body: Untrusted.new(body),
+    };
+}
+
+@intent("Construct a typed HttpRequest with lowercased untrusted headers for tests")
+pub fn http_test_req_hdrs(method: Str, path: Str, headers: Map<Str, Str>, body: Str) -> HttpRequest {
+    var out: Map<Str, Untrusted<Str>> = Map.new<Str, Untrusted<Str>>();
+    let ks = headers.keys();
+    var i = 0;
+    while i < ks.len() {
+        let k = ks[i];
+        match headers.get(k) {
+            .Some(v) => { out.insert(to_lower(k.trim()), Untrusted.new(v)); },
+            .None => {},
+        }
+        i = i + 1;
+    }
+    return HttpRequest {
+        method: method,
+        path: path,
+        headers: out,
+        body: Untrusted.new(body),
+    };
 }
 
 @intent("Escape JSON string control characters, quotes, and backslashes without external deps")
@@ -30,84 +69,86 @@ fn wkh_json_esc(raw: Str) -> Str {
     return s4.replace("\t", "\\t");
 }
 
-@intent("Build a non-cacheable HTTP/1.1 response defaulting to Cache-Control: no-store")
-pub fn http_response(status_line: Str, content_type: Str, body: Str) -> Str {
-    return http_response_cached(status_line, content_type, "no-store", body);
+@intent("Build a non-cacheable typed HttpResponse defaulting to Cache-Control: no-store")
+pub fn http_response(status: Int, content_type: Str, body: Str) -> HttpResponse {
+    return http_response_cached(status, content_type, "no-store", body);
 }
 
-@intent("Build a non-cacheable JSON HTTP/1.1 response with an explicit status line")
-pub fn respond_json(status_line: Str, json_body: Str) -> Str {
-    return http_response(status_line, "application/json; charset=utf-8", json_body);
+@intent("Build a non-cacheable JSON HttpResponse with an explicit status code")
+pub fn respond_json(status: Int, json_body: Str) -> HttpResponse {
+    return http_response(status, "application/json; charset=utf-8", json_body);
 }
 
-@intent("Build a 201 Created JSON HTTP/1.1 response")
-pub fn respond_created_json(json_body: Str) -> Str {
-    return respond_json("201 Created", json_body);
+@intent("Build a 201 Created JSON HttpResponse")
+pub fn respond_created_json(json_body: Str) -> HttpResponse {
+    return respond_json(201, json_body);
 }
 
-@intent("Build a 400 Bad Request structured JSON error response")
-pub fn respond_bad_request(code: Str, msg: Str) -> Str {
+@intent("Build a 400 Bad Request structured JSON error HttpResponse")
+pub fn respond_bad_request(code: Str, msg: Str) -> HttpResponse {
     let body = "{\"ok\":false,\"error\":{\"code\":\"" + wkh_json_esc(code) + "\",\"message\":\"" + wkh_json_esc(msg) + "\"}}";
-    return respond_json("400 Bad Request", body);
+    return respond_json(400, body);
 }
 
-@intent("Build a 404 Not Found structured JSON error response")
-pub fn respond_not_found(msg: Str) -> Str {
+@intent("Build a 404 Not Found structured JSON error HttpResponse")
+pub fn respond_not_found(msg: Str) -> HttpResponse {
     let body = "{\"ok\":false,\"error\":{\"code\":\"E_NOT_FOUND\",\"message\":\"" + wkh_json_esc(msg) + "\"}}";
-    return respond_json("404 Not Found", body);
+    return respond_json(404, body);
 }
 
-@intent("Build a 303 See Other redirect response with Location header")
-pub fn respond_redirect(location: Str) -> Str {
-    let clean_loc = location.replace("\r", "").replace("\n", "");
-    let sb = StrBuf.new();
-    sb.push_str("HTTP/1.1 303 See Other\r\nLocation: ");
-    sb.push_str(clean_loc);
-    sb.push_str("\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
-    return sb.finish();
+@intent("Build a 303 See Other redirect HttpResponse with a sanitized Location header")
+pub fn respond_redirect(location: Str) -> HttpResponse {
+    var hdrs: Map<Str, Str> = Map.new<Str, Str>();
+    hdrs.insert("location", location.replace("\r", "").replace("\n", ""));
+    hdrs.insert("cache-control", "no-store");
+    hdrs.insert("x-content-type-options", "nosniff");
+    return HttpResponse { status: 303, headers: hdrs, body: "" };
 }
 
 @intent("Return true when the request targets JSON via query format, API/RPC prefix, or Accept header")
-pub fn wants_json(raw_path: Str) -> Bool {
-    if to_lower(query_param(raw_path, "format").trim()) == "json" {
+pub fn wants_json(req: HttpRequest) -> Bool {
+    if to_lower(query_param(req.path, "format").trim()) == "json" {
         return true;
     }
-    let clean = strip_query(raw_path);
+    let clean = strip_query(req.path);
     if clean.starts_with("/api/") || clean.starts_with("/rpc/") {
         return true;
     }
-    let accept = to_lower(http.req_header("accept").unwrap_or(""));
+    let accept = to_lower(match req_header(req, "accept") {
+        .Some(u) => Untrusted.validate(u).unwrap_or(""),
+        .None => "",
+    });
     return accept.contains("application/json");
 }
 
-@intent("Build a 200 OK UTF-8 HTML response with explicit Cache-Control")
-pub fn respond_html(body: Str, cache_control: Str) -> Str {
-    return http_response_cached("200 OK", "text/html; charset=utf-8", cache_control, body);
+@intent("Build a 200 OK UTF-8 HTML HttpResponse with explicit Cache-Control")
+pub fn respond_html(body: Str, cache_control: Str) -> HttpResponse {
+    return http_response_cached(200, "text/html; charset=utf-8", cache_control, body);
 }
 
-@intent("Build a 200 OK cacheable UTF-8 CSS response")
-pub fn respond_css(body: Str) -> Str {
-    return http_response_cached("200 OK", "text/css; charset=utf-8", "public, max-age=300, s-maxage=3600", body);
+@intent("Build a 200 OK cacheable UTF-8 CSS HttpResponse")
+pub fn respond_css(body: Str) -> HttpResponse {
+    return http_response_cached(200, "text/css; charset=utf-8", "public, max-age=300, s-maxage=3600", body);
 }
 
-@intent("Build a 200 OK cacheable UTF-8 JavaScript response")
-pub fn respond_js(body: Str) -> Str {
-    return http_response_cached("200 OK", "application/javascript; charset=utf-8", "public, max-age=300, s-maxage=3600", body);
+@intent("Build a 200 OK cacheable UTF-8 JavaScript HttpResponse")
+pub fn respond_js(body: Str) -> HttpResponse {
+    return http_response_cached(200, "application/javascript; charset=utf-8", "public, max-age=300, s-maxage=3600", body);
 }
 
-@intent("Build a 200 OK UTF-8 plain text response with explicit Cache-Control")
-pub fn respond_text(body: Str, cache_control: Str) -> Str {
-    return http_response_cached("200 OK", "text/plain; charset=utf-8", cache_control, body);
+@intent("Build a 200 OK UTF-8 plain text HttpResponse with explicit Cache-Control")
+pub fn respond_text(body: Str, cache_control: Str) -> HttpResponse {
+    return http_response_cached(200, "text/plain; charset=utf-8", cache_control, body);
 }
 
-@intent("Build a 200 OK cacheable SVG image response")
-pub fn respond_svg(svg_xml: Str) -> Str {
-    return http_response_cached("200 OK", "image/svg+xml; charset=utf-8", "public, max-age=3600, s-maxage=86400", svg_xml);
+@intent("Build a 200 OK cacheable SVG image HttpResponse")
+pub fn respond_svg(svg_xml: Str) -> HttpResponse {
+    return http_response_cached(200, "image/svg+xml; charset=utf-8", "public, max-age=3600, s-maxage=86400", svg_xml);
 }
 
-@intent("Build a 204 No Content HTTP/1.1 response")
-pub fn respond_no_content() -> Str {
-    return http_response("204 No Content", "text/plain; charset=utf-8", "");
+@intent("Build a 204 No Content HttpResponse")
+pub fn respond_no_content() -> HttpResponse {
+    return http_response(204, "text/plain; charset=utf-8", "");
 }
 
 @intent("Return true when an HTTP method is GET or HEAD")
@@ -181,41 +222,41 @@ pub fn clamp_page_limit(requested: Int, max_cap: Int) -> Int
 }
 
 test "http response builders, resolvers, and verified clamps work" {
-    let raw = http_response("404 Not Found", "text/plain; charset=utf-8", "nope");
-    assert(raw.starts_with("HTTP/1.1 404 Not Found\r\n"));
-    assert(raw.contains("Cache-Control: no-store"));
-    assert(raw.contains("X-Content-Type-Options: nosniff"));
-    assert(raw.contains("Referrer-Policy: strict-origin-when-cross-origin"));
-    assert(raw.contains("X-Powered-By: Bitmunk/0.2.1"));
-    assert(raw.contains("Access-Control-Allow-Origin: *"));
-    assert(raw.contains("Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS"));
-    assert(raw.contains("Access-Control-Allow-Headers: Content-Type, Authorization, Accept"));
-    assert(raw.contains("Connection: close\r\n\r\nnope"));
-    assert(respond_html("<p>ok</p>", "public, max-age=60").contains("text/html; charset=utf-8"));
-    assert(respond_css("a{}").contains("public, max-age=300, s-maxage=3600"));
-    assert(respond_js("var x=1;").contains("application/javascript; charset=utf-8"));
-    assert(respond_text("hi", "no-cache").contains("Cache-Control: no-cache"));
-    assert(respond_svg("<svg/>").contains("public, max-age=3600, s-maxage=86400"));
-    assert(respond_no_content().starts_with("HTTP/1.1 204 No Content\r\n"));
-    let rj = respond_json("200 OK", "{\"ok\":true}");
-    assert(rj.contains("application/json; charset=utf-8") && rj.contains("{\"ok\":true}"));
-    assert(respond_created_json("{\"id\":1}").starts_with("HTTP/1.1 201 Created\r\n"));
+    let raw = http_response(404, "text/plain; charset=utf-8", "nope");
+    assert_eq(raw.status, 404);
+    assert_eq(raw.headers.get("cache-control").unwrap_or(""), "no-store");
+    assert_eq(raw.headers.get("x-content-type-options").unwrap_or(""), "nosniff");
+    assert_eq(raw.headers.get("referrer-policy").unwrap_or(""), "strict-origin-when-cross-origin");
+    assert_eq(raw.headers.get("x-powered-by").unwrap_or(""), "Bitmunk/0.3.0");
+    assert_eq(raw.headers.get("access-control-allow-origin").unwrap_or(""), "*");
+    assert_eq(raw.headers.get("access-control-allow-methods").unwrap_or(""), "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    assert_eq(raw.headers.get("access-control-allow-headers").unwrap_or(""), "Content-Type, Authorization, Accept");
+    assert_eq(raw.body, "nope");
+    let r_mod = http_with_header(raw, "X-Test\r\n", "ok\n");
+    assert_eq(r_mod.headers.get("x-test").unwrap_or(""), "ok");
+    assert_eq(respond_html("<p>ok</p>", "public, max-age=60").headers.get("content-type").unwrap_or(""), "text/html; charset=utf-8");
+    assert_eq(respond_css("a{}").headers.get("cache-control").unwrap_or(""), "public, max-age=300, s-maxage=3600");
+    assert_eq(respond_js("var x=1;").headers.get("content-type").unwrap_or(""), "application/javascript; charset=utf-8");
+    assert_eq(respond_text("hi", "no-cache").headers.get("cache-control").unwrap_or(""), "no-cache");
+    assert_eq(respond_svg("<svg/>").headers.get("cache-control").unwrap_or(""), "public, max-age=3600, s-maxage=86400");
+    assert_eq(respond_no_content().status, 204);
+    let rj = respond_json(200, "{\"ok\":true}");
+    assert(rj.headers.get("content-type").unwrap_or("").contains("application/json") && rj.body.contains("{\"ok\":true}"));
+    assert_eq(respond_created_json("{\"id\":1}").status, 201);
     let br = respond_bad_request("E_BAD", "bad \"quote\"");
-    assert(br.starts_with("HTTP/1.1 400 Bad Request\r\n") && br.contains("bad \\\"quote\\\""));
+    assert(br.status == 400 && br.body.contains("bad \\\"quote\\\""));
     let nf = respond_not_found("missing item");
-    assert(nf.starts_with("HTTP/1.1 404 Not Found\r\n") && nf.contains("E_NOT_FOUND"));
+    assert(nf.status == 404 && nf.body.contains("E_NOT_FOUND"));
     let redir = respond_redirect("/login\r\nInjected: 1");
-    assert(redir.starts_with("HTTP/1.1 303 See Other\r\nLocation: /loginInjected: 1\r\n"));
-    assert(wants_json("/dashboard?format=json"));
-    assert(wants_json("/api/items"));
-    assert(wants_json("/rpc/ping"));
-    http.clear_test_headers();
-    assert(!wants_json("/dashboard"));
+    assert_eq(redir.status, 303);
+    assert_eq(redir.headers.get("location").unwrap_or(""), "/loginInjected: 1");
+    assert(wants_json(http_test_req("GET", "/dashboard?format=json", "")));
+    assert(wants_json(http_test_req("GET", "/api/items", "")));
+    assert(wants_json(http_test_req("GET", "/rpc/ping", "")));
+    assert(!wants_json(http_test_req("GET", "/dashboard", "")));
     var hdrs: Map<Str, Str> = Map.new<Str, Str>();
-    hdrs.insert("accept", "application/json, text/plain");
-    http.set_test_headers(hdrs);
-    assert(wants_json("/dashboard"));
-    http.clear_test_headers();
+    hdrs.insert("Accept", "application/json, text/plain");
+    assert(wants_json(http_test_req_hdrs("GET", "/dashboard", hdrs, "")));
     assert(is_get_or_head("GET"));
     assert(is_get_or_head("head"));
     assert(!is_get_or_head("POST"));

@@ -66,8 +66,8 @@ fn ec_emit_method_gen(ce_in: CEmit, obj: BmExpr, meth: Str, targs: List<BmType>,
             return EVal { ce: ce, code: "__bm_mk_" + ec_mangle(static_ns) + "_" + ec_mangle(meth) + "(" + csb.finish() + ")", ty: .TyNamed(static_ns) };
         }
         if static_ns == "http" && meth == "serve" && args.len() > 3 { let hv = ec_expr(ce_in, args[1]); let pv = ec_expr(hv.ce, args[2]); return ec_emit_http_serve(pv.ce, hv.code, pv.code, args[3]); }
-        if (static_ns == "Secret" || static_ns == "secret") && meth == "expose" && args.len() > 1 { let sv = ec_expr(ce_in, args[1]); return if args.len() > 2 { ec_emit_secret_expose_val(sv, true, args[2]) } else { ec_emit_secret_expose_val(sv, false, .ENone) }; }
-        if (static_ns == "Untrusted" || static_ns == "untrusted") && meth == "validate" && args.len() > 1 { let uv = ec_expr(ce_in, args[1]); return if args.len() > 2 { ec_emit_untrusted_validate_val(uv, true, args[2]) } else { ec_emit_untrusted_validate_val(uv, false, .ENone) }; }
+        if static_ns == "Secret" && meth == "expose" && args.len() > 1 { let sv = ec_expr(ce_in, args[1]); return if args.len() > 2 { ec_emit_secret_expose_val(sv, true, args[2]) } else { ec_emit_secret_expose_val(sv, false, .ENone) }; }
+        if static_ns == "Untrusted" && meth == "validate" && args.len() > 1 { let uv = ec_expr(ce_in, args[1]); return if args.len() > 2 { ec_emit_untrusted_validate_val(uv, true, args[2]) } else { ec_emit_untrusted_validate_val(uv, false, .ENone) }; }
         var ce = ce_in; var evals: List<EVal> = [ec_seed_eval(ce)]; var i = 1;
         while i < args.len() { let av = ec_expr(ce, args[i]); ce = av.ce; evals.push(av); i = i + 1; }
         let sr = ec_emit_static_call(ce, static_ns, meth, targs, evals);
@@ -78,8 +78,6 @@ fn ec_emit_method_gen(ce_in: CEmit, obj: BmExpr, meth: Str, targs: List<BmType>,
         match obj { .EMethod(jo, gm, ga) => { if gm == "get_field" && ga.len() >= 2 { let jv = ec_expr(ce_in, jo); if match ec_peel_alias(jv.ce.tab, jv.ty) { .TyNamed(n) => n == "Json", _ => false } { let kv = ec_expr(jv.ce, ga[1]); return ec_emit_json_get_fused(kv.ce, jv.code, kv.code, meth); } } }, _ => {} }
     }
     let ov = ec_expr(ce_in, obj); let pty = ec_peel_alias(ov.ce.tab, ov.ty);
-    if meth == "expose" && args.len() > 1 { if match pty { .TySecret(_) => true, _ => false } { return ec_emit_secret_expose_val(ov, true, args[1]); } }
-    if meth == "validate" && args.len() > 1 { if match pty { .TyUntrusted(_) => true, _ => false } { return ec_emit_untrusted_validate_val(ov, true, args[1]); } }
     var ce = ov.ce; var evals: List<EVal> = [ec_seed_eval(ce)]; var i = 1;
     let push_exp = match pty { .TyList(el) => el, _ => .TyUnit };
     while i < args.len() { let ae: BmType = if meth == "push" && i == 1 { push_exp } else { .TyUnit }; let av = ec_expr_exp(ce, args[i], ae); ce = av.ce; evals.push(av); i = i + 1; }

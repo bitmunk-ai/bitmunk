@@ -4,6 +4,7 @@ import ast
 import manifest_scan
 import sema_types
 import typecheck_expr
+import builtins
 
 @intent("Return true if name is bound in the current lexical scope stack")
 pub fn tcc_has_bind(binds: List<TcBind>, name: Str) -> Bool {
@@ -18,10 +19,9 @@ pub fn tcc_has_bind(binds: List<TcBind>, name: Str) -> Bool {
 @intent("Return true if name is a known Bitmunk built-in static namespace")
 pub fn tcc_is_known_ns(ns: Str) -> Bool {
     return ns == "fs" || ns == "proc" || ns == "env" || ns == "crypto"
-        || ns == "http" || ns == "io" || ns == "Json" || ns == "Uuid"
+        || ns == "http" || ns == "Json" || ns == "Uuid"
         || ns == "Decimal" || ns == "Str" || ns == "StrBuf" || ns == "ByteBuf"
-        || ns == "Bytes" || ns == "Secret" || ns == "secret"
-        || ns == "Untrusted" || ns == "untrusted"
+        || ns == "Bytes" || ns == "Secret" || ns == "Untrusted"
         || ns == "List" || ns == "Map" || ns == "Set" || ns == "Instant" || ns == "cache";
 }
 
@@ -64,9 +64,29 @@ fn tcc_check_enum_ctor(ctx: TcCtx, ename: Str, vname: Str, act_n: Int) -> TcCtx 
     return tc_err(ctx, "E_UNKNOWN_VARIANT", "enum `" + ename + "` has no variant `" + vname + "`");
 }
 
-@intent("Validate static OS, net, and IO namespace calls with targeted error messages")
+@intent("Validate http.serve handler signature is fn(HttpRequest) -> HttpResponse")
+fn tcc_check_http_serve(ctx: TcCtx, args: List<BmExpr>, act_n: Int) -> TcCtx {
+    if act_n != 3 { return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve(host, port, handler)` expects 3 argument(s), got " + Str.from_int(act_n)); }
+    let fn_name = match args[3] { .EIdent(n) => n, _ => "" };
+    if fn_name == "" {
+        return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` 3rd argument (handler) must be a named function identifier, not an inline closure");
+    }
+    let lk = tc_lookup_fn(ctx.idx, ctx.mod_name, fn_name);
+    if lk.found {
+        let p_ok = lk.decl.params.len() == 2 && tc_types_compat(ctx.idx, .TyNamed("HttpRequest"), lk.decl.params[1].ty);
+        let r_ok = tc_types_compat(ctx.idx, .TyNamed("HttpResponse"), lk.decl.ret_ty);
+        if !p_ok || !r_ok {
+            return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` handler `" + fn_name + "` must have signature `fn(req: HttpRequest) -> HttpResponse`");
+        }
+    }
+    return ctx;
+}
+
+@intent("Validate static OS and net namespace calls with targeted error messages")
 fn tcc_check_static_sys(ctx: TcCtx, ns: Str, meth: Str, args: List<BmExpr>, act_n: Int) -> TcCtx {
     let label = ns + "." + meth;
+    let rem = bi_removed_static_hint(ns, meth);
+    if rem != "" { return tc_err(ctx, "E_UNKNOWN_METHOD", rem); }
     if ns == "fs" {
         if meth == "exists" || meth == "is_dir" || meth == "mtime_ms" || meth == "read_to_str" || meth == "read_bytes" || meth == "mkdir_all" || meth == "remove_file" || meth == "read_dir" || meth == "canonicalize" {
             return tcc_check_arity(ctx, label, act_n, 1, 1);
@@ -75,7 +95,7 @@ fn tcc_check_static_sys(ctx: TcCtx, ns: Str, meth: Str, args: List<BmExpr>, act_
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
     if ns == "proc" {
-        if meth == "run" || meth == "run_checked" || meth == "exec_inherit" { return tcc_check_arity(ctx, label, act_n, 2, 2); }
+        if meth == "run" || meth == "exec_inherit" { return tcc_check_arity(ctx, label, act_n, 2, 2); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
     if ns == "env" {
@@ -83,23 +103,23 @@ fn tcc_check_static_sys(ctx: TcCtx, ns: Str, meth: Str, args: List<BmExpr>, act_
         if meth == "get" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
-    if ns == "io" {
-        if meth == "print" { return tc_err(ctx, "E_UNKNOWN_METHOD", "`io.print` is not supported; use `println(...)` or `eprintln(...)`"); }
-        if meth == "println" || meth == "eprintln" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
-        return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
-    }
     if ns == "http" {
         if meth == "serve_once" { return tc_err(ctx, "E_UNKNOWN_METHOD", "`http.serve_once` is not supported in codegen; use `http.serve(host, port, handler)`"); }
-        if meth == "serve" {
-            if act_n != 3 { return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve(host, port, handler)` expects 3 argument(s), got " + Str.from_int(act_n)); }
-            let is_clos = match args[3] { .EClosure(_, _, _, _) => true, _ => false };
-            if is_clos { return tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` 3rd argument (handler) must be a named function identifier, not an inline closure"); }
-            return ctx;
+        if meth == "serve" { return tcc_check_http_serve(ctx, args, act_n); }
+        if meth == "get" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
+        if meth == "gcp_project_id" { return tcc_check_arity(ctx, label, act_n, 0, 0); }
+        if meth == "post_json" { return tcc_check_arity(ctx, label, act_n, 2, 2); }
+        if meth == "request" {
+            let c1 = tcc_check_arity(ctx, label, act_n, 4, 4);
+            if act_n == 4 {
+                let ht = tc_infer_expr(c1, args[3]);
+                if !tc_is_unknown(c1.idx, ht) && !tc_types_compat(c1.idx, .TyMap(.TyNamed("Str"), .TyNamed("Str")), ht) {
+                    return tc_err(c1, "E_TYPE_MISMATCH", "`http.request` 3rd argument (headers) expects `Map<Str, Str>`, got `" + ast_type_key(ht) + "`");
+                }
+            }
+            return c1;
         }
-        if meth == "get" || meth == "req_header" || meth == "set_test_headers" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
-        if meth == "req_headers" || meth == "clear_test_headers" || meth == "gcp_project_id" { return tcc_check_arity(ctx, label, act_n, 0, 0); }
-        if meth == "post_json" { return tcc_check_arity(ctx, label, act_n, 2, 3); }
-        if meth == "request" || meth == "call_raw" { return tcc_check_arity(ctx, label, act_n, 4, 4); }
+        if meth == "call_raw" { return tcc_check_arity(ctx, label, act_n, 4, 4); }
         if meth == "gcp_firestore" { return tcc_check_arity(ctx, label, act_n, 7, 7); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
@@ -109,6 +129,8 @@ fn tcc_check_static_sys(ctx: TcCtx, ns: Str, meth: Str, args: List<BmExpr>, act_
 @intent("Validate static data, crypto, wrapper, and constructor namespace calls")
 fn tcc_check_static_data(ctx: TcCtx, ns: Str, meth: Str, act_n: Int) -> TcCtx {
     let label = ns + "." + meth;
+    let rem = bi_removed_static_hint(ns, meth);
+    if rem != "" { return tc_err(ctx, "E_UNKNOWN_METHOD", rem); }
     if ns == "crypto" {
         if meth == "sha256_hex" || meth == "argon2_hash" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
         if meth == "hmac_sha256_hex" || meth == "argon2_verify" { return tcc_check_arity(ctx, label, act_n, 2, 2); }
@@ -117,7 +139,7 @@ fn tcc_check_static_data(ctx: TcCtx, ns: Str, meth: Str, act_n: Int) -> TcCtx {
     if ns == "Json" {
         if meth == "encode" { return tc_err(ctx, "E_UNKNOWN_METHOD", "`Json.encode` is not supported; use `Json.stringify(val)`"); }
         if meth == "schema" { return tcc_check_arity(ctx, label, act_n, 0, 0); }
-        if meth == "decode_validated" || meth == "parse" || meth == "stringify" || meth == "obj_keys" || meth == "fs_decimal_sort_key" || meth == "fs_format_rfc3339_ms" || meth == "fs_parse_rfc3339_ms" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
+        if meth == "decode_validated" || meth == "parse" || meth == "stringify" || meth == "fs_decimal_sort_key" || meth == "fs_format_rfc3339_ms" || meth == "fs_parse_rfc3339_ms" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
         if meth == "fs_decode_doc" || meth == "fs_decode_batch" || meth == "fs_decode_query" { return tcc_check_arity(ctx, label, act_n, 2, 2); }
         if meth == "fs_encode_fields" { return tcc_check_arity(ctx, label, act_n, 3, 3); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
@@ -132,7 +154,7 @@ fn tcc_check_static_data(ctx: TcCtx, ns: Str, meth: Str, act_n: Int) -> TcCtx {
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
     if ns == "Str" {
-        if meth == "from_int" || meth == "from_bool" || meth == "from_float" || meth == "from_decimal" || meth == "from_uuid" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
+        if meth == "from_int" || meth == "from_bool" || meth == "from_float" || meth == "from_decimal" || meth == "from_uuid" || meth == "from_codepoint" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
     if ns == "Bytes" {
@@ -140,13 +162,13 @@ fn tcc_check_static_data(ctx: TcCtx, ns: Str, meth: Str, act_n: Int) -> TcCtx {
         if meth == "concat" { return tcc_check_arity(ctx, label, act_n, 2, 2); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
-    if ns == "Secret" || ns == "secret" {
+    if ns == "Secret" {
         if meth == "new" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
         if meth == "expose" { return tcc_check_arity(ctx, label, act_n, 1, 2); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
-    if ns == "Untrusted" || ns == "untrusted" {
-        if meth == "new" || meth == "wrap" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
+    if ns == "Untrusted" {
+        if meth == "new" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
         if meth == "validate" { return tcc_check_arity(ctx, label, act_n, 1, 2); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
@@ -171,6 +193,8 @@ fn tcc_check_static_data(ctx: TcCtx, ns: Str, meth: Str, act_n: Int) -> TcCtx {
 @intent("Validate an instance method call on a known scalar, builtin, or collection type")
 fn tcc_check_inst_named(ctx: TcCtx, tn: Str, meth: Str, act_n: Int) -> TcCtx {
     let label = tn + "." + meth;
+    let rem = bi_removed_inst_hint(tn, meth);
+    if rem != "" { return tc_err(ctx, "E_UNKNOWN_METHOD", rem); }
     if tn == "Str" {
         if meth == "len" || meth == "is_empty" || meth == "trim" || meth == "to_lower" || meth == "to_upper" || meth == "html_escape" || meth == "json_escape" || meth == "json_quote" || meth == "hash" || meth == "parse_int" || meth == "parse_float" { return tcc_check_arity(ctx, label, act_n, 0, 0); }
         if meth == "contains" || meth == "starts_with" || meth == "ends_with" || meth == "char_at" || meth == "byte_at" || meth == "split" || meth == "find" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
@@ -178,12 +202,12 @@ fn tcc_check_inst_named(ctx: TcCtx, tn: Str, meth: Str, act_n: Int) -> TcCtx {
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
     if tn == "StrBuf" {
-        if meth == "push" || meth == "push_str" || meth == "push_html" || meth == "push_json" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
+        if meth == "push" || meth == "push_html" || meth == "push_json" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
         if meth == "finish" { return tcc_check_arity(ctx, label, act_n, 0, 0); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
     if tn == "Bytes" {
-        if meth == "len" || meth == "to_str" || meth == "gzip" { return tcc_check_arity(ctx, label, act_n, 0, 0); }
+        if meth == "len" || meth == "to_str" { return tcc_check_arity(ctx, label, act_n, 0, 0); }
         if meth == "byte_at" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
         if meth == "slice" || meth == "find_byte" { return tcc_check_arity(ctx, label, act_n, 2, 2); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
@@ -207,7 +231,7 @@ fn tcc_check_inst_named(ctx: TcCtx, tn: Str, meth: Str, act_n: Int) -> TcCtx {
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
     if tn == "Interp" {
-        if meth == "render" || meth == "tag_name" || meth == "parts" || meth == "args" { return tcc_check_arity(ctx, label, act_n, 0, 0); }
+        if meth == "render" || meth == "parts" || meth == "args" { return tcc_check_arity(ctx, label, act_n, 0, 0); }
         if meth == "is_arg_tainted" { return tcc_check_arity(ctx, label, act_n, 1, 1); }
         return tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + label + "`");
     }
@@ -230,8 +254,10 @@ pub fn tcc_check_method_call(ctx: TcCtx, recv: BmExpr, meth: Str, args: List<BmE
     let ns = match recv { .EIdent(n) => n, _ => "" };
     if ns != "" && !tcc_has_bind(ctx.binds, ns) {
         if tc_find_enum_idx(ctx.idx, ns) > 0 { return tcc_check_enum_ctor(ctx, ns, meth, act_n); }
+        let nsh = bi_removed_ns_hint(ns, meth);
+        if nsh != "" { return tc_err(ctx, "E_UNKNOWN_NAMESPACE", nsh); }
         if !tcc_is_known_ns(ns) { return tc_err(ctx, "E_UNKNOWN_NAMESPACE", "unknown namespace `" + ns + "` in call `" + ns + "." + meth + "(...)`"); }
-        if ns == "fs" || ns == "proc" || ns == "env" || ns == "io" || ns == "http" { return tcc_check_static_sys(ctx, ns, meth, args, act_n); }
+        if ns == "fs" || ns == "proc" || ns == "env" || ns == "http" { return tcc_check_static_sys(ctx, ns, meth, args, act_n); }
         return tcc_check_static_data(ctx, ns, meth, act_n);
     }
     if meth == "unwrap" || meth == "expect" { return ctx; }
@@ -246,8 +272,8 @@ pub fn tcc_check_method_call(ctx: TcCtx, recv: BmExpr, meth: Str, args: List<BmE
         .TySet(_) => if meth == "len" { tcc_check_arity(ctx, "Set.len", act_n, 0, 0) } else if meth == "contains" || meth == "insert" { tcc_check_arity(ctx, "Set." + meth, act_n, 1, 1) } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Set." + meth + "`") },
         .TyOption(_) => if meth == "is_some" || meth == "is_none" { tcc_check_arity(ctx, "Option." + meth, act_n, 0, 0) } else if meth == "unwrap_or" { tcc_check_arity(ctx, "Option.unwrap_or", act_n, 1, 1) } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Option." + meth + "`") },
         .TyResult(_, _) => if meth == "is_ok" || meth == "is_err" { tcc_check_arity(ctx, "Result." + meth, act_n, 0, 0) } else if meth == "unwrap_or" { tcc_check_arity(ctx, "Result.unwrap_or", act_n, 1, 1) } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Result." + meth + "`") },
-        .TyUntrusted(_) => if meth == "validate" { tcc_check_arity(ctx, "Untrusted.validate", act_n, 0, 1) } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Untrusted." + meth + "`") },
-        .TySecret(_) => if meth == "expose" { tcc_check_arity(ctx, "Secret.expose", act_n, 0, 1) } else { tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `Secret." + meth + "`") },
+        .TyUntrusted(_) => { let h = bi_removed_inst_hint("Untrusted", meth); yield tc_err(ctx, "E_UNKNOWN_METHOD", if h != "" { h } else { "unknown method `Untrusted." + meth + "`" }); },
+        .TySecret(_) => { let h = bi_removed_inst_hint("Secret", meth); yield tc_err(ctx, "E_UNKNOWN_METHOD", if h != "" { h } else { "unknown method `Secret." + meth + "`" }); },
         _ => tc_err(ctx, "E_UNKNOWN_METHOD", "unknown method `" + ast_type_key(pty) + "." + meth + "`"),
     };
 }
@@ -278,17 +304,21 @@ test "typecheck_calls rejects unknown calls, namespaces, methods, arity, and raw
     ctx = tcc_check_method_call(ctx, .EIdent("http"), "serve", [.ENone, .ELitStr("h"), .ELitInt(80), .EClosure([ast_seed_param()], false, .TyUnit, .ENone)]);
     ctx = tcc_check_method_call(ctx, .EIdent("Json"), "encode", [.ENone, .ELitStr("x")]);
     ctx = tcc_check_method_call(ctx, .EIdent("io"), "print", [.ENone, .ELitStr("x")]);
+    ctx = tcc_check_method_call(ctx, .EIdent("io"), "println", [.ENone, .ELitStr("x")]);
+    ctx = tcc_check_method_call(ctx, .EIdent("proc"), "run_checked", [.ENone, .ELitStr("ls"), .EList([.ENone])]);
+    ctx = tcc_check_method_call(ctx, .EIdent("Untrusted"), "wrap", [.ENone, .ELitStr("x")]);
+    ctx = tcc_check_method_call(ctx, .EIdent("Json"), "obj_keys", [.ENone, .ELitStr("x")]);
+    ctx = tcc_check_method_call(ctx, .EIdent("http"), "req_header", [.ENone, .ELitStr("x-a")]);
+    ctx = tcc_check_method_call(ctx, .EIdent("http"), "set_test_headers", [.ENone, .EIdent("mp")]);
+    ctx = tcc_check_method_call(ctx, .EIdent("ip"), "tag_name", [.ENone]);
     ctx = tcc_check_method_call(ctx, .EIdent("s"), "no_meth", [.ENone]);
     ctx = tcc_check_field(ctx, .EIdent("ip"), "parts");
-    assert(ctx.issues.len() == 13, "all 12 invalid calls/fields caught");
-    var ok = tcc_check_method_call(TcCtx { mod_name: "t", file: "t.bm", line: 1, idx: idx, binds: ctx.binds, ret_ty: .TyUnit, issues: [st_seed_issue()] }, .EIdent("io"), "println", [.ENone, .ELitStr("ok")]);
+    assert(ctx.issues.len() == 20, "all 19 invalid calls/fields caught");
+    var ok = tcc_check_method_call(TcCtx { mod_name: "t", file: "t.bm", line: 1, idx: idx, binds: ctx.binds, ret_ty: .TyUnit, issues: [st_seed_issue()] }, .EIdent("Str"), "from_codepoint", [.ENone, .ELitInt(233)]);
     ok = tcc_check_method_call(ok, .EIdent("fs"), "rename", [.ENone, .ELitStr("a"), .ELitStr("b")]);
     ok = tcc_check_method_call(ok, .EIdent("fs"), "link", [.ENone, .ELitStr("a"), .ELitStr("b")]);
     ok = tcc_check_method_call(ok, .EIdent("fs"), "append_str", [.ENone, .ELitStr("p"), .ELitStr("c")]);
-    ok = tcc_check_method_call(ok, .EIdent("http"), "req_header", [.ENone, .ELitStr("x-a")]);
-    ok = tcc_check_method_call(ok, .EIdent("http"), "req_headers", [.ENone]);
-    ok = tcc_check_method_call(ok, .EIdent("http"), "set_test_headers", [.ENone, .EIdent("mp")]);
-    ok = tcc_check_method_call(ok, .EIdent("http"), "clear_test_headers", [.ENone]);
+    ok = tcc_check_method_call(ok, .EIdent("http"), "request", [.ENone, .ELitStr("GET"), .ELitStr("u"), .EIdent("mp"), .ELitStr("")]);
     ok = tcc_check_method_call(ok, .EIdent("http"), "gcp_project_id", [.ENone]);
     ok = tcc_check_method_call(ok, .EIdent("http"), "call_raw", [.ENone, .ELitStr("GET"), .ELitStr("u"), .EList([.ENone]), .ELitStr("")]);
     ok = tcc_check_method_call(ok, .EIdent("http"), "gcp_firestore", [.ENone, .ELitStr("GET"), .ELitStr("u"), .ELitStr("p"), .ELitStr("d"), .ELitStr("emulator"), .ELitStr(""), .ELitStr("")]);

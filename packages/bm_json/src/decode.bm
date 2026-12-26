@@ -127,39 +127,39 @@ fn jd_read_quoted(raw: Str, open_idx: Int) -> Str {
         let ch = raw.slice(i, i + 1);
         if ch == "\\" && i + 1 < n {
             let esc = raw.slice(i + 1, i + 2);
-            if esc == "n" { sb.push_str("\n"); i = i + 2; }
-            else if esc == "r" { sb.push_str("\r"); i = i + 2; }
-            else if esc == "t" { sb.push_str("\t"); i = i + 2; }
-            else if esc == "b" { sb.push_str(jd_utf8_from_codepoint(8)); i = i + 2; }
-            else if esc == "f" { sb.push_str(jd_utf8_from_codepoint(12)); i = i + 2; }
+            if esc == "n" { sb.push("\n"); i = i + 2; }
+            else if esc == "r" { sb.push("\r"); i = i + 2; }
+            else if esc == "t" { sb.push("\t"); i = i + 2; }
+            else if esc == "b" { sb.push(jd_utf8_from_codepoint(8)); i = i + 2; }
+            else if esc == "f" { sb.push(jd_utf8_from_codepoint(12)); i = i + 2; }
             else if esc == "u" && i + 6 <= n {
                 let cp = jd_parse_hex4(raw.slice(i + 2, i + 6));
                 if cp >= 0 {
                     if cp >= 55296 && cp <= 56319 && i + 12 <= n && raw.slice(i + 6, i + 8) == "\\u" {
                         let low = jd_parse_hex4(raw.slice(i + 8, i + 12));
                         if low >= 56320 && low <= 57343 {
-                            sb.push_str(jd_utf8_from_codepoint(65536 + (cp - 55296) * 1024 + (low - 56320)));
+                            sb.push(jd_utf8_from_codepoint(65536 + (cp - 55296) * 1024 + (low - 56320)));
                             i = i + 12;
                         } else {
-                            sb.push_str(jd_utf8_from_codepoint(cp));
+                            sb.push(jd_utf8_from_codepoint(cp));
                             i = i + 6;
                         }
                     } else {
-                        sb.push_str(jd_utf8_from_codepoint(cp));
+                        sb.push(jd_utf8_from_codepoint(cp));
                         i = i + 6;
                     }
                 } else {
-                    sb.push_str(esc);
+                    sb.push(esc);
                     i = i + 2;
                 }
             } else {
-                sb.push_str(esc);
+                sb.push(esc);
                 i = i + 2;
             }
         } else if ch == "\"" {
             return sb.finish();
         } else {
-            sb.push_str(ch);
+            sb.push(ch);
             i = i + 1;
         }
     }
@@ -312,9 +312,9 @@ test "json_get_str decodes escapes unicode surrogates and skips fake value keys"
     assert_eq(json_get_str("{\"\\u006b\":\"ok\"}", "k"), "ok");
     let bf = json_get_str("{\"x\":\"\\b\\f\\/\"}", "x");
     assert_eq(bf.len(), 3);
-    assert_eq(Bytes.from_str(bf).byte_at(0), 8);
-    assert_eq(Bytes.from_str(bf).byte_at(1), 12);
-    assert_eq(Bytes.from_str(bf).byte_at(2), 47);
+    assert_eq(Bytes.from_str(bf).byte_at(0).unwrap_or(-1), 8);
+    assert_eq(Bytes.from_str(bf).byte_at(1).unwrap_or(-1), 12);
+    assert_eq(Bytes.from_str(bf).byte_at(2).unwrap_or(-1), 47);
 }
 
 test "json_get_int and json_get_bool parse typed values and fallbacks" {

@@ -66,26 +66,26 @@ pub fn render_crm_css() -> Str {
 pub fn render_deal_card_html(d: Deal) -> Str {
     let sk = stage_key(d.stage);
     let sb = StrBuf.new();
-    sb.push_str("<article class=\"crm-deal\" data-deal-id=\"");
-    sb.push_str(escape_attr(d.id));
-    sb.push_str("\" data-stage=\"");
-    sb.push_str(escape_attr(sk));
-    sb.push_str("\"><div class=\"crm-deal-head\"><span class=\"crm-deal-co\">");
-    sb.push_str(escape_html(d.company));
-    sb.push_str("</span><span class=\"crm-deal-arr\">");
-    sb.push_str(escape_html(format_arr_usd(d.arr)));
-    sb.push_str("</span></div><div class=\"crm-deal-meta\">");
-    sb.push_str(ui_badge(tier_label(d.tier), tier_tone(d.tier)));
-    sb.push_str(ui_badge("U" + Str.from_int(d.urgency), urgency_tone(d.urgency)));
-    sb.push_str("<span class=\"bm-sub\">");
-    sb.push_str(escape_html(d.contact_name));
-    sb.push_str("</span></div><p class=\"crm-deal-note\">");
-    sb.push_str(escape_html(d.notes));
-    sb.push_str("</p><div class=\"crm-deal-foot\"><span class=\"bm-sub\">");
-    sb.push_str(escape_html(d.owner));
-    sb.push_str("</span><span class=\"bm-sub crm-mono\">");
-    sb.push_str(escape_html(d.id));
-    sb.push_str("</span></div></article>");
+    sb.push("<article class=\"crm-deal\" data-deal-id=\"");
+    sb.push(escape_attr(d.id));
+    sb.push("\" data-stage=\"");
+    sb.push(escape_attr(sk));
+    sb.push("\"><div class=\"crm-deal-head\"><span class=\"crm-deal-co\">");
+    sb.push(escape_html(d.company));
+    sb.push("</span><span class=\"crm-deal-arr\">");
+    sb.push(escape_html(format_arr_usd(d.arr)));
+    sb.push("</span></div><div class=\"crm-deal-meta\">");
+    sb.push(ui_badge(tier_label(d.tier), tier_tone(d.tier)));
+    sb.push(ui_badge("U" + Str.from_int(d.urgency), urgency_tone(d.urgency)));
+    sb.push("<span class=\"bm-sub\">");
+    sb.push(escape_html(d.contact_name));
+    sb.push("</span></div><p class=\"crm-deal-note\">");
+    sb.push(escape_html(d.notes));
+    sb.push("</p><div class=\"crm-deal-foot\"><span class=\"bm-sub\">");
+    sb.push(escape_html(d.owner));
+    sb.push("</span><span class=\"bm-sub crm-mono\">");
+    sb.push(escape_html(d.id));
+    sb.push("</span></div></article>");
     return sb.finish();
 }
 
@@ -93,7 +93,7 @@ pub fn render_deal_card_html(d: Deal) -> Str {
 pub fn render_kanban_html(deals: List<Deal>) -> Str {
     let summaries = compute_stage_summaries(deals);
     let sb = StrBuf.new();
-    sb.push_str("<section id=\"kanban-board\" class=\"crm-board\" aria-label=\"Deal Pipeline Kanban\">");
+    sb.push("<section id=\"kanban-board\" class=\"crm-board\" aria-label=\"Deal Pipeline Kanban\">");
     var si = 0;
     while si < summaries.len() {
         let sum = summaries[si];
@@ -106,10 +106,10 @@ pub fn render_kanban_html(deals: List<Deal>) -> Str {
             di = di + 1;
         }
         let subtitle = format_arr_usd(sum.total_arr) + " • " + Str.from_int(sum.weight_pct) + "% wt";
-        sb.push_str(ui_kanban_column(sum.stage, sum.label, sum.count, subtitle, cards));
+        sb.push(ui_kanban_column(sum.stage, sum.label, sum.count, subtitle, cards));
         si = si + 1;
     }
-    sb.push_str("</section>");
+    sb.push("</section>");
     return sb.finish();
 }
 
@@ -274,7 +274,7 @@ pub fn render_crm_app_js() -> Str {
 pub fn render_llms_txt() -> Str {
     return join_chunks([
         "# AcornCRM (vibe_crm)\n",
-        "Internal Deal CRM, Kanban Dashboard & Concurrent AI Lead Triage built with Bitmunk + bm_web_kit v0.3.0.\n\n",
+        "Internal Deal CRM, Kanban Dashboard & Concurrent AI Lead Triage built with Bitmunk + bm_web_kit v0.4.0.\n\n",
         "## Typed RPC (bitmunk-rpc/1.0)\n",
         "- GET /rpc/schema.json — JSON Schema manifest for all 6 RPC procedures\n",
         "- GET /rpc/client.js — auto-generated validating browser RPC client\n",

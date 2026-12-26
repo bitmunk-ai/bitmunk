@@ -370,15 +370,31 @@ pub unsafe extern "C" fn bm_fs_hard_link(src: BmStr, dst: BmStr, out_err: *mut B
 }
 
 #[no_mangle]
-pub extern "C" fn bm_fs_mtime_ms(path: BmStr) -> i64 {
-    with_path(path, |p| {
-        std::fs::metadata(p)
-            .ok()
-            .and_then(|m| m.modified().ok())
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0)
-    })
+pub unsafe extern "C" fn bm_fs_mtime_ms(
+    path: BmStr,
+    out_ms: *mut i64,
+    out_err: *mut BmStr,
+) -> bool {
+    let res = with_path(path, |p| {
+        let meta = std::fs::metadata(p).map_err(|e| e.to_string())?;
+        let modified = meta.modified().map_err(|e| e.to_string())?;
+        let dur = modified
+            .duration_since(UNIX_EPOCH)
+            .map_err(|e| e.to_string())?;
+        Ok::<i64, String>(dur.as_millis() as i64)
+    });
+    match res {
+        Ok(ms) => {
+            if !out_ms.is_null() {
+                unsafe { *out_ms = ms };
+            }
+            true
+        }
+        Err(msg) => {
+            unsafe { write_err(out_err, &msg) };
+            false
+        }
+    }
 }
 
 #[no_mangle]

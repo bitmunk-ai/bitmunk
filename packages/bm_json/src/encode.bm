@@ -15,7 +15,7 @@ pub fn json_escape(raw: Str) -> Str {
     let n = src.len();
     var i = 0;
     while i < n {
-        let b = src.byte_at(i);
+        let b = src.byte_at(i).unwrap_or(-1);
         if b == 34 {
             out.push_byte(92);
             out.push_byte(34);
@@ -49,9 +49,9 @@ pub fn json_escape(raw: Str) -> Str {
 @intent("Wrap a raw UTF-8 string in escaped JSON double quotes")
 pub fn json_quote(raw: Str) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("\"");
-    sb.push_str(json_escape(raw));
-    sb.push_str("\"");
+    sb.push("\"");
+    sb.push(json_escape(raw));
+    sb.push("\"");
     return sb.finish();
 }
 
@@ -62,7 +62,7 @@ pub fn csv_to_json_array(csv: Str) -> Str {
         return "[]";
     }
     let sb = StrBuf.new();
-    sb.push_str("[");
+    sb.push("[");
     let n = trimmed.len();
     var start = 0;
     var i = 0;
@@ -78,41 +78,41 @@ pub fn csv_to_json_array(csv: Str) -> Str {
             let seg = trimmed.slice(start, i).trim();
             if seg != "" {
                 if !first {
-                    sb.push_str(",");
+                    sb.push(",");
                 }
-                sb.push_str(json_quote(seg));
+                sb.push(json_quote(seg));
                 first = false;
             }
             start = i + 1;
         }
         i = i + 1;
     }
-    sb.push_str("]");
+    sb.push("]");
     return sb.finish();
 }
 
 @intent("Serialize a 0-indexed list of strings as a JSON string array")
 pub fn list_to_json_array(items: List<Str>) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("[");
+    sb.push("[");
     var i = 0;
     while i < items.len() {
         if i > 0 {
-            sb.push_str(",");
+            sb.push(",");
         }
-        sb.push_str(json_quote(items[i]));
+        sb.push(json_quote(items[i]));
         i = i + 1;
     }
-    sb.push_str("]");
+    sb.push("]");
     return sb.finish();
 }
 
 @intent("Format a JSON object key-value pair with a raw pre-encoded JSON value")
 pub fn json_kv_raw(key: Str, raw_json: Str) -> Str {
     let sb = StrBuf.new();
-    sb.push_str(json_quote(key));
-    sb.push_str(":");
-    sb.push_str(raw_json);
+    sb.push(json_quote(key));
+    sb.push(":");
+    sb.push(raw_json);
     return sb.finish();
 }
 
@@ -134,16 +134,16 @@ pub fn json_kv_bool(key: Str, val: Bool) -> Str {
 @intent("Join pre-formatted key-value fields into a JSON object literal")
 pub fn json_object(fields: List<Str>) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("{");
+    sb.push("{");
     var i = 0;
     while i < fields.len() {
         if i > 0 {
-            sb.push_str(",");
+            sb.push(",");
         }
-        sb.push_str(fields[i]);
+        sb.push(fields[i]);
         i = i + 1;
     }
-    sb.push_str("}");
+    sb.push("}");
     return sb.finish();
 }
 

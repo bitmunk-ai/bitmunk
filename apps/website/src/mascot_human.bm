@@ -5,7 +5,7 @@ fn mh_join(chunks: List<Str>) -> Str {
     let sb = StrBuf.new();
     var idx = 0;
     while idx < chunks.len() {
-        sb.push_str(chunks[idx]);
+        sb.push(chunks[idx]);
         idx = idx + 1;
     }
     return sb.finish();

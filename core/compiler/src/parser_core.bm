@@ -137,7 +137,7 @@ pub fn p_expect_name(p: Parser, label: Str) -> PStrRes {
     if t.kind == .Ident || t.kind == .KwSelf || t.kind == .KwWith {
         return PStrRes { p: p_bump(p), val: t.lexeme };
     }
-    if t.kind == .KwType || t.kind == .KwMock || t.kind == .KwLimit || t.kind == .KwTimeout || t.kind == .KwDecide || t.kind == .KwAnswer {
+    if t.kind == .KwType || t.kind == .KwMock || t.kind == .KwTimeout || t.kind == .KwDecide || t.kind == .KwAnswer {
         return PStrRes { p: p_bump(p), val: t.lexeme };
     }
     return PStrRes { p: p_fail(p, "expected " + label + ", found " + tok_kind_name(t.kind)), val: "" };

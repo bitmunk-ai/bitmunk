@@ -1,4 +1,4 @@
-module main uses { io, env, net, fs, crypto, secret.expose, ai.decide }
+module main uses { io, env, net, fs, crypto, clock, secret.expose, ai.decide }
 import types;
 import pipeline;
 import triage;
@@ -17,7 +17,7 @@ pub fn main() -> Int {
         },
     }
     if env.get("BM_DRY_RUN").is_some() {
-        println(handle_request("GET", "/health", ""));
+        println(handle_request(http_test_req("GET", "/health", "")).body);
         return 0;
     }
     let host = resolve_host_opt(env.get("HOST"), "0.0.0.0");

@@ -1,4 +1,4 @@
-module bm_odm.firestore_wire uses { net, secret.expose }
+module bm_odm.firestore_wire uses { cache, net, secret.expose }
 import types;
 import query_lint;
 import firestore_json_scan;

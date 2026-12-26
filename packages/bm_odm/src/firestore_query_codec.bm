@@ -160,7 +160,7 @@ fn fs_raw_cursor_val_to_wire(raw_tok: Str, field_name: Str, dec_csv: Str, ts_csv
         let ms = fs_json_unquote_str(t).parse_int().unwrap_or(0);
         return "{\"timestampValue\":" + Json.fs_format_rfc3339_ms(ms).json_quote() + "}";
     }
-    if t.byte_at(0) == 34 { return "{\"stringValue\":" + t + "}"; }
+    if t.byte_at(0).unwrap_or(-1) == 34 { return "{\"stringValue\":" + t + "}"; }
     if t.contains(".") { return "{\"doubleValue\":" + t + "}"; }
     return "{\"integerValue\":" + t.json_quote() + "}";
 }

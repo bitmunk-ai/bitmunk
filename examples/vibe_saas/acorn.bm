@@ -1,6 +1,6 @@
 Package {
     name: "vibe_saas",
-    version: "0.1.0",
+    version: "0.2.0",
     ai_profile: "cascade",
     arch: Arch {
         max_file_lines: 500,
@@ -10,6 +10,6 @@ Package {
     },
     deps: [
         Dep { name: "bm_json", path: "../../packages/bm_json", allow_uses: [] },
-        Dep { name: "bm_web_kit", path: "../../packages/bm_web_kit", allow_uses: ["crypto", "fs", "secret.expose"] },
+        Dep { name: "bm_web_kit", path: "../../packages/bm_web_kit", allow_uses: ["cache", "crypto", "fs", "secret.expose"] },
     ],
 }

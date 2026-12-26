@@ -1,0 +1,158 @@
+module bitmunk.builtins uses {}
+
+import ast
+
+@intent("Build the built-in HttpRequest struct AST declaration with tainted headers and body")
+pub fn bi_http_request_decl() -> BmStructDecl {
+    let str_ty: BmType = .TyNamed("Str");
+    let unt_str: BmType = .TyUntrusted(str_ty);
+    var fs: List<BmField> = [ast_seed_field()];
+    fs.push(BmField { name: "method", ty: str_ty, desc: "HTTP request method" });
+    fs.push(BmField { name: "path", ty: str_ty, desc: "HTTP request target including query string" });
+    fs.push(BmField { name: "headers", ty: .TyMap(str_ty, unt_str), desc: "Lowercased untrusted request headers" });
+    fs.push(BmField { name: "body", ty: unt_str, desc: "Untrusted raw request body" });
+    return BmStructDecl { name: "HttpRequest", type_params: [""], fields: fs, has_where: false, where_expr: .ENone, desc: "Typed incoming HTTP request", line: 0 };
+}
+
+@intent("Build the built-in HttpResponse struct AST declaration")
+pub fn bi_http_response_decl() -> BmStructDecl {
+    let str_ty: BmType = .TyNamed("Str");
+    var fs: List<BmField> = [ast_seed_field()];
+    fs.push(BmField { name: "status", ty: .TyNamed("Int"), desc: "HTTP status code" });
+    fs.push(BmField { name: "headers", ty: .TyMap(str_ty, str_ty), desc: "HTTP response headers" });
+    fs.push(BmField { name: "body", ty: str_ty, desc: "HTTP response body" });
+    return BmStructDecl { name: "HttpResponse", type_params: [""], fields: fs, has_where: false, where_expr: .ENone, desc: "Typed HTTP response", line: 0 };
+}
+
+@intent("Build the built-in JsonKind enum AST declaration matching BmJsonKind tags 0..6")
+pub fn bi_json_kind_decl() -> BmEnumDecl {
+    let unit_f: List<BmType> = [.TyUnit];
+    var vs: List<BmVariant> = [ast_seed_variant()];
+    vs.push(BmVariant { name: "Null", fields: unit_f, desc: "JSON null" });
+    vs.push(BmVariant { name: "Bool", fields: unit_f, desc: "JSON boolean" });
+    vs.push(BmVariant { name: "Int", fields: unit_f, desc: "JSON integer" });
+    vs.push(BmVariant { name: "Float", fields: unit_f, desc: "JSON floating-point number" });
+    vs.push(BmVariant { name: "Str", fields: unit_f, desc: "JSON string" });
+    vs.push(BmVariant { name: "Array", fields: unit_f, desc: "JSON array" });
+    vs.push(BmVariant { name: "Object", fields: unit_f, desc: "JSON object" });
+    return BmEnumDecl { name: "JsonKind", type_params: [""], variants: vs, desc: "Kind tag of a dynamic Json value", line: 0 };
+}
+
+@intent("Return true if cap is one of the 12 canonical Bitmunk module capabilities")
+pub fn bi_is_valid_cap(cap: Str) -> Bool {
+    return cap == "io" || cap == "fs" || cap == "env" || cap == "net"
+        || cap == "crypto" || cap == "proc" || cap == "cache"
+        || cap == "clock" || cap == "rand"
+        || cap == "ai.decide" || cap == "ai.answer" || cap == "secret.expose";
+}
+
+@intent("Return true if name is a compiler-provided built-in struct or enum")
+pub fn bi_is_builtin_type_name(name: Str) -> Bool {
+    return name == "HttpRequest" || name == "HttpResponse" || name == "JsonKind";
+}
+
+@intent("Emit C11 JSON writer helpers for built-in JsonKind and HttpResponse types")
+pub fn bi_emit_c_builtins(sb: StrBuf) {
+    sb.push("static void __bm_write_json_JsonKind(BmStrBuf* _sb, JsonKind _v) {\n");
+    sb.push("    static const char* _names[] = {\"\\\"Null\\\"\", \"\\\"Bool\\\"\", \"\\\"Int\\\"\", \"\\\"Float\\\"\", \"\\\"Str\\\"\", \"\\\"Array\\\"\", \"\\\"Object\\\"\"};\n");
+    sb.push("    int _t = (int)_v.tag; bm_strbuf_push_cstr(_sb, (_t >= 0 && _t <= 6) ? _names[_t] : \"\\\"Null\\\"\");\n}\n");
+    sb.push("static void __bm_write_json_HttpResponse(BmStrBuf* _sb, HttpResponse _v) {\n");
+    sb.push("    bm_strbuf_push_cstr(_sb, \"{\\\"status\\\":\"); bm_strbuf_push_i64(_sb, _v.status);\n");
+    sb.push("    bm_strbuf_push_cstr(_sb, \",\\\"headers\\\":{\");\n");
+    sb.push("    uint64_t _hn = bm_map_len(_v.headers);\n");
+    sb.push("    for (uint64_t _i = 0; _i < _hn; _i++) {\n");
+    sb.push("        if (_i > 0) bm_strbuf_push_cstr(_sb, \",\");\n");
+    sb.push("        BmStr _hk = bm_map_key_at(_v.headers, _i); BmStr _hv = {0};\n");
+    sb.push("        bm_map_val_at(_v.headers, _i, &_hv);\n");
+    sb.push("        bm_strbuf_push_json_str(_sb, _hk); bm_strbuf_push_cstr(_sb, \":\"); bm_strbuf_push_json_str(_sb, _hv);\n");
+    sb.push("    }\n");
+    sb.push("    bm_strbuf_push_cstr(_sb, \"},\\\"body\\\":\"); bm_strbuf_push_json_str(_sb, _v.body); bm_strbuf_push_cstr(_sb, \"}\");\n}\n\n");
+}
+
+@intent("Check whether a static method call is a bare generic call missing required type arguments")
+pub fn bi_bare_generic_err(ns: Str, meth: Str) -> Str {
+    if ns == "Map" && meth == "new" { return "`Map.new` requires explicit type arguments `Map.new<Str, V>()`"; }
+    if ns == "List" && meth == "new" { return "`List.new` requires explicit type arguments `List.new<T>()`"; }
+    if ns == "Set" && meth == "new" { return "`Set.new` requires explicit type arguments `Set.new<Str>()`"; }
+    if ns == "Json" && meth == "schema" { return "`Json.schema` requires explicit type argument `Json.schema<T>()`"; }
+    if ns == "Json" && meth == "decode_validated" { return "`Json.decode_validated` requires explicit type argument `Json.decode_validated<T>(raw)`"; }
+    return "";
+}
+
+@intent("Build a synthetic BmModule carrying built-in HttpRequest, HttpResponse, and JsonKind types")
+pub fn bi_builtin_module() -> BmModule {
+    var m = ast_empty_module("__builtins__", "<builtins>");
+    m.structs.push(bi_http_request_decl());
+    m.structs.push(bi_http_response_decl());
+    m.enums.push(bi_json_kind_decl());
+    return m;
+}
+
+@intent("Return actionable replacement diagnostic for removed static namespaces or empty string")
+pub fn bi_removed_ns_hint(ns: Str, meth: Str) -> Str {
+    if ns == "io" { return "`io." + meth + "` was removed; use top-level `println(...)` or `eprintln(...)`"; }
+    if ns == "json" { return "lowercase `json` namespace was removed; use `Json." + meth + "(...)`"; }
+    if ns == "untrusted" { return "lowercase `untrusted` namespace was removed; use `Untrusted." + meth + "(...)`"; }
+    if ns == "secret" { return "lowercase `secret` namespace was removed; use `Secret." + meth + "(...)`"; }
+    return "";
+}
+
+@intent("Return actionable replacement diagnostic for removed static stdlib methods or empty string")
+pub fn bi_removed_static_hint(ns: Str, meth: Str) -> Str {
+    if ns == "proc" && meth == "run_checked" { return "`proc.run_checked` was removed; use `proc.run(cmd, args)`"; }
+    if ns == "http" && (meth == "req_header" || meth == "req_headers") { return "`http." + meth + "` was removed; use `req.headers` on `HttpRequest`"; }
+    if ns == "http" && (meth == "set_test_headers" || meth == "clear_test_headers") { return "`http." + meth + "` was removed; pass headers explicitly in `HttpRequest { ... }`"; }
+    if ns == "Untrusted" && meth == "wrap" { return "`Untrusted.wrap` was removed; use `Untrusted.new(x)`"; }
+    if ns == "Json" && meth == "obj_keys" { return "static `Json.obj_keys(j)` was removed; use `j.obj_keys()`"; }
+    return "";
+}
+
+@intent("Return actionable replacement diagnostic for removed instance methods or empty string")
+pub fn bi_removed_inst_hint(tn: Str, meth: Str) -> Str {
+    if tn == "StrBuf" && meth == "push_str" { return "`StrBuf.push_str` was removed; use `sb.push(s)`"; }
+    if tn == "Bytes" && meth == "gzip" { return "instance `b.gzip()` was removed; use `Bytes.gzip(b)`"; }
+    if tn == "Interp" && meth == "tag_name" { return "`Interp.tag_name()` was removed; use `ip.tag`"; }
+    if tn == "Untrusted" && meth == "validate" { return "instance `u.validate(...)` was removed; use `Untrusted.validate(u)` or `Untrusted.validate(u, pred)`"; }
+    if tn == "Secret" && meth == "expose" { return "instance `s.expose(...)` was removed; use `Secret.expose(s, fn(raw: T) -> R { ... })`"; }
+    return "";
+}
+
+@intent("Check whether cap is a valid canonical capability and return diagnostic message if not")
+pub fn bi_cap_err(cap: Str) -> Str {
+    if cap == "http" { return "capability `http` was removed; use `uses { net }`"; }
+    if !bi_is_valid_cap(cap) { return "unknown capability `" + cap + "` in `uses { ... }`; expected one of: io, fs, env, net, crypto, proc, cache, clock, rand, ai.decide, ai.answer, secret.expose"; }
+    return "";
+}
+
+test "builtins declares HttpRequest, HttpResponse, JsonKind, 12 canonical caps, and C helpers" {
+    let req = bi_http_request_decl();
+    assert_eq(req.name, "HttpRequest");
+    assert_eq(req.fields.len(), 5);
+    let resp = bi_http_response_decl();
+    assert_eq(resp.name, "HttpResponse");
+    assert_eq(resp.fields.len(), 4);
+    let jk = bi_json_kind_decl();
+    assert_eq(jk.name, "JsonKind");
+    assert_eq(jk.variants.len(), 8);
+    let bm = bi_builtin_module();
+    assert_eq(bm.structs.len(), 3);
+    assert_eq(bm.enums.len(), 2);
+    assert(bi_is_valid_cap("cache") && bi_is_valid_cap("clock") && bi_is_valid_cap("rand"));
+    assert(!bi_is_valid_cap("http") && !bi_is_valid_cap("bogus"));
+    assert(bi_cap_err("http").contains("uses { net }"));
+    assert(bi_cap_err("bogus").contains("unknown capability"));
+    assert_eq(bi_cap_err("cache"), "");
+    assert(bi_removed_ns_hint("io", "println").contains("; use "));
+    assert(bi_removed_static_hint("proc", "run_checked").contains("; use "));
+    assert(bi_removed_inst_hint("StrBuf", "push_str").contains("; use "));
+    assert(bi_is_builtin_type_name("HttpRequest") && bi_is_builtin_type_name("HttpResponse") && bi_is_builtin_type_name("JsonKind"));
+    assert(!bi_is_builtin_type_name("Custom"));
+    assert(bi_bare_generic_err("Map", "new").contains("Map.new<Str, V>()"));
+    assert(bi_bare_generic_err("List", "new").contains("List.new<T>()"));
+    assert(bi_bare_generic_err("Set", "new").contains("Set.new<Str>()"));
+    assert_eq(bi_bare_generic_err("StrBuf", "new"), "");
+    let sb = StrBuf.new();
+    bi_emit_c_builtins(sb);
+    let c = sb.finish();
+    assert(c.contains("__bm_write_json_JsonKind") && c.contains("__bm_write_json_HttpResponse"));
+}

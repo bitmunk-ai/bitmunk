@@ -24,16 +24,16 @@ pub fn has_live_ai_config() -> Bool {
 @intent("Build sanitized prompt context string from a validated LeadIntakeReq")
 pub fn build_lead_context(req: LeadIntakeReq) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("Company: ");
-    sb.push_str(req.company);
-    sb.push_str("\nContact: ");
-    sb.push_str(req.contact_name);
-    sb.push_str(" <");
-    sb.push_str(req.contact_email);
-    sb.push_str(">\nEstimated ARR USD: ");
-    sb.push_str(Str.from_decimal(req.arr));
-    sb.push_str("\nNotes: ");
-    sb.push_str(req.notes);
+    sb.push("Company: ");
+    sb.push(req.company);
+    sb.push("\nContact: ");
+    sb.push(req.contact_name);
+    sb.push(" <");
+    sb.push(req.contact_email);
+    sb.push(">\nEstimated ARR USD: ");
+    sb.push(Str.from_decimal(req.arr));
+    sb.push("\nNotes: ");
+    sb.push(req.notes);
     return sb.finish();
 }
 

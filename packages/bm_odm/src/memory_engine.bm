@@ -1,4 +1,4 @@
-module bm_odm.memory_engine uses {}
+module bm_odm.memory_engine uses { cache }
 import types;
 import query_lint;
 import memory_eval;

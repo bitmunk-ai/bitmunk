@@ -54,9 +54,8 @@ pub fn ledger_rpc_procs() -> List<RpcProc> {
     ];
 }
 
-@intent("Execute one Typed RPC procedure call against db returning an HTTP/1.1 JSON response")
-fn dispatch_rpc_proc(db: OdmDb, proc_name: Str, raw_body: Str) -> Str {
-    let untrusted = Untrusted.new(raw_body);
+@intent("Execute one Typed RPC procedure call against db returning a typed HttpResponse")
+fn dispatch_rpc_proc(db: OdmDb, proc_name: Str, untrusted: Untrusted<Str>) -> HttpResponse {
     let now_ms = odm_now_ms();
     if proc_name == "create_wallet" {
         return match Json.decode_validated<CreateWalletReq>(untrusted) {
@@ -115,29 +114,29 @@ fn dispatch_rpc_proc(db: OdmDb, proc_name: Str, raw_body: Str) -> Str {
             .Err(verr) => rpc_validation_err(proc_name, verr),
         };
     }
-    return rpc_err("404 Not Found", proc_name, "E_RPC_UNKNOWN_PROC", "Unknown procedure `" + proc_name + "`");
+    return rpc_err(404, proc_name, "E_RPC_UNKNOWN_PROC", "Unknown procedure `" + proc_name + "`");
 }
 
 @intent("Route HTTP requests for healthz, Typed RPC schema/client discovery, and POST /rpc/<proc>")
-pub fn dispatch_ledger_http(db: OdmDb, method: Str, raw_path: Str, body: Str) -> Str {
-    let clean = strip_query(raw_path);
-    if method == "OPTIONS" {
+pub fn dispatch_ledger_http(db: OdmDb, req: HttpRequest) -> HttpResponse {
+    let clean = strip_query(req.path);
+    if req.method == "OPTIONS" {
         return respond_no_content();
     }
-    if is_get_or_head(method) && clean == "/healthz" {
+    if is_get_or_head(req.method) && clean == "/healthz" {
         let hjson = "{\"ok\":true,\"service\":\"firestore_odm_service\",\"database_id\":" + db.database_id.json_quote() + "}";
-        return respond_json("200 OK", hjson);
+        return respond_json(200, hjson);
     }
-    if is_get_or_head(method) && clean == "/rpc/schema.json" {
-        return respond_json("200 OK", rpc_schema_manifest_json("firestore_odm_service", ledger_rpc_procs()));
+    if is_get_or_head(req.method) && clean == "/rpc/schema.json" {
+        return respond_json(200, rpc_schema_manifest_json("firestore_odm_service", ledger_rpc_procs()));
     }
-    if is_get_or_head(method) && clean == "/rpc/client.js" {
+    if is_get_or_head(req.method) && clean == "/rpc/client.js" {
         return respond_js(rpc_client_js(ledger_rpc_procs()));
     }
-    if method == "POST" {
-        match rpc_match_proc(raw_path) {
+    if req.method == "POST" {
+        match rpc_match_proc(req.path) {
             .Some(proc_name) => {
-                return dispatch_rpc_proc(db, proc_name, body);
+                return dispatch_rpc_proc(db, proc_name, req.body);
             },
             .None => {},
         }
@@ -146,7 +145,7 @@ pub fn dispatch_ledger_http(db: OdmDb, method: Str, raw_path: Str, body: Str) ->
 }
 
 @intent("Top-level named http.serve request handler resolving active OdmDb")
-pub fn handle_request(method: Str, raw_path: Str, body: Str) -> Str {
+pub fn handle_request(req: HttpRequest) -> HttpResponse {
     let db = resolve_service_db();
-    return dispatch_ledger_http(db, method, raw_path, body);
+    return dispatch_ledger_http(db, req);
 }

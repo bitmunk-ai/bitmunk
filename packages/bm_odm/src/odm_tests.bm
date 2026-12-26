@@ -1,4 +1,4 @@
-module bm_odm.odm_tests uses { env, fs, net, secret.expose }
+module bm_odm.odm_tests uses { cache, clock, env, fs, net, rand, secret.expose }
 import types;
 import query_lint;
 import memory_engine;

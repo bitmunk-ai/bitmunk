@@ -234,9 +234,9 @@ fn rpt_ffi_axioms(all_mods: List<BmModule>) -> List<Str> {
 
 @intent("Serialize a 1-indexed Str list as a JSON string array")
 fn rpt_json_str_arr(xs: List<Str>) -> Str {
-    let sb = StrBuf.new(); sb.push_str("["); var i = 1;
-    while i < xs.len() { if i > 1 { sb.push_str(","); } sb.push_str("\"" + sema_json_escape(xs[i]) + "\""); i = i + 1; }
-    sb.push_str("]"); return sb.finish();
+    let sb = StrBuf.new(); sb.push("["); var i = 1;
+    while i < xs.len() { if i > 1 { sb.push(","); } sb.push("\"" + sema_json_escape(xs[i]) + "\""); i = i + 1; }
+    sb.push("]"); return sb.finish();
 }
 
 @intent("Format the complete deterministic Trust Report JSON payload")
@@ -246,11 +246,11 @@ pub fn rpt_build_json(
     world_ops: List<Str>, ffi_axioms: List<Str>, diags: List<Diag>,
 ) -> Str {
     let sb = StrBuf.new();
-    sb.push_str("{\"ok\":" + Str.from_bool(ok) + ",\"trust\":{\"clean\":" + Str.from_bool(clean) + ",\"cached_certs\":" + Str.from_int(cached_certs));
-    sb.push_str(",\"holes\":" + Str.from_int(holes) + ",\"core_kernel_sha256\":\"" + sema_json_escape(kernel_sha) + "\",\"core_kernel_present\":" + Str.from_bool(kernel_present) + "}");
-    sb.push_str(",\"functions\":{\"total\":" + Str.from_int(fn_total) + ",\"verified_static\":" + Str.from_int(fn_ver_static) + ",\"hybrid_runtime_checked\":" + Str.from_int(fn_hybrid) + "}");
-    sb.push_str(",\"checks\":{\"total\":" + Str.from_int(chk_total) + ",\"proved_and_erased\":" + Str.from_int(chk_proved) + ",\"runtime_retained\":" + Str.from_int(chk_retained) + "}");
-    sb.push_str(",\"world_boundaries\":" + rpt_json_str_arr(man_sort_dedup_strs(world_ops)) + ",\"ffi_axioms\":" + rpt_json_str_arr(ffi_axioms) + ",\"diagnostics\":" + sema_diags_to_json(diags) + "}");
+    sb.push("{\"ok\":" + Str.from_bool(ok) + ",\"trust\":{\"clean\":" + Str.from_bool(clean) + ",\"cached_certs\":" + Str.from_int(cached_certs));
+    sb.push(",\"holes\":" + Str.from_int(holes) + ",\"core_kernel_sha256\":\"" + sema_json_escape(kernel_sha) + "\",\"core_kernel_present\":" + Str.from_bool(kernel_present) + "}");
+    sb.push(",\"functions\":{\"total\":" + Str.from_int(fn_total) + ",\"verified_static\":" + Str.from_int(fn_ver_static) + ",\"hybrid_runtime_checked\":" + Str.from_int(fn_hybrid) + "}");
+    sb.push(",\"checks\":{\"total\":" + Str.from_int(chk_total) + ",\"proved_and_erased\":" + Str.from_int(chk_proved) + ",\"runtime_retained\":" + Str.from_int(chk_retained) + "}");
+    sb.push(",\"world_boundaries\":" + rpt_json_str_arr(man_sort_dedup_strs(world_ops)) + ",\"ffi_axioms\":" + rpt_json_str_arr(ffi_axioms) + ",\"diagnostics\":" + sema_diags_to_json(diags) + "}");
     return sb.finish();
 }
 

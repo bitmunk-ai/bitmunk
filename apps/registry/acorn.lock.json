@@ -1,12 +1,12 @@
 {
   "bm_json": {
     "path": "../../packages/bm_json",
-    "sha256_merkle": "a1a9b2a67ab42bdd789dd906fdfd8df0a9bd2f413c033030baf8210ae71f7cce",
-    "allowed_uses": []
+    "sha256_merkle": "0b20924a619dcad11d767328c9e00d1aa5d8bc759cf23c8346a4d65c403ffe4f",
+    "allow_uses": []
   },
   "bm_web_kit": {
     "path": "../../packages/bm_web_kit",
-    "sha256_merkle": "25ecde4ef534453d51ad17643d966042da5d07115ea3efa1350f78a97aba878a",
-    "allowed_uses": ["crypto", "fs", "secret.expose"]
+    "sha256_merkle": "f022f46734c7f1d53b5988d50ef9c066ce48b4fc42adf9cc62fce74c08efd985",
+    "allow_uses": ["cache", "crypto", "fs", "secret.expose"]
   }
 }
