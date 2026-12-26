@@ -34,6 +34,7 @@ pub fn tcc_check_direct_call(ctx_in: self.typecheck_expr.TcCtx, nm: Str, args: L
         return self.typecheck_expr.tc_err(ctx_in, "E_UNKNOWN_FUNCTION", "direct call `print(...)` is not supported; use `println(...)` or `eprintln(...)`");
     }
     if nm == "println" || nm == "eprintln" { return tcc_check_arity(ctx_in, nm, act_n, 1, 1); }
+    if nm == "test_stdout" || nm == "test_stderr" { return tcc_check_arity(ctx_in, nm, act_n, 0, 0); }
     if nm == "assert" { return tcc_check_arity(ctx_in, nm, act_n, 1, 2); }
     if nm == "assert_eq" { return tcc_check_arity(ctx_in, nm, act_n, 2, 2); }
     if nm == "Ok" { return tcc_check_arity(ctx_in, nm, act_n, 0, 1); }
@@ -59,15 +60,14 @@ fn tcc_check_enum_ctor(ctx: self.typecheck_expr.TcCtx, ename: Str, vname: Str, a
     return self.typecheck_expr.tc_err(ctx, "E_UNKNOWN_VARIANT", "enum `" + ename + "` has no variant `" + vname + "`");
 }
 
-@intent("Validate http.serve handler signature is fn(HttpRequest) -> HttpResponse")
-fn tcc_check_http_serve(ctx: self.typecheck_expr.TcCtx, args: List<self.ast.BmExpr>, act_n: Int) -> self.typecheck_expr.TcCtx {
-    if act_n != 3 { return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve(host, port, handler)` expects 3 argument(s), got " + Str.from_int(act_n)); }
-    match args[3] {
+@intent("Validate an HTTP handler expression has signature fn(HttpRequest) -> HttpResponse")
+pub fn tcc_check_http_handler(ctx: self.typecheck_expr.TcCtx, expr: self.ast.BmExpr, label: Str) -> self.typecheck_expr.TcCtx {
+    match expr {
         .EClosure(ps, hr, rt, _) => {
             let p_ok = ps.len() == 2 && !self.typecheck_expr.tc_is_unknown(ctx.idx, ps[1].ty) && self.typecheck_expr.tc_types_compat(ctx.idx, .TyNamed("HttpRequest"), ps[1].ty);
             let r_ok = hr && !self.typecheck_expr.tc_is_unknown(ctx.idx, rt) && self.typecheck_expr.tc_types_compat(ctx.idx, .TyNamed("HttpResponse"), rt);
             if !p_ok || !r_ok {
-                return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` handler closure must have signature `fn(req: HttpRequest) -> HttpResponse`");
+                return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`" + label + "` closure must have signature `fn(req: HttpRequest) -> HttpResponse`");
             }
             return ctx;
         },
@@ -77,7 +77,7 @@ fn tcc_check_http_serve(ctx: self.typecheck_expr.TcCtx, args: List<self.ast.BmEx
                 let p_ok = lk.decl.params.len() == 2 && self.typecheck_expr.tc_types_compat(ctx.idx, .TyNamed("HttpRequest"), lk.decl.params[1].ty);
                 let r_ok = self.typecheck_expr.tc_types_compat(ctx.idx, .TyNamed("HttpResponse"), lk.decl.ret_ty);
                 if !p_ok || !r_ok {
-                    return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` handler `" + fn_name + "` must have signature `fn(req: HttpRequest) -> HttpResponse`");
+                    return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`" + label + "` `" + fn_name + "` must have signature `fn(req: HttpRequest) -> HttpResponse`");
                 }
             }
             return ctx;
@@ -88,13 +88,61 @@ fn tcc_check_http_serve(ctx: self.typecheck_expr.TcCtx, args: List<self.ast.BmEx
                 let p_ok = lk.decl.params.len() == 2 && self.typecheck_expr.tc_types_compat(ctx.idx, .TyNamed("HttpRequest"), lk.decl.params[1].ty);
                 let r_ok = self.typecheck_expr.tc_types_compat(ctx.idx, .TyNamed("HttpResponse"), lk.decl.ret_ty);
                 if !p_ok || !r_ok {
-                    return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` handler `" + fn_name + "` must have signature `fn(req: HttpRequest) -> HttpResponse`");
+                    return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`" + label + "` `" + fn_name + "` must have signature `fn(req: HttpRequest) -> HttpResponse`");
                 }
             }
             return ctx;
         },
-        _ => { return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve` 3rd argument (handler) must be a function or `fn(req: HttpRequest) -> HttpResponse` closure"); },
+        _ => { return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`" + label + "` must be a function or `fn(req: HttpRequest) -> HttpResponse` closure"); },
     }
+}
+
+@intent("Validate http.serve handler signature is fn(HttpRequest) -> HttpResponse")
+fn tcc_check_http_serve(ctx: self.typecheck_expr.TcCtx, args: List<self.ast.BmExpr>, act_n: Int) -> self.typecheck_expr.TcCtx {
+    if act_n != 3 { return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`http.serve(host, port, handler)` expects 3 argument(s), got " + Str.from_int(act_n)); }
+    return tcc_check_http_handler(ctx, args[3], "http.serve");
+}
+
+@intent("Validate one test with mock { ... } capability or AI mock arm")
+pub fn tcc_check_mock_arm(ctx_in: self.typecheck_expr.TcCtx, mk: self.ast.BmMockArm) -> self.typecheck_expr.TcCtx {
+    var ctx = ctx_in;
+    if mk.kind == "clock" || mk.kind == "rand" {
+        let vt = self.typecheck_expr.tc_infer_expr(ctx, mk.expr);
+        if !self.typecheck_expr.tc_is_unknown(ctx.idx, vt) && !self.typecheck_expr.tc_types_compat(ctx.idx, .TyNamed("Int"), vt) {
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`" + mk.kind + "` mock expects `Int`, got `" + self.ast.ast_type_key(vt) + "`");
+        }
+        return ctx;
+    }
+    if mk.kind == "io" {
+        let ok_tag = match mk.expr { .EPath(ns, vn) => ns == "" && (vn == "Silent" || vn == "Capture"), _ => false };
+        if !ok_tag { return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`io` mock expects `.Silent` or `.Capture`"); }
+        return ctx;
+    }
+    if mk.kind == "env" || mk.kind == "fs" || mk.kind == "proc" {
+        if mk.keys.len() > 1 {
+            var i = 1;
+            while i < mk.keys.len() {
+                let kt = self.typecheck_expr.tc_infer_expr(ctx, mk.keys[i]);
+                let vt = self.typecheck_expr.tc_infer_expr(ctx, mk.vals[i]);
+                if !self.typecheck_expr.tc_is_unknown(ctx.idx, kt) && !self.typecheck_expr.tc_types_compat(ctx.idx, .TyNamed("Str"), kt) {
+                    ctx = self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`" + mk.kind + "` mock key expects `Str`, got `" + self.ast.ast_type_key(kt) + "`");
+                }
+                let val_ok = self.typecheck_expr.tc_is_unknown(ctx.idx, vt) || self.typecheck_expr.tc_types_compat(ctx.idx, .TyNamed("Str"), vt) || (mk.kind == "proc" && self.typecheck_expr.tc_types_compat(ctx.idx, .TyNamed("Int"), vt));
+                if !val_ok {
+                    ctx = self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`" + mk.kind + "` mock value expects `Str`" + (if mk.kind == "proc" { " or `Int`" } else { "" }) + ", got `" + self.ast.ast_type_key(vt) + "`");
+                }
+                i = i + 1;
+            }
+            return ctx;
+        }
+        let mt = self.typecheck_expr.tc_infer_expr(ctx, mk.expr);
+        if !self.typecheck_expr.tc_is_unknown(ctx.idx, mt) && !self.typecheck_expr.tc_types_compat(ctx.idx, .TyMap(.TyNamed("Str"), .TyNamed("Str")), mt) {
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`" + mk.kind + "` mock expects `{ k: v }` or `Map<Str, Str>`, got `" + self.ast.ast_type_key(mt) + "`");
+        }
+        return ctx;
+    }
+    if mk.kind == "http" { return tcc_check_http_handler(ctx, mk.expr, "http mock"); }
+    return ctx;
 }
 
 @intent("Validate static OS and net namespace calls with targeted error messages")
@@ -378,6 +426,18 @@ test "typecheck_calls rejects unknown calls, namespaces, methods, arity, and raw
     bad_c = tcc_check_method_call(bad_c, .EIdent("http"), "serve", [.ENone, .ELitStr("h"), .ELitInt(80), .EClosure([self.ast.ast_seed_param(), self.ast.BmParam { name: "req", ty: .TyNamed("HttpRequest") }], true, .TyNamed("Str"), .ENone)]);
     bad_c = tcc_check_method_call(bad_c, .EIdent("im"), "get", [.ENone, .ELitStr("nope")]);
     bad_c = tcc_check_method_call(bad_c, .EIdent("is"), "insert", [.ENone, .ELitStr("nope")]);
-    assert_eq(bad_c.issues.len(), 4);
+    bad_c = tcc_check_direct_call(bad_c, "test_stdout", [.ENone, .ELitInt(1)]);
+    bad_c = tcc_check_mock_arm(bad_c, self.ast.BmMockArm { kind: "clock", ty: .TyUnit, expr: .ELitStr("bad"), keys: [.ENone], vals: [.ENone] });
+    bad_c = tcc_check_mock_arm(bad_c, self.ast.BmMockArm { kind: "io", ty: .TyUnit, expr: .EPath("", "Loud"), keys: [.ENone], vals: [.ENone] });
+    bad_c = tcc_check_mock_arm(bad_c, self.ast.BmMockArm { kind: "env", ty: .TyUnit, expr: .ENone, keys: [.ENone, .ELitInt(1)], vals: [.ENone, .ELitStr("v")] });
+    bad_c = tcc_check_mock_arm(bad_c, self.ast.BmMockArm { kind: "http", ty: .TyUnit, expr: .ELitInt(1), keys: [.ENone], vals: [.ENone] });
+    assert_eq(bad_c.issues.len(), 9);
+    var ok_m = self.typecheck_expr.TcCtx { mod_name: "t", file: "t.bm", line: 1, idx: idx, binds: ctx.binds, ret_ty: .TyUnit, issues: [self.sema_types.st_seed_issue()] };
+    ok_m = tcc_check_direct_call(ok_m, "test_stdout", [.ENone]);
+    ok_m = tcc_check_mock_arm(ok_m, self.ast.BmMockArm { kind: "clock", ty: .TyUnit, expr: .ELitInt(100), keys: [.ENone], vals: [.ENone] });
+    ok_m = tcc_check_mock_arm(ok_m, self.ast.BmMockArm { kind: "io", ty: .TyUnit, expr: .EPath("", "Capture"), keys: [.ENone], vals: [.ENone] });
+    ok_m = tcc_check_mock_arm(ok_m, self.ast.BmMockArm { kind: "proc", ty: .TyUnit, expr: .ENone, keys: [.ENone, .ELitStr("false")], vals: [.ENone, .ELitInt(1)] });
+    ok_m = tcc_check_mock_arm(ok_m, self.ast.BmMockArm { kind: "http", ty: .TyUnit, expr: .EClosure([self.ast.ast_seed_param(), self.ast.BmParam { name: "req", ty: .TyNamed("HttpRequest") }], true, .TyNamed("HttpResponse"), .ENone), keys: [.ENone], vals: [.ENone] });
+    assert_eq(ok_m.issues.len(), 1);
     assert(tcc_has_bind(ctx.binds, "s") && tcc_is_known_ns("Instant"), "helpers work");
 }

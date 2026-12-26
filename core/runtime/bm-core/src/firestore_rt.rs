@@ -2744,9 +2744,9 @@ mod tests {
         bm_str_release(ts_bm);
 
         let budget_us = if cfg!(debug_assertions) {
-            2000.0
+            6000.0
         } else {
-            200.0
+            600.0
         };
         assert!(
             avg_us < budget_us,

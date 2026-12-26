@@ -136,52 +136,7 @@ fn ec_emit_fn_def(sb: StrBuf, hoist_sb: StrBuf, tab: self.emit_c_types.SymTab, f
     sb.push("}\n\n");
 }
 
-@intent("Format BmType display name matching BmTypeInfo.name for AI mock registration")
-fn ec_mock_type_display(tab: self.emit_c_types.SymTab, ty: self.ast.BmType) -> Str {
-    return match self.emit_c_types.ec_peel_alias(tab, ty) {
-        .TyNamed(n) => n,
-        .TyScore(mn, mx) => "Score<" + Str.from_int(mn) + ", " + Str.from_int(mx) + ">",
-        _ => self.ast.ast_type_key(ty),
-    };
-}
-
-@intent("Emit AI mock registration statements for a test with mock { ... } block")
-fn ec_emit_test_mocks(ce_in: self.emit_c_ctx.CEmit, mocks: List<self.ast.BmMockArm>) -> self.emit_c_ctx.CEmit {
-    var ce = ce_in;
-    ce.sb.push("    bm_ai_mock_begin();\n");
-    var ki = 1;
-    while ki < mocks.len() {
-        let mk = mocks[ki];
-        let pty = self.emit_c_types.ec_peel_alias(ce.tab, mk.ty);
-        let tname = self.emit_c_types.ec_bm_str(ec_mock_type_display(ce.tab, pty));
-        let hv = self.emit_c_expr.ec_expr_exp(ce, mk.expr, pty);
-        ce = hv.ce;
-        if !mk.is_answer {
-            let dr = self.emit_c_ctx.ec_fresh_tmp(ce, "mockd");
-            ce = dr.ce;
-            ce.sb.push("    BmDecisionResult " + dr.name + " = {0}; " + dr.name + ".ok = true; " + dr.name + ".confidence = 1.0; " + dr.name + ".route_review = false; " + dr.name + ".model_used = bm_str_lit(\"mock\");\n");
-            match pty {
-                .TyNamed(n) => {
-                    if n == "Bool" { ce.sb.push("    " + dr.name + ".choice_idx = (" + hv.code + ") ? 1 : 0; " + dr.name + ".expected = (" + hv.code + ") ? 1.0 : 0.0;\n"); }
-                    else if self.emit_c_types.ec_is_enum_name(ce.tab, n) { ce.sb.push("    " + dr.name + ".choice_idx = (int32_t)(" + hv.code + ").tag;\n"); }
-                },
-                .TyScore(_, _) => { ce.sb.push("    " + dr.name + ".expected = (double)(" + hv.code + ");\n"); },
-                _ => {},
-            }
-            ce.sb.push("    bm_ai_mock_register_decide(" + tname + ", " + dr.name + ");\n");
-        } else {
-            let sv = self.emit_c_stdlib_ext.ec_val_to_bm_str(ce, hv);
-            let ar = self.emit_c_ctx.ec_fresh_tmp(sv.ce, "mocka");
-            ce = ar.ce;
-            ce.sb.push("    BmAnswerResult " + ar.name + " = {0}; " + ar.name + ".ok = true; " + ar.name + ".raw_text = " + sv.code + "; " + ar.name + ".model_used = bm_str_lit(\"mock\");\n");
-            ce.sb.push("    bm_ai_mock_register_answer(" + tname + ", " + ar.name + ");\n");
-        }
-        ki = ki + 1;
-    }
-    return ce;
-}
-
-@intent("Emit test runner main() with @live_ai skipping, mock teardown, and JSON/human reporting")
+@intent("Emit test runner main() with @live_ai skipping, cache scope isolation, mock teardown, and JSON/human reporting")
 fn ec_emit_test_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, liveness_path: Str, total_sites: Int, live_ai: Bool, json_test: Bool) {
     sb.push("int main(void) {\n");
     if liveness_path != "" {
@@ -201,8 +156,9 @@ fn ec_emit_test_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, l
             else { sb.push("    printf(\"SKIP %s (@live_ai)\\n\", " + tc + ");\n"); }
         } else {
             sb.push("    __bm_test_failed = false; __bm_test_fail_msg[0] = '\\0';\n");
+            sb.push("    bm_cache_test_scope_begin();\n");
             sb.push("    if (setjmp(__bm_test_jmp) == 0) { __bm_test_" + Str.from_int(ti) + "(); }\n");
-            if uses_ai && td.mocks.len() > 1 { sb.push("    bm_ai_mock_end();\n"); }
+            self.emit_c_mocks.ecm_emit_test_teardown(sb, td.mocks, uses_ai);
             sb.push("    if (__bm_test_failed) { failed++; ");
             if json_test { sb.push("fputs(\"  {\\\"name\\\":\", stdout); __bm_print_json_escaped(" + tc + "); fputs(\",\\\"status\\\":\\\"failed\\\",\\\"error\\\":\", stdout); __bm_print_json_escaped(__bm_test_fail_msg); fputs(\"}\", stdout);"); }
             else { sb.push("fprintf(stderr, \"FAIL %s: %s\\n\", " + tc + ", __bm_test_fail_msg);"); }
@@ -307,7 +263,7 @@ pub fn emit_program_c_full_proved(mods: List<self.ast.BmModule>, uses_ai: Bool, 
                     var_names: [""], var_cnames: [""], var_types: [.TyUnit],
                     cur_ret: .TyUnit, cur_file: td.module_name, in_test: true,
                 };
-                if uses_ai && td.mocks.len() > 1 { tce = ec_emit_test_mocks(tce, td.mocks); }
+                if td.mocks.len() > 1 { tce = self.emit_c_mocks.ecm_emit_test_mocks(tce, td.mocks, uses_ai); }
                 let _ = self.emit_c_expr.ec_emit_block(tce, td.body, false);
                 body_sb.push("}\n\n");
             }

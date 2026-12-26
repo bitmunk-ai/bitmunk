@@ -379,7 +379,17 @@ pub fn tc_check_module(m: self.ast.BmModule, all_mods: List<self.ast.BmModule>) 
         ctx = tc_check_stmts(ctx, f.body); fi = fi + 1;
     }
     var ti = 1;
-    while ti < m.tests.len() { ctx.line = m.tests[ti].line; ctx.ret_ty = self.typecheck_expr.tc_unknown(); ctx.binds = [self.typecheck_expr.tc_seed_bind()]; ctx = tc_check_stmts(ctx, m.tests[ti].body); ti = ti + 1; }
+    while ti < m.tests.len() {
+        let td = m.tests[ti]; ctx.line = td.line; ctx.ret_ty = self.typecheck_expr.tc_unknown(); ctx.binds = [self.typecheck_expr.tc_seed_bind()];
+        var mki = 1;
+        while mki < td.mocks.len() {
+            let mk = td.mocks[mki]; ctx = self.typecheck_calls.tcc_check_mock_arm(ctx, mk);
+            if mk.kind != "io" { ctx = tc_check_expr(ctx, mk.expr); }
+            var kji = 1; while kji < mk.keys.len() { ctx = tc_check_expr(tc_check_expr(ctx, mk.keys[kji]), mk.vals[kji]); kji = kji + 1; }
+            mki = mki + 1;
+        }
+        ctx = tc_check_stmts(ctx, td.body); ti = ti + 1;
+    }
     return ctx.issues;
 }
 

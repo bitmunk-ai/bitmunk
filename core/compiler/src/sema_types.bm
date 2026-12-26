@@ -136,6 +136,9 @@ fn st_check_call(st_in: StWalk, name: Str, args: List<self.ast.BmExpr>) -> StWal
             i = i + 1;
         }
     }
+    if (name == "test_stdout" || name == "test_stderr") && !st.in_test {
+        st = st_push_err(st, "E_TEST_ONLY_BUILTIN", "`" + name + "()` is only valid inside `test` blocks");
+    }
     if name == "assert" {
         st.has_assert = true;
         if st.in_test && args.len() >= 2 {
@@ -426,8 +429,11 @@ pub fn st_check_module_types(m: self.ast.BmModule, all_mods: List<self.ast.BmMod
         st.untrusted_vars = [""]; st.secret_vars = [""];
         var mki = 1;
         while mki < td.mocks.len() {
-            st.uses_ai = true;
-            st = st_walk_expr(st, td.mocks[mki].expr);
+            let mk = td.mocks[mki];
+            if mk.kind == "decide" || mk.kind == "answer" { st.uses_ai = true; }
+            if mk.kind != "io" { st = st_walk_expr(st, mk.expr); }
+            st = st_walk_exprs(st, mk.keys);
+            st = st_walk_exprs(st, mk.vals);
             mki = mki + 1;
         }
         if td.body.len() <= 1 {

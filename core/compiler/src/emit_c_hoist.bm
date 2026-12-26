@@ -206,6 +206,8 @@ pub fn ec_hoist_call_vals(ce_in: self.emit_c_ctx.CEmit, name: Str, evals: List<s
         sv.ce.sb.push("    bm_io_eprintln(" + sv.code + ");\n");
         return self.emit_c_ctx.EVal { ce: sv.ce, code: "BM_UNIT", ty: .TyUnit };
     }
+    if name == "test_stdout" { return self.emit_c_ctx.EVal { ce: ce, code: "bm_test_stdout()", ty: .TyNamed("Str") }; }
+    if name == "test_stderr" { return self.emit_c_ctx.EVal { ce: ce, code: "bm_test_stderr()", ty: .TyNamed("Str") }; }
     if name == "assert" && evals.len() > 1 {
         if evals.len() > 2 {
             let mv = self.emit_c_stdlib_ext.ec_val_to_bm_str(ce, evals[2]);
@@ -380,7 +382,7 @@ fn ec_exprs_may_alloc_json(tab: self.emit_c_types.SymTab, xs: List<self.ast.BmEx
 
 @intent("Check whether named function call may transitively allocate BmJson roots")
 fn ec_fn_may_alloc_json(tab: self.emit_c_types.SymTab, nm: Str, d: Int) -> Bool {
-    if nm == "Ok" || nm == "Err" || nm == "Some" || nm == "assert" || nm == "assert_eq" || nm == "print" || nm == "println" { return false; }
+    if nm == "Ok" || nm == "Err" || nm == "Some" || nm == "assert" || nm == "assert_eq" || nm == "print" || nm == "println" || nm == "eprintln" || nm == "test_stdout" || nm == "test_stderr" { return false; }
     if d >= 6 { return true; }
     var i = 1;
     while i < tab.fns.len() { if tab.fns[i].name == nm { return ec_stmts_may_alloc_json(tab, tab.fns[i].body, d + 1); } i = i + 1; }

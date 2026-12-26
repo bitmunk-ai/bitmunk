@@ -271,8 +271,14 @@ fn sr_rewrite_module(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModule) -
         let td = m.tests[i]; ctx.cur_line = td.line;
         var nmks: List<self.ast.BmMockArm> = [self.ast.ast_seed_mock_arm()]; var ki = 1;
         while ki < td.mocks.len() {
-            let mk = td.mocks[ki]; let rt = self.sema_resolve_ty.sr_rewrite_ty(ctx, mk.ty); let re = self.sema_resolve_expr.sr_rewrite_expr(rt.ctx, mk.expr); ctx = re.ctx;
-            nmks.push(self.ast.BmMockArm { is_answer: mk.is_answer, ty: rt.ty, expr: re.expr }); ki = ki + 1;
+            let mk = td.mocks[ki];
+            let rt = self.sema_resolve_ty.sr_rewrite_ty(ctx, mk.ty);
+            let re = if mk.kind == "io" { self.sema_resolve_ty.SrExprRes { ctx: rt.ctx, expr: mk.expr } } else { self.sema_resolve_expr.sr_rewrite_expr(rt.ctx, mk.expr) };
+            let rks = self.sema_resolve_expr.sr_rewrite_exprs(re.ctx, mk.keys);
+            let rvs = self.sema_resolve_expr.sr_rewrite_exprs(rks.ctx, mk.vals);
+            ctx = rvs.ctx;
+            nmks.push(self.ast.BmMockArm { kind: mk.kind, ty: rt.ty, expr: re.expr, keys: rks.exprs, vals: rvs.exprs });
+            ki = ki + 1;
         }
         let rtb = self.sema_resolve_expr.sr_rewrite_stmts(ctx, td.body); ctx = rtb.ctx;
         ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, is_live_ai: td.is_live_ai, mocks: nmks, body: rtb.stmts, line: td.line });

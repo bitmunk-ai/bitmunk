@@ -13,7 +13,7 @@ use std::ops::BitXor;
 use std::os::raw::{c_char, c_void};
 use std::ptr;
 use std::str::FromStr;
-use std::sync::atomic::{fence, AtomicUsize, Ordering};
+use std::sync::atomic::{fence, AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rust_decimal::Decimal;
@@ -2239,8 +2239,53 @@ pub struct BmUuid {
     pub bytes: [u8; 16],
 }
 
+static MOCK_RAND_ACTIVE: AtomicBool = AtomicBool::new(false);
+static MOCK_RAND_STATE: AtomicU64 = AtomicU64::new(0);
+static MOCK_CLOCK_ACTIVE: AtomicBool = AtomicBool::new(false);
+static MOCK_CLOCK_NANOS: AtomicI64 = AtomicI64::new(0);
+
+#[inline]
+fn splitmix64_next() -> u64 {
+    let mut z = MOCK_RAND_STATE.fetch_add(0x9e37_79b9_7f4a_7c15, Ordering::SeqCst);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_rand_set(seed: u64) {
+    MOCK_RAND_STATE.store(seed ^ 0x9e37_79b9_7f4a_7c15, Ordering::SeqCst);
+    MOCK_RAND_ACTIVE.store(true, Ordering::SeqCst);
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_rand_clear() {
+    MOCK_RAND_ACTIVE.store(false, Ordering::SeqCst);
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_clock_set(unix_ms: i64) {
+    MOCK_CLOCK_NANOS.store(unix_ms.saturating_mul(1_000_000), Ordering::SeqCst);
+    MOCK_CLOCK_ACTIVE.store(true, Ordering::SeqCst);
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_clock_clear() {
+    MOCK_CLOCK_ACTIVE.store(false, Ordering::SeqCst);
+}
+
 #[no_mangle]
 pub extern "C" fn bm_uuid_v4() -> BmUuid {
+    if MOCK_RAND_ACTIVE.load(Ordering::Relaxed) {
+        let hi = splitmix64_next().to_be_bytes();
+        let lo = splitmix64_next().to_be_bytes();
+        let mut bytes = [0u8; 16];
+        bytes[..8].copy_from_slice(&hi);
+        bytes[8..].copy_from_slice(&lo);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        return BmUuid { bytes };
+    }
     BmUuid { bytes: *Uuid::new_v4().as_bytes() }
 }
 
@@ -2293,6 +2338,9 @@ pub struct BmInstant {
 }
 
 fn now_epoch_nanos() -> i64 {
+    if MOCK_CLOCK_ACTIVE.load(Ordering::Relaxed) {
+        return MOCK_CLOCK_NANOS.load(Ordering::SeqCst);
+    }
     let dur = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
@@ -2312,6 +2360,9 @@ pub extern "C" fn bm_instant_elapsed_ms(since: BmInstant) -> i64 {
 
 #[no_mangle]
 pub extern "C" fn bm_instant_unix_ms() -> i64 {
+    if MOCK_CLOCK_ACTIVE.load(Ordering::Relaxed) {
+        return MOCK_CLOCK_NANOS.load(Ordering::SeqCst) / 1_000_000;
+    }
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -2321,6 +2372,9 @@ pub extern "C" fn bm_instant_unix_ms() -> i64 {
 
 #[no_mangle]
 pub extern "C" fn bm_instant_unix_sec() -> i64 {
+    if MOCK_CLOCK_ACTIVE.load(Ordering::Relaxed) {
+        return MOCK_CLOCK_NANOS.load(Ordering::SeqCst) / 1_000_000_000;
+    }
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -2331,6 +2385,10 @@ pub extern "C" fn bm_instant_unix_sec() -> i64 {
 #[no_mangle]
 pub extern "C" fn bm_sleep_ms(ms: i64) {
     if ms > 0 {
+        if MOCK_CLOCK_ACTIVE.load(Ordering::Relaxed) {
+            MOCK_CLOCK_NANOS.fetch_add(ms.saturating_mul(1_000_000), Ordering::SeqCst);
+            return;
+        }
         std::thread::sleep(Duration::from_millis(ms as u64));
     }
 }

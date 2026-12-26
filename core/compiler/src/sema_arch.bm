@@ -240,7 +240,16 @@ fn sa_check_reach(root_mods: List<self.ast.BmModule>, allow_untested: Bool, is_l
         while fi < root_mods[ri].fns.len() { let f = root_mods[ri].fns[fi]; if f.name == "main" || f.is_pub { live_seeds.push(f.name); } fi = fi + 1; }
         var ti = 1;
         while ti < root_mods[ri].tests.len() {
-            let ca = sa_calls_stmts(CallAcc { fn_names: fn_names, calls: [""] }, root_mods[ri].tests[ti].body); var k = 1;
+            let td = root_mods[ri].tests[ti];
+            var ca = sa_calls_stmts(CallAcc { fn_names: fn_names, calls: [""] }, td.body);
+            var mi = 1;
+            while mi < td.mocks.len() {
+                if td.mocks[mi].kind != "io" { ca = sa_calls_expr(ca, td.mocks[mi].expr); }
+                var kji = 1;
+                while kji < td.mocks[mi].keys.len() { ca = sa_calls_expr(sa_calls_expr(ca, td.mocks[mi].keys[kji]), td.mocks[mi].vals[kji]); kji = kji + 1; }
+                mi = mi + 1;
+            }
+            var k = 1;
             while k < ca.calls.len() {
                 if !self.manifest_scan.man_str_list_has(test_seeds, ca.calls[k]) { test_seeds.push(ca.calls[k]); }
                 if !self.manifest_scan.man_str_list_has(live_seeds, ca.calls[k]) { live_seeds.push(ca.calls[k]); }

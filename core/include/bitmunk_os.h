@@ -70,6 +70,22 @@ void bm_liveness_init(
 
 void bm_liveness_flush(void);
 
+/* ============================================================================
+ * Scoped OS / Env / FS / IO / Proc Test Doubles
+ * ============================================================================ */
+
+void bm_os_mock_begin(void);
+void bm_os_mock_end(void);
+void bm_mock_env_enable(void);
+void bm_mock_env_set(BmStr key, BmStr val);
+void bm_mock_fs_enable(void);
+void bm_mock_fs_set(BmStr path, BmStr content);
+void bm_mock_io_set(int32_t mode);
+void bm_mock_proc_enable(void);
+void bm_mock_proc_set(BmStr cmd, BmStr output, int32_t exit_code);
+BmStr bm_test_stdout(void);
+BmStr bm_test_stderr(void);
+
 #ifdef __cplusplus
 }
 #endif

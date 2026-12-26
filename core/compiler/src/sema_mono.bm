@@ -336,8 +336,9 @@ fn mono_rewrite_mod(st_in: MonoState, m: self.ast.BmModule) -> MonoModRes {
     while ti < m.tests.len() {
         let td = m.tests[ti]; var nmks: List<self.ast.BmMockArm> = [self.ast.ast_seed_mock_arm()]; var ki = 1;
         while ki < td.mocks.len() {
-            let mk = td.mocks[ki]; let rmt = mono_resolve_ty(st, mk.ty); let rme = mono_rewrite_expr(rmt.st, mk.expr); st = rme.st;
-            nmks.push(self.ast.BmMockArm { is_answer: mk.is_answer, ty: rmt.ty, expr: rme.expr }); ki = ki + 1;
+            let mk = td.mocks[ki]; let rmt = mono_resolve_ty(st, mk.ty); let rme = mono_rewrite_expr(rmt.st, mk.expr);
+            let rks = mono_rewrite_exprs(rme.st, mk.keys); let rvs = mono_rewrite_exprs(rks.st, mk.vals); st = rvs.st;
+            nmks.push(self.ast.BmMockArm { kind: mk.kind, ty: rmt.ty, expr: rme.expr, keys: rks.exprs, vals: rvs.exprs }); ki = ki + 1;
         }
         let rtb = mono_rewrite_stmts(st, td.body); st = rtb.st;
         ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, is_live_ai: td.is_live_ai, mocks: nmks, body: rtb.stmts, line: td.line }); ti = ti + 1;

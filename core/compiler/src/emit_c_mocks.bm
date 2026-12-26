@@ -1,0 +1,209 @@
+module bitmunk.emit_c_mocks uses {}
+
+
+@intent("Format BmType display name matching BmTypeInfo.name for AI mock registration")
+fn ecm_type_display(tab: self.emit_c_types.SymTab, ty: self.ast.BmType) -> Str {
+    return match self.emit_c_types.ec_peel_alias(tab, ty) {
+        .TyNamed(n) => n,
+        .TyScore(mn, mx) => "Score<" + Str.from_int(mn) + ", " + Str.from_int(mx) + ">",
+        _ => self.ast.ast_type_key(ty),
+    };
+}
+
+@intent("Return true if mocks contains at least one AI decide or answer arm")
+pub fn ecm_has_ai_mocks(mocks: List<self.ast.BmMockArm>) -> Bool {
+    var i = 1;
+    while i < mocks.len() {
+        if mocks[i].kind == "decide" || mocks[i].kind == "answer" { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+@intent("Return true if mocks contains any clock, rand, env, fs, io, or proc arm")
+pub fn ecm_has_os_mocks(mocks: List<self.ast.BmMockArm>) -> Bool {
+    var i = 1;
+    while i < mocks.len() {
+        let k = mocks[i].kind;
+        if k == "clock" || k == "rand" || k == "env" || k == "fs" || k == "io" || k == "proc" { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+@intent("Return true if mocks contains an http loopback arm")
+pub fn ecm_has_http_mock(mocks: List<self.ast.BmMockArm>) -> Bool {
+    var i = 1;
+    while i < mocks.len() {
+        if mocks[i].kind == "http" { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+@intent("Emit C11 registration for a single decide or answer AI mock arm")
+fn ecm_emit_ai_arm(ce_in: self.emit_c_ctx.CEmit, mk: self.ast.BmMockArm) -> self.emit_c_ctx.CEmit {
+    var ce = ce_in;
+    let pty = self.emit_c_types.ec_peel_alias(ce.tab, mk.ty);
+    let tname = self.emit_c_types.ec_bm_str(ecm_type_display(ce.tab, pty));
+    let hv = self.emit_c_expr.ec_expr_exp(ce, mk.expr, pty);
+    ce = hv.ce;
+    if mk.kind == "decide" {
+        let dr = self.emit_c_ctx.ec_fresh_tmp(ce, "mockd");
+        ce = dr.ce;
+        ce.sb.push("    BmDecisionResult " + dr.name + " = {0}; " + dr.name + ".ok = true; " + dr.name + ".confidence = 1.0; " + dr.name + ".route_review = false; " + dr.name + ".model_used = bm_str_lit(\"mock\");\n");
+        match pty {
+            .TyNamed(n) => {
+                if n == "Bool" { ce.sb.push("    " + dr.name + ".choice_idx = (" + hv.code + ") ? 1 : 0; " + dr.name + ".expected = (" + hv.code + ") ? 1.0 : 0.0;\n"); }
+                else if self.emit_c_types.ec_is_enum_name(ce.tab, n) { ce.sb.push("    " + dr.name + ".choice_idx = (int32_t)(" + hv.code + ").tag;\n"); }
+            },
+            .TyScore(_, _) => { ce.sb.push("    " + dr.name + ".expected = (double)(" + hv.code + ");\n"); },
+            _ => {},
+        }
+        ce.sb.push("    bm_ai_mock_register_decide(" + tname + ", " + dr.name + ");\n");
+        return ce;
+    }
+    let sv = self.emit_c_stdlib_ext.ec_val_to_bm_str(ce, hv);
+    let ar = self.emit_c_ctx.ec_fresh_tmp(sv.ce, "mocka");
+    ce = ar.ce;
+    ce.sb.push("    BmAnswerResult " + ar.name + " = {0}; " + ar.name + ".ok = true; " + ar.name + ".raw_text = " + sv.code + "; " + ar.name + ".model_used = bm_str_lit(\"mock\");\n");
+    ce.sb.push("    bm_ai_mock_register_answer(" + tname + ", " + ar.name + ");\n");
+    return ce;
+}
+
+@intent("Emit C11 mock map population for env, fs, or proc mock arms")
+fn ecm_emit_kv_arm(ce_in: self.emit_c_ctx.CEmit, mk: self.ast.BmMockArm) -> self.emit_c_ctx.CEmit {
+    var ce = ce_in;
+    ce.sb.push("    bm_mock_" + mk.kind + "_enable();\n");
+    if mk.keys.len() > 1 {
+        var i = 1;
+        while i < mk.keys.len() {
+            let kv = self.emit_c_expr.ec_expr(ce, mk.keys[i]);
+            let vv = self.emit_c_expr.ec_expr(kv.ce, mk.vals[i]);
+            ce = vv.ce;
+            if mk.kind == "proc" {
+                let is_int = match self.emit_c_types.ec_peel_alias(ce.tab, vv.ty) { .TyNamed(n) => n == "Int", _ => false };
+                if is_int { ce.sb.push("    bm_mock_proc_set(" + kv.code + ", bm_str_lit(\"\"), (int32_t)(" + vv.code + "));\n"); }
+                else { ce.sb.push("    bm_mock_proc_set(" + kv.code + ", " + vv.code + ", 0);\n"); }
+            } else {
+                ce.sb.push("    bm_mock_" + mk.kind + "_set(" + kv.code + ", " + vv.code + ");\n");
+            }
+            i = i + 1;
+        }
+        return ce;
+    }
+    let mv = self.emit_c_expr.ec_expr(ce, mk.expr);
+    let tr = self.emit_c_ctx.ec_fresh_tmp(mv.ce, "mkmap");
+    ce = tr.ce;
+    ce.sb.push("    BmMap* " + tr.name + " = " + mv.code + ";\n");
+    ce.sb.push("    for (uint64_t " + tr.name + "_i = 0; " + tr.name + "_i < bm_map_len(" + tr.name + "); " + tr.name + "_i++) {\n");
+    ce.sb.push("        BmStr " + tr.name + "_k = bm_map_key_at(" + tr.name + ", " + tr.name + "_i); BmStr " + tr.name + "_v = {0}; bm_map_val_at(" + tr.name + ", " + tr.name + "_i, &" + tr.name + "_v);\n");
+    if mk.kind == "proc" {
+        ce.sb.push("        bm_mock_proc_set(" + tr.name + "_k, " + tr.name + "_v, 0);\n    }\n");
+    } else {
+        ce.sb.push("        bm_mock_" + mk.kind + "_set(" + tr.name + "_k, " + tr.name + "_v);\n    }\n");
+    }
+    return ce;
+}
+
+@intent("Emit hoisted zero-socket HTTP loopback trampoline and bm_http mock registration")
+fn ecm_emit_http_arm(ce_in: self.emit_c_ctx.CEmit, expr: self.ast.BmExpr) -> self.emit_c_ctx.CEmit {
+    let set_call = "bm_http_" + "mock_set(";
+    return match expr {
+        .EClosure(ps, hr, rt, body) => {
+            let cap = self.emit_c_hoist.ec_hoist_capture_env(ce_in, "hmock");
+            let rv = self.emit_c_expr.ec_hoist_cl_def(cap, "hmock", .TyNamed("HttpRequest"), ps, hr, rt, body, .TyNamed("HttpResponse"));
+            let tr = self.emit_c_ctx.ec_fresh_tmp(rv.ce, "hmk");
+            let ce = tr.ce;
+            let tramp = "__bm_hmock_tramp_" + cap.hid;
+            ce.hoist_sb.push("static BmHttpResp " + tramp + "(BmRawHttpReq _raw, void* _ctx) {\n");
+            ce.hoist_sb.push("    HttpRequest _req = { _raw.method, _raw.path, _raw.headers, __bm_untrusted_Untrusted_Str(_raw.body) };\n");
+            ce.hoist_sb.push("    HttpResponse _resp = " + rv.code + "((const " + cap.env_struct + "*)_ctx, _req);\n");
+            ce.hoist_sb.push("    BmHttpResp _out = { _resp.status, bm_map_retain(_resp.headers), bm_str_retain(_resp.body) }; return _out;\n}\n\n");
+            ce.sb.push("    " + cap.env_struct + "* " + tr.name + "_ctx = (" + cap.env_struct + "*)malloc(sizeof(" + cap.env_struct + ")); *" + tr.name + "_ctx = " + cap.env_var + ";\n");
+            ce.sb.push("    " + set_call + tramp + ", " + tr.name + "_ctx, true);\n");
+            yield ce;
+        },
+        _ => {
+            let tr = self.emit_c_ctx.ec_fresh_tmp(ce_in, "hmk");
+            let ce = tr.ce;
+            let hsym = self.emit_c_ctx.ec_handler_sym(expr);
+            let tramp = "__bm_hmock_tramp_" + Str.from_int(ce.fn_id) + "_" + Str.from_int(ce.tmp_id);
+            ce.hoist_sb.push("static BmHttpResp " + tramp + "(BmRawHttpReq _raw, void* _ctx) {\n    (void)_ctx;\n");
+            ce.hoist_sb.push("    HttpRequest _req = { _raw.method, _raw.path, _raw.headers, __bm_untrusted_Untrusted_Str(_raw.body) };\n");
+            ce.hoist_sb.push("    HttpResponse _resp = " + hsym + "(_req);\n");
+            ce.hoist_sb.push("    BmHttpResp _out = { _resp.status, bm_map_retain(_resp.headers), bm_str_retain(_resp.body) }; return _out;\n}\n\n");
+            ce.sb.push("    " + set_call + tramp + ", NULL, false);\n");
+            yield ce;
+        },
+    };
+}
+
+@intent("Emit all test with mock { ... } setup statements in declaration order")
+pub fn ecm_emit_test_mocks(ce_in: self.emit_c_ctx.CEmit, mocks: List<self.ast.BmMockArm>, uses_ai: Bool) -> self.emit_c_ctx.CEmit {
+    var ce = ce_in;
+    if ecm_has_os_mocks(mocks) { ce.sb.push("    bm_os_mock_begin();\n"); }
+    if uses_ai && ecm_has_ai_mocks(mocks) { ce.sb.push("    bm_ai_mock_begin();\n"); }
+    var ki = 1;
+    while ki < mocks.len() {
+        let mk = mocks[ki];
+        if mk.kind == "decide" || mk.kind == "answer" {
+            if uses_ai { ce = ecm_emit_ai_arm(ce, mk); }
+        } else if mk.kind == "clock" {
+            let cv = self.emit_c_expr.ec_expr(ce, mk.expr); ce = cv.ce;
+            ce.sb.push("    bm_mock_clock_set((int64_t)(" + cv.code + "));\n");
+        } else if mk.kind == "rand" {
+            let rv = self.emit_c_expr.ec_expr(ce, mk.expr); ce = rv.ce;
+            ce.sb.push("    bm_mock_rand_set((uint64_t)(" + rv.code + "));\n");
+        } else if mk.kind == "io" {
+            let mode = match mk.expr { .EPath(_, vn) => if vn == "Capture" { 2 } else { 1 }, _ => 1 };
+            ce.sb.push("    bm_mock_io_set(" + Str.from_int(mode) + ");\n");
+        } else if mk.kind == "env" || mk.kind == "fs" || mk.kind == "proc" {
+            ce = ecm_emit_kv_arm(ce, mk);
+        } else if mk.kind == "http" {
+            ce = ecm_emit_http_arm(ce, mk.expr);
+        }
+        ki = ki + 1;
+    }
+    return ce;
+}
+
+@intent("Emit guaranteed per-test cache scope and mock teardown after setjmp")
+pub fn ecm_emit_test_teardown(sb: StrBuf, mocks: List<self.ast.BmMockArm>, uses_ai: Bool) {
+    sb.push("    bm_cache_test_scope_end();\n");
+    if ecm_has_http_mock(mocks) { sb.push("    " + "bm_http_" + "mock_clear();\n"); }
+    if ecm_has_os_mocks(mocks) { sb.push("    bm_os_mock_end();\n"); }
+    if uses_ai && ecm_has_ai_mocks(mocks) { sb.push("    bm_ai_mock_end();\n"); }
+}
+
+test "emit_c_mocks emits slim OS mocks without AI or HTTP symbols and supports HTTP trampolines" {
+    let os_src = "module os_m uses { clock, rand, env, fs, io, proc }\npub fn main() -> Int { return 0; }\ntest \"os\" with mock { clock => 1700000000000, rand => 42, env => { \"APP_ENV\": \"test\" }, fs => { \"/cfg/a\": \"b\" }, io => .Capture, proc => { \"git\": \"deadbeef\", \"false\": 1 } } { println(\"ok\"); assert_eq(test_stdout(), \"ok\\n\"); }";
+    let pr = self.parser_items.parse_source(os_src, "os_m.bm");
+    assert(pr.ok, "os mock source parses");
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), pr.mod_val];
+    let tab = self.emit_c_types.ec_build_symtab(mods);
+    let os_sb = StrBuf.new(); let os_hsb = StrBuf.new();
+    let os_ce = self.emit_c_ctx.CEmit { sb: os_sb, hoist_sb: os_hsb, tab: tab, tmp_id: 0, fn_id: 1, var_names: [""], var_cnames: [""], var_types: [.TyUnit], cur_ret: .TyUnit, cur_file: "os_m.bm", in_test: true };
+    let _ = ecm_emit_test_mocks(os_ce, pr.mod_val.tests[1].mocks, false);
+    ecm_emit_test_teardown(os_sb, pr.mod_val.tests[1].mocks, false);
+    let c_os = os_sb.finish();
+    assert(c_os.contains("bm_os_mock_begin()") && c_os.contains("bm_os_mock_end()") && c_os.contains("bm_cache_test_scope_end()"), "os mock setup/teardown emitted");
+    assert(c_os.contains("bm_mock_clock_set(") && c_os.contains("bm_mock_rand_set(") && c_os.contains("bm_mock_io_set(2)"), "clock/rand/io emitted");
+    assert(c_os.contains("bm_mock_env_set(") && c_os.contains("bm_mock_fs_set(") && c_os.contains("bm_mock_proc_set("), "env/fs/proc emitted");
+    assert(!c_os.contains("bm_ai_") && !c_os.contains("bm_http_" + "mock_set("), "no AI or HTTP mock symbols in OS-only test");
+    assert(!ecm_has_ai_mocks(pr.mod_val.tests[1].mocks) && ecm_has_os_mocks(pr.mod_val.tests[1].mocks) && !ecm_has_http_mock(pr.mod_val.tests[1].mocks), "mock predicates accurate");
+    let http_src = "module h_m uses { net }\nfn handle(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 200, headers: Map.new<Str, Str>(), body: req.path }; }\npub fn main() -> Int { return 0; }\ntest \"h1\" with mock { http => handle } { assert_eq(1, 2 - 1); }\ntest \"h2\" with mock { http => fn(req: HttpRequest) -> HttpResponse { return HttpResponse { status: 201, headers: Map.new<Str, Str>(), body: req.method }; } } { assert_eq(1, 2 - 1); }";
+    let hpr = self.parser_items.parse_source(http_src, "h_m.bm");
+    assert(hpr.ok, "http mock source parses");
+    var hmods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), hpr.mod_val];
+    let htab = self.emit_c_types.ec_build_symtab(hmods);
+    let h_sb = StrBuf.new(); let h_hsb = StrBuf.new();
+    let h_ce0 = self.emit_c_ctx.CEmit { sb: h_sb, hoist_sb: h_hsb, tab: htab, tmp_id: 0, fn_id: 2, var_names: [""], var_cnames: [""], var_types: [.TyUnit], cur_ret: .TyUnit, cur_file: "h_m.bm", in_test: true };
+    let h_ce1 = ecm_emit_test_mocks(h_ce0, hpr.mod_val.tests[1].mocks, false);
+    let _ = ecm_emit_test_mocks(h_ce1, hpr.mod_val.tests[2].mocks, false);
+    ecm_emit_test_teardown(h_sb, hpr.mod_val.tests[1].mocks, false);
+    let c_http = h_hsb.finish() + h_sb.finish();
+    assert(c_http.contains("bm_http_" + "mock_set(") && c_http.contains("bm_http_" + "mock_clear()") && c_http.contains("__bm_hmock_tramp_"), "http loopback trampolines emitted");
+    assert(c_http.contains("bm_map_retain(_resp.headers)") && c_http.contains("bm_str_retain(_resp.body)"), "http mock retains response safely");
+    assert(ecm_has_http_mock(hpr.mod_val.tests[1].mocks), "http mock predicate accurate");
+}

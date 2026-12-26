@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 use std::ptr;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock};
 
 use crate::types_rt::{
@@ -82,18 +83,40 @@ impl CacheTable {
 type Registry = RwLock<HashMap<Box<[u8]>, Arc<RwLock<CacheTable>>, FxBuildHasher>>;
 
 static REGISTRY: OnceLock<Registry> = OnceLock::new();
+static TEST_REGISTRY: OnceLock<RwLock<Option<Arc<Registry>>>> = OnceLock::new();
+static TEST_CACHE_ACTIVE: AtomicUsize = AtomicUsize::new(0);
 static STRIPES: OnceLock<[Mutex<()>; 256]> = OnceLock::new();
 
 fn registry() -> &'static Registry {
     REGISTRY.get_or_init(|| RwLock::new(HashMap::with_hasher(FxBuildHasher::default())))
 }
 
+fn test_registry_slot() -> &'static RwLock<Option<Arc<Registry>>> {
+    TEST_REGISTRY.get_or_init(|| RwLock::new(None))
+}
+
+#[no_mangle]
+pub extern "C" fn bm_cache_test_scope_begin() {
+    let fresh = Arc::new(RwLock::new(HashMap::with_hasher(FxBuildHasher::default())));
+    let mut w = test_registry_slot().write().unwrap_or_else(|e| e.into_inner());
+    *w = Some(fresh);
+    TEST_CACHE_ACTIVE.store(1, Ordering::SeqCst);
+}
+
+#[no_mangle]
+pub extern "C" fn bm_cache_test_scope_end() {
+    TEST_CACHE_ACTIVE.store(0, Ordering::SeqCst);
+    let mut w = test_registry_slot().write().unwrap_or_else(|e| e.into_inner());
+    *w = None;
+    drop(w);
+    cache_release_thread_locks();
+}
+
 fn stripes() -> &'static [Mutex<()>; 256] {
     STRIPES.get_or_init(|| std::array::from_fn(|_| Mutex::new(())))
 }
 
-fn get_table(name: &[u8]) -> Arc<RwLock<CacheTable>> {
-    let reg = registry();
+fn get_table_from(reg: &Registry, name: &[u8]) -> Arc<RwLock<CacheTable>> {
     {
         let r = reg.read().unwrap_or_else(|e| e.into_inner());
         if let Some(t) = r.get(name) {
@@ -107,6 +130,19 @@ fn get_table(name: &[u8]) -> Arc<RwLock<CacheTable>> {
     let t = Arc::new(RwLock::new(CacheTable::new()));
     w.insert(name.to_vec().into_boxed_slice(), Arc::clone(&t));
     t
+}
+
+fn get_table(name: &[u8]) -> Arc<RwLock<CacheTable>> {
+    if TEST_CACHE_ACTIVE.load(Ordering::Relaxed) != 0 {
+        let opt = {
+            let r = test_registry_slot().read().unwrap_or_else(|e| e.into_inner());
+            r.as_ref().map(Arc::clone)
+        };
+        if let Some(reg) = opt {
+            return get_table_from(&reg, name);
+        }
+    }
+    get_table_from(registry(), name)
 }
 
 #[inline(always)]
@@ -472,5 +508,31 @@ mod tests {
         assert_eq!(winners, 1);
         bm_cache_clear(t);
         bm_str_release(t);
+    }
+
+    #[test]
+    fn cache_test_scope_isolates_tables_and_releases_locks() {
+        let t = bms("test_scope_tbl");
+        let k = bms("k1");
+        bm_cache_put(t, k, bms("global"));
+        bm_cache_test_scope_begin();
+        assert!(!bm_cache_contains(t, k));
+        bm_cache_put(t, k, bms("scoped1"));
+        let _lk = bm_cache_lock_key(t, k);
+        assert_eq!(bm_cache_len(t), 1);
+        bm_cache_test_scope_end();
+
+        bm_cache_test_scope_begin();
+        assert!(!bm_cache_contains(t, k));
+        assert_eq!(bm_cache_len(t), 0);
+        bm_cache_test_scope_end();
+
+        let mut gv = BmStr::empty();
+        assert!(unsafe { bm_cache_get(t, k, &mut gv) });
+        assert_eq!(gv.to_owned_string(), "global");
+        bm_str_release(gv);
+        bm_cache_clear(t);
+        bm_str_release(t);
+        bm_str_release(k);
     }
 }

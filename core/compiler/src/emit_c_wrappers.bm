@@ -298,9 +298,11 @@ fn wr_collect_all(mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -
             var ki = 1;
             while ki < td.mocks.len() {
                 let mk = td.mocks[ki];
-                if mk.is_answer { r = wr_reg_type(r, st, .TyResult(mk.ty, str_ty)); }
-                else { r = wr_reg_type(r, st, .TyResult(.TyDecision(mk.ty), str_ty)); }
+                if mk.kind == "answer" { r = wr_reg_type(r, st, .TyResult(mk.ty, str_ty)); }
+                else if mk.kind == "decide" { r = wr_reg_type(r, st, .TyResult(.TyDecision(mk.ty), str_ty)); }
+                else if mk.kind == "http" { r = wr_reg_type(r, st, .TyUntrusted(str_ty)); }
                 r = wr_scan_expr(r, st, mk.expr);
+                var kji = 1; while kji < mk.keys.len() { r = wr_scan_expr(r, st, mk.keys[kji]); r = wr_scan_expr(r, st, mk.vals[kji]); kji = kji + 1; }
                 ki = ki + 1;
             }
             r = wr_scan_stmts(r, st, td.body);

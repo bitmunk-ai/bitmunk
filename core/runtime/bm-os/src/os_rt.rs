@@ -1,16 +1,175 @@
 //! OS, IO, filesystem, environment, CLI argument, and subprocess helpers for Bitmunk (`bm-os`).
 
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::c_void;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::UNIX_EPOCH;
 
 use bm_core::{
-    bm_arc_alloc, bm_arc_release, bm_bytes_from_raw, bm_list_from_bm_strs, bm_list_get,
-    bm_list_len, bm_list_new, bm_list_push, bm_list_release, bm_str_release, is_valid_utf8_fast,
-    list_elem_size, write_err, BmBytes, BmList, BmStr,
+    bm_arc_alloc, bm_arc_release, bm_bytes_from_raw, bm_instant_unix_ms, bm_list_from_bm_strs,
+    bm_list_get, bm_list_len, bm_list_new, bm_list_push, bm_list_release, bm_mock_clock_clear,
+    bm_mock_rand_clear, bm_str_release, is_valid_utf8_fast, list_elem_size, write_err, BmBytes,
+    BmList, BmStr,
 };
+
+// ============================================================================
+// Scoped OS / Env / FS / IO / Proc Test Doubles
+// ============================================================================
+
+#[derive(Default)]
+struct OsMockState {
+    env_mocked: bool,
+    env_map: HashMap<Vec<u8>, Vec<u8>>,
+    fs_mocked: bool,
+    vfs_files: BTreeMap<String, (Vec<u8>, i64)>,
+    vfs_dirs: BTreeSet<String>,
+    io_mode: i32,
+    stdout_buf: Vec<u8>,
+    stderr_buf: Vec<u8>,
+    proc_mocked: bool,
+    proc_map: HashMap<Vec<u8>, (Vec<u8>, i32)>,
+}
+
+static OS_MOCK_ACTIVE: AtomicBool = AtomicBool::new(false);
+static OS_MOCK_STATE: OnceLock<Mutex<OsMockState>> = OnceLock::new();
+
+fn os_mock_state() -> &'static Mutex<OsMockState> {
+    OS_MOCK_STATE.get_or_init(|| Mutex::new(OsMockState::default()))
+}
+
+fn norm_vfs_path(raw: &str) -> String {
+    let s = raw.trim();
+    if s.is_empty() || s == "." {
+        return "/".to_string();
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in s.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            parts.pop();
+        } else {
+            parts.push(seg);
+        }
+    }
+    if parts.is_empty() {
+        "/".to_string()
+    } else {
+        format!("/{}", parts.join("/"))
+    }
+}
+
+fn vfs_parent_dirs(path: &str) -> Vec<String> {
+    let mut out = vec!["/".to_string()];
+    let mut cur = String::new();
+    for seg in path.trim_start_matches('/').split('/') {
+        if seg.is_empty() {
+            continue;
+        }
+        cur.push('/');
+        cur.push_str(seg);
+        out.push(cur.clone());
+    }
+    out.pop();
+    out
+}
+
+fn vfs_register_parents(dirs: &mut BTreeSet<String>, path: &str) {
+    for d in vfs_parent_dirs(path) {
+        dirs.insert(d);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn bm_os_mock_begin() {
+    let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    *g = OsMockState::default();
+    OS_MOCK_ACTIVE.store(true, Ordering::SeqCst);
+}
+
+#[no_mangle]
+pub extern "C" fn bm_os_mock_end() {
+    OS_MOCK_ACTIVE.store(false, Ordering::SeqCst);
+    let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    *g = OsMockState::default();
+    drop(g);
+    bm_mock_clock_clear();
+    bm_mock_rand_clear();
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_env_enable() {
+    let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    g.env_mocked = true;
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_env_set(key: BmStr, val: BmStr) {
+    let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    g.env_mocked = true;
+    g.env_map
+        .insert(key.as_bytes().to_vec(), val.as_bytes().to_vec());
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_fs_enable() {
+    let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    g.fs_mocked = true;
+    g.vfs_dirs.insert("/".to_string());
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_fs_set(path: BmStr, content: BmStr) {
+    let norm = norm_vfs_path(&path.as_str_lossy());
+    let now = bm_instant_unix_ms();
+    let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    g.fs_mocked = true;
+    vfs_register_parents(&mut g.vfs_dirs, &norm);
+    g.vfs_files.insert(norm, (content.as_bytes().to_vec(), now));
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_io_set(mode: i32) {
+    let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    g.io_mode = mode;
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_proc_enable() {
+    let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    g.proc_mocked = true;
+}
+
+#[no_mangle]
+pub extern "C" fn bm_mock_proc_set(cmd: BmStr, output: BmStr, exit_code: i32) {
+    let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    g.proc_mocked = true;
+    g.proc_map
+        .insert(cmd.as_bytes().to_vec(), (output.as_bytes().to_vec(), exit_code));
+}
+
+#[no_mangle]
+pub extern "C" fn bm_test_stdout() -> BmStr {
+    if !OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        return BmStr::empty();
+    }
+    let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    BmStr::from_rust_bytes(&g.stdout_buf)
+}
+
+#[no_mangle]
+pub extern "C" fn bm_test_stderr() -> BmStr {
+    if !OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        return BmStr::empty();
+    }
+    let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+    BmStr::from_rust_bytes(&g.stderr_buf)
+}
 
 // ============================================================================
 // OS / CLI / Filesystem / Subprocess
@@ -18,6 +177,17 @@ use bm_core::{
 
 #[no_mangle]
 pub extern "C" fn bm_io_println(msg: BmStr) {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.io_mode == 1 {
+            return;
+        }
+        if g.io_mode == 2 {
+            g.stdout_buf.extend_from_slice(msg.as_bytes());
+            g.stdout_buf.push(b'\n');
+            return;
+        }
+    }
     let mut out = std::io::stdout().lock();
     let _ = out.write_all(msg.as_bytes());
     let _ = out.write_all(b"\n");
@@ -26,6 +196,17 @@ pub extern "C" fn bm_io_println(msg: BmStr) {
 
 #[no_mangle]
 pub extern "C" fn bm_io_eprintln(msg: BmStr) {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.io_mode == 1 {
+            return;
+        }
+        if g.io_mode == 2 {
+            g.stderr_buf.extend_from_slice(msg.as_bytes());
+            g.stderr_buf.push(b'\n');
+            return;
+        }
+    }
     let mut err = std::io::stderr().lock();
     let _ = err.write_all(msg.as_bytes());
     let _ = err.write_all(b"\n");
@@ -116,6 +297,30 @@ pub unsafe extern "C" fn bm_fs_read_to_str(
     out_content: *mut BmStr,
     out_err: *mut BmStr,
 ) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            match g.vfs_files.get(&norm) {
+                Some((data, _)) => match std::str::from_utf8(data) {
+                    Ok(s) => {
+                        if !out_content.is_null() {
+                            unsafe { *out_content = BmStr::from_rust_str(s) };
+                        }
+                        return true;
+                    }
+                    Err(e) => {
+                        unsafe { write_err(out_err, &e.to_string()) };
+                        return false;
+                    }
+                },
+                None => {
+                    unsafe { write_err(out_err, &format!("mock fs: file not found: {}", norm)) };
+                    return false;
+                }
+            }
+        }
+    }
     let res = with_path(path, read_file_single_alloc);
     match res {
         Ok(bytes) => {
@@ -157,6 +362,16 @@ pub unsafe extern "C" fn bm_fs_write_str(
     content: BmStr,
     out_err: *mut BmStr,
 ) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            let now = bm_instant_unix_ms();
+            vfs_register_parents(&mut g.vfs_dirs, &norm);
+            g.vfs_files.insert(norm, (content.as_bytes().to_vec(), now));
+            return true;
+        }
+    }
     let res = with_path(path, |p| {
         if let Some(parent) = p.parent() {
             if !parent.as_os_str().is_empty() {
@@ -180,6 +395,18 @@ pub unsafe extern "C" fn bm_fs_append_str(
     content: BmStr,
     out_err: *mut BmStr,
 ) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            let now = bm_instant_unix_ms();
+            vfs_register_parents(&mut g.vfs_dirs, &norm);
+            let entry = g.vfs_files.entry(norm).or_insert_with(|| (Vec::new(), now));
+            entry.0.extend_from_slice(content.as_bytes());
+            entry.1 = now;
+            return true;
+        }
+    }
     let res = with_path(path, |p| {
         if let Some(parent) = p.parent() {
             if !parent.as_os_str().is_empty() {
@@ -207,6 +434,24 @@ pub unsafe extern "C" fn bm_fs_read_bytes(
     out_bytes: *mut BmBytes,
     out_err: *mut BmStr,
 ) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            match g.vfs_files.get(&norm) {
+                Some((data, _)) => {
+                    if !out_bytes.is_null() {
+                        unsafe { *out_bytes = bm_bytes_from_raw(data.as_ptr(), data.len() as u64) };
+                    }
+                    return true;
+                }
+                None => {
+                    unsafe { write_err(out_err, &format!("mock fs: file not found: {}", norm)) };
+                    return false;
+                }
+            }
+        }
+    }
     let res = with_path(path, read_file_single_alloc);
     match res {
         Ok(data) => {
@@ -230,6 +475,16 @@ pub unsafe extern "C" fn bm_fs_write_bytes(
     data: BmBytes,
     out_err: *mut BmStr,
 ) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            let now = bm_instant_unix_ms();
+            vfs_register_parents(&mut g.vfs_dirs, &norm);
+            g.vfs_files.insert(norm, (data.as_bytes().to_vec(), now));
+            return true;
+        }
+    }
     let res = with_path(path, |p| {
         if let Some(parent) = p.parent() {
             if !parent.as_os_str().is_empty() {
@@ -249,6 +504,15 @@ pub unsafe extern "C" fn bm_fs_write_bytes(
 
 #[no_mangle]
 pub unsafe extern "C" fn bm_fs_mkdir_all(path: BmStr, out_err: *mut BmStr) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            vfs_register_parents(&mut g.vfs_dirs, &norm);
+            g.vfs_dirs.insert(norm);
+            return true;
+        }
+    }
     let res = with_path(path, |p| std::fs::create_dir_all(p));
     match res {
         Ok(()) => true,
@@ -261,6 +525,13 @@ pub unsafe extern "C" fn bm_fs_mkdir_all(path: BmStr, out_err: *mut BmStr) -> bo
 
 #[no_mangle]
 pub extern "C" fn bm_fs_exists(path: BmStr) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            return g.vfs_files.contains_key(&norm) || g.vfs_dirs.contains(&norm);
+        }
+    }
     with_path(path, |p| p.exists())
 }
 
@@ -270,6 +541,40 @@ pub unsafe extern "C" fn bm_fs_read_dir(
     out_entries: *mut *mut BmList,
     out_err: *mut BmStr,
 ) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            if !g.vfs_dirs.contains(&norm) {
+                unsafe { write_err(out_err, &format!("mock fs: dir not found: {}", norm)) };
+                return false;
+            }
+            let prefix = if norm == "/" {
+                "/".to_string()
+            } else {
+                format!("{}/", norm)
+            };
+            let mut names = BTreeSet::new();
+            for k in g.vfs_files.keys().chain(g.vfs_dirs.iter()) {
+                if let Some(rest) = k.strip_prefix(&prefix) {
+                    if !rest.is_empty() && !rest.contains('/') {
+                        names.insert(rest.to_string());
+                    }
+                }
+            }
+            let items: Vec<BmStr> = names.into_iter().map(|n| BmStr::from_rust_str(&n)).collect();
+            let list = bm_list_from_bm_strs(&items);
+            if !out_entries.is_null() {
+                unsafe { *out_entries = list };
+            } else {
+                for s in items {
+                    bm_str_release(s);
+                }
+                unsafe { bm_list_release(list) };
+            }
+            return true;
+        }
+    }
     let rd = match with_path(path, |p| std::fs::read_dir(p)) {
         Ok(rd) => rd,
         Err(e) => {
@@ -330,11 +635,29 @@ pub unsafe extern "C" fn bm_fs_read_dir(
 
 #[no_mangle]
 pub extern "C" fn bm_fs_is_dir(path: BmStr) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            return g.vfs_dirs.contains(&norm);
+        }
+    }
     with_path(path, |p| p.is_dir())
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn bm_fs_remove_file(path: BmStr, out_err: *mut BmStr) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            if g.vfs_files.remove(&norm).is_some() {
+                return true;
+            }
+            unsafe { write_err(out_err, &format!("mock fs: file not found: {}", norm)) };
+            return false;
+        }
+    }
     let res = with_path(path, |p| std::fs::remove_file(p));
     match res {
         Ok(()) => true,
@@ -347,6 +670,24 @@ pub unsafe extern "C" fn bm_fs_remove_file(path: BmStr, out_err: *mut BmStr) -> 
 
 #[no_mangle]
 pub unsafe extern "C" fn bm_fs_rename(src: BmStr, dst: BmStr, out_err: *mut BmStr) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let sn = norm_vfs_path(&src.as_str_lossy());
+            let dn = norm_vfs_path(&dst.as_str_lossy());
+            match g.vfs_files.remove(&sn) {
+                Some(v) => {
+                    vfs_register_parents(&mut g.vfs_dirs, &dn);
+                    g.vfs_files.insert(dn, v);
+                    return true;
+                }
+                None => {
+                    unsafe { write_err(out_err, &format!("mock fs: file not found: {}", sn)) };
+                    return false;
+                }
+            }
+        }
+    }
     let res = with_path(src, |sp| with_path(dst, |dp| std::fs::rename(sp, dp)));
     match res {
         Ok(()) => true,
@@ -359,6 +700,28 @@ pub unsafe extern "C" fn bm_fs_rename(src: BmStr, dst: BmStr, out_err: *mut BmSt
 
 #[no_mangle]
 pub unsafe extern "C" fn bm_fs_hard_link(src: BmStr, dst: BmStr, out_err: *mut BmStr) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let mut g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let sn = norm_vfs_path(&src.as_str_lossy());
+            let dn = norm_vfs_path(&dst.as_str_lossy());
+            if g.vfs_files.contains_key(&dn) {
+                unsafe { write_err(out_err, &format!("mock fs: file exists: {}", dn)) };
+                return false;
+            }
+            match g.vfs_files.get(&sn).cloned() {
+                Some(v) => {
+                    vfs_register_parents(&mut g.vfs_dirs, &dn);
+                    g.vfs_files.insert(dn, v);
+                    return true;
+                }
+                None => {
+                    unsafe { write_err(out_err, &format!("mock fs: file not found: {}", sn)) };
+                    return false;
+                }
+            }
+        }
+    }
     let res = with_path(src, |sp| with_path(dst, |dp| std::fs::hard_link(sp, dp)));
     match res {
         Ok(()) => true,
@@ -375,6 +738,24 @@ pub unsafe extern "C" fn bm_fs_mtime_ms(
     out_ms: *mut i64,
     out_err: *mut BmStr,
 ) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            match g.vfs_files.get(&norm) {
+                Some((_, ms)) => {
+                    if !out_ms.is_null() {
+                        unsafe { *out_ms = *ms };
+                    }
+                    return true;
+                }
+                None => {
+                    unsafe { write_err(out_err, &format!("mock fs: file not found: {}", norm)) };
+                    return false;
+                }
+            }
+        }
+    }
     let res = with_path(path, |p| {
         let meta = std::fs::metadata(p).map_err(|e| e.to_string())?;
         let modified = meta.modified().map_err(|e| e.to_string())?;
@@ -403,6 +784,20 @@ pub unsafe extern "C" fn bm_fs_canonicalize(
     out_val: *mut BmStr,
     out_err: *mut BmStr,
 ) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.fs_mocked {
+            let norm = norm_vfs_path(&path.as_str_lossy());
+            if g.vfs_files.contains_key(&norm) || g.vfs_dirs.contains(&norm) {
+                if !out_val.is_null() {
+                    unsafe { *out_val = BmStr::from_rust_str(&norm) };
+                }
+                return true;
+            }
+            unsafe { write_err(out_err, &format!("mock fs: path not found: {}", norm)) };
+            return false;
+        }
+    }
     let res = with_path(path, |p| std::fs::canonicalize(p));
     match res {
         Ok(canon) => {
@@ -420,6 +815,18 @@ pub unsafe extern "C" fn bm_fs_canonicalize(
 
 #[no_mangle]
 pub unsafe extern "C" fn bm_env_get(name: BmStr, out_val: *mut BmStr) -> bool {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.env_mocked {
+            if let Some(val) = g.env_map.get(name.as_bytes()) {
+                if !out_val.is_null() {
+                    unsafe { *out_val = BmStr::from_rust_bytes(val) };
+                }
+                return true;
+            }
+            return false;
+        }
+    }
     let key = name.as_str_lossy();
     match std::env::var(key.as_ref()) {
         Ok(val) => {
@@ -434,6 +841,15 @@ pub unsafe extern "C" fn bm_env_get(name: BmStr, out_val: *mut BmStr) -> bool {
 
 #[no_mangle]
 pub extern "C" fn bm_env_cwd() -> BmStr {
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.env_mocked {
+            if let Some(val) = g.env_map.get(&b"PWD"[..]) {
+                return BmStr::from_rust_bytes(val);
+            }
+            return BmStr::from_rust_str("/mock");
+        }
+    }
     match std::env::current_dir() {
         Ok(p) => BmStr::from_rust_str(&p.to_string_lossy()),
         Err(_) => BmStr::from_rust_str("."),
@@ -450,6 +866,30 @@ pub extern "C" fn bm_cli_args() -> *mut BmList {
     list
 }
 
+fn collect_proc_args(args: *const BmList) -> Vec<String> {
+    let mut out = Vec::new();
+    if !args.is_null() && unsafe { list_elem_size(args) } == std::mem::size_of::<BmStr>() {
+        let n = unsafe { bm_list_len(args) };
+        for i in 0..n {
+            let mut s = BmStr::empty();
+            if unsafe { bm_list_get(args, i, (&mut s as *mut BmStr) as *mut c_void) } {
+                out.push(s.to_owned_string());
+            }
+        }
+    }
+    out
+}
+
+fn lookup_proc_mock(g: &OsMockState, program: &str, arg_vec: &[String]) -> Option<(Vec<u8>, i32)> {
+    if !arg_vec.is_empty() {
+        let full = format!("{} {}", program, arg_vec.join(" "));
+        if let Some(v) = g.proc_map.get(full.as_bytes()) {
+            return Some(v.clone());
+        }
+    }
+    g.proc_map.get(program.as_bytes()).cloned()
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn bm_proc_run(
     cmd: BmStr,
@@ -460,15 +900,35 @@ pub unsafe extern "C" fn bm_proc_run(
     out_err: *mut BmStr,
 ) -> bool {
     let program = cmd.to_owned_string();
-    let mut command = Command::new(&program);
-    if !args.is_null() && unsafe { list_elem_size(args) } == std::mem::size_of::<BmStr>() {
-        let n = unsafe { bm_list_len(args) };
-        for i in 0..n {
-            let mut s = BmStr::empty();
-            if unsafe { bm_list_get(args, i, (&mut s as *mut BmStr) as *mut c_void) } {
-                command.arg(s.to_owned_string());
+    let arg_vec = collect_proc_args(args);
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.proc_mocked {
+            match lookup_proc_mock(&g, &program, &arg_vec) {
+                Some((out, code)) => {
+                    if !out_stdout.is_null() {
+                        unsafe { *out_stdout = BmStr::from_rust_bytes(&out) };
+                    }
+                    if !out_stderr.is_null() {
+                        unsafe { *out_stderr = BmStr::empty() };
+                    }
+                    if !out_code.is_null() {
+                        unsafe { *out_code = code };
+                    }
+                    return true;
+                }
+                None => {
+                    unsafe {
+                        write_err(out_err, &format!("unmocked proc command: {}", program));
+                    }
+                    return false;
+                }
             }
         }
+    }
+    let mut command = Command::new(&program);
+    for a in &arg_vec {
+        command.arg(a);
     }
     match command.output() {
         Ok(output) => {
@@ -498,15 +958,29 @@ pub unsafe extern "C" fn bm_proc_exec_inherit(
     out_err: *mut BmStr,
 ) -> bool {
     let program = cmd.to_owned_string();
-    let mut command = Command::new(&program);
-    if !args.is_null() && unsafe { list_elem_size(args) } == std::mem::size_of::<BmStr>() {
-        let n = unsafe { bm_list_len(args) };
-        for i in 0..n {
-            let mut s = BmStr::empty();
-            if unsafe { bm_list_get(args, i, (&mut s as *mut BmStr) as *mut c_void) } {
-                command.arg(s.to_owned_string());
+    let arg_vec = collect_proc_args(args);
+    if OS_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let g = os_mock_state().lock().unwrap_or_else(|e| e.into_inner());
+        if g.proc_mocked {
+            match lookup_proc_mock(&g, &program, &arg_vec) {
+                Some((_, code)) => {
+                    if !out_code.is_null() {
+                        unsafe { *out_code = code as i64 };
+                    }
+                    return true;
+                }
+                None => {
+                    unsafe {
+                        write_err(out_err, &format!("unmocked proc command: {}", program));
+                    }
+                    return false;
+                }
             }
         }
+    }
+    let mut command = Command::new(&program);
+    for a in &arg_vec {
+        command.arg(a);
     }
     command
         .stdin(Stdio::inherit())
@@ -596,6 +1070,84 @@ mod tests {
             bm_core::bm_str_release(b_s);
         }
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn os_mock_env_fs_io_proc_clock_rand_hermetic() {
+        bm_os_mock_begin();
+        bm_core::bm_mock_clock_set(1_700_000_000_000);
+        bm_core::bm_mock_rand_set(42);
+        let u1 = bm_core::bm_uuid_v4();
+        bm_core::bm_mock_rand_set(42);
+        let u2 = bm_core::bm_uuid_v4();
+        assert_eq!(u1.bytes, u2.bytes);
+        assert_eq!(u1.bytes[6] & 0xf0, 0x40);
+        assert_eq!(u1.bytes[8] & 0xc0, 0x80);
+        bm_core::bm_sleep_ms(500);
+        assert_eq!(bm_instant_unix_ms(), 1_700_000_000_500);
+
+        bm_mock_env_set(BmStr::from_rust_str("APP_ENV"), BmStr::from_rust_str("test"));
+        let mut ev = BmStr::empty();
+        assert!(unsafe { bm_env_get(BmStr::from_rust_str("APP_ENV"), &mut ev) });
+        assert_eq!(ev.to_owned_string(), "test");
+        assert!(!unsafe { bm_env_get(BmStr::from_rust_str("PATH"), &mut ev) });
+        assert_eq!(bm_env_cwd().to_owned_string(), "/mock");
+
+        bm_mock_fs_set(
+            BmStr::from_rust_str("/cfg/limits.json"),
+            BmStr::from_rust_str("{\"max\":5}"),
+        );
+        let mut err = BmStr::empty();
+        let mut out = BmStr::empty();
+        assert!(bm_fs_exists(BmStr::from_rust_str("/cfg/limits.json")));
+        assert!(bm_fs_is_dir(BmStr::from_rust_str("/cfg")));
+        assert!(unsafe {
+            bm_fs_read_to_str(BmStr::from_rust_str("/cfg/limits.json"), &mut out, &mut err)
+        });
+        assert_eq!(out.to_owned_string(), "{\"max\":5}");
+        let mut ms = 0i64;
+        assert!(unsafe {
+            bm_fs_mtime_ms(BmStr::from_rust_str("/cfg/limits.json"), &mut ms, &mut err)
+        });
+        assert_eq!(ms, 1_700_000_000_500);
+        assert!(unsafe { bm_fs_remove_file(BmStr::from_rust_str("/cfg/limits.json"), &mut err) });
+        assert!(!bm_fs_exists(BmStr::from_rust_str("/cfg/limits.json")));
+
+        bm_mock_io_set(2);
+        bm_io_println(BmStr::from_rust_str("hello"));
+        bm_io_eprintln(BmStr::from_rust_str("warn"));
+        assert_eq!(bm_test_stdout().to_owned_string(), "hello\n");
+        assert_eq!(bm_test_stderr().to_owned_string(), "warn\n");
+
+        bm_mock_proc_set(BmStr::from_rust_str("git"), BmStr::from_rust_str("deadbeef\n"), 0);
+        let mut pout = BmStr::empty();
+        let mut perr = BmStr::empty();
+        let mut code = -1i32;
+        assert!(unsafe {
+            bm_proc_run(
+                BmStr::from_rust_str("git"),
+                std::ptr::null(),
+                &mut pout,
+                &mut perr,
+                &mut code,
+                &mut err,
+            )
+        });
+        assert_eq!(pout.to_owned_string(), "deadbeef\n");
+        assert_eq!(code, 0);
+        assert!(!unsafe {
+            bm_proc_run(
+                BmStr::from_rust_str("rm"),
+                std::ptr::null(),
+                &mut pout,
+                &mut perr,
+                &mut code,
+                &mut err,
+            )
+        });
+
+        bm_os_mock_end();
+        assert!(bm_env_cwd().to_owned_string() != "/mock");
     }
 }
 

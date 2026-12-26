@@ -79,6 +79,9 @@ bool bm_http_serve(
     BmStr* out_err
 );
 
+void bm_http_mock_set(BmHttpHandlerFn handler, void* user_ctx, bool free_ctx);
+void bm_http_mock_clear(void);
+
 /* ============================================================================
  * Structured Concurrency
  * ============================================================================ */

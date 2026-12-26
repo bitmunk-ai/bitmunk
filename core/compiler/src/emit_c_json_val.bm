@@ -349,8 +349,9 @@ fn ec_val_collect(mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -
             var ki = 1;
             while ki < td.mocks.len() {
                 vs = ec_val_scan_ty(vs, st, td.mocks[ki].ty);
-                if td.mocks[ki].is_answer { vs = ec_val_add_dec(vs, st, td.mocks[ki].ty); }
+                if td.mocks[ki].kind == "answer" { vs = ec_val_add_dec(vs, st, td.mocks[ki].ty); }
                 vs = ec_val_scan_expr(vs, st, td.mocks[ki].expr);
+                var kj = 1; while kj < td.mocks[ki].keys.len() { vs = ec_val_scan_expr(ec_val_scan_expr(vs, st, td.mocks[ki].keys[kj]), st, td.mocks[ki].vals[kj]); kj = kj + 1; }
                 ki = ki + 1;
             }
             vs = ec_val_scan_stmts(vs, st, td.body);

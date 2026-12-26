@@ -88,11 +88,13 @@ pub struct BmParField {
     pub expr: BmExpr,
 }
 
-@desc("AI mock arm inside test with mock block")
+@desc("Mock arm inside a test with mock { ... } block")
 pub struct BmMockArm {
-    pub is_answer: Bool,
+    pub kind: Str,
     pub ty: BmType,
     pub expr: BmExpr,
+    pub keys: List<BmExpr>,
+    pub vals: List<BmExpr>,
 }
 
 @desc("Pattern node for match arms")
@@ -239,7 +241,7 @@ pub fn ast_seed_par_field() -> BmParField {
 
 @intent("Create a sentinel empty BmMockArm for typed list initialization")
 pub fn ast_seed_mock_arm() -> BmMockArm {
-    return BmMockArm { is_answer: false, ty: .TyUnit, expr: .ENone };
+    return BmMockArm { kind: "", ty: .TyUnit, expr: .ENone, keys: [.ENone], vals: [.ENone] };
 }
 
 @intent("Create a sentinel empty BmMatchArm for typed list initialization")

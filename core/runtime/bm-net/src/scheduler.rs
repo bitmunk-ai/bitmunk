@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::os::raw::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
@@ -17,6 +18,10 @@ use bm_core::{
     map_extract_str_headers, parse_http_headers_to_map, write_err, BmBytes, BmDuration,
     BmHttpResp, BmList, BmMap, BmRawHttpReq, BmStr,
 };
+
+extern "C" {
+    fn free(ptr: *mut c_void);
+}
 
 // ============================================================================
 // Lazy Global Tokio Runtime & Pooled HTTP/1.1 + HTTP/2 Clients
@@ -39,6 +44,159 @@ struct CachedGcpToken {
 
 static GCP_TOKEN_CACHE: OnceLock<RwLock<CachedGcpToken>> = OnceLock::new();
 static GCP_TOKEN_SINGLEFLIGHT: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+
+type BmHttpHandlerFn = unsafe extern "C" fn(BmRawHttpReq, *mut c_void) -> BmHttpResp;
+
+struct HttpMockEntry {
+    handler: BmHttpHandlerFn,
+    user_ctx: usize,
+    free_ctx: bool,
+}
+
+static HTTP_MOCK_ACTIVE: AtomicBool = AtomicBool::new(false);
+static HTTP_MOCK_STATE: OnceLock<Mutex<Option<HttpMockEntry>>> = OnceLock::new();
+
+fn http_mock_slot() -> &'static Mutex<Option<HttpMockEntry>> {
+    HTTP_MOCK_STATE.get_or_init(|| Mutex::new(None))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bm_http_mock_set(
+    handler: Option<BmHttpHandlerFn>,
+    user_ctx: *mut c_void,
+    free_ctx: bool,
+) {
+    let old = {
+        let mut g = http_mock_slot().lock().unwrap_or_else(|e| e.into_inner());
+        let prev = g.take();
+        if let Some(h) = handler {
+            *g = Some(HttpMockEntry {
+                handler: h,
+                user_ctx: user_ctx as usize,
+                free_ctx,
+            });
+            HTTP_MOCK_ACTIVE.store(true, Ordering::SeqCst);
+        } else {
+            HTTP_MOCK_ACTIVE.store(false, Ordering::SeqCst);
+        }
+        prev
+    };
+    if let Some(entry) = old {
+        if entry.free_ctx && entry.user_ctx != 0 {
+            unsafe { free(entry.user_ctx as *mut c_void) };
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bm_http_mock_clear() {
+    HTTP_MOCK_ACTIVE.store(false, Ordering::SeqCst);
+    let old = {
+        let mut g = http_mock_slot().lock().unwrap_or_else(|e| e.into_inner());
+        g.take()
+    };
+    if let Some(entry) = old {
+        if entry.free_ctx && entry.user_ctx != 0 {
+            unsafe { free(entry.user_ctx as *mut c_void) };
+        }
+    }
+}
+
+fn extract_url_path_query(url: &str) -> &str {
+    let trimmed = url.trim();
+    if let Some(after_scheme) = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))
+    {
+        if let Some(slash) = after_scheme.find('/') {
+            &after_scheme[slash..]
+        } else {
+            "/"
+        }
+    } else if trimmed.starts_with('/') {
+        trimmed
+    } else {
+        "/"
+    }
+}
+
+fn try_dispatch_http_mock(
+    method: &str,
+    url: &str,
+    hdr_pairs: &[(String, String)],
+    body_bytes: &[u8],
+) -> Option<BmHttpResp> {
+    if !HTTP_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        return None;
+    }
+    let (handler, ctx_usize) = {
+        let g = http_mock_slot().lock().unwrap_or_else(|e| e.into_inner());
+        let entry = g.as_ref()?;
+        (entry.handler, entry.user_ctx)
+    };
+    let path_str = extract_url_path_query(url);
+    let (status, resp_hdrs, resp_body) = {
+        let _arena = RequestArenaGuard::enter();
+        let mut req_headers = bm_map_new(std::mem::size_of::<BmStr>());
+        for (k, v) in hdr_pairs {
+            let kl = k.to_ascii_lowercase();
+            let ks = BmStr {
+                ptr: kl.as_ptr(),
+                len: kl.len() as u64,
+                arc: std::ptr::null_mut(),
+            };
+            let vs = BmStr::from_rust_str(v);
+            unsafe { bm_map_insert(&mut req_headers, ks, (&vs as *const BmStr) as *const c_void) };
+        }
+        let m = BmStr::from_rust_str(method);
+        let p = BmStr::from_rust_str(path_str);
+        let b = BmStr::from_rust_bytes(body_bytes);
+        let raw = BmRawHttpReq {
+            method: m,
+            path: p,
+            headers: req_headers,
+            body: b,
+        };
+        let r = unsafe { handler(raw, ctx_usize as *mut c_void) };
+        let mut copied_hdrs = Vec::new();
+        if !r.headers.is_null() {
+            let n = unsafe { bm_map_len(r.headers) };
+            for i in 0..n {
+                let hk = unsafe { bm_map_key_at(r.headers, i) };
+                let mut hv = BmStr::empty();
+                if unsafe { bm_map_val_at(r.headers, i, (&mut hv as *mut BmStr) as *mut c_void) } {
+                    copied_hdrs.push((hk.to_owned_string(), hv.to_owned_string()));
+                }
+            }
+        }
+        let copied_body = r.body.as_bytes().to_vec();
+        let st = r.status;
+        bm_str_release(m);
+        bm_str_release(p);
+        bm_str_release(b);
+        unsafe {
+            bm_map_release(req_headers);
+            bm_map_release(r.headers);
+        }
+        bm_str_release(r.body);
+        (st, copied_hdrs, copied_body)
+    };
+    let mut out_map = bm_map_new(std::mem::size_of::<BmStr>());
+    for (k, v) in resp_hdrs {
+        let ks = BmStr {
+            ptr: k.as_ptr(),
+            len: k.len() as u64,
+            arc: std::ptr::null_mut(),
+        };
+        let vs = BmStr::from_rust_str(&v);
+        unsafe { bm_map_insert(&mut out_map, ks, (&vs as *const BmStr) as *const c_void) };
+    }
+    Some(BmHttpResp {
+        status,
+        headers: out_map,
+        body: BmStr::from_rust_bytes(&resp_body),
+    })
+}
 
 pub(crate) fn runtime() -> &'static Runtime {
     RUNTIME.get_or_init(|| {
@@ -625,6 +783,16 @@ pub unsafe extern "C" fn bm_http_get(
     out_resp: *mut BmHttpResp,
     out_err: *mut BmStr,
 ) -> bool {
+    let url_str = url.to_owned_string();
+    if let Some(resp) = try_dispatch_http_mock("GET", &url_str, &[], &[]) {
+        if !out_resp.is_null() {
+            unsafe { *out_resp = resp };
+        } else {
+            unsafe { bm_map_release(resp.headers) };
+            bm_str_release(resp.body);
+        }
+        return true;
+    }
     let client = match http_client() {
         Ok(c) => c,
         Err(e) => {
@@ -632,7 +800,6 @@ pub unsafe extern "C" fn bm_http_get(
             return false;
         }
     };
-    let url_str = url.to_owned_string();
     match client.get(&url_str).send() {
         Ok(resp) => {
             let status = resp.status().as_u16() as i64;
@@ -674,6 +841,28 @@ pub unsafe extern "C" fn bm_http_post_json(
     out_resp: *mut BmHttpResp,
     out_err: *mut BmStr,
 ) -> bool {
+    let url_str = url.to_owned_string();
+    let body_bytes = body.as_bytes().to_vec();
+    let extra_headers = unsafe { map_extract_str_headers(headers) };
+    if HTTP_MOCK_ACTIVE.load(Ordering::Relaxed) {
+        let mut hdrs = Vec::with_capacity(extra_headers.len() + 1);
+        let has_ct = extra_headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
+        if !has_ct {
+            hdrs.push(("content-type".to_string(), "application/json".to_string()));
+        }
+        hdrs.extend(extra_headers.iter().cloned());
+        if let Some(resp) = try_dispatch_http_mock("POST", &url_str, &hdrs, &body_bytes) {
+            if !out_resp.is_null() {
+                unsafe { *out_resp = resp };
+            } else {
+                unsafe { bm_map_release(resp.headers) };
+                bm_str_release(resp.body);
+            }
+            return true;
+        }
+    }
     let client = match http_client() {
         Ok(c) => c,
         Err(e) => {
@@ -681,14 +870,11 @@ pub unsafe extern "C" fn bm_http_post_json(
             return false;
         }
     };
-    let url_str = url.to_owned_string();
-    let body_bytes = body.as_bytes().to_vec();
     let mut req = client
         .post(&url_str)
         .header("Content-Type", "application/json")
         .body(body_bytes);
 
-    let extra_headers = unsafe { map_extract_str_headers(headers) };
     for (k, v) in extra_headers {
         req = req.header(&k, &v);
     }
@@ -909,6 +1095,21 @@ pub unsafe extern "C" fn bm_http_request(
     out_resp: *mut BmHttpResp,
     out_err: *mut BmStr,
 ) -> bool {
+    let method_str = method.to_owned_string();
+    let url_str = url.to_owned_string();
+    let header_pairs = unsafe { map_extract_str_headers(headers) };
+    let body_vec = body.as_bytes().to_vec();
+    if let Some(resp) =
+        try_dispatch_http_mock(method_str.trim(), &url_str, &header_pairs, &body_vec)
+    {
+        if !out_resp.is_null() {
+            unsafe { *out_resp = resp };
+        } else {
+            unsafe { bm_map_release(resp.headers) };
+            bm_str_release(resp.body);
+        }
+        return true;
+    }
     let client = match async_http_client() {
         Ok(c) => c,
         Err(e) => {
@@ -916,7 +1117,6 @@ pub unsafe extern "C" fn bm_http_request(
             return false;
         }
     };
-    let method_str = method.to_owned_string();
     let req_method = match reqwest::Method::from_bytes(method_str.trim().as_bytes()) {
         Ok(m) => m,
         Err(e) => {
@@ -924,9 +1124,6 @@ pub unsafe extern "C" fn bm_http_request(
             return false;
         }
     };
-    let url_str = url.to_owned_string();
-    let header_pairs = unsafe { map_extract_str_headers(headers) };
-    let body_vec = body.as_bytes().to_vec();
 
     let res: Result<(i64, Vec<(String, String)>, String), String> = block_on(async move {
         let mut req = client
@@ -999,6 +1196,24 @@ pub unsafe extern "C" fn bm_http_call_raw(
     out_body: *mut BmStr,
     out_err: *mut BmStr,
 ) -> bool {
+    let method_str = method.to_owned_string();
+    let url_str = url.to_owned_string();
+    let header_pairs = unsafe { extract_list_header_pairs(headers) };
+    let body_vec = body.as_bytes().to_vec();
+    if let Some(resp) =
+        try_dispatch_http_mock(method_str.trim(), &url_str, &header_pairs, &body_vec)
+    {
+        if !out_status.is_null() {
+            unsafe { *out_status = resp.status as i32 };
+        }
+        if !out_body.is_null() {
+            unsafe { *out_body = resp.body };
+        } else {
+            bm_str_release(resp.body);
+        }
+        unsafe { bm_map_release(resp.headers) };
+        return true;
+    }
     let client = match async_http_client() {
         Ok(c) => c,
         Err(e) => {
@@ -1006,7 +1221,6 @@ pub unsafe extern "C" fn bm_http_call_raw(
             return false;
         }
     };
-    let method_str = method.to_owned_string();
     let req_method = match reqwest::Method::from_bytes(method_str.trim().as_bytes()) {
         Ok(m) => m,
         Err(e) => {
@@ -1014,9 +1228,6 @@ pub unsafe extern "C" fn bm_http_call_raw(
             return false;
         }
     };
-    let url_str = url.to_owned_string();
-    let header_pairs = unsafe { extract_list_header_pairs(headers) };
-    let body_vec = body.as_bytes().to_vec();
 
     let res = block_on(async move {
         let mut req = client.request(req_method, &url_str);
@@ -2221,5 +2432,91 @@ mod tests {
         }
 
         std::env::remove_var("BM_GCP_METADATA_URL");
+    }
+
+    #[test]
+    fn http_mock_loopback_handles_get_post_request_and_raw() {
+        unsafe extern "C" fn mock_handler(req: BmRawHttpReq, ctx: *mut c_void) -> BmHttpResp {
+            let tag = if ctx.is_null() { 0i64 } else { *(ctx as *const i64) };
+            let mut hdrs = bm_map_new(std::mem::size_of::<BmStr>());
+            let k = BmStr::from_rust_str("x-mock");
+            let v = BmStr::from_rust_str("ok");
+            bm_map_insert(&mut hdrs, k, (&v as *const BmStr) as *const c_void);
+            bm_str_release(k);
+            let body = format!(
+                "{}|{}|{}|{}",
+                req.method.to_owned_string(),
+                req.path.to_owned_string(),
+                req.body.to_owned_string(),
+                tag
+            );
+            BmHttpResp {
+                status: 201,
+                headers: hdrs,
+                body: BmStr::from_rust_str(&body),
+            }
+        }
+        unsafe {
+            let mut tag_val = 77i64;
+            bm_http_mock_set(
+                Some(mock_handler),
+                (&mut tag_val as *mut i64) as *mut c_void,
+                false,
+            );
+            let mut resp = BmHttpResp {
+                status: 0,
+                headers: std::ptr::null_mut(),
+                body: BmStr::empty(),
+            };
+            let mut err = BmStr::empty();
+            assert!(bm_http_get(
+                bms("http://loopback/items?a=1"),
+                &mut resp,
+                &mut err
+            ));
+            assert_eq!(resp.status, 201);
+            assert_eq!(take_str(resp.body), "GET|/items?a=1||77");
+            bm_map_release(resp.headers);
+
+            assert!(bm_http_post_json(
+                bms("http://loopback/rpc/create"),
+                bms("{\"x\":1}"),
+                std::ptr::null(),
+                &mut resp,
+                &mut err
+            ));
+            assert_eq!(resp.status, 201);
+            assert_eq!(take_str(resp.body), "POST|/rpc/create|{\"x\":1}|77");
+            bm_map_release(resp.headers);
+
+            let raw_b = bm_bytes_from_str(bms("bin"));
+            assert!(bm_http_request(
+                bms("PUT"),
+                bms("https://example.invalid/u"),
+                std::ptr::null(),
+                raw_b,
+                &mut resp,
+                &mut err
+            ));
+            assert_eq!(take_str(resp.body), "PUT|/u|bin|77");
+            bm_map_release(resp.headers);
+            bm_bytes_release(raw_b);
+
+            let mut st = 0i32;
+            let mut out_b = BmStr::empty();
+            assert!(bm_http_call_raw(
+                bms("DELETE"),
+                bms("http://loopback/d"),
+                std::ptr::null(),
+                BmStr::empty(),
+                &mut st,
+                &mut out_b,
+                &mut err
+            ));
+            assert_eq!(st, 201);
+            assert_eq!(take_str(out_b), "DELETE|/d||77");
+
+            bm_http_mock_clear();
+        }
     }
 }

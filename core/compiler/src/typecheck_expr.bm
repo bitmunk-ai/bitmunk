@@ -434,6 +434,7 @@ fn tc_infer_expr_d(ctx: TcCtx, e: self.ast.BmExpr, d: Int) -> self.ast.BmType {
             if nm == "Some" { return .TyOption(if args.len() >= 2 { tc_infer_expr_d(ctx, args[1], nd) } else { tc_unknown() }); }
             if nm == "None" { return .TyOption(tc_unknown()); }
             if nm == "println" || nm == "eprintln" || nm == "print" || nm == "assert" || nm == "assert_eq" { return .TyUnit; }
+            if nm == "test_stdout" || nm == "test_stderr" { return .TyNamed("Str"); }
             let lk = tc_lookup_fn(ctx.idx, ctx.mod_name, nm);
             if lk.found { return lk.decl.ret_ty; }
             yield tc_unknown();

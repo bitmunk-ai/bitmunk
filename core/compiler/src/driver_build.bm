@@ -67,6 +67,7 @@ fn db_needs_full_rt(caps: List<Str>, uses_ai: Bool, c_src: Str) -> Bool {
     if c_src.contains("= bm_par_" + "run(__bm_") { return true; }
     if c_src.contains("|| bm_par_map_" + "run(__bm_") { return true; }
     if c_src.contains("= bm_race_" + "run(__bm_") { return true; }
+    if c_src.contains("bm_http_" + "mock_set(") { return true; }
     return false;
 }
 

@@ -944,6 +944,12 @@ BmList* bm_cache_values(BmStr table);
 BmList* bm_cache_keys(BmStr table);
 int64_t bm_cache_lock_key(BmStr table, BmStr key);
 void bm_cache_unlock_key(int64_t token);
+void bm_cache_test_scope_begin(void);
+void bm_cache_test_scope_end(void);
+void bm_mock_clock_set(int64_t unix_ms);
+void bm_mock_clock_clear(void);
+void bm_mock_rand_set(uint64_t seed);
+void bm_mock_rand_clear(void);
 
 /* ============================================================================
  * Firestore Streaming Wire Transcoder & Sort-Key Intrinsics (bm_fs_*)

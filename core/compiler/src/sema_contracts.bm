@@ -392,7 +392,7 @@ pub fn sc_check_module_contracts(m: self.ast.BmModule, all_mods: List<self.ast.B
     var ti = 1;
     while ti < m.tests.len() {
         let td = m.tests[ti]; ctx.line = td.line;
-        var ki = 1; while ki < td.mocks.len() { ctx = sc_walk_body_expr(ctx, td.mocks[ki].expr); ki = ki + 1; }
+        var ki = 1; while ki < td.mocks.len() { ctx = sc_walk_body_expr(ctx, td.mocks[ki].expr); var kji = 1; while kji < td.mocks[ki].keys.len() { ctx = sc_walk_body_expr(ctx, td.mocks[ki].keys[kji]); ctx = sc_walk_body_expr(ctx, td.mocks[ki].vals[kji]); kji = kji + 1; } ki = ki + 1; }
         ctx = sc_walk_body_stmts(ctx, td.body, false); ti = ti + 1;
     }
     var dfs = ScDfsState { idx: idx, done: [""], issues: ctx.issues };

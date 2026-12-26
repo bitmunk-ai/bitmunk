@@ -232,27 +232,67 @@ pub fn p_parse_fn(p_in: self.parser_core.Parser, mod_name: Str, is_pub: Bool, at
     return PFnRes { p: br.p, fd: decl };
 }
 
-@desc("Parser paired with parsed AI mock arms list")
+@desc("Parser paired with parsed AI or capability mock arms list")
 struct PMocksRes { p: self.parser_core.Parser, mocks: List<self.ast.BmMockArm> }
 
-@intent("Parse optional with mock { decide<T> => expr, answer<T> => expr } clause")
+@desc("Parser paired with parallel key and value expression lists for mock maps")
+struct PMockKvRes { p: self.parser_core.Parser, keys: List<self.ast.BmExpr>, vals: List<self.ast.BmExpr> }
+
+@intent("Parse contextual { k: v, ... } map pairs inside env, fs, or proc mock arms")
+fn p_parse_mock_kv_map(p_in: self.parser_core.Parser) -> PMockKvRes {
+    var p = self.parser_core.p_expect(p_in, .LBrace, "`{`");
+    var keys: List<self.ast.BmExpr> = [.ENone];
+    var vals: List<self.ast.BmExpr> = [.ENone];
+    while p.ok && !self.parser_core.p_at(p, .RBrace) && !self.parser_core.p_at(p, .Eof) {
+        let kr = self.parser_expr.p_parse_expr(p);
+        p = self.parser_core.p_expect(kr.p, .Colon, "`:`");
+        let vr = self.parser_expr.p_parse_expr(p);
+        p = vr.p;
+        keys.push(kr.expr);
+        vals.push(vr.expr);
+        if self.parser_core.p_at(p, .Comma) { p = self.parser_core.p_bump(p); } else { p = self.parser_core.p_eat(p, .Semi); }
+    }
+    return PMockKvRes { p: self.parser_core.p_expect(p, .RBrace, "`}`"), keys: keys, vals: vals };
+}
+
+@intent("Parse optional with mock { ... } clause supporting AI and capability test doubles")
 fn p_parse_mock_arms(p_in: self.parser_core.Parser) -> PMocksRes {
     var mocks: List<self.ast.BmMockArm> = [self.ast.ast_seed_mock_arm()];
     if !self.parser_core.p_at(p_in, .KwWith) { return PMocksRes { p: p_in, mocks: mocks }; }
     var p = self.parser_core.p_expect(self.parser_core.p_bump(p_in), .KwMock, "`mock`");
     p = self.parser_core.p_expect(p, .LBrace, "`{`");
     while p.ok && !self.parser_core.p_at(p, .RBrace) && !self.parser_core.p_at(p, .Eof) {
-        var is_ans = false;
-        if self.parser_core.p_at(p, .KwDecide) { p = self.parser_core.p_bump(p); }
-        else if self.parser_core.p_at(p, .KwAnswer) { is_ans = true; p = self.parser_core.p_bump(p); }
-        else { p = self.parser_core.p_fail(p, "expected `decide` or `answer` in mock block"); break; }
-        p = self.parser_core.p_expect(p, .Lt, "`<`");
-        let tr = self.parser_core.p_parse_type(p);
-        p = self.parser_core.p_expect(tr.p, .Gt, "`>`");
-        p = self.parser_core.p_expect(p, .FatArrow, "`=>`");
-        let er = self.parser_expr.p_parse_expr(p);
-        p = er.p;
-        mocks.push(self.ast.BmMockArm { is_answer: is_ans, ty: tr.ty, expr: er.expr });
+        let t = self.parser_core.p_peek(p);
+        if t.kind == .KwDecide || t.kind == .KwAnswer {
+            let kind = if t.kind == .KwDecide { "decide" } else { "answer" };
+            p = self.parser_core.p_expect(self.parser_core.p_bump(p), .Lt, "`<`");
+            let tr = self.parser_core.p_parse_type(p);
+            p = self.parser_core.p_expect(self.parser_core.p_expect(tr.p, .Gt, "`>`"), .FatArrow, "`=>`");
+            let er = self.parser_expr.p_parse_expr(p);
+            p = er.p;
+            mocks.push(self.ast.BmMockArm { kind: kind, ty: tr.ty, expr: er.expr, keys: [.ENone], vals: [.ENone] });
+        } else if t.kind == .Ident && (t.lexeme == "clock" || t.lexeme == "rand" || t.lexeme == "io" || t.lexeme == "http") {
+            let kind = t.lexeme;
+            p = self.parser_core.p_expect(self.parser_core.p_bump(p), .FatArrow, "`=>`");
+            let er = self.parser_expr.p_parse_expr(p);
+            p = er.p;
+            mocks.push(self.ast.BmMockArm { kind: kind, ty: .TyUnit, expr: er.expr, keys: [.ENone], vals: [.ENone] });
+        } else if t.kind == .Ident && (t.lexeme == "env" || t.lexeme == "fs" || t.lexeme == "proc") {
+            let kind = t.lexeme;
+            p = self.parser_core.p_expect(self.parser_core.p_bump(p), .FatArrow, "`=>`");
+            if self.parser_core.p_at(p, .LBrace) {
+                let kv = p_parse_mock_kv_map(p);
+                p = kv.p;
+                mocks.push(self.ast.BmMockArm { kind: kind, ty: .TyUnit, expr: .ENone, keys: kv.keys, vals: kv.vals });
+            } else {
+                let er = self.parser_expr.p_parse_expr(p);
+                p = er.p;
+                mocks.push(self.ast.BmMockArm { kind: kind, ty: .TyUnit, expr: er.expr, keys: [.ENone], vals: [.ENone] });
+            }
+        } else {
+            p = self.parser_core.p_fail_code(p, "E_UNKNOWN_MOCK_TARGET", "expected `clock`, `rand`, `env`, `fs`, `io`, `proc`, `http`, `decide<T>`, or `answer<T>` in `with mock` block");
+            break;
+        }
         if self.parser_core.p_at(p, .Comma) { p = self.parser_core.p_bump(p); } else { p = self.parser_core.p_eat(p, .Semi); }
     }
     return PMocksRes { p: self.parser_core.p_expect(p, .RBrace, "`}`"), mocks: mocks };
@@ -373,8 +413,14 @@ test "parse_source parses dot headers dot variants mocks and rejects Rust top it
     assert(res.mod_val.fns[1].allow_untested, "allow_untested preserved");
     assert(res.mod_val.tests.len() == 3, "two tests plus sentinel");
     assert(res.mod_val.tests[1].mocks.len() == 3, "two mock arms plus sentinel");
-    assert(!res.mod_val.tests[1].mocks[1].is_answer, "first mock is decide");
-    assert(res.mod_val.tests[1].mocks[2].is_answer, "second mock is answer");
+    assert_eq(res.mod_val.tests[1].mocks[1].kind, "decide");
+    assert_eq(res.mod_val.tests[1].mocks[2].kind, "answer");
+    let msrc = "module mc uses {}\ntest \"all\" with mock { clock => 1700000000000, rand => 42, env => { \"APP_ENV\": \"test\" }, fs => { \"/a\": \"b\" }, io => .Capture, proc => { \"git\": \"deadbeef\" }, http => self.r.handle } { assert_eq(1, 1 + 0); }";
+    let mres = parse_source(msrc, "mc.bm");
+    assert(mres.ok && mres.mod_val.tests[1].mocks.len() == 8, "all 7 capability mocks parsed");
+    assert_eq(match mres.mod_val.tests[1].mocks[3].keys[1] { .ELitStr(s) => s, _ => "" }, "APP_ENV");
+    assert_eq(mres.mod_val.tests[1].mocks[5].kind, "io");
+    assert_eq(parse_source("module mb uses {}\ntest \"x\" with mock { bogus => 1 } { assert(true); }", "mb.bm").err_code, "E_UNKNOWN_MOCK_TARGET");
     assert(res.mod_val.tests[2].is_live_ai, "live_ai test flag preserved");
     let csrc = "module c uses {}\n@verified @spec fn pos(x: Int) -> Int requires (nz) x > 0 requires x < 10 ensures (ge) x >= 1 ensures x > 0 { return x; }\nfn b(ok: Bool) -> Bool requires (ok) { return ok; }\nfn d(ok: Bool) -> Bool requires (ok) && true { return ok; }";
     let cres = parse_source(csrc, "c.bm");
