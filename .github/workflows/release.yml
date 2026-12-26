@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.4.0). Defaults to v<core/compiler/acorn.bm version>."
+        description: "Release tag (e.g. v0.4.1). Defaults to v<core/compiler/acorn.bm version>."
         required: false
         type: string
       draft:
@@ -102,7 +102,7 @@ jobs:
       - name: Run workspace test suites
         if: matrix.native_test
         run: |
-          cargo test --manifest-path core/runtime/Cargo.toml
+          cargo test --manifest-path core/runtime/Cargo.toml -- --test-threads=1
 
       - name: Build release runtime archives
         env:
@@ -137,6 +137,7 @@ jobs:
           clang -std=c11 -O2 \
             -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
             -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality \
+            -Wno-return-type \
             -I core/include core/stage0/bitmunk_stage0.c \
             lib/libbitmunk_core.a -lpthread -ldl -lm \
             -o "$STAGE0"
@@ -181,19 +182,19 @@ jobs:
           make
           mkdir -p dist_stage/bin
           clang -std=c11 -O2 -arch x86_64 -mmacosx-version-min=11.0 \
-            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality \
+            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type \
             -I core/include target/bootstrap/stage2.c \
             "core/runtime/target/${{ matrix.target }}/release/libbitmunk_core.a" \
             -lpthread -ldl -lm \
             -o dist_stage/bin/bitmunk
           clang -std=c11 -O3 -arch x86_64 -mmacosx-version-min=11.0 \
-            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality \
+            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type \
             -I core/include target/bootstrap/acorn.c \
             "core/runtime/target/${{ matrix.target }}/release/libbitmunk_core.a" \
             -lpthread -ldl -lm \
             -o dist_stage/bin/acorn
           clang -std=c11 -O3 -arch x86_64 -mmacosx-version-min=11.0 \
-            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality \
+            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type \
             -I core/include target/bootstrap/bitmunk-core.c \
             "core/runtime/target/${{ matrix.target }}/release/libbitmunk_core.a" \
             -lpthread -ldl -lm \

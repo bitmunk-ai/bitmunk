@@ -32,11 +32,11 @@ pub fn pillars_section_html() -> Str {
         lead,
         "</div>",
         "<div class=\"pillars-grid\">",
-        ps_pillar_card(icon_gates_svg(), "@intent &amp; 10 Static Gates", "Structured @intent and @desc attributes replace stale prose comments. Static gates block silent error swallows, stubs, duplicate AST clones, undeclared capabilities, and implicit number coercions before compile.", "E_SILENT_ERROR_SWALLOW &middot; @intent(\"...\")"),
+        ps_pillar_card(icon_gates_svg(), "@intent &amp; 10 Static Gates", "Structured @intent and @desc attributes replace stale prose comments. Static gates block silent error swallows, stubs, duplicate AST clones, undeclared capabilities across 12 canonical scopes, and implicit number coercions before compile.", "E_SILENT_ERROR_SWALLOW &middot; @intent(\"...\")"),
         ps_pillar_card(icon_proof_svg(), "@verified + bitmunk-core Proofs", "Write linear contracts and pure where refinements beside your logic. Standalone pure-Bitmunk bitmunk-core independently checks .bmcert certificates and erases proven runtime checks at zero cost.", "@verified &middot; bitmunk report --no-cache"),
         ps_pillar_card(icon_tdd_svg(), "Mandatory Inline TDD &amp; Liveness", "Every non-main function must be called by a non-tautological inline test block. Mock AI calls deterministically with mock { ... } and prune unexecuted paths via bitmunk deadcode.", "E_UNTESTED_FUNCTION &middot; with mock { ... }"),
         ps_pillar_card(icon_ai_svg(), "First-Party decide&lt;T&gt; &amp; answer&lt;T&gt;", "Classify enums and scores with decide&lt;T&gt; or generate where-validated DTOs with answer&lt;T&gt; directly inside the language — backed by local Laya/Qwen or cloud Gemini profiles.", "decide&lt;Queue&gt; &middot; answer&lt;DraftReply&gt;"),
-        ps_pillar_card(icon_concurrency_svg(), "Colorless M:N Concurrency", "Run parallel branches with par, bounded par_map, and race using explicit timeout(d) guards — no async/await coloring spreading through your entire codebase.", "par { ... } timeout(10s)"),
+        ps_pillar_card(icon_concurrency_svg(), "Colorless M:N &amp; Typed Collections", "Run parallel branches with par, par_map, and race under explicit timeout(d) guards — plus structural ==, generic Map&lt;K, V&gt;/Set&lt;K&gt; keys, CoW value isolation, and http.serve read-only closures.", "par { ... } timeout(10s) &middot; Map&lt;K, V&gt;"),
         ps_pillar_card(icon_container_svg(), "Untrusted&lt;T&gt; &amp; Secret&lt;T&gt; Sandboxes", "Taint tracking stops raw user input from reaching prompts, SQL, or HTML unescaped, while Secret&lt;T&gt; prevents API key leaks outside explicit secret.expose scopes and bmdock packs zero-OS images.", "Untrusted&lt;T&gt; &middot; Secret&lt;T&gt; &middot; bmdock"),
         "</div></div></section>",
     ];
@@ -123,11 +123,11 @@ pub fn architecture_section_html() -> Str {
         "Bootstrap Stage 0 -&gt; Stage 1 -&gt; Stage 2 == Stage 3 deterministic fixed point with clean audit certificates and static musl ELF output.",
     );
     let trace = "$ make bootstrap &amp;&amp; bitmunk report --no-cache --json\n"
-        + "[stage 0 -> 1] compiled core/bitmunk_bm (self-hosted compiler)\n"
+        + "[stage 0 -> 1] compiled core/compiler from C11 core/stage0/bitmunk_stage0.c (zero Rust seed)\n"
         + "[stage 1 -> 2] emitted native ELF bin/bitmunk\n"
         + "[stage 2 == 3] SHA-256 fixed point verified (byte-identical)\n\n"
         + "{\"ok\":true,\"trust\":{\"clean\":true,\"holes\":0,\"cached_certs\":0,\"core_kernel_present\":true}}\n\n"
-        + "$ bitmunk build apps/website --release --static --docker -t ghcr.io/nethunter/bitmunk-site:v0.4.0\n"
+        + "$ bitmunk build apps/website --release --static --docker -t ghcr.io/bitmunk-ai/bitmunk-site:v0.4.1\n"
         + "[bmdock] ELF static musl verified (zero PT_INTERP)\n"
         + "[bmdock] packed FROM scratch OCI image: ~3.5 MB (0 OS packages)";
     let parts: List<Str> = [
@@ -207,7 +207,7 @@ pub fn security_section_html() -> Str {
         "<li><strong>Secret&lt;T&gt; redaction:</strong> API keys and tokens cannot print, serialize, or interpolate outside <code>secret.expose</code>.</li>",
         "<li><strong>Pure-Bitmunk verifier kernel:</strong> independent <code>bitmunk-core</code> checks emitted <code>.bmcert</code> proofs with zero cached trust shortcuts.</li>",
         "</ul>",
-        "<p style=\"margin:18px 0 0;\"><a href=\"https://github.com/nethunter/bitmunk/blob/main/docs/THREAT_MODEL.md\" target=\"_blank\" rel=\"noopener\">Read the Threat Model &amp; TCB &rarr;</a></p>",
+        "<p style=\"margin:18px 0 0;\"><a href=\"https://github.com/bitmunk-ai/bitmunk/blob/main/docs/THREAT_MODEL.md\" target=\"_blank\" rel=\"noopener\">Read the Threat Model &amp; TCB &rarr;</a></p>",
         "</div></div></section>",
     ];
     return join_chunks(parts);
@@ -241,11 +241,13 @@ pub fn collab_section_html() -> Str {
         "<div class=\"collab-card\" style=\"order:3\" data-mode-order-human=\"3\" data-mode-order-agent=\"3\">",
         "<div class=\"collab-head\"><h3>Open Source &amp; Self-Hosted</h3><span class=\"collab-badge\">MIT &middot; Bitmunk</span></div>",
         "<div class=\"collab-links\">",
-        "<a href=\"https://github.com/nethunter/bitmunk\" target=\"_blank\" rel=\"noopener\">GitHub Repository</a>",
-        "<a href=\"https://github.com/nethunter/bitmunk/issues\" target=\"_blank\" rel=\"noopener\">GitHub Issues</a>",
-        "<a href=\"https://github.com/nethunter/bitmunk/pulls\" target=\"_blank\" rel=\"noopener\">Pull Requests</a>",
-        "<a href=\"https://github.com/nethunter/bitmunk/blob/main/docs/architecture-and-selfhosting.md\" target=\"_blank\" rel=\"noopener\">Architecture Docs</a>",
-        "<a href=\"https://github.com/nethunter/bitmunk/blob/main/docs/THREAT_MODEL.md\" target=\"_blank\" rel=\"noopener\">THREAT_MODEL.md</a>",
+        "<a href=\"https://github.com/bitmunk-ai/bitmunk\" target=\"_blank\" rel=\"noopener\">GitHub Repository</a>",
+        "<a href=\"https://github.com/bitmunk-ai/bitmunk/blob/main/MANIFESTO.md\" target=\"_blank\" rel=\"noopener\">Manifesto</a>",
+        "<a href=\"https://acorns.bitmunk.ai\" target=\"_blank\" rel=\"noopener\">Acorn Registry</a>",
+        "<a href=\"https://github.com/bitmunk-ai/bitmunk/issues\" target=\"_blank\" rel=\"noopener\">GitHub Issues</a>",
+        "<a href=\"https://github.com/bitmunk-ai/bitmunk/pulls\" target=\"_blank\" rel=\"noopener\">Pull Requests</a>",
+        "<a href=\"https://github.com/bitmunk-ai/bitmunk/blob/main/docs/architecture-and-selfhosting.md\" target=\"_blank\" rel=\"noopener\">Architecture Docs</a>",
+        "<a href=\"https://github.com/bitmunk-ai/bitmunk/blob/main/docs/THREAT_MODEL.md\" target=\"_blank\" rel=\"noopener\">THREAT_MODEL.md</a>",
         "</div></div></div></div></section>",
     ];
     return join_chunks(parts);
@@ -255,7 +257,7 @@ test "page_sections renders pillars, comparison table with logos, architecture t
     let p = pillars_section_html();
     assert(p.contains("id=\"features\""));
     assert(p.contains("@verified + bitmunk-core Proofs"));
-    assert(p.contains("Colorless M:N Concurrency"));
+    assert(p.contains("Colorless M:N &amp; Typed Collections"));
     assert(p.contains("viewBox=\"0 0 24 24\""));
     let cmp = comparison_section_html();
     assert(cmp.contains("id=\"why\""));

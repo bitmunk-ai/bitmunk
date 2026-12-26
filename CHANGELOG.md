@@ -5,6 +5,26 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-26
+
+### Added
+- **The Bitmunk Manifesto on `bitmunk.ai` (`apps/website`)**:
+  - Added dedicated `page_manifesto.bm` section (`#manifesto`) showcasing the Manifesto premise, quote, all six "What We Value" contrasts, and direct links to `MANIFESTO.md` (with `MANIFESTO.md` and `acorns.bitmunk.ai` indexed in `/llms.txt`).
+  - Expanded the live Acorn package explorer on `bitmunk.ai` to 18 entries matching real monorepo `manifest_dir_merkle_sha256` digests, adding `bm_base64` `0.1.1`, `bm_nb3` `0.1.1`, and `acorn` `0.4.1` alongside `bm_web_kit` `0.4.2` and `bm_odm` `0.2.0`.
+- **Acorn Registry `/llms.txt` & Full `v0.4.1` Catalog (`apps/registry`)**:
+  - Expanded `seed_packages()` to 16 packages with exact Merkle SHA-256 hashes and symbol/test/line metrics (adding `bm_odm` `0.2.0` and `firestore_odm_service` `0.2.0`, updating all bundled packages/tools/examples).
+  - Added `GET /llms.txt` on `acorns.bitmunk.ai` and updated category/capability filters to expose all 12 canonical capabilities inside semantic `<search>` landmarks.
+
+### Changed
+- **Organization URL Migration (`bitmunk-ai/bitmunk`)**: Updated repository, release, installer (`scripts/install.sh`), website, registry, README, and `SKILL.md` links from `nethunter/bitmunk` to `bitmunk-ai/bitmunk`.
+- **12-Capability `bmdock` Provenance**: Updated `tools/bmdock` (`0.4.1`) `parse_provenance_json` to record `cache`, `clock`, and `rand` alongside the other 9 canonical capabilities.
+- **Bundled Package Bump**: Bumped `packages/bm_web_kit` to `0.4.2` (`X-Powered-By: Bitmunk/0.4.1`).
+
+### Fixed
+- **Firestore Startup Sync (`apps/registry`)**: Added `fs_sync_seed_packages` so `acorns-registry` upserts all canonical monorepo seed records on startup via `PATCH` instead of skipping sync when the collection is non-empty.
+- **Website 12-Capability Policy Verifier (`apps/website`)**: Added `cache`, `clock`, and `rand` checkboxes to `pw_cap_checkboxes` so auto-verification succeeds for `bm_web_kit` and `bm_odm`.
+- **Release Workflow Stability (`.github/workflows/release.yml`)**: Passed `-- --test-threads=1` to `cargo test` and `-Wno-return-type` to all `clang -std=c11` bootstrap/cross-compile commands.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

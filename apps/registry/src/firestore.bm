@@ -181,29 +181,29 @@ pub fn fs_upsert_package(cfg: FsConfig, pkg: RegPkg) -> Result<Str, Str> {
     return .Ok(pkg.name);
 }
 
-@intent("Seed Firestore packages collection on startup when empty")
+@intent("Upsert all canonical seed packages into Firestore on startup so updates propagate live")
+@allow_untested
+pub fn fs_sync_seed_packages(cfg: FsConfig) -> Int {
+    let seeds = seed_packages();
+    var wrote = 0;
+    var i = 0;
+    while i < seeds.len() {
+        match fs_upsert_package(cfg, seeds[i]) {
+            .Ok(_) => { wrote = wrote + 1; },
+            .Err(e) => {
+                let _d = e.len();
+                return wrote;
+            },
+        }
+        i = i + 1;
+    }
+    return wrote;
+}
+
+@intent("Seed and sync canonical Acorn packages into Firestore on startup")
 @allow_untested
 pub fn fs_seed_if_empty(cfg: FsConfig) -> Int {
-    match fs_list_packages(cfg) {
-        .Ok(existing) => {
-            if existing.len() > 0 { return 0; }
-            let seeds = seed_packages();
-            var wrote = 0;
-            var i = 0;
-            while i < seeds.len() {
-                match fs_upsert_package(cfg, seeds[i]) {
-                    .Ok(_) => { wrote = wrote + 1; },
-                    .Err(e) => { let _d = e.len(); },
-                }
-                i = i + 1;
-            }
-            return wrote;
-        },
-        .Err(e) => {
-            let _d = e.len();
-            return 0;
-        },
-    }
+    return fs_sync_seed_packages(cfg);
 }
 
 test "firestore config URLs encoding decoding and token override work offline" {
@@ -217,7 +217,7 @@ test "firestore config URLs encoding decoding and token override work offline" {
     match parse_firestore_doc(encoded) {
         .Some(p) => {
             assert_eq(p.name, "bm_web_kit");
-            assert_eq(p.symbol_count, 101);
+            assert_eq(p.symbol_count, 125);
             assert_eq(p.merkle_sha256, seeds[0].merkle_sha256);
         },
         .None => assert(false),

@@ -29,6 +29,9 @@ pub fn parse_provenance_json(map_json: Str) -> Provenance {
         "net",
         "crypto",
         "proc",
+        "cache",
+        "clock",
+        "rand",
         "ai.decide",
         "ai.answer",
         "secret.expose",
@@ -337,13 +340,16 @@ pub fn run_bmdock_build(cfg: DockConfig) -> Result<Str, Str> {
 }
 
 test "parse_provenance_json detects merkle root, capabilities, AI, and proc" {
-    let sample = "{\"root_merkle_sha256\":\"deadbeef\",\"symbols\":{\"m::f\":{\"uses_caps\":[\"io\",\"proc\",\"ai.decide\"]}}}";
+    let sample = "{\"root_merkle_sha256\":\"deadbeef\",\"symbols\":{\"m::f\":{\"uses_caps\":[\"io\",\"proc\",\"cache\",\"clock\",\"rand\",\"ai.decide\"]}}}";
     let p = parse_provenance_json(sample);
     assert_eq(p.merkle_root, "deadbeef");
     assert(p.uses_ai);
     assert(p.uses_proc);
     assert(p.capabilities.contains("io"));
     assert(p.capabilities.contains("proc"));
+    assert(p.capabilities.contains("cache"));
+    assert(p.capabilities.contains("clock"));
+    assert(p.capabilities.contains("rand"));
     assert(p.capabilities.contains("ai.decide"));
 }
 

@@ -25,7 +25,7 @@ pub fn make_sum_tree(a: Int, b: Int) -> ExprNode {
 
 @intent("Exercise http.serve with a read-only let-captured closure and fail-fast bind cleanup")
 pub fn try_serve_greeting(greeting: Str, host: Str, port: Int) -> Result<Unit, Str> {
-    let tag = "v0.4.0";
+    let tag = "v0.4.1";
     return http.serve(host, port, fn(req: HttpRequest) -> HttpResponse {
         return HttpResponse {
             status: 200,

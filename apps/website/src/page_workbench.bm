@@ -70,7 +70,7 @@ fn pw_pkg_badges(caps: Str, ai_profile: Str) -> Str {
     return sb.finish();
 }
 
-@intent("Render the nine Acorn capability policy checkboxes with current grants pre-checked")
+@intent("Render the twelve canonical Acorn capability policy checkboxes with current grants pre-checked")
 fn pw_cap_checkboxes(granted_csv: Str) -> Str {
     let all_caps: List<Str> = [
         "io",
@@ -79,6 +79,9 @@ fn pw_cap_checkboxes(granted_csv: Str) -> Str {
         "net",
         "crypto",
         "proc",
+        "cache",
+        "clock",
+        "rand",
         "ai.decide",
         "ai.answer",
         "secret.expose",
@@ -149,7 +152,7 @@ pub fn workbench_section_html() -> Str {
         "<pre id=\"triage-raw-json\" class=\"json-pre hidden\"></pre></div></div></div>",
         "<div id=\"tab-packages\" class=\"tab-pane\">",
         "<div class=\"explorer-head\">" + acorn_mark + "<span>Acorn package manager &mdash; inspect permissions and lock hashes before installing</span></div>",
-        "<div class=\"explorer-toolbar\"><input id=\"pkg-search\" class=\"search-input\" type=\"search\" placeholder=\"Search packages or permissions...\" aria-label=\"Search Acorn packages\">",
+        "<search><div class=\"explorer-toolbar\"><input id=\"pkg-search\" class=\"search-input\" type=\"search\" placeholder=\"Search packages or permissions...\" aria-label=\"Search Acorn packages\">",
         "<label class=\"toggle-label\"><input id=\"pkg-ai-free\" type=\"checkbox\"> AI-free only</label></div>",
         "<div class=\"filter-group\" id=\"cap-filters\">",
         "<button class=\"chip-btn active\" data-cap=\"all\" type=\"button\">All</button>",
@@ -157,9 +160,10 @@ pub fn workbench_section_html() -> Str {
         "<button class=\"chip-btn\" data-cap=\"net\" type=\"button\">net</button>",
         "<button class=\"chip-btn\" data-cap=\"io\" type=\"button\">io</button>",
         "<button class=\"chip-btn\" data-cap=\"fs\" type=\"button\">fs</button>",
+        "<button class=\"chip-btn\" data-cap=\"cache\" type=\"button\">cache</button>",
         "<button class=\"chip-btn\" data-cap=\"ai.decide\" type=\"button\">ai.decide</button>",
         "<button class=\"chip-btn\" data-cap=\"ai.answer\" type=\"button\">ai.answer</button>",
-        "<button class=\"chip-btn\" data-cap=\"secret.expose\" type=\"button\">secret.expose</button></div>",
+        "<button class=\"chip-btn\" data-cap=\"secret.expose\" type=\"button\">secret.expose</button></div></search>",
         "<div class=\"explorer-grid\"><div id=\"pkg-list\" class=\"pkg-list\" aria-label=\"Acorn packages\"></div>",
         "<div id=\"pkg-detail\" class=\"panel\"><p class=\"pkg-sum\">Select a package to inspect its permissions, lock hash, and source code.</p></div></div>",
         "</div></div></div></section>",
@@ -391,6 +395,10 @@ test "page_workbench renders shell DOM IDs and auto-escapes all five server frag
     assert(dhtml.contains("&lt;b&gt;ok&lt;/b&gt;"));
     assert(dhtml.contains("value=\"crypto\" checked"));
     assert(!dhtml.contains("value=\"proc\" checked"));
+    assert(dhtml.contains("value=\"cache\""));
+    assert(dhtml.contains("value=\"clock\""));
+    assert(dhtml.contains("value=\"rand\""));
+    assert(shell.contains("<search>"));
 
     let ok_pol = PolicyVerifyReport {
         ok: true,

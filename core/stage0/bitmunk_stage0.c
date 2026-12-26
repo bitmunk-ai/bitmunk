@@ -68000,7 +68000,7 @@ static int64_t __bm_fn_drv_deadcode(BuildOpts _p_opts) {
 
 static int64_t __bm_fn_drv_usage(void) {
     __bm_cov_hit(890ULL, 1ULL, __bm_cov_counters);
-    bm_io_println(bm_str_lit("bitmunk 0.4.0 (self-hosted)"));
+    bm_io_println(bm_str_lit("bitmunk 0.4.1 (self-hosted)"));
     bm_io_println(bm_str_lit("usage: bitmunk <command> [path] [options]"));
     bm_io_println(bm_str_lit("commands: build, check, test, run, verify, report, deadcode, map, version, help"));
     bm_io_println(bm_str_lit("options: -o/--output <out>, --release, --static, --docker, -t/--tag <img:tag>, --oci-layout <dir>, --port <p>, --user <u:g>, --load, --push, --insecure, --allow-proc, --ai-profile <p>, --emit-c/--emit-llvm/--emit-asm/--emit-cert <p>, --only <prefix>, --step-limit <N>, --allow-holes, --no-cache, --no-liveness, --allow-untested, --skip-tests, --live-ai, --unlocked, --reset, --json"));
@@ -68225,7 +68225,7 @@ static int64_t __bm_fn_drv_main(BmList* _p_args) {
     return __bm_fn_drv_usage();
     }
     if (((((bm_str_eq((__bm_v_opts_1.cmd), bm_str_lit("version"))) || (bm_str_eq((__bm_v_opts_1.cmd), bm_str_lit("--version"))))) || (bm_str_eq((__bm_v_opts_1.cmd), bm_str_lit("-V"))))) {
-    bm_io_println(bm_str_lit("bitmunk 0.4.0 (self-hosted)"));
+    bm_io_println(bm_str_lit("bitmunk 0.4.1 (self-hosted)"));
     return ((int64_t)0LL);
     }
     if (bm_str_eq((__bm_v_opts_1.cmd), bm_str_lit("verify"))) {

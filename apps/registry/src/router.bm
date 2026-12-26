@@ -158,10 +158,13 @@ pub fn handle_http_request(req: HttpRequest) -> HttpResponse {
     if is_get && path == "/app.js" {
         return http_response_cached(200, "application/javascript; charset=utf-8", "public, max-age=300, s-maxage=3600", registry_js());
     }
+    if is_get && path == "/llms.txt" {
+        return http_response_cached(200, "text/plain; charset=utf-8", "public, max-age=300, s-maxage=3600", render_registry_llms_txt());
+    }
     let cfg = load_fs_config();
     if is_get && path == "/health" {
         let cat = load_catalog(cfg);
-        let payload = f"\{\"status\":\"ok\",\"service\":\"acorns-registry\",\"engine\":\"Bitmunk 0.4.0\",\"database\":\"{json_escape(cfg.database_id)}\",\"region\":\"{json_escape(cfg.region)}\",\"backend\":\"{cat.backend}\",\"package_count\":{cat.pkgs.len()}}";
+        let payload = f"\{\"status\":\"ok\",\"service\":\"acorns-registry\",\"engine\":\"Bitmunk 0.4.1\",\"database\":\"{json_escape(cfg.database_id)}\",\"region\":\"{json_escape(cfg.region)}\",\"backend\":\"{cat.backend}\",\"package_count\":{cat.pkgs.len()}}";
         return http_response(200, "application/json; charset=utf-8", payload);
     }
     if is_get && path == "/v1/packages" {
@@ -226,17 +229,21 @@ test "router serves cached UI, health, filtered catalog, verify, and publish aut
     assert_eq(idx.headers.get("cache-control").unwrap_or(""), "public, max-age=60, s-maxage=300");
     assert_eq(handle_http_request(http_test_req("GET", "/styles.css", "")).headers.get("cache-control").unwrap_or(""), "public, max-age=300, s-maxage=3600");
     assert_eq(handle_http_request(http_test_req("GET", "/app.js", "")).headers.get("cache-control").unwrap_or(""), "public, max-age=300, s-maxage=3600");
+    let llms = handle_http_request(http_test_req("GET", "/llms.txt", ""));
+    assert_eq(llms.status, 200);
+    assert(llms.body.contains("acorns.bitmunk.ai") && llms.body.contains("MANIFESTO.md"));
     let h = handle_http_request(http_test_req("GET", "/health", ""));
     assert(h.body.contains("\"service\":\"acorns-registry\""));
+    assert(h.body.contains("Bitmunk 0.4.1"));
     assert_eq(h.headers.get("cache-control").unwrap_or(""), "no-store");
     let pkgs = handle_http_request(http_test_req("GET", "/v1/packages?q=bmdock&ai_free=1", ""));
     assert(pkgs.body.contains("bmdock"));
     assert_eq(pkgs.headers.get("cache-control").unwrap_or(""), "public, max-age=15, s-maxage=60");
     let one = handle_http_request(http_test_req("GET", "/v1/packages/bm_web_kit", ""));
-    assert(one.body.contains("25ecde4ef534453d51ad17643d966042da5d07115ea3efa1350f78a97aba878a"));
+    assert(one.body.contains("58715403a72ba4288eff904f9cc53ba1548a3ccda823f9132a0f1728009fe439"));
     assert_eq(handle_http_request(http_test_req("GET", "/v1/packages/missing_pkg", "")).status, 404);
     assert_eq(handle_http_request(http_test_req("GET", "/v1/packages/BAD!", "")).status, 400);
-    let ok_ver = handle_http_request(http_test_req("POST", "/v1/verify", "{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"crypto,fs,secret.expose\",\"lock_hash\":\"\"}"));
+    let ok_ver = handle_http_request(http_test_req("POST", "/v1/verify", "{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"cache,crypto,fs,secret.expose\",\"lock_hash\":\"\"}"));
     assert(ok_ver.body.contains("\"verified\":true"));
     let bad_ver = handle_http_request(http_test_req("POST", "/v1/verify", "{\"package_name\":\"bmdock\",\"allow_uses\":\"io\",\"lock_hash\":\"\"}"));
     assert(bad_ver.body.contains("E_DEP_CAPABILITY_VIOLATION"));
@@ -244,6 +251,6 @@ test "router serves cached UI, health, filtered catalog, verify, and publish aut
     assert(check_publish_token(Secret.new("abc"), "abc"));
     assert(!check_publish_token(Secret.new("abc"), "xyz"));
     assert_eq(handle_publish_package("{}", load_fs_config()).status, 503);
-    assert_eq(missing_capabilities(seed_packages()[0], "io"), "crypto,fs,secret.expose");
+    assert_eq(missing_capabilities(seed_packages()[0], "io"), "cache,crypto,fs,secret.expose");
     assert_eq(filter_packages(seed_packages(), "", "crypto", "web", true).len(), 2);
 }

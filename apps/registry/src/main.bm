@@ -18,8 +18,8 @@ pub fn main() -> Int {
     let host = resolve_host();
     let port = resolve_port();
     let cfg = load_fs_config();
-    let seeded = fs_seed_if_empty(cfg);
-    println(f"acorns.bitmunk.ai listening on http://{host}:{port} (db={cfg.database_id}, seeded={seeded})");
+    let synced = fs_sync_seed_packages(cfg);
+    println(f"acorns.bitmunk.ai listening on http://{host}:{port} (db={cfg.database_id}, synced={synced})");
     let res = http.serve(host, port, handle_http_request);
     return match res {
         .Ok(_) => 0,

@@ -4,6 +4,8 @@
 
 Bitmunk's default compiler (`bin/bitmunk`) is written **in Bitmunk itself** (`core/compiler/`) and compiles `.bm` source to strict, UB-free C11 lowered through `clang -O2/-O3` (LLVM) into standalone native machine-code ELF/Mach-O binaries—eliminating common LLM coding failure modes at compile time while making **System-1 decision models (`decide<T>`)** and **System-2 generative models (`answer<T>`)** first-party typed citizens.
 
+> Read **[The Bitmunk Manifesto](MANIFESTO.md)** — *for the era when humans direct and machines write.*
+
 ---
 
 ## Why Bitmunk?
@@ -98,24 +100,24 @@ flowchart TD
 Install the latest prebuilt `bitmunk` (self-hosted) and `acorn` binaries on macOS or Linux (requires `clang` to link compiled programs):
 
 ```bash
-curl -fsSL https://github.com/nethunter/bitmunk/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
 export PATH="$HOME/.bitmunk/bin:$PATH"
 ```
 
 To pin a specific release or custom directory:
 
 ```bash
-curl -fsSL https://github.com/nethunter/bitmunk/releases/latest/download/install.sh | \
-  BITMUNK_VERSION=v0.4.0 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh
+curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | \
+  BITMUNK_VERSION=v0.4.1 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh
 ```
 
 ### Manual Download
 
-Download the tarball for your platform from [Releases](https://github.com/nethunter/bitmunk/releases), verify against `SHA256SUMS.txt`, extract, and add its `bin/` directory to `PATH`:
+Download the tarball for your platform from [Releases](https://github.com/bitmunk-ai/bitmunk/releases), verify against `SHA256SUMS.txt`, extract, and add its `bin/` directory to `PATH`:
 
 ```bash
-tar -xzf bitmunk-v0.4.0-x86_64-unknown-linux-gnu.tar.gz
-export PATH="$PWD/bitmunk-v0.4.0-x86_64-unknown-linux-gnu/bin:$PATH"
+tar -xzf bitmunk-v0.4.1-x86_64-unknown-linux-gnu.tar.gz
+export PATH="$PWD/bitmunk-v0.4.1-x86_64-unknown-linux-gnu/bin:$PATH"
 ```
 
 Each release archive is self-contained:
@@ -180,8 +182,8 @@ Once bootstrapped, artifacts live in `bin/` and `lib/`:
 Push a version tag matching `v*` (or run the **Release** workflow manually via GitHub Actions):
 
 ```bash
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.4.1
+git push origin v0.4.1
 ```
 
 ---
@@ -231,7 +233,7 @@ BMDOCK_TOKEN=... acorn build ./my_app --docker -t ghcr.io/myorg/my_app:v1 --push
 | Project | Description | Try It |
 |---|---|---|
 | [`examples/ai_triage_engine`](examples/ai_triage_engine) | Multi-module support triage using `Untrusted<Str>`, `where`-validated `Decimal`/`Uuid` structs, parallel `par` `decide<Queue>` + `decide<Score<1, 5>>` + `decide<Bool>`, `answer<DraftReply>`, mocked TDD, live AI test, and runtime dead-code demo. | `acorn test examples/ai_triage_engine --json`<br>`acorn test examples/ai_triage_engine --live-ai --json` *(requires `GEMINI_API_KEY`)* |
-| [`packages/bm_web_kit`](packages/bm_web_kit) | Reusable Acorn library v0.4.1 (`allow_uses: ["cache", "crypto", "fs", "secret.expose"]`) providing Bitmunk Typed RPC (`rpc`, paired with compile-time `Json.schema<T>()`), `Secret<Str>` credential auth (`auth`), durable WAL storage (`store`), dual-mode UI components (`components`), arcade game helpers (`game`), `sql"..."`/`html"..."` escaping, and SHA-256/HMAC helpers. | `acorn test packages/bm_web_kit --json` |
+| [`packages/bm_web_kit`](packages/bm_web_kit) | Reusable Acorn library v0.4.2 (`allow_uses: ["cache", "crypto", "fs", "secret.expose"]`) providing Bitmunk Typed RPC (`rpc`, paired with compile-time `Json.schema<T>()`), `Secret<Str>` credential auth (`auth`), durable WAL storage (`store`), dual-mode UI components (`components`), arcade game helpers (`game`), `sql"..."`/`html"..."` escaping, and SHA-256/HMAC helpers. | `acorn test packages/bm_web_kit --json` |
 | [`packages/bm_base64`](packages/bm_base64) | Zero-capability pure-Bitmunk RFC 4648 standard/URL-safe Base64 and RFC 2397 data-URI codec (`codec`, `data_uri`) with `@verified` sextet range bounds. | `acorn test packages/bm_base64 --json` |
 | [`packages/bm_nb3`](packages/bm_nb3) | Domain-agnostic first-party Gemini API Nano Banana 3 client (`types`, `svg`, `client`; `allow_uses: ["net", "env", "secret.expose"]`) supporting cutouts/renders, `SVG_LAYERING` + XSS sanitizer, multi-layer RGBA decomposition, and `UPSCALE`. | `acorn test packages/bm_nb3 --json` |
 | [`examples/web_primitives_poc`](examples/web_primitives_poc) | Multi-package Acorn app consuming `packages/bm_web_kit` via hash-locked `acorn.lock.json`, demonstrating all 8 generic Laravel-enabling primitives (`TypeInfo`, `sql"..."`, `html"..."`, `Secret<T>`, `uses` DI, `defer`, `Decimal`, `par_map`), plus structural equality, generic `Map`/`Set` keys, CoW isolation, and `http.serve` closures. | `acorn verify examples/web_primitives_poc --json`<br>`acorn run examples/web_primitives_poc` |
@@ -259,7 +261,7 @@ bitmunk/
 │   └── stage0/                 # Checked-in self-emitted C11 bootstrap snapshot (bitmunk_stage0.c)
 ├── packages/                   # Reusable ecosystem .bm libraries
 │   ├── bm_json/                # Pure Bitmunk JSON encoding, escaping, and decoding helpers
-│   ├── bm_web_kit/             # v0.4.1: Typed RPC, Secret<Str> auth, WAL store, UI components, game, SQL/HTML escaping
+│   ├── bm_web_kit/             # v0.4.2: Typed RPC, Secret<Str> auth, WAL store, UI components, game, SQL/HTML escaping
 │   ├── bm_base64/              # Pure Bitmunk RFC 4648 Base64 & RFC 2397 data-URI codec (@verified sextet bounds)
 │   └── bm_nb3/                 # First-party Gemini API Nano Banana 3 client (cutouts, SVG_LAYERING, decomp, UPSCALE)
 ├── tools/                      # Standalone Bitmunk tools

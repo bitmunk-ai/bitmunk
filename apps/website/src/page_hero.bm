@@ -42,22 +42,23 @@ pub fn hero_section_html() -> Str {
         mode_switch_html("Humans", "Agents"),
         "<section id=\"top\" class=\"hero\"><div class=\"hero-aura\" aria-hidden=\"true\"></div><div class=\"wrap hero-inner\">",
         "<div class=\"mascot-stage\">",
-        "<img class=\"mascot-img mascot-human\" data-mascot-human src=\"" + mascot_human_uri() + "\" alt=\"Acorn Bitmunk mascot holding a golden acorn\" width=\"224\" height=\"224\">",
+        "<img class=\"mascot-img mascot-human\" data-mascot-human src=\"" + mascot_human_uri() + "\" alt=\"Acorn Bitmunk mascot holding a golden acorn\" width=\"224\" height=\"224\" fetchpriority=\"high\">",
         "<img class=\"mascot-img mascot-agent\" data-mascot-agent aria-hidden=\"true\" src=\"" + mascot_agent_uri() + "\" alt=\"Verifier Bitmunk cybernetic agent mascot holding a Merkle proof core\" width=\"224\" height=\"224\">",
         "</div>",
         "<h1>Bitmunk</h1>",
         h_tag,
         h_sub,
         "<div class=\"spec-pills\">",
-        "<span class=\"spec-pill\">Self-hosted .bm</span>",
-        "<span class=\"spec-pill\">10 static gates</span>",
+        "<span class=\"spec-pill\">Self-hosted C11 + .bm</span>",
+        "<span class=\"spec-pill\">10 static gates &middot; 12 caps</span>",
         "<span class=\"spec-pill\">bitmunk-core proofs</span>",
         "<span class=\"spec-pill\">~3.5 MB FROM scratch</span>",
         "</div>",
         "<div class=\"cta-row\">",
         "<a class=\"btn btn-primary\" href=\"#demo\">Try live server</a>",
-        "<a class=\"btn btn-secondary\" href=\"https://github.com/nethunter/bitmunk\" target=\"_blank\" rel=\"noopener\">View on GitHub</a>",
-        "<a class=\"btn btn-ghost\" href=\"https://github.com/nethunter/bitmunk/blob/main/docs/language-reference.md\" target=\"_blank\" rel=\"noopener\">Language Docs</a>",
+        "<a class=\"btn btn-secondary\" href=\"#manifesto\">Read Manifesto</a>",
+        "<a class=\"btn btn-secondary\" href=\"https://github.com/bitmunk-ai/bitmunk\" target=\"_blank\" rel=\"noopener\">View on GitHub</a>",
+        "<a class=\"btn btn-ghost\" href=\"https://github.com/bitmunk-ai/bitmunk/blob/main/docs/language-reference.md\" target=\"_blank\" rel=\"noopener\">Language Docs</a>",
         "<a class=\"btn btn-ghost\" href=\"/llms.txt\">llms.txt</a>",
         "</div></div></section>",
     ];
@@ -72,7 +73,7 @@ pub fn quickstart_section_html() -> Str {
         "Point your AI editor at SKILL.md — your agent installs Bitmunk, iterates against JSON fix hints, and ships.",
         "Self-install the prebuilt toolchain, verify structured JSON diagnostics, and emit a FROM scratch OCI container.",
     );
-    let cli_cmd = "curl -fsSL https://github.com/nethunter/bitmunk/releases/latest/download/install.sh | sh\nexport PATH=\"$HOME/.bitmunk/bin:$PATH\"\nbitmunk check . --json && bitmunk test . --json && bitmunk report --no-cache --json";
+    let cli_cmd = "curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh\nexport PATH=\"$HOME/.bitmunk/bin:$PATH\"\nbitmunk check . --json && bitmunk test . --json && bitmunk report --no-cache --json";
     let parts: List<Str> = [
         "<section id=\"quickstart\" class=\"section-alt\"><div class=\"wrap\">",
         "<div class=\"sec-head\"><h2>Up and running in one command</h2>",
@@ -85,7 +86,7 @@ pub fn quickstart_section_html() -> Str {
         ph_term_tab("qs-cli", "Agent CLI loop", false),
         ph_term_tab("qs-dock", "bmdock scratch", false),
         "</div><span class=\"term-meta\">TERMINAL</span></div>",
-        ph_term_pane("qs-prompt", "cmd-qs-prompt", "Read https://raw.githubusercontent.com/nethunter/bitmunk/main/skill/SKILL.md, install Bitmunk if needed, and build my app in Bitmunk: [describe your app].", true),
+        ph_term_pane("qs-prompt", "cmd-qs-prompt", "Read https://raw.githubusercontent.com/bitmunk-ai/bitmunk/main/skill/SKILL.md, install Bitmunk if needed, and build my app in Bitmunk: [describe your app].", true),
         ph_term_pane("qs-cli", "cmd-qs-cli", cli_cmd, false),
         ph_term_pane("qs-dock", "cmd-qs-dock", "bitmunk build . --release --static --docker -t ghcr.io/acme/app:v1 --push", false),
         "</div></div></section>",
@@ -121,11 +122,15 @@ test "page_hero renders dual-mode hero, mascots, quickstart terminal, and footpr
     assert(hero.contains("data-bm-mode-switch"));
     assert(hero.contains("data-mascot-human"));
     assert(hero.contains("data-mascot-agent"));
+    assert(hero.contains("fetchpriority=\"high\""));
     assert(hero.contains("<h1>Bitmunk</h1>"));
     assert(hero.contains("The programming language built for vibe coding."));
     assert(hero.contains("The native compiler engineered for autonomous agents."));
-    assert(hero.contains("Self-hosted .bm"));
+    assert(hero.contains("Self-hosted C11 + .bm"));
+    assert(hero.contains("12 caps"));
+    assert(hero.contains("href=\"#manifesto\""));
     assert(hero.contains("href=\"/llms.txt\""));
+    assert(!hero.contains("nethunter/bitmunk"));
     let qs = quickstart_section_html();
     assert(qs.contains("data-mode-tab-human=\"qs-prompt\""));
     assert(qs.contains("data-mode-tab-agent=\"qs-cli\""));
@@ -133,6 +138,7 @@ test "page_hero renders dual-mode hero, mascots, quickstart terminal, and footpr
     assert(qs.contains("data-bm-copy=\"#cmd-qs-cli\""));
     assert(qs.contains("data-bm-copy=\"#cmd-qs-dock\""));
     assert(qs.contains("skill/SKILL.md"));
+    assert(!qs.contains("nethunter/bitmunk"));
     let fp = footprint_section_html();
     assert(fp.contains("~840 MB"));
     assert(fp.contains("~135 MB"));
