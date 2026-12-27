@@ -231,8 +231,8 @@ jobs:
           ln -s "${BUNDLE}/bin/acorn" "${SMOKE_DIR}/usrbin/acorn"
           ln -s "${BUNDLE}/bin/bitmunk-core" "${SMOKE_DIR}/usrbin/bitmunk-core"
 
-          cat > "${SMOKE_DIR}/self_smoke.bm" <<'EOF'
-          module smoke uses { io }
+          cat > "${SMOKE_DIR}/main.bm" <<'EOF'
+          module main uses { io }
 
           pub fn main() -> Int {
               println("42");
@@ -248,9 +248,9 @@ jobs:
           cp -R examples/verified_triage_core "${SMOKE_DIR}/verified_triage_core"
           (
             cd "${SMOKE_DIR}"
-            "${SMOKE_DIR}/usrbin/bitmunk" check "${SMOKE_DIR}/self_smoke.bm" --json
-            "${SMOKE_DIR}/usrbin/bitmunk" test "${SMOKE_DIR}/self_smoke.bm"
-            BM_OUT="$("${SMOKE_DIR}/usrbin/bitmunk" run "${SMOKE_DIR}/self_smoke.bm" | tr -d '[:space:]')"
+            "${SMOKE_DIR}/usrbin/bitmunk" check "${SMOKE_DIR}/main.bm" --json
+            "${SMOKE_DIR}/usrbin/bitmunk" test "${SMOKE_DIR}/main.bm"
+            BM_OUT="$("${SMOKE_DIR}/usrbin/bitmunk" run "${SMOKE_DIR}/main.bm" | tr -d '[:space:]')"
             echo "self-hosted bitmunk output: ${BM_OUT}"
             test "${BM_OUT}" = "42"
 
