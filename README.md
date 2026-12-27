@@ -229,12 +229,19 @@ BMDOCK_TOKEN=... acorn build ./my_app --docker -t ghcr.io/myorg/my_app:v1 --push
 
 ---
 
-## Running the Included Examples & Ecosystem Repositories
+## Bitmunk Ecosystem & Repository Split
 
-Official ecosystem packages and apps live in sibling repositories under `bitmunk-ai/`:
-- [`bitmunk-ai/acorns`](https://github.com/bitmunk-ai/acorns) — `bm_json`, `bm_web_kit` v0.5.1, `bm_base64`, `bm_nb3`, `bm_odm`, and package examples (`web_primitives_poc`, `firestore_odm_service`, `vibe_tracker`, `vibe_crm`, `vibe_saas`, `vibe_game`).
-- [`bitmunk-ai/registry`](https://github.com/bitmunk-ai/registry) — Native Bitmunk Acorn package registry (`acorns.bitmunk.ai`).
-- [`bitmunk-ai/website`](https://github.com/bitmunk-ai/website) — Native Bitmunk HTTP server powering `bitmunk.ai`.
+Bitmunk is organized into focused repositories with independent SemVer releases—updating packages or web apps requires zero `stage0` or Rust runtime rebuilds. When you run `acorn add <pkg>` or `acorn install`, `acorn` queries `acorns.bitmunk.ai` (or `ACORN_REGISTRY_URL`), downloads the tagged GitHub/Git tarball, verifies its SHA-256 Merkle digest against the registry and `acorn.lock.json`, and stores it under `~/.acorn/store/v1/<sha256_merkle>`.
+
+| Repository | Contents & Role | Releases / Live Endpoint |
+|---|---|---|
+| [`bitmunk-ai/bitmunk`](https://github.com/bitmunk-ai/bitmunk) | Core language, offline self-hosted compiler (`bitmunk`), standalone Acorn CLI (`acorn`), pure-Bitmunk `.bmcert` proof verifier (`bitmunk-core`), modular static runtimes, `bmdock` `FROM scratch` OCI container builder, and core examples (`ai_triage_engine`, `verified_triage_core`). | Toolchain SemVer (`v0.6.0`) |
+| [`bitmunk-ai/acorns`](https://github.com/bitmunk-ai/acorns) | Official first-party Acorn packages (`bm_json`, `bm_base64`, `bm_web_kit` v0.5.1, `bm_odm`, `bm_nb3`) and 6 showcase examples (`web_primitives_poc`, `firestore_odm_service`, `vibe_tracker`, `vibe_crm`, `vibe_saas`, `vibe_game`). | Per-package tags (`<pkg>-vX.Y.Z`) |
+| [`bitmunk-ai/registry`](https://github.com/bitmunk-ai/registry) | Native Bitmunk service indexing GitHub/Git tags, capability ceilings, and SHA-256 Merkle digests. | [`https://acorns.bitmunk.ai`](https://acorns.bitmunk.ai) |
+| [`bitmunk-ai/website`](https://github.com/bitmunk-ai/website) | Native Bitmunk HTTP server and interactive compiler workbench. | [`https://bitmunk.ai`](https://bitmunk.ai) |
+| [`bitmunk-ai/acornpay`](https://github.com/bitmunk-ai/acornpay) | Formally `@verified` AI Mini-Bank showcase built in Bitmunk with `bm_odm` and `bm_web_kit`. | Independent SemVer |
+
+### Included Core Examples
 
 | Project | Description | Try It |
 |---|---|---|
@@ -269,6 +276,8 @@ bitmunk/
 ├── skill/SKILL.md              # Agent skill for writing and maintaining Bitmunk code
 └── docs/                       # Full language, stdlib, AI, Acorn, verification, and compiler documentation
 ```
+
+> **Looking for moved packages or apps?** `packages/*` and the 6 package showcase examples (`web_primitives_poc`, `firestore_odm_service`, `vibe_tracker`, `vibe_crm`, `vibe_saas`, `vibe_game`) now live in [`bitmunk-ai/acorns`](https://github.com/bitmunk-ai/acorns); `apps/registry` lives in [`bitmunk-ai/registry`](https://github.com/bitmunk-ai/registry); and `apps/website` lives in [`bitmunk-ai/website`](https://github.com/bitmunk-ai/website).
 
 ---
 
