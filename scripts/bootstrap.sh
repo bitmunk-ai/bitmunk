@@ -11,19 +11,38 @@ mkdir -p "$REPO_ROOT/lib" "$REPO_ROOT/bin" "$BOOTSTRAP_DIR"
 
 echo "==> [1/5] Building modular native Bitmunk runtime (core/runtime/)"
 cargo build --release --manifest-path "$REPO_ROOT/core/runtime/Cargo.toml"
-cp "$REPO_ROOT/core/runtime/target/release/libbitmunk_core.a" "$REPO_ROOT/lib/libbitmunk_core.a"
-cp "$REPO_ROOT/core/runtime/target/release/libbitmunk_rt.a" "$REPO_ROOT/lib/libbitmunk_rt.a"
-cp "$REPO_ROOT/core/runtime/target/release/libbitmunk_ai.a" "$REPO_ROOT/lib/libbitmunk_ai.a"
+for f in libbitmunk_core.a libbitmunk_rt.a libbitmunk_ai.a; do
+    if ! cmp -s "$REPO_ROOT/core/runtime/target/release/$f" "$REPO_ROOT/lib/$f"; then
+        cp "$REPO_ROOT/core/runtime/target/release/$f" "$REPO_ROOT/lib/$f"
+    fi
+done
 
-echo "==> [2/5] Building Stage-0 bootstrap compiler from checked-in C11 snapshot (core/stage0/bitmunk_stage0.c)"
-"${CC:-clang}" -std=c11 -O2 \
-    -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
-    -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type \
-    -I "$REPO_ROOT/core/include" \
-    "$REPO_ROOT/core/stage0/bitmunk_stage0.c" \
-    "$REPO_ROOT/lib/libbitmunk_core.a" \
-    -lpthread -ldl -lm \
-    -o "$REPO_ROOT/bin/bitmunk-stage0"
+STAGE0_BIN="$REPO_ROOT/bin/bitmunk-stage0"
+STAGE0_SRC="$REPO_ROOT/core/stage0/bitmunk_stage0.c"
+NEED_STAGE0=0
+if [ "${FORCE_STAGE0_REBUILD:-0}" = "1" ] || [ ! -x "$STAGE0_BIN" ] || [ "$STAGE0_SRC" -nt "$STAGE0_BIN" ] || [ "$REPO_ROOT/lib/libbitmunk_core.a" -nt "$STAGE0_BIN" ]; then
+    NEED_STAGE0=1
+else
+    for hdr in "$REPO_ROOT"/core/include/*.h; do
+        if [ "$hdr" -nt "$STAGE0_BIN" ]; then
+            NEED_STAGE0=1
+            break
+        fi
+    done
+fi
+if [ "$NEED_STAGE0" = "1" ]; then
+    echo "==> [2/5] Building Stage-0 bootstrap compiler from checked-in C11 snapshot (core/stage0/bitmunk_stage0.c)"
+    "${CC:-clang}" -std=c11 -O2 \
+        -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
+        -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type \
+        -I "$REPO_ROOT/core/include" \
+        "$STAGE0_SRC" \
+        "$REPO_ROOT/lib/libbitmunk_core.a" \
+        -lpthread -ldl -lm \
+        -o "$STAGE0_BIN"
+else
+    echo "==> [2/5] Stage-0 bootstrap compiler is up to date (bin/bitmunk-stage0); skipping rebuild"
+fi
 
 echo "==> [3/5] Bootstrapping self-hosted Bitmunk compiler (core/compiler/: Stage 0 -> 1 -> 2 == 3)"
 BITMUNK_HOME="$REPO_ROOT" "$REPO_ROOT/bin/bitmunk-stage0" build "$COMPILER_DIR" --skip-tests \

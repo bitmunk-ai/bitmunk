@@ -34,9 +34,18 @@ pub fn store_has(sha: Str) -> Bool {
     return sha != "" && fs.is_dir(store_pkg_dir(sha));
 }
 
-@intent("Locate a bundled package directory under BITMUNK_HOME, acorn install root, or cwd")
+@intent("Locate a bundled package directory under ACORN_PACKAGES_DIR, BITMUNK_HOME, acorn install root, or cwd")
 pub fn store_find_bundled_pkg(dep_name: Str) -> Str {
     if dep_name == "" || dep_name.contains("/") || dep_name.contains("..") { return ""; }
+    match env.get("ACORN_PACKAGES_DIR") {
+        .Some(pdir) => {
+            if pdir != "" {
+                let pcand = self.scan.path_strip_slash(pdir) + "/" + dep_name;
+                if fs.exists(pcand + "/acorn.bm") { return pcand; }
+            }
+        },
+        .None => {},
+    }
     match env.get("BITMUNK_HOME") {
         .Some(h) => {
             if h != "" {
@@ -170,8 +179,8 @@ pub fn cmd_store(subcmd: Str, json: Bool) -> Int {
 pub fn builtin_catalog() -> List<CatalogEntry> {
     var out: List<CatalogEntry> = [];
     out.push(CatalogEntry { name: "bm_json", version: "0.1.1", category: "data", caps: "", status: "bundled", summary: "Pure Bitmunk JSON encoding, escaping, and decoding helpers." });
-    out.push(CatalogEntry { name: "bm_web_kit", version: "0.5.0", category: "web", caps: "cache,crypto,fs,secret.expose", status: "bundled", summary: "Typed RPC (rpc), Secret<Str> auth (auth), durable WAL storage (store), UI components (components), and arcade game helpers (game)." });
-    out.push(CatalogEntry { name: "bmdock", version: "0.5.0", category: "container", caps: "io,fs,env,proc,crypto,net,secret.expose", status: "bundled", summary: "Scratch OCI/Docker image compiler and registry pusher written in Bitmunk." });
+    out.push(CatalogEntry { name: "bm_web_kit", version: "0.5.1", category: "web", caps: "cache,crypto,fs,secret.expose", status: "bundled", summary: "Typed RPC (rpc), Secret<Str> auth (auth), durable WAL storage (store), UI components (components), and arcade game helpers (game)." });
+    out.push(CatalogEntry { name: "bmdock", version: "0.6.0", category: "container", caps: "io,fs,env,proc,crypto,net,secret.expose", status: "bundled", summary: "Scratch OCI/Docker image compiler and registry pusher written in Bitmunk." });
     out.push(CatalogEntry { name: "bm_base64", version: "0.1.1", category: "data", caps: "", status: "bundled", summary: "Pure Bitmunk RFC 4648 standard/URL-safe Base64 and data-URI codec with @verified sextet bounds." });
     out.push(CatalogEntry { name: "bm_nb3", version: "0.1.1", category: "ai", caps: "net,env,secret.expose", status: "bundled", summary: "First-party Gemini API Nano Banana 3 client: cutouts, renders, SVG_LAYERING + sanitizer, multi-layer RGBA decomposition, and UPSCALE." });
     out.push(CatalogEntry { name: "bm_odm", version: "0.2.0", category: "database", caps: "cache,clock,crypto,env,fs,net,rand,secret.expose", status: "bundled", summary: "Typed document ODM with GCP Firestore REST v1, named DBs, Metadata ADC, exact Decimal sort keys, defer transactions, offline Memory TDD engine, and multi-DB-ready core." });
@@ -182,15 +191,29 @@ pub fn builtin_catalog() -> List<CatalogEntry> {
     return out;
 }
 
-@intent("Search cached store entries and built-in ecosystem catalog packages")
-pub fn cmd_search(query: Str, json: Bool) -> Int {
+@intent("Search pre-fetched remote entries, cached store entries, and built-in catalog packages")
+pub fn cmd_search_with_remote(query: Str, r_names: List<Str>, r_vers: List<Str>, r_cats: List<Str>, r_caps: List<Str>, r_shas: List<Str>, r_sums: List<Str>, json: Bool) -> Int {
     let q = query.trim(); let cat = builtin_catalog();
     let store_entries = store_list_entries();
     let sb = StrBuf.new(); sb.push("["); var shown = 0; var i = 1;
+    var seen: List<Str> = [""];
+    var ri = 1;
+    while ri < r_names.len() {
+        let nm = r_names[ri];
+        if !self.scan.man_str_list_has(seen, nm) {
+            seen.push(nm);
+            if shown > 0 { sb.push(","); }
+            sb.push("{\"name\":\"" + self.scan.man_escape_str(nm) + "\",\"version\":\"" + self.scan.man_escape_str(r_vers[ri]) + "\",\"category\":\"" + self.scan.man_escape_str(r_cats[ri]) + "\",\"caps\":\"" + self.scan.man_escape_str(r_caps[ri]) + "\",\"status\":\"registry\",\"sha256_merkle\":\"" + self.scan.man_escape_str(r_shas[ri]) + "\",\"summary\":\"" + self.scan.man_escape_str(r_sums[ri]) + "\"}");
+            if !json { println(nm + " v" + r_vers[ri] + " [registry] (" + r_cats[ri] + ") - " + r_sums[ri]); }
+            shown = shown + 1;
+        }
+        ri = ri + 1;
+    }
     while i < store_entries.len() {
         let sha = store_entries[i]; let m = self.manifest.manifest_load(store_pkg_dir(sha));
         let hay = m.name + " " + sha;
-        if q == "" || hay.contains(q) {
+        if (q == "" || hay.contains(q)) && !self.scan.man_str_list_has(seen, m.name) {
+            seen.push(m.name);
             if shown > 0 { sb.push(","); }
             sb.push("{\"name\":\"" + self.scan.man_escape_str(m.name) + "\",\"version\":\"" + self.scan.man_escape_str(m.version) + "\",\"category\":\"local-store\",\"caps\":\"\",\"status\":\"cached\",\"sha256_merkle\":\"" + self.scan.man_escape_str(sha) + "\",\"summary\":\"Cached in local content-addressable store\"}");
             if !json { println(m.name + " v" + m.version + " [cached] " + sha.slice(0, 12)); }
@@ -201,7 +224,8 @@ pub fn cmd_search(query: Str, json: Bool) -> Int {
     var ci = 0;
     while ci < cat.len() {
         let e = cat[ci]; let hay = e.name + " " + e.category + " " + e.summary + " " + e.status;
-        if q == "" || hay.contains(q) {
+        if (q == "" || hay.contains(q)) && !self.scan.man_str_list_has(seen, e.name) {
+            seen.push(e.name);
             if shown > 0 { sb.push(","); }
             sb.push("{\"name\":\"" + self.scan.man_escape_str(e.name) + "\",\"version\":\"" + self.scan.man_escape_str(e.version) + "\",\"category\":\"" + self.scan.man_escape_str(e.category) + "\",\"caps\":\"" + self.scan.man_escape_str(e.caps) + "\",\"status\":\"" + self.scan.man_escape_str(e.status) + "\",\"summary\":\"" + self.scan.man_escape_str(e.summary) + "\"}");
             if !json { println(e.name + " v" + e.version + " [" + e.status + "] (" + e.category + ") - " + e.summary); }
@@ -213,9 +237,15 @@ pub fn cmd_search(query: Str, json: Bool) -> Int {
     if json {
         println("{\"query\":\"" + self.scan.man_escape_str(q) + "\",\"count\":" + Str.from_int(shown) + ",\"results\":" + sb.finish() + "}");
     } else if shown == 0 {
-        println("no packages matched `" + q + "` (remote registry not yet configured)");
+        println("no packages matched `" + q + "` (offline or no remote matches)");
     }
     return 0;
+}
+
+@intent("Search cached store entries and built-in ecosystem catalog packages")
+pub fn cmd_search(query: Str, json: Bool) -> Int {
+    let empty: List<Str> = [""];
+    return cmd_search_with_remote(query, empty, empty, empty, empty, empty, empty, json);
 }
 
 test "store imports verifies lists and searches content-addressable packages" {
@@ -242,7 +272,7 @@ test "store imports verifies lists and searches content-addressable packages" {
     assert_eq(cat[0].name, "bm_json");
     assert_eq(cat[0].version, "0.1.1");
     assert_eq(cat[1].name, "bm_web_kit");
-    assert_eq(cat[1].version, "0.5.0");
+    assert_eq(cat[1].version, "0.5.1");
     assert_eq(cat[1].caps, "cache,crypto,fs,secret.expose");
     assert_eq(cat[3].name, "bm_base64");
     assert_eq(cat[4].name, "bm_nb3");

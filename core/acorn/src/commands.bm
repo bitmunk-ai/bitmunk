@@ -35,7 +35,7 @@ pub fn ac_resolve_dep_root(proj_dir: Str, dep: self.manifest.AcornDep, lock: Lis
     let lidx = ac_find_lock_idx(lock, self.manifest.manifest_dep_key(dep));
     if lidx < 1 { return ""; }
     let e = lock[lidx];
-    if e.source != "" && !e.source.starts_with("registry:") && !e.source.starts_with("http") && !e.source.starts_with("store:") {
+    if e.source != "" && !e.source.starts_with("registry:") && !e.source.starts_with("http") && !e.source.starts_with("file:") && !e.source.starts_with("store:") {
         return self.manifest.manifest_resolve_dep_dir(proj_dir, e.source);
     }
     if e.merkle_sha256 != "" { return self.store.store_pkg_dir(e.merkle_sha256); }
@@ -67,13 +67,95 @@ fn ac_build_lock(proj_dir: Str, m: self.manifest.AcornManifest, existing: List<s
     return out;
 }
 
-@intent("Locate a bundled package directory under BITMUNK_HOME/packages or cwd/packages")
+@intent("Locate a bundled package directory under ACORN_PACKAGES_DIR, BITMUNK_HOME/packages, or cwd/packages")
 pub fn ac_find_bundled_pkg(dep_name: Str) -> Str {
     return self.store.store_find_bundled_pkg(dep_name);
 }
 
-@intent("Add or update a dependency in acorn.bm, optionally importing it into the local store")
-pub fn cmd_add(proj_dir: Str, dep_name: Str, dep_path: Str, dep_ver: Str, use_store: Bool, allow_uses: List<Str>, json: Bool) -> Int {
+@desc("Resolved add source details for writing acorn.bm and acorn.lock.json")
+struct AddResolved {
+    sha: Str,
+    ver: Str,
+    lock_src: Str,
+    man_path: Str,
+    man_git: Str,
+    caps: List<Str>,
+    stored: Bool,
+    err_code: Str,
+    err_msg: Str,
+}
+
+@intent("Split optional @version suffix from a dependency specifier")
+fn ac_split_name_ver(raw: Str, explicit_ver: Str) -> List<Str> {
+    let at = self.remote.str_find(raw, "@");
+    if at > 0 && at + 1 < raw.len() {
+        let nm = raw.slice(0, at);
+        let vr = if explicit_ver != "" { explicit_ver } else { raw.slice(at + 1, raw.len()) };
+        return [nm, vr];
+    }
+    return [raw, explicit_ver];
+}
+
+@intent("Resolve an acorn add dependency from local path, git/tarball URL, or registry")
+fn ac_resolve_add(proj_dir: Str, dep_name: Str, dep_path: Str, dep_git: Str, dep_tag: Str, dep_subdir: Str, dep_ver: Str, use_store: Bool, caps_in: List<Str>) -> AddResolved {
+    var caps = caps_in;
+    if dep_git != "" {
+        return match self.remote.remote_fetch_to_store(dep_git, dep_subdir, dep_tag, "") {
+            .Ok(st) => {
+                let v = if dep_ver != "" { dep_ver } else { st.version };
+                yield AddResolved { sha: st.sha, ver: v, lock_src: st.lock_source, man_path: "", man_git: st.lock_source, caps: caps, stored: true, err_code: "", err_msg: "" };
+            },
+            .Err(e) => AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: if e.contains("E_LOCKFILE_MISMATCH") { "E_LOCKFILE_MISMATCH" } else { "E_FETCH_ERROR" }, err_msg: e },
+        };
+    }
+    if dep_path == "" {
+        let local = ac_find_bundled_pkg(dep_name);
+        if local != "" {
+            return ac_resolve_add(proj_dir, dep_name, local, "", "", "", dep_ver, true, caps);
+        }
+        if self.remote.remote_is_offline() {
+            return AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: "E_REGISTRY_NOT_CONFIGURED", err_msg: "offline and `" + dep_name + "` not found locally; pass --path <dir> or --git <url>" };
+        }
+        return match self.remote.remote_lookup_pkg(dep_name, dep_ver) {
+            .Ok(meta) => {
+                if caps.len() <= 1 { caps = meta.capabilities; }
+                let fetch_url = if meta.tarball_url != "" { meta.tarball_url } else { meta.repository };
+                if fetch_url == "" {
+                    yield AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: "E_FETCH_ERROR", err_msg: "registry entry `" + dep_name + "` has no tarball_url or repository" };
+                } else {
+                    yield match self.remote.remote_fetch_to_store(fetch_url, meta.subdir, meta.git_ref, meta.merkle_sha256) {
+                        .Ok(st) => {
+                            let v = if dep_ver != "" { dep_ver } else if meta.version != "" { meta.version } else { st.version };
+                            yield AddResolved { sha: st.sha, ver: v, lock_src: st.lock_source, man_path: "", man_git: "", caps: caps, stored: true, err_code: "", err_msg: "" };
+                        },
+                        .Err(e) => AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: if e.contains("E_LOCKFILE_MISMATCH") { "E_LOCKFILE_MISMATCH" } else { "E_FETCH_ERROR" }, err_msg: e },
+                    };
+                }
+            },
+            .Err(e) => AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: "E_REGISTRY_NOT_CONFIGURED", err_msg: "failed to resolve `" + dep_name + "` from registry: " + e },
+        };
+    }
+    let resolved = self.manifest.manifest_resolve_dep_dir(proj_dir, dep_path);
+    if !fs.is_dir(resolved) {
+        return AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: "E_DEP_NOT_FOUND", err_msg: "dependency `" + dep_name + "` path `" + resolved + "` does not exist" };
+    }
+    var ver = dep_ver;
+    if ver == "" { let dm = self.manifest.manifest_load(resolved); if dm.found { ver = dm.version; } }
+    var sha = self.manifest.manifest_dir_merkle_sha256(resolved);
+    var lock_src = dep_path; var man_path = dep_path;
+    if use_store {
+        match self.store.store_import_dir(resolved) {
+            .Ok(imported_sha) => { sha = imported_sha; lock_src = "store:" + imported_sha; man_path = ""; },
+            .Err(e) => { return AddResolved { sha: "", ver: ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: "E_STORE_ERROR", err_msg: e }; },
+        }
+    }
+    return AddResolved { sha: sha, ver: ver, lock_src: lock_src, man_path: man_path, man_git: "", caps: caps, stored: use_store, err_code: "", err_msg: "" };
+}
+
+@intent("Add or update a dependency in acorn.bm from path, git URL, or Acorn registry")
+pub fn cmd_add_ex(proj_dir: Str, dep_name_in: Str, dep_path: Str, dep_git: Str, dep_tag: Str, dep_subdir: Str, dep_ver_in: Str, use_store: Bool, allow_uses: List<Str>, json: Bool) -> Int {
+    let nv = ac_split_name_ver(dep_name_in, dep_ver_in);
+    let dep_name = nv[0]; let dep_ver = nv[1];
     if dep_name == "" {
         self.templates.ac_emit_err("E_INVALID_ARGS", "missing dependency name for `acorn add`", proj_dir, json);
         return 1;
@@ -84,61 +166,67 @@ pub fn cmd_add(proj_dir: Str, dep_name: Str, dep_path: Str, dep_ver: Str, use_st
         self.templates.ac_emit_err("E_MANIFEST_ERROR", "no acorn.bm found in `" + proj_dir + "`", bm_path, json);
         return 1;
     }
-    var resolved = "";
-    var effective_store = use_store;
-    if dep_path == "" {
-        let bundled = ac_find_bundled_pkg(dep_name);
-        if bundled == "" {
-            self.templates.ac_emit_err("E_REGISTRY_NOT_CONFIGURED", "remote registry is not configured yet for `" + dep_name + "`; pass --path <dir> (and optional --store)", bm_path, json);
-            return 1;
-        }
-        resolved = bundled;
-        effective_store = true;
-    } else {
-        resolved = self.manifest.manifest_resolve_dep_dir(proj_dir, dep_path);
-    }
-    if !fs.is_dir(resolved) {
-        self.templates.ac_emit_err("E_DEP_NOT_FOUND", "dependency `" + dep_name + "` path `" + resolved + "` does not exist", bm_path, json);
-        return 1;
-    }
     var raw_caps: List<Str> = [""]; var ci = 1;
     while ci < allow_uses.len() {
         if allow_uses[ci] != "" { raw_caps = self.scan.man_split_csv(allow_uses[ci], raw_caps); }
         ci = ci + 1;
     }
-    let caps = self.scan.man_sort_dedup_strs(raw_caps);
-    var ver = dep_ver;
-    if ver == "" { let dm = self.manifest.manifest_load(resolved); if dm.found { ver = dm.version; } }
-    var sha = self.manifest.manifest_dir_merkle_sha256(resolved);
-    var lock_src = dep_path; var man_path_field = dep_path;
-    if effective_store {
-        match self.store.store_import_dir(resolved) {
-            .Ok(imported_sha) => { sha = imported_sha; lock_src = "store:" + imported_sha; man_path_field = ""; },
-            .Err(e) => { self.templates.ac_emit_err("E_STORE_ERROR", e, resolved, json); return 1; },
-        }
+    let init_caps = self.scan.man_sort_dedup_strs(raw_caps);
+    let res = ac_resolve_add(proj_dir, dep_name, dep_path, dep_git, dep_tag, dep_subdir, dep_ver, use_store, init_caps);
+    if res.err_code != "" {
+        self.templates.ac_emit_err(res.err_code, res.err_msg, bm_path, json);
+        return 1;
     }
     var next_deps: List<self.manifest.AcornDep> = [self.manifest.manifest_seed_dep()]; var di = 1;
     while di < m.deps.len() { if self.manifest.manifest_dep_key(m.deps[di]) != dep_name { next_deps.push(m.deps[di]); } di = di + 1; }
-    next_deps.push(self.manifest.AcornDep { name: dep_name, alias: "", version: ver, path: man_path_field, git: "", allow_uses: caps, allow_ffi: false });
+    next_deps.push(self.manifest.AcornDep { name: dep_name, alias: "", version: res.ver, path: res.man_path, git: res.man_git, allow_uses: res.caps, allow_ffi: false });
     m.deps = self.manifest.man_sort_deps(next_deps);
     let we1 = ac_write_text(bm_path, self.manifest.manifest_format_bm(m));
     if we1 != "" { self.templates.ac_emit_err("E_IO_ERROR", we1, bm_path, json); return 1; }
     let old_lock = ac_read_lock(proj_dir);
     var next_lock: List<self.manifest.AcornLockEntry> = [self.manifest.manifest_seed_lock()]; var li = 1;
     while li < old_lock.len() { if old_lock[li].name != dep_name { next_lock.push(old_lock[li]); } li = li + 1; }
-    next_lock.push(self.manifest.AcornLockEntry { name: dep_name, version: ver, source: lock_src, merkle_sha256: sha, allow_uses: caps, allow_ffi: false });
+    next_lock.push(self.manifest.AcornLockEntry { name: dep_name, version: res.ver, source: res.lock_src, merkle_sha256: res.sha, allow_uses: res.caps, allow_ffi: false });
     let lock_path = proj_dir + "/acorn.lock.json";
     let we2 = ac_write_text(lock_path, self.manifest.manifest_format_lock_full(next_lock, m.grants));
     if we2 != "" { self.templates.ac_emit_err("E_LOCKFILE_ERROR", we2, lock_path, json); return 1; }
     if json {
-        println("{\"ok\":true,\"name\":\"" + self.scan.man_escape_str(dep_name) + "\",\"version\":\"" + self.scan.man_escape_str(ver) + "\",\"source\":\"" + self.scan.man_escape_str(lock_src) + "\",\"stored\":" + Str.from_bool(effective_store) + ",\"allow_uses\":" + self.scan.ac_json_str_array(caps) + ",\"sha256_merkle\":\"" + self.scan.man_escape_str(sha) + "\"}");
+        println("{\"ok\":true,\"name\":\"" + self.scan.man_escape_str(dep_name) + "\",\"version\":\"" + self.scan.man_escape_str(res.ver) + "\",\"source\":\"" + self.scan.man_escape_str(res.lock_src) + "\",\"stored\":" + Str.from_bool(res.stored) + ",\"allow_uses\":" + self.scan.ac_json_str_array(res.caps) + ",\"sha256_merkle\":\"" + self.scan.man_escape_str(res.sha) + "\"}");
     } else {
-        println("added dep `" + dep_name + "` (" + lock_src + ") sha256=" + sha + " allow_uses=[" + self.scan.man_join_strs(caps, ", ") + "]");
+        println("added dep `" + dep_name + "` (" + res.lock_src + ") sha256=" + res.sha + " allow_uses=[" + self.scan.man_join_strs(res.caps, ", ") + "]");
     }
     return 0;
 }
 
-@intent("Verify or populate local store and lockfile for all dependencies in acorn.bm")
+@intent("Add or update a local or registry dependency in acorn.bm")
+pub fn cmd_add(proj_dir: Str, dep_name: Str, dep_path: Str, dep_ver: Str, use_store: Bool, allow_uses: List<Str>, json: Bool) -> Int {
+    return cmd_add_ex(proj_dir, dep_name, dep_path, "", "", "", dep_ver, use_store, allow_uses, json);
+}
+
+@intent("Hydrate a missing dependency into the local content-addressable store from lockfile or registry")
+fn ac_hydrate_dep(d: self.manifest.AcornDep, existing: List<self.manifest.AcornLockEntry>, lidx: Int) -> Result<Str, Str> {
+    if self.remote.remote_is_offline() { return .Err("offline"); }
+    var expected = ""; var src = ""; var ver = d.version;
+    if lidx >= 1 { expected = existing[lidx].merkle_sha256; src = existing[lidx].source; if ver == "" { ver = existing[lidx].version; } }
+    if src.starts_with("http://") || src.starts_with("https://") || src.starts_with("file://") {
+        let st = self.remote.remote_fetch_to_store(src, "", "", expected)?;
+        return .Ok(self.store.store_pkg_dir(st.sha));
+    }
+    if d.git != "" {
+        let st = self.remote.remote_fetch_to_store(d.git, "", "", expected)?;
+        return .Ok(self.store.store_pkg_dir(st.sha));
+    }
+    if src.starts_with("store:") || src.starts_with("registry:") || d.path == "" {
+        let meta = self.remote.remote_lookup_pkg(d.name, ver)?;
+        let fetch_url = if meta.tarball_url != "" { meta.tarball_url } else { meta.repository };
+        if fetch_url == "" { return .Err("registry entry `" + d.name + "` missing tarball_url"); }
+        let st = self.remote.remote_fetch_to_store(fetch_url, meta.subdir, meta.git_ref, expected)?;
+        return .Ok(self.store.store_pkg_dir(st.sha));
+    }
+    return .Err("missing local path `" + d.path + "`");
+}
+
+@intent("Verify or hydrate local store and lockfile for all dependencies in acorn.bm")
 pub fn cmd_install(proj_dir: Str, json: Bool) -> Int {
     let m = self.manifest.manifest_load(proj_dir);
     if !m.found {
@@ -149,18 +237,23 @@ pub fn cmd_install(proj_dir: Str, json: Bool) -> Int {
     var missing = 0; var i = 1;
     while i < m.deps.len() {
         let d = m.deps[i]; let dk = self.manifest.manifest_dep_key(d);
-        let dir = ac_resolve_dep_root(proj_dir, d, existing);
+        let lidx = ac_find_lock_idx(existing, dk);
+        var dir = ac_resolve_dep_root(proj_dir, d, existing);
         if dir == "" || !fs.is_dir(dir) {
-            missing = missing + 1;
-            self.templates.ac_emit_err("E_DEP_NOT_FOUND", "dependency `" + dk + "` is missing locally (remote registry not yet configured)", proj_dir + "/acorn.lock.json", json);
-        } else {
-            let lidx = ac_find_lock_idx(existing, dk);
-            if lidx >= 1 && existing[lidx].merkle_sha256 != "" {
-                let actual = self.manifest.manifest_dir_merkle_sha256(dir);
-                if actual != existing[lidx].merkle_sha256 {
+            match ac_hydrate_dep(d, existing, lidx) {
+                .Ok(hdir) => { dir = hdir; },
+                .Err(he) => {
                     missing = missing + 1;
-                    self.templates.ac_emit_err("E_LOCKFILE_MISMATCH", "dependency `" + dk + "` hash mismatch; run `acorn lock`", proj_dir + "/acorn.lock.json", json);
-                }
+                    let code = if he.contains("E_LOCKFILE_MISMATCH") { "E_LOCKFILE_MISMATCH" } else { "E_DEP_NOT_FOUND" };
+                    self.templates.ac_emit_err(code, "dependency `" + dk + "` is missing locally (" + he + ")", proj_dir + "/acorn.lock.json", json);
+                },
+            }
+        }
+        if dir != "" && fs.is_dir(dir) && lidx >= 1 && existing[lidx].merkle_sha256 != "" {
+            let actual = self.manifest.manifest_dir_merkle_sha256(dir);
+            if actual != existing[lidx].merkle_sha256 {
+                missing = missing + 1;
+                self.templates.ac_emit_err("E_LOCKFILE_MISMATCH", "dependency `" + dk + "` hash mismatch; run `acorn lock`", proj_dir + "/acorn.lock.json", json);
             }
         }
         i = i + 1;
@@ -357,6 +450,23 @@ test "commands add store-backed deps install lock tree and handle missing regist
         assert(bj_idx >= 1, "bm_json locked");
         assert(lock_b[bj_idx].source.starts_with("store:"), "bm_json stored as store:<sha>");
     }
+    let htmp = proc.run("mktemp", ["-d", "/tmp/acorn_hydrate_XXXXXX"]).unwrap_or("").trim();
+    assert(htmp != "", "mktemp hydrate");
+    let spkg = htmp + "/rpkg"; let _ = fs.mkdir_all(spkg + "/src");
+    let _ = fs.write_str(spkg + "/acorn.bm", self.manifest.manifest_format_bm(self.manifest.manifest_default("rpkg")));
+    let _ = fs.write_str(spkg + "/src/lib.bm", "module rpkg uses {}\npub fn hi() -> Int { return 9; }\n");
+    let rsha = self.manifest.manifest_dir_merkle_sha256(spkg);
+    let rtar = htmp + "/rpkg.tar.gz";
+    assert(proc.run("tar", ["-czf", rtar, "-C", htmp, "rpkg"]).is_ok(), "tar rpkg");
+    let _rm_st = proc.run("rm", ["-rf", self.store.store_pkg_dir(rsha)]);
+    let happ = htmp + "/happ";
+    assert_eq(self.templates.scaffold_package(happ, "cli", false, true, true), 0);
+    let _ = fs.write_str(happ + "/acorn.bm", "Package { name: \"happ\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"rpkg\", version: \"0.1.0\", allow_uses: [] } ] }\n");
+    let _ = fs.write_str(happ + "/acorn.lock.json", "{ \"rpkg\": { \"version\": \"0.1.0\", \"path\": \"file://" + rtar + "\", \"sha256_merkle\": \"" + rsha + "\", \"allow_uses\": [] } }\n");
+    assert(!self.store.store_has(rsha), "not stored yet");
+    assert_eq(cmd_install(happ, true), 0);
+    assert(self.store.store_has(rsha), "hydrated by cmd_install");
+    let _rm_h = proc.run("rm", ["-rf", htmp]);
     assert_eq(cmd_verify("/nonexistent/acorn", app_dir, true), 0);
     assert_eq(cmd_verify("/nonexistent/acorn", root + "/missing_app", true), 1);
     let bad_args: List<Str> = ["--version"];

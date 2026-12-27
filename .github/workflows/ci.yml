@@ -37,6 +37,12 @@ jobs:
           workspaces: |
             core/runtime -> target
 
+      - name: Cache Stage-0 compiler binary
+        uses: actions/cache@v4
+        with:
+          path: bin/bitmunk-stage0
+          key: ${{ runner.os }}-stage0-${{ hashFiles('core/stage0/bitmunk_stage0.c', 'core/include/**', 'core/runtime/**') }}
+
       - name: Test modular runtime workspace
         run: cargo test --manifest-path core/runtime/Cargo.toml -- --test-threads=1
 
@@ -62,14 +68,8 @@ jobs:
           make test-acorn
           make test-verifier
 
-      - name: Run package tests (via standalone acorn)
-        run: make test-packages
-
       - name: Run example tests (via standalone acorn)
         run: make test-examples
 
       - name: Run tool tests (bmdock)
         run: make test-tools
-
-      - name: Run app tests (website & registry)
-        run: make test-apps

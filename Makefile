@@ -1,4 +1,4 @@
-.PHONY: all core bootstrap selfhost runtime runtime-musl stage0 promote-stage0 acorn verifier tools test test-core test-selfhost test-acorn test-verifier test-packages test-tools test-apps test-examples test-runtime test-stage0 clean
+.PHONY: all core bootstrap selfhost runtime runtime-musl stage0 promote-stage0 acorn verifier tools test test-core test-selfhost test-acorn test-verifier test-tools test-examples test-runtime test-stage0 clean
 
 ROOT := $(CURDIR)
 BOOTSTRAP_DIR := $(ROOT)/target/bootstrap
@@ -7,6 +7,8 @@ ACORN_DIR := $(ROOT)/core/acorn
 VERIFIER_DIR := $(ROOT)/core/verifier
 RUNTIME_DIR := $(ROOT)/core/runtime
 STAGE0_DIR := $(ROOT)/core/stage0
+STAGE0_BIN := $(ROOT)/bin/bitmunk-stage0
+STAGE0_DEPS := $(STAGE0_DIR)/bitmunk_stage0.c $(wildcard $(ROOT)/core/include/*.h) $(ROOT)/lib/libbitmunk_core.a
 ifeq ($(origin CC),default)
 CC := clang
 endif
@@ -35,21 +37,29 @@ selfhost:
 runtime:
 	@mkdir -p $(ROOT)/lib
 	cargo build --release --manifest-path $(RUNTIME_DIR)/Cargo.toml
-	cp $(RUNTIME_DIR)/target/release/libbitmunk_core.a $(ROOT)/lib/libbitmunk_core.a
-	cp $(RUNTIME_DIR)/target/release/libbitmunk_rt.a $(ROOT)/lib/libbitmunk_rt.a
-	cp $(RUNTIME_DIR)/target/release/libbitmunk_ai.a $(ROOT)/lib/libbitmunk_ai.a
+	@for f in libbitmunk_core.a libbitmunk_rt.a libbitmunk_ai.a; do \
+		if ! cmp -s "$(RUNTIME_DIR)/target/release/$$f" "$(ROOT)/lib/$$f"; then \
+			cp "$(RUNTIME_DIR)/target/release/$$f" "$(ROOT)/lib/$$f"; \
+		fi; \
+	done
 
 runtime-musl:
 	@mkdir -p $(ROOT)/lib/musl
 	cargo build --release --target x86_64-unknown-linux-musl --manifest-path $(RUNTIME_DIR)/Cargo.toml
-	cp $(RUNTIME_DIR)/target/x86_64-unknown-linux-musl/release/libbitmunk_core.a $(ROOT)/lib/musl/libbitmunk_core.a
-	cp $(RUNTIME_DIR)/target/x86_64-unknown-linux-musl/release/libbitmunk_rt.a $(ROOT)/lib/musl/libbitmunk_rt.a
-	cp $(RUNTIME_DIR)/target/x86_64-unknown-linux-musl/release/libbitmunk_ai.a $(ROOT)/lib/musl/libbitmunk_ai.a
+	@for f in libbitmunk_core.a libbitmunk_rt.a libbitmunk_ai.a; do \
+		if ! cmp -s "$(RUNTIME_DIR)/target/x86_64-unknown-linux-musl/release/$$f" "$(ROOT)/lib/musl/$$f"; then \
+			cp "$(RUNTIME_DIR)/target/x86_64-unknown-linux-musl/release/$$f" "$(ROOT)/lib/musl/$$f"; \
+		fi; \
+	done
 
-stage0:
-	@test -f $(ROOT)/lib/libbitmunk_core.a || $(MAKE) runtime
+$(ROOT)/lib/libbitmunk_core.a:
+	@$(MAKE) runtime
+
+$(STAGE0_BIN): $(STAGE0_DEPS)
 	@mkdir -p $(ROOT)/bin
-	$(CC) $(STAGE0_CFLAGS) -I $(ROOT)/core/include $(STAGE0_DIR)/bitmunk_stage0.c $(ROOT)/lib/libbitmunk_core.a -lpthread -ldl -lm -o $(ROOT)/bin/bitmunk-stage0
+	$(CC) $(STAGE0_CFLAGS) -I $(ROOT)/core/include $(STAGE0_DIR)/bitmunk_stage0.c $(ROOT)/lib/libbitmunk_core.a -lpthread -ldl -lm -o $(STAGE0_BIN)
+
+stage0: $(STAGE0_BIN)
 
 promote-stage0:
 	@test -f $(ROOT)/lib/libbitmunk_core.a || $(MAKE) runtime
@@ -78,7 +88,7 @@ tools:
 	@mkdir -p $(ROOT)/bin
 	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk build tools/bmdock --release -o $(ROOT)/bin/bmdock
 
-test: test-core test-packages test-tools test-apps test-examples
+test: test-core test-tools test-examples
 
 test-core: test-runtime test-stage0 test-selfhost test-acorn test-verifier
 
@@ -95,37 +105,12 @@ test-verifier:
 	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk test "$(VERIFIER_DIR)" --json
 	$(ROOT)/bin/bitmunk-core version
 
-test-packages:
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test packages/bm_json --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test packages/bm_web_kit --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test packages/bm_base64 --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test packages/bm_nb3 --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test packages/bm_odm --json
-
 test-tools:
 	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk test tools/bmdock --json
 
-test-apps:
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn verify apps/website --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test apps/website --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn verify apps/registry --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test apps/registry --json
-
 test-examples:
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn verify examples/web_primitives_poc --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test examples/web_primitives_poc --json
 	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test examples/ai_triage_engine --json
 	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk test examples/verified_triage_core --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn verify examples/vibe_tracker --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test examples/vibe_tracker --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn verify examples/vibe_crm --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test examples/vibe_crm --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn verify examples/vibe_saas --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test examples/vibe_saas --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn verify examples/vibe_game --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test examples/vibe_game --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn verify examples/firestore_odm_service --json
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/acorn test examples/firestore_odm_service --json
 
 test-runtime:
 	cargo test --manifest-path $(RUNTIME_DIR)/Cargo.toml -- --test-threads=1
@@ -135,4 +120,4 @@ test-stage0: stage0
 	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk-stage0 check "$(VERIFIER_DIR)" --json
 
 clean:
-	rm -rf $(ROOT)/bin $(ROOT)/lib $(ROOT)/target $(COMPILER_DIR)/target $(ACORN_DIR)/target $(VERIFIER_DIR)/target $(RUNTIME_DIR)/target $(ROOT)/tools/bmdock/target $(ROOT)/apps/website/target $(ROOT)/apps/registry/target $(ROOT)/examples/vibe_tracker/target $(ROOT)/examples/vibe_crm/target $(ROOT)/examples/vibe_saas/target $(ROOT)/examples/vibe_game/target $(ROOT)/examples/firestore_odm_service/target
+	rm -rf $(ROOT)/bin $(ROOT)/lib $(ROOT)/target $(COMPILER_DIR)/target $(ACORN_DIR)/target $(VERIFIER_DIR)/target $(RUNTIME_DIR)/target $(ROOT)/tools/bmdock/target

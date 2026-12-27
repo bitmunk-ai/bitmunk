@@ -51,8 +51,8 @@ Running `acorn lock` computes a sorted SHA-256 Merkle hash over every file in ea
 ```json
 {
   "bm_web_kit": {
-    "version": "0.5.0",
-    "path": "../bm_web_kit",
+    "version": "0.5.1",
+    "path": "https://codeload.github.com/bitmunk-ai/acorns/tar.gz/refs/tags/bm_web_kit-v0.5.1#subdir=packages/bm_web_kit",
     "sha256_merkle": "<sha256_merkle>",
     "allow_uses": [
       "cache",
@@ -68,17 +68,17 @@ Both `acorn.bm` manifests and generated `acorn.lock.json` lockfiles use the sing
 
 When you add a dependency with `acorn add <name> --path <dir> --store`, Acorn imports the package tree into the `pnpm`-style content-addressable store at `~/.acorn/store/v1/<sha256_merkle>/` (override with `ACORN_STORE_DIR`) and records `"path": "store:<sha256_merkle>"` in `acorn.lock.json`.
 
-### Bundled Package Auto-Resolution & Built-In Catalog
+### Remote Registry, Git/Tarball Resolution & Built-In Catalog
 
-When `--path` is omitted, `acorn add <bundled_pkg>` automatically resolves bundled packages from `$BITMUNK_HOME/packages/<name>` or `<cwd>/packages/<name>` (requiring `acorn.bm` and rejecting path traversal), imports them into the local content-addressable store (`store:<sha256_merkle>`), and pins them in `acorn.lock.json`. Non-bundled unknown names continue to return `E_REGISTRY_NOT_CONFIGURED`.
+When `--path` is omitted, `acorn add <pkg>[@<version>]` first checks `ACORN_PACKAGES_DIR` (and `$BITMUNK_HOME/packages/<name>` if present), then queries the Acorn registry (`ACORN_REGISTRY_URL`, default `https://acorns.bitmunk.ai`) at `/v1/packages/<name>`, verifies the fetched archive's SHA-256 Merkle digest against the registry/lockfile (`E_LOCKFILE_MISMATCH`), and imports it into `~/.acorn/store/v1/<sha256_merkle>`. Passing `--git <url> [--tag <ref>] [--subdir <rel>]` resolves GitHub repos via `codeload.github.com` tarballs (with `#subdir=` fragment support and path-traversal rejection) or falls back to `git clone --depth 1` for other Git hosts. Set `ACORN_OFFLINE=1` to disable all remote calls.
 
 Built-in catalog entries (`acorn search`):
 
 | Package | Version | Category | Capabilities (`allow_uses`) | Status | Summary |
 |---|---|---|---|---|---|
 | `bm_json` | `0.1.1` | `data` | `[]` | `bundled` | Pure Bitmunk JSON encoding, escaping, and decoding helpers. |
-| `bm_web_kit` | `0.5.0` | `web` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Typed RPC (`rpc`), `Secret<Str>` auth (`auth`), durable WAL storage (`store`), UI components (`components`), arcade game helpers (`game`), SQL/HTML escaping, and crypto helpers. |
-| `bmdock` | `0.5.0` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
+| `bm_web_kit` | `0.5.1` | `web` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Typed RPC (`rpc`), `Secret<Str>` auth (`auth`), durable WAL storage (`store`), UI components (`components`), arcade game helpers (`game`), SQL/HTML escaping, and crypto helpers. |
+| `bmdock` | `0.6.0` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
 | `bm_odm` | `0.2.0` | `database` | `["cache", "clock", "crypto", "env", "fs", "net", "rand", "secret.expose"]` | `bundled` | Typed document ODM with GCP Firestore REST v1, named DBs, Metadata ADC, exact `Decimal` sort keys, `defer` transactions, offline Memory TDD engine, and multi-DB-ready core. |
 | `macos_ui` | `0.1.0` | `macos` | `["io"]` | `planned-binding` | Native macOS AppKit/SwiftUI bindings. |
 | `android_sdk` | `0.1.0` | `android` | `["io", "fs", "net"]` | `planned-binding` | Android NDK/Jetpack activity, intent, and UI bindings. |
@@ -91,7 +91,7 @@ Both `bin/acorn` and the offline compiler `bin/bitmunk` resolve `path:` and `sto
 
 ## 3. Quick-Start & Platform Binding Templates (11 Built-In)
 
-Run `acorn templates` to list built-in starters, and `acorn new <dir> --template <id>` to scaffold one. The 4 **vibe-coding quick-start** templates (`tracker`, `crm`, `saas`, `game`) automatically import bundled `bm_web_kit` (`["cache", "crypto", "fs", "secret.expose"]`) and `bm_json` (`[]`) into the local store with real SHA-256 Merkle lockfiles, wire Bitmunk Typed RPC (`Json.schema<T>()` + `/rpc/schema.json` + `/rpc/client.js`), support `BM_DRY_RUN=1`, and ship with non-tautological inline tests.
+Run `acorn templates` to list built-in starters, and `acorn new <dir> --template <id>` to scaffold one. The 4 **vibe-coding quick-start** templates (`tracker`, `crm`, `saas`, `game`) automatically import `bm_web_kit` (`["cache", "crypto", "fs", "secret.expose"]`) and `bm_json` (`[]`) from `ACORN_PACKAGES_DIR` or the Acorn registry into the local store with real SHA-256 Merkle lockfiles, wire Bitmunk Typed RPC (`Json.schema<T>()` + `/rpc/schema.json` + `/rpc/client.js`), support `BM_DRY_RUN=1`, and ship with non-tautological inline tests.
 
 | Template | Platform | AI Profile | Notes |
 |---|---|---|---|
@@ -111,19 +111,20 @@ Run `acorn templates` to list built-in starters, and `acorn new <dir> --template
 
 ## 4. CLI Reference
 
-`acorn` is compiled as a standalone Bitmunk package (`core/acorn/` -> `bin/acorn`) separate from the offline `bin/bitmunk` compiler (`core/compiler/src/`). Compiler subcommands delegate directly to `bin/bitmunk`, and external tools dispatch via `acorn-<cmd>`.
+`acorn` is compiled as a standalone Bitmunk package (`core/acorn/` -> `bin/acorn`) separate from the offline `bin/bitmunk` compiler (`core/compiler/src/`). Compiler subcommands delegate directly to `bin/bitmunk`, remote fetches run through `curl`/`tar`/`git` (zero `net` symbols in `bin/acorn`), and external tools dispatch via `acorn-<cmd>`.
 
 | Command | Description |
 |---|---|
 | `acorn templates [--json]` | List all 11 quick-start, vibe web-app, and platform binding templates. |
 | `acorn new <dir> [-t/--template <id>] [--lib] [--json]` | Scaffold a new Bitmunk application, library, vibe app, or platform binding package. |
 | `acorn init [dir] [-t/--template <id>] [--lib] [--json]` | Initialize an Acorn package in an existing directory without clobbering files. |
-| `acorn add <name> [--path <dir>] [--store] [--version <v>] [--allow-uses <cap>...] [--project <dir>] [--json]` | Add or update a dependency in `acorn.bm`. When `--path` is omitted, bundled packages (`bm_json`, `bm_web_kit`, `bm_odm`, etc.) auto-resolve into `~/.acorn/store/v1/`; unknown non-bundled names return `E_REGISTRY_NOT_CONFIGURED`. `--allow-uses` accepts repeatable flags or comma-separated values. |
-| `acorn install [path] [--json]` | Verify local store and lockfile entries for all declared dependencies. |
+| `acorn add <name>[@<ver>] [--path <dir>] [--git <url>] [--tag <ref>] [--subdir <rel>] [--store] [--version <v>] [--allow-uses <cap>...] [--project <dir>] [--json]` | Add or update a dependency in `acorn.bm` from a local path, Git/tarball URL, or Acorn registry (`ACORN_REGISTRY_URL`). Auto-populates `allow_uses` from registry metadata when omitted. `--allow-uses` accepts repeatable flags or comma-separated values. |
+| `acorn install [path] [--json]` | Verify local store entries and automatically hydrate missing remote/registry/git dependencies into `~/.acorn/store/v1/` with Merkle verification. |
+| `acorn publish [dir] [--repo <url>] [--tag <ref>] [--subdir <rel>] [--summary <s>] [--category <c>] [--dry-run] [--json]` | Compute Merkle digest and capability/line/fn/test metadata and POST to `<ACORN_REGISTRY_URL>/v1/packages` using `ACORN_PUBLISH_TOKEN` (via an unlinked temp file). |
 | `acorn lock [path] [--json]` | Recompute and write deterministic `acorn.lock.json`. |
 | `acorn verify [path] [--json]` | Verify all dependency Merkle hashes (`E_LOCKFILE_MISMATCH`) and capability ceilings (`E_DEP_CAPABILITY_VIOLATION`). `--json` returns an object on success and a diagnostics array on error. |
 | `acorn tree [path] [--json]` | Display the package dependency graph with Merkle digests and `allow_uses` permissions. |
-| `acorn search [query] [--json]` | Search local store packages and built-in ecosystem catalog entries. |
+| `acorn search [query] [--json]` | Search the Acorn registry (unless `ACORN_OFFLINE=1`), local store packages, and built-in ecosystem catalog entries. |
 | `acorn store [status\|path] [--json]` | Inspect the local content-addressable store location and Merkle integrity. |
 | `acorn check [path] [--json] [--allow-untested] [--only <prefix>] [--allow-holes] [--no-cache] [--step-limit <N>] [--unlocked]` | Delegate to `bitmunk check` (verifies dependencies and runs all static compiler gates). |
 | `acorn test [path] [--live-ai] [--json] [--allow-untested] [--unlocked]` | Delegate to `bitmunk test` (verifies dependencies and executes inline TDD tests). |
@@ -134,7 +135,7 @@ Run `acorn templates` to list built-in starters, and `acorn new <dir> --template
 
 ---
 
-## 5. Bundled Typed Document ODM (`bm_odm` v0.2.0)
+## 5. Typed Document ODM (`bm_odm` v0.2.0 in `bitmunk-ai/acorns`)
 
 Add `bm_odm` to any Bitmunk service with:
 
@@ -142,7 +143,7 @@ Add `bm_odm` to any Bitmunk service with:
 acorn add bm_odm --allow-uses cache,clock,crypto,env,fs,net,rand,secret.expose
 ```
 
-Key capabilities and ergonomic primitives (see `examples/firestore_odm_service/`):
+Key capabilities and ergonomic primitives (see `bitmunk-ai/acorns/examples/firestore_odm_service/`):
 - **Zero-`proc` `FROM scratch` Cloud Run safety**: Uses pooled HTTP/2 (`h2` + `rustls` + `webpki-roots`) and native SWAR streaming Firestore JSON transcoding (`Json.fs_*`) with singleflight GCE/Cloud Run Metadata Server OAuth2 token caching — never invokes `gcloud` subprocesses.
 - **Zero-network offline TDD (`odm_memory`) & zero-code GCP promotion (`odm_from_env`)**: Run mandatory inline `test` blocks against `odm_memory("my-db", "test_ns")` in `<5ms`, promote to `FIRESTORE_EMULATOR_HOST` in CI, and run against named GCP Firestore Enterprise/Starter-Tier databases (`FIRESTORE_DATABASE_ID` / `firebase-applet-config.json`) in production.
 - **Monomorphized generic collections & envelopes**: `odm_col_typed<T>(name, ts_fields_csv, dec_fields_csv, indexes) -> OdmCol<T>`, `OdmDoc<T>`, `OdmPage<T>`, `odm_get_many_map<T>` (`:batchGet`), `odm_patch<T>` (`where`-validated field transforms), `odm_on_index` (composite-index-checked cursor pagination), and `defer { odm_tx_cleanup(tx); }` serializable transactions.

@@ -1,0 +1,211 @@
+module acorn.publish uses { fs, env, proc, io }
+
+
+@desc("Scanned package capability and source statistics for publishing")
+pub struct PkgStats {
+    pub capabilities: List<Str>,
+    pub symbol_count: Int,
+    pub test_count: Int,
+    pub line_count: Int,
+    pub source_snippet: Str,
+}
+
+@intent("Append capabilities declared in module ... uses { ... } lines into acc")
+pub fn pub_scan_uses_caps(src_text: Str, acc_in: List<Str>) -> List<Str> {
+    var acc = acc_in;
+    var pos = 0; let n = src_text.len();
+    while pos < n {
+        let rest = src_text.slice(pos, n);
+        let nl = self.remote.str_find(rest, "\n");
+        let line = (if nl < 0 { rest } else { rest.slice(0, nl) }).trim();
+        if line.starts_with("module ") && line.contains("uses") {
+            let ob = self.remote.str_find(line, "{");
+            let cb = self.remote.str_find(line, "}");
+            if ob >= 0 && cb > ob {
+                let inside = line.slice(ob + 1, cb);
+                acc = self.scan.man_split_csv(inside, acc);
+            }
+        }
+        pos = if nl < 0 { n } else { pos + nl + 1 };
+    }
+    return acc;
+}
+
+@intent("Count lines, fn definitions, and test blocks in a single .bm source file")
+fn scan_file_counts(src_text: Str) -> List<Int> {
+    var lines = 0; var fns = 0; var tests = 0;
+    var pos = 0; let n = src_text.len();
+    while pos < n {
+        let rest = src_text.slice(pos, n);
+        let nl = self.remote.str_find(rest, "\n");
+        let line = (if nl < 0 { rest } else { rest.slice(0, nl) }).trim();
+        lines = lines + 1;
+        if line.starts_with("pub fn ") || line.starts_with("fn ") { fns = fns + 1; }
+        else if line.starts_with("test \"") { tests = tests + 1; }
+        pos = if nl < 0 { n } else { pos + nl + 1 };
+    }
+    return [lines, fns, tests];
+}
+
+@intent("Extract up to max_lines from the start of a source file for registry preview")
+fn extract_snippet(src_text: Str, max_lines: Int) -> Str {
+    let sb = StrBuf.new();
+    var pos = 0; var count = 0; let n = src_text.len();
+    while pos < n && count < max_lines {
+        let rest = src_text.slice(pos, n);
+        let nl = self.remote.str_find(rest, "\n");
+        let line = if nl < 0 { rest } else { rest.slice(0, nl) };
+        if count > 0 { sb.push("\n"); }
+        sb.push(line);
+        count = count + 1;
+        pos = if nl < 0 { n } else { pos + nl + 1 };
+    }
+    return sb.finish();
+}
+
+@intent("Scan src/*.bm under pkg_dir for capabilities, counts, and preview snippet")
+pub fn pub_scan_package(pkg_dir: Str) -> PkgStats {
+    let src_dir = pkg_dir + "/src";
+    var caps: List<Str> = [""];
+    var total_lines = 0; var total_fns = 0; var total_tests = 0; var snippet = "";
+    if fs.is_dir(src_dir) {
+        let files = self.scan.man_sort_dedup_strs(self.manifest.man_collect_rel_files(src_dir, "", [""]));
+        var i = 1;
+        while i < files.len() {
+            let rel = files[i];
+            if rel.ends_with(".bm") {
+                match fs.read_to_str(src_dir + "/" + rel) {
+                    .Ok(txt) => {
+                        caps = pub_scan_uses_caps(txt, caps);
+                        let counts = scan_file_counts(txt);
+                        total_lines = total_lines + counts[0];
+                        total_fns = total_fns + counts[1];
+                        total_tests = total_tests + counts[2];
+                        if snippet == "" && (rel == "lib.bm" || rel == "main.bm" || i == 1) {
+                            snippet = extract_snippet(txt, 12);
+                        }
+                    },
+                    .Err(e) => { let _d = e.len(); },
+                }
+            }
+            i = i + 1;
+        }
+    }
+    return PkgStats {
+        capabilities: self.scan.man_sort_dedup_strs(caps),
+        symbol_count: total_fns,
+        test_count: total_tests,
+        line_count: total_lines,
+        source_snippet: snippet,
+    };
+}
+
+@intent("Build the JSON payload for POST /v1/packages from a local package directory")
+pub fn pub_build_payload(dir: Str, repo_url: Str, tag: Str, subdir: Str, summary_in: Str, category_in: Str, token: Str) -> Result<Str, Str> {
+    let m = self.manifest.manifest_load(dir);
+    if !m.found { return .Err("no acorn.bm found in `" + dir + "`"); }
+    if !self.remote.remote_is_safe_subdir(subdir) {
+        return .Err("unsafe subdir `" + subdir + "`");
+    }
+    let merkle = self.manifest.manifest_dir_merkle_sha256(dir);
+    let stats = pub_scan_package(dir);
+    let caps_csv = self.scan.man_join_strs(stats.capabilities, ",");
+    let summary = if summary_in.trim() != "" { summary_in.trim() } else { "Bitmunk package " + m.name + " v" + m.version };
+    let category = if category_in.trim() != "" { category_in.trim() } else { "core" };
+    let ai_prof = if m.ai_profile == "" { "none" } else { m.ai_profile };
+    let tarball = self.remote.synthesize_tag_tarball(repo_url, tag);
+    let sb = StrBuf.new();
+    sb.push("{\"name\":\"" + self.scan.man_escape_str(m.name) + "\"");
+    sb.push(",\"version\":\"" + self.scan.man_escape_str(m.version) + "\"");
+    sb.push(",\"summary\":\"" + self.scan.man_escape_str(summary) + "\"");
+    sb.push(",\"category\":\"" + self.scan.man_escape_str(category) + "\"");
+    sb.push(",\"capabilities\":\"" + self.scan.man_escape_str(caps_csv) + "\"");
+    sb.push(",\"ai_profile\":\"" + self.scan.man_escape_str(ai_prof) + "\"");
+    sb.push(",\"merkle_sha256\":\"" + self.scan.man_escape_str(merkle) + "\"");
+    sb.push(",\"repository\":\"" + self.scan.man_escape_str(repo_url) + "\"");
+    sb.push(",\"git_ref\":\"" + self.scan.man_escape_str(tag) + "\"");
+    sb.push(",\"subdir\":\"" + self.scan.man_escape_str(subdir) + "\"");
+    sb.push(",\"tarball_url\":\"" + self.scan.man_escape_str(tarball) + "\"");
+    sb.push(",\"source_snippet\":\"" + self.scan.man_escape_str(stats.source_snippet) + "\"");
+    sb.push(",\"symbol_count\":" + Str.from_int(stats.symbol_count));
+    sb.push(",\"test_count\":" + Str.from_int(stats.test_count));
+    sb.push(",\"line_count\":" + Str.from_int(stats.line_count));
+    if token != "" { sb.push(",\"token\":\"" + self.scan.man_escape_str(token) + "\""); }
+    sb.push("}");
+    return .Ok(sb.finish());
+}
+
+@intent("Publish package metadata to the configured Acorn registry or print on --dry-run")
+pub fn cmd_publish(dir: Str, repo_url: Str, tag: Str, subdir: Str, summary: Str, category: Str, dry_run: Bool, json: Bool) -> Int {
+    let token = if dry_run { "" } else { env.get("ACORN_PUBLISH_TOKEN").unwrap_or("").trim() };
+    if !dry_run && token == "" {
+        self.templates.ac_emit_err("E_AUTH_MISSING", "ACORN_PUBLISH_TOKEN is required to publish", dir + "/acorn.bm", json);
+        return 1;
+    }
+    let payload = match pub_build_payload(dir, repo_url, tag, subdir, summary, category, token) {
+        .Ok(p) => p,
+        .Err(e) => {
+            self.templates.ac_emit_err("E_PUBLISH_ERROR", e, dir + "/acorn.bm", json);
+            return 1;
+        },
+    };
+    if dry_run {
+        println(payload);
+        return 0;
+    }
+    let tmp_path = match proc.run("mktemp", ["/tmp/acorn_pub_XXXXXX"]) {
+        .Ok(p) => p.trim(),
+        .Err(e) => {
+            self.templates.ac_emit_err("E_IO_ERROR", "failed to create temp payload: " + e, dir, json);
+            return 1;
+        },
+    };
+    defer { let _ = fs.remove_file(tmp_path); }
+    match fs.write_str(tmp_path, payload) {
+        .Ok(_) => {},
+        .Err(e) => {
+            self.templates.ac_emit_err("E_IO_ERROR", e, tmp_path, json);
+            return 1;
+        },
+    }
+    let url = self.remote.remote_registry_url() + "/v1/packages";
+    match proc.run("curl", ["-fsSL", "--connect-timeout", "10", "--max-time", "30", "-X", "POST", "-H", "Content-Type: application/json", "--data-binary", "@" + tmp_path, url]) {
+        .Ok(resp) => {
+            if json { println(resp); } else { println("published package from " + dir + " to " + url); }
+            return 0;
+        },
+        .Err(e) => {
+            self.templates.ac_emit_err("E_PUBLISH_FAILED", e, url, json);
+            return 1;
+        },
+    }
+}
+
+test "publish scans capabilities counts and builds dry-run JSON payload offline" {
+    let sample = "module demo uses { crypto, cache }\npub fn add(a: Int, b: Int) -> Int {\n    return a + b;\n}\nfn helper() -> Int { return 1; }\ntest \"works\" {\n    assert_eq(add(1, 2), 3);\n}\n";
+    let caps = self.scan.man_sort_dedup_strs(pub_scan_uses_caps(sample, [""]));
+    assert_eq(self.scan.man_join_strs(caps, ","), "cache,crypto");
+    let counts = scan_file_counts(sample);
+    assert_eq(counts[1], 2);
+    assert_eq(counts[2], 1);
+    assert(extract_snippet(sample, 2).contains("pub fn add"), "snippet captured");
+    let tmp = proc.run("mktemp", ["-d", "/tmp/acorn_pub_unit_XXXXXX"]).unwrap_or("").trim();
+    assert(tmp != "", "mktemp created");
+    let _ = fs.mkdir_all(tmp + "/src");
+    let _ = fs.write_str(tmp + "/acorn.bm", "Package {\n    name: \"demo_pub\",\n    version: \"0.2.0\",\n    ai_profile: \"none\",\n    arch: Arch { max_file_lines: 500, max_fn_lines: 100 },\n    deps: [],\n}\n");
+    let _ = fs.write_str(tmp + "/src/lib.bm", sample);
+    match pub_build_payload(tmp, "https://github.com/bitmunk-ai/acorns", "demo_pub-v0.2.0", "packages/demo_pub", "Demo library", "data", "") {
+        .Ok(p) => {
+            assert(p.contains("\"name\":\"demo_pub\""), "name in payload");
+            assert(p.contains("\"capabilities\":\"cache,crypto\""), "caps csv in payload");
+            assert(p.contains("codeload.github.com/bitmunk-ai/acorns/tar.gz/refs/tags/demo_pub-v0.2.0"), "synthesized tarball url");
+            assert(p.contains("\"symbol_count\":2"), "symbol count");
+            assert(p.contains("\"test_count\":1"), "test count");
+            assert(!p.contains("\"token\""), "no token in dry-run");
+        },
+        .Err(e) => { assert(false, "pub_build_payload failed: " + e); },
+    }
+    assert_eq(cmd_publish(tmp, "https://github.com/bitmunk-ai/acorns", "demo_pub-v0.2.0", "packages/demo_pub", "Demo", "data", true, true), 0);
+    assert(pub_build_payload(tmp, "", "", "../bad", "", "", "").is_err(), "reject traversal subdir");
+    let _rm = proc.run("rm", ["-rf", tmp]);
+}

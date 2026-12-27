@@ -8,7 +8,7 @@ set -eu
 #   curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
 #
 # Options (via environment variables or flags):
-#   BITMUNK_VERSION     Release tag to install (default: latest, e.g. v0.5.0)
+#   BITMUNK_VERSION     Release tag to install (default: latest, e.g. v0.6.0)
 #   BITMUNK_INSTALL_DIR Installation root (default: $HOME/.bitmunk)
 #   BITMUNK_REPO        GitHub repository (default: bitmunk-ai/bitmunk)
 
@@ -39,7 +39,7 @@ Usage:
   curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
 
 Options (via environment variables or flags):
-  BITMUNK_VERSION / --version <tag>   Release tag to install (default: latest, e.g. v0.5.0)
+  BITMUNK_VERSION / --version <tag>   Release tag to install (default: latest, e.g. v0.6.0)
   BITMUNK_INSTALL_DIR / --dir <path>  Installation root (default: $HOME/.bitmunk)
   BITMUNK_REPO / --repo <owner/repo>  GitHub repository (default: bitmunk-ai/bitmunk)
 EOF
@@ -97,7 +97,7 @@ if [ "$VERSION" = "latest" ]; then
     LATEST_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest")"
     VERSION="${LATEST_URL##*/}"
     if [ -z "$VERSION" ] || [ "$VERSION" = "releases" ] || [ "$VERSION" = "latest" ]; then
-        echo "error: could not resolve latest release tag for ${REPO}; specify BITMUNK_VERSION (e.g. v0.5.0)" >&2
+        echo "error: could not resolve latest release tag for ${REPO}; specify BITMUNK_VERSION (e.g. v0.6.0)" >&2
         exit 1
     fi
 fi
@@ -146,10 +146,6 @@ rm -rf "${INSTALL_DIR}/bin" "${INSTALL_DIR}/lib" "${INSTALL_DIR}/include"
 cp -PR "${EXTRACTED}/bin" "${INSTALL_DIR}/bin"
 cp -R "${EXTRACTED}/lib" "${INSTALL_DIR}/lib"
 cp -R "${EXTRACTED}/include" "${INSTALL_DIR}/include"
-if [ -d "${EXTRACTED}/packages" ]; then
-    rm -rf "${INSTALL_DIR}/packages"
-    cp -R "${EXTRACTED}/packages" "${INSTALL_DIR}/packages"
-fi
 if [ -f "${EXTRACTED}/README.md" ]; then
     cp "${EXTRACTED}/README.md" "${INSTALL_DIR}/README.md"
 fi

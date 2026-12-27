@@ -108,7 +108,7 @@ To pin a specific release or custom directory:
 
 ```bash
 curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | \
-  BITMUNK_VERSION=v0.5.0 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh
+  BITMUNK_VERSION=v0.6.0 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh
 ```
 
 ### Manual Download
@@ -116,8 +116,8 @@ curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/instal
 Download the tarball for your platform from [Releases](https://github.com/bitmunk-ai/bitmunk/releases), verify against `SHA256SUMS.txt`, extract, and add its `bin/` directory to `PATH`:
 
 ```bash
-tar -xzf bitmunk-v0.5.0-x86_64-unknown-linux-gnu.tar.gz
-export PATH="$PWD/bitmunk-v0.5.0-x86_64-unknown-linux-gnu/bin:$PATH"
+tar -xzf bitmunk-v0.6.0-x86_64-unknown-linux-gnu.tar.gz
+export PATH="$PWD/bitmunk-v0.6.0-x86_64-unknown-linux-gnu/bin:$PATH"
 ```
 
 Each release archive is self-contained:
@@ -139,7 +139,7 @@ Each release archive is self-contained:
 The offline Bitmunk compiler lives in [`core/compiler/`](core/compiler/) and the standalone Acorn package manager lives in [`core/acorn/`](core/acorn/) (modular `.bm` files, zero prose comments, every file `<= 500` lines, every function `<= 100` lines, `ai_profile: "none"` linking zero AI symbols).
 
 ```bash
-# Full bootstrap (default target): builds core/runtime/ + compiles core/stage0/bitmunk_stage0.c, proves Stage 0 -> 1 -> 2 == 3,
+# Full bootstrap (default target): builds core/runtime/ + compiles core/stage0/bitmunk_stage0.c (when stale), proves Stage 0 -> 1 -> 2 == 3,
 # verifies zero AI/http/par/reqwest/tokio symbols in bin/bitmunk, bin/acorn, and bin/bitmunk-core,
 # runs Stage-2 inline tests, and builds standalone bin/acorn and bin/bitmunk-core
 make bootstrap
@@ -182,8 +182,8 @@ Once bootstrapped, artifacts live in `bin/` and `lib/`:
 Push a version tag matching `v*` (or run the **Release** workflow manually via GitHub Actions):
 
 ```bash
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.6.0
+git push origin v0.6.0
 ```
 
 ---
@@ -200,13 +200,12 @@ bitmunk test core/compiler
 bitmunk run path/to/hello.bm
 bitmunk build path/to/app -o /tmp/app --emit-c /tmp/app.c
 
-# Use standalone Acorn for templates, content-addressable store, and package workflows
+# Use standalone Acorn for templates, remote registry/git resolution, content-addressable store, and publishing
 acorn templates
 acorn new hello_bm --template cli
 acorn new my_tracker --template tracker
-acorn new my_crm --template crm
-acorn new my_saas --template saas
-acorn new my_game --template game
+acorn add bm_web_kit
+acorn add bm_odm --git https://github.com/bitmunk-ai/acorns --tag bm_odm-v0.2.0 --subdir packages/bm_odm
 acorn check hello_bm --json
 acorn test hello_bm --json
 acorn build hello_bm
@@ -214,40 +213,43 @@ acorn build hello_bm
 acorn deadcode hello_bm --json
 acorn map hello_bm --json
 acorn store status
-acorn search macos
+acorn search bm_web
+acorn publish ./my_pkg --repo https://github.com/myorg/my_pkg --tag v0.1.0 --dry-run
+
 # Compile directly to a single-binary FROM scratch Docker/OCI image (powered by bmdock)
 make runtime-musl tools
-bitmunk build examples/web_primitives_poc --docker -t bitmunk/web_primitives_poc:v1 --load
-docker run --rm --read-only bitmunk/web_primitives_poc:v1
+bitmunk build ./my_app --docker -t bitmunk/my_app:v1 --load
+docker run --rm --read-only bitmunk/my_app:v1
 
 # Daemonless push directly to an OCI registry (no Docker daemon required)
 BMDOCK_TOKEN=... acorn build ./my_app --docker -t ghcr.io/myorg/my_app:v1 --push
 ```
 
-> **Note**: `bin/bitmunk` (`core/compiler/`) is the offline self-hosted compiler (automatically enforcing `acorn.lock.json` Merkle hashes unless `--unlocked` is passed), and `bin/acorn` (`core/acorn/`) is a standalone Bitmunk package manager with a `pnpm`-style content-addressable store (`~/.acorn/store/v1/<sha256_merkle>`), bundled package auto-resolution (`acorn add bm_web_kit`), 11 quick-start/platform templates (including `tracker`, `crm`, `saas`, and `game`), and `acorn-<cmd>` plugin dispatch. `core/stage0/bitmunk_stage0.c` is a checked-in self-emitted C11 bootstrap snapshot promoted only via `make promote-stage0`.
+> **Note**: `bin/bitmunk` (`core/compiler/`) is the offline self-hosted compiler (automatically enforcing `acorn.lock.json` Merkle hashes unless `--unlocked` is passed), and `bin/acorn` (`core/acorn/`) is a standalone Bitmunk package manager with a `pnpm`-style content-addressable store (`~/.acorn/store/v1/<sha256_merkle>`), remote registry and Git/tarball resolution (`ACORN_REGISTRY_URL`, default `https://acorns.bitmunk.ai`, `ACORN_OFFLINE=1` for offline mode), `acorn publish`, 11 quick-start/platform templates (including `tracker`, `crm`, `saas`, and `game`), and `acorn-<cmd>` plugin dispatch. `core/stage0/bitmunk_stage0.c` is a checked-in self-emitted C11 bootstrap snapshot promoted only via `make promote-stage0`.
 
 ---
 
-## Running the Included Examples & Packages
+## Running the Included Examples & Ecosystem Repositories
+
+Official ecosystem packages and apps live in sibling repositories under `bitmunk-ai/`:
+- [`bitmunk-ai/acorns`](https://github.com/bitmunk-ai/acorns) — `bm_json`, `bm_web_kit` v0.5.1, `bm_base64`, `bm_nb3`, `bm_odm`, and package examples (`web_primitives_poc`, `firestore_odm_service`, `vibe_tracker`, `vibe_crm`, `vibe_saas`, `vibe_game`).
+- [`bitmunk-ai/registry`](https://github.com/bitmunk-ai/registry) — Native Bitmunk Acorn package registry (`acorns.bitmunk.ai`).
+- [`bitmunk-ai/website`](https://github.com/bitmunk-ai/website) — Native Bitmunk HTTP server powering `bitmunk.ai`.
 
 | Project | Description | Try It |
 |---|---|---|
 | [`examples/ai_triage_engine`](examples/ai_triage_engine) | Multi-module support triage using `Untrusted<Str>`, `where`-validated `Decimal`/`Uuid` structs, parallel `par` `decide<Queue>` + `decide<Score<1, 5>>` + `decide<Bool>`, `answer<DraftReply>`, mocked TDD, live AI test, and runtime dead-code demo. | `acorn test examples/ai_triage_engine --json`<br>`acorn test examples/ai_triage_engine --live-ai --json` *(requires `GEMINI_API_KEY`)* |
-| [`packages/bm_web_kit`](packages/bm_web_kit) | Reusable Acorn library v0.5.0 (`allow_uses: ["cache", "crypto", "fs", "secret.expose"]`) providing Bitmunk Typed RPC (`rpc`, paired with compile-time `Json.schema<T>()`), `Secret<Str>` credential auth (`auth`), durable WAL storage (`store`), dual-mode UI components (`components`), arcade game helpers (`game`), `sql"..."`/`html"..."` escaping, and SHA-256/HMAC helpers. | `acorn test packages/bm_web_kit --json` |
-| [`packages/bm_base64`](packages/bm_base64) | Zero-capability pure-Bitmunk RFC 4648 standard/URL-safe Base64 and RFC 2397 data-URI codec (`codec`, `data_uri`) with `@verified` sextet range bounds. | `acorn test packages/bm_base64 --json` |
-| [`packages/bm_nb3`](packages/bm_nb3) | Domain-agnostic first-party Gemini API Nano Banana 3 client (`types`, `svg`, `client`; `allow_uses: ["net", "env", "secret.expose"]`) supporting cutouts/renders, `SVG_LAYERING` + XSS sanitizer, multi-layer RGBA decomposition, and `UPSCALE`. | `acorn test packages/bm_nb3 --json` |
-| [`examples/web_primitives_poc`](examples/web_primitives_poc) | Multi-package Acorn app consuming `packages/bm_web_kit` via hash-locked `acorn.lock.json`, demonstrating all 8 generic Laravel-enabling primitives (`TypeInfo`, `sql"..."`, `html"..."`, `Secret<T>`, `uses` DI, `defer`, `Decimal`, `par_map`), plus structural equality, generic `Map`/`Set` keys, CoW isolation, and `http.serve` closures. | `acorn verify examples/web_primitives_poc --json`<br>`acorn run examples/web_primitives_poc` |
 | [`examples/verified_triage_core`](examples/verified_triage_core) | Formally `@verified` pure decision core with `@spec` helpers, `requires`/`ensures`, loop invariants, `.bmcert` v1 certificate generation, and `bitmunk-core` independent verification. | `bitmunk report examples/verified_triage_core --no-cache --json`<br>`bitmunk test examples/verified_triage_core --json` |
 
 ---
 
-## Repository Layout (4-Layer Monorepo)
+## Repository Layout
 
 ```text
 bitmunk/
 ├── core/                       # Language Core & Toolchain
 │   ├── compiler/               # Offline self-hosted Bitmunk compiler (acorn.bm + src/*.bm)
-│   ├── acorn/                  # Standalone Acorn package manager, store, templates & plugin host
+│   ├── acorn/                  # Standalone Acorn package manager, remote fetcher, store, templates & plugin host
 │   ├── verifier/               # Standalone pure-Bitmunk .bmcert v1 proof checker (bin/bitmunk-core)
 │   ├── include/                # Modular C11 ABI headers (bitmunk_{core,os,crypto,net,ai}.h)
 │   ├── runtime/                # Modular static runtime workspace
@@ -259,17 +261,9 @@ bitmunk/
 │   │   ├── rt-static/          # Full libbitmunk_rt.a (bm-core + bm-os + bm-crypto + bm-net)
 │   │   └── ai/                 # Optional libbitmunk_ai.a (Laya, Gemini Decision 2, Cascade, Qwen, Gemini)
 │   └── stage0/                 # Checked-in self-emitted C11 bootstrap snapshot (bitmunk_stage0.c)
-├── packages/                   # Reusable ecosystem .bm libraries
-│   ├── bm_json/                # Pure Bitmunk JSON encoding, escaping, and decoding helpers
-│   ├── bm_web_kit/             # v0.5.0: Typed RPC, Secret<Str> auth, WAL store, UI components, game, SQL/HTML escaping
-│   ├── bm_base64/              # Pure Bitmunk RFC 4648 Base64 & RFC 2397 data-URI codec (@verified sextet bounds)
-│   └── bm_nb3/                 # First-party Gemini API Nano Banana 3 client (cutouts, SVG_LAYERING, decomp, UPSCALE)
 ├── tools/                      # Standalone Bitmunk tools
 │   └── bmdock/                 # Standalone FROM scratch Docker/OCI container builder (bin/bmdock)
-├── apps/                       # First-party applications built with Bitmunk
-│   ├── website/                # Native Bitmunk HTTP server powering bitmunk.ai
-│   └── registry/               # Native Bitmunk Acorn package registry (Firestore + Firebase CDN)
-├── examples/                   # ai_triage_engine, web_primitives_poc, verified_triage_core
+├── examples/                   # ai_triage_engine, verified_triage_core
 ├── scripts/                    # bootstrap.sh, package-release.sh, install.sh
 ├── Makefile                    # Entrypoints: bootstrap (default), selfhost, promote-stage0, runtime-musl, tools, test
 ├── skill/SKILL.md              # Agent skill for writing and maintaining Bitmunk code

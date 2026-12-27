@@ -1,4 +1,4 @@
-module acorn.templates_vibe uses { fs, env, crypto }
+module acorn.templates_vibe uses { fs, env, crypto, proc }
 
 
 @desc("Accumulator for attaching bundled dependencies and lockfile entries")
@@ -13,18 +13,44 @@ pub fn vibe_is_template(tpl_id: Str) -> Bool {
     return tpl_id == "tracker" || tpl_id == "crm" || tpl_id == "saas" || tpl_id == "game";
 }
 
-@intent("Import a bundled package into the local Acorn store and append manifest and lock entries")
+@intent("Import a bundled or remote package into the local Acorn store and append manifest and lock entries")
 fn vibe_attach_bundled_dep(dep_name: Str, default_ver: Str, allow_uses: List<Str>, acc: VibeDepAcc) -> VibeDepAcc {
     if acc.err != "" { return acc; }
     let dep_dir = self.store.store_find_bundled_pkg(dep_name);
-    if dep_dir == "" { return acc; }
-    let dm = self.manifest.manifest_load(dep_dir);
-    let ver = if dm.found && dm.version != "" { dm.version } else { default_ver };
     var next_deps = acc.deps;
     var next_lock = acc.lock;
+    let caps = self.scan.man_sort_dedup_strs(allow_uses);
+    if dep_dir == "" {
+        if self.remote.remote_is_offline() { return acc; }
+        return match self.remote.remote_lookup_pkg(dep_name, default_ver) {
+            .Ok(meta) => {
+                let fetch_url = if meta.tarball_url != "" { meta.tarball_url } else { meta.repository };
+                if fetch_url == "" { yield acc; }
+                else {
+                    yield match self.remote.remote_fetch_to_store(fetch_url, meta.subdir, meta.git_ref, meta.merkle_sha256) {
+                        .Ok(st) => {
+                            let rver = if meta.version != "" { meta.version } else if st.version != "" { st.version } else { default_ver };
+                            next_deps.push(self.manifest.AcornDep { name: dep_name, alias: "", version: rver, path: "", git: "", allow_uses: caps, allow_ffi: false });
+                            next_lock.push(self.manifest.AcornLockEntry { name: dep_name, version: rver, source: st.lock_source, merkle_sha256: st.sha, allow_uses: caps, allow_ffi: false });
+                            yield VibeDepAcc { deps: next_deps, lock: next_lock, err: "" };
+                        },
+                        .Err(e) => {
+                            let _d = e.len();
+                            yield acc;
+                        },
+                    };
+                }
+            },
+            .Err(e) => {
+                let _d = e.len();
+                yield acc;
+            },
+        };
+    }
+    let dm = self.manifest.manifest_load(dep_dir);
+    let ver = if dm.found && dm.version != "" { dm.version } else { default_ver };
     match self.store.store_import_dir(dep_dir) {
         .Ok(sha) => {
-            let caps = self.scan.man_sort_dedup_strs(allow_uses);
             next_deps.push(self.manifest.AcornDep { name: dep_name, alias: "", version: ver, path: "", git: "", allow_uses: caps, allow_ffi: false });
             next_lock.push(self.manifest.AcornLockEntry { name: dep_name, version: ver, source: "store:" + sha, merkle_sha256: sha, allow_uses: caps, allow_ffi: false });
             return VibeDepAcc { deps: next_deps, lock: next_lock, err: "" };
@@ -35,7 +61,7 @@ fn vibe_attach_bundled_dep(dep_name: Str, default_ver: Str, allow_uses: List<Str
     }
 }
 
-@intent("Write acorn.bm and acorn.lock.json for a vibe template with bundled bm_json and bm_web_kit")
+@intent("Write acorn.bm and acorn.lock.json for a vibe template with bm_json and bm_web_kit")
 pub fn vibe_write_manifest_and_lock(dir: Str, pkg_name: Str, ai_profile: Str) -> Str {
     var m = self.manifest.manifest_default(pkg_name);
     m.ai_profile = ai_profile;
@@ -47,7 +73,7 @@ pub fn vibe_write_manifest_and_lock(dir: Str, pkg_name: Str, ai_profile: Str) ->
     wk_caps.push("secret.expose");
     var acc = VibeDepAcc { deps: [self.manifest.manifest_seed_dep()], lock: [self.manifest.manifest_seed_lock()], err: "" };
     acc = vibe_attach_bundled_dep("bm_json", "0.1.1", empty_caps, acc);
-    acc = vibe_attach_bundled_dep("bm_web_kit", "0.5.0", wk_caps, acc);
+    acc = vibe_attach_bundled_dep("bm_web_kit", "0.5.1", wk_caps, acc);
     if acc.err != "" { return acc.err; }
     m.deps = self.manifest.man_sort_deps(acc.deps);
     let man_path = dir + "/acorn.bm";

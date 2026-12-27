@@ -5,6 +5,21 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-27
+
+### Added
+- **Remote Registry & Git/Tarball Resolution (`core/acorn`)**:
+  - Added `remote.bm` supporting `ACORN_REGISTRY_URL` (default `https://acorns.bitmunk.ai`), `/v1/packages/<name>` lookup (JSON string array or CSV `capabilities`), GitHub `codeload.github.com` tarball mapping, `#subdir=<rel>` extraction with path-traversal rejection, `git clone --depth 1` fallback, SHA-256 Merkle verification (`E_LOCKFILE_MISMATCH`), and zero-`net` execution via `curl`/`tar`/`git`.
+  - Added `publish.bm` implementing `acorn publish` (`--repo`, `--tag`, `--subdir`, `--summary`, `--category`, `--dry-run`, `--json`) using `ACORN_PUBLISH_TOKEN` via an unlinked temp payload file.
+  - Added `acorn add <name>[@<version>]` registry resolution, `--git`/`--tag`/`--subdir` flags, `ACORN_PACKAGES_DIR` override, automatic `acorn install` hydration on empty stores, and remote `acorn search` with offline fallback (`ACORN_OFFLINE=1`).
+- **Incremental `stage0` Build & CI Caching**:
+  - Converted `bin/bitmunk-stage0` in `Makefile` to a real file target depending on `core/stage0/bitmunk_stage0.c`, `core/include/*.h`, and `lib/libbitmunk_core.a`, skipped redundant `clang` recompiles in `scripts/bootstrap.sh` (override with `FORCE_STAGE0_REBUILD=1`), and avoided unnecessary `libbitmunk_*.a` mtime bumps via `cmp -s`.
+  - Added `actions/cache@v4` for `bin/bitmunk-stage0` in `.github/workflows/ci.yml`.
+
+### Changed
+- **Repository Split**: Moved `packages/` (`bm_json`, `bm_web_kit`, `bm_base64`, `bm_nb3`, `bm_odm`) and package examples into `bitmunk-ai/acorns`, `apps/registry/` into `bitmunk-ai/registry`, and `apps/website/` into `bitmunk-ai/website`. Removed `packages/` bundling from `scripts/package-release.sh` and `scripts/install.sh`, and removed split test targets from `Makefile` and CI.
+- **Version Sync**: Bumped core toolchain (`bitmunk`, `acorn`, `bitmunk-core`), `bmdock`, remaining examples, docs, and installer references to `0.6.0` (leaving `core/stage0/bitmunk_stage0.c` untouched).
+
 ## [0.5.0] - 2026-12-26
 
 ### Added
