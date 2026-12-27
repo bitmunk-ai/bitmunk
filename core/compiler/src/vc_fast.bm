@@ -1,0 +1,441 @@
+module bitmunk.vc_fast uses {}
+
+
+@desc("Linear term coefficient * atoms[idx]")
+struct VcfTerm { idx: Int, coeff: Int }
+
+@desc("Normalized linear expression c + sum(coeff_j * atom_j)")
+struct VcfNorm { st: VcfState, ok: Bool, c: self.vc_fast_arith.VcfDInt, terms: List<VcfTerm> }
+
+@desc("Bounded lower or upper bound on one atom (upper: +1*x + c <= 0, lower: -1*x + c <= 0)")
+struct VcfBound { has: Bool, c: self.vc_fast_arith.VcfDInt, prov: List<self.vc_cert.VcFarkasTerm> }
+
+@desc("Difference constraint +1*x - 1*y + c <= 0 with Farkas provenance")
+struct VcfEdge { x: Int, y: Int, c: self.vc_fast_arith.VcfDInt, prov: List<self.vc_cert.VcFarkasTerm> }
+
+@desc("Bounded interval and difference-constraint abstract state")
+struct VcfState {
+    wires: List<Str>,
+    lbs: List<VcfBound>,
+    ubs: List<VcfBound>,
+    edges: List<VcfEdge>,
+    contradicted: Bool,
+    contra_prov: List<self.vc_cert.VcFarkasTerm>,
+}
+
+fn vcf_seed_term() -> VcfTerm { return VcfTerm { idx: 0, coeff: 0 }; }
+fn vcf_seed_farkas() -> List<self.vc_cert.VcFarkasTerm> { return [self.vc_cert.vc_seed_farkas_term()]; }
+fn vcf_seed_bound() -> VcfBound { return VcfBound { has: false, c: self.vc_fast_arith.vcf_di(0), prov: vcf_seed_farkas() }; }
+fn vcf_seed_edge() -> VcfEdge { return VcfEdge { x: 0, y: 0, c: self.vc_fast_arith.vcf_di(0), prov: vcf_seed_farkas() }; }
+
+fn vcf_empty_state() -> VcfState {
+    return VcfState { wires: [""], lbs: [vcf_seed_bound()], ubs: [vcf_seed_bound()], edges: [vcf_seed_edge()], contradicted: false, contra_prov: vcf_seed_farkas() };
+}
+
+fn vcf_bad_norm(st: VcfState) -> VcfNorm {
+    return VcfNorm { st: st, ok: false, c: self.vc_fast_arith.vcf_di(0), terms: [vcf_seed_term()] };
+}
+
+fn vcf_add_term(ts: List<VcfTerm>, idx: Int, coeff: Int) -> Option<List<VcfTerm>> {
+    if coeff == 0 { return .Some(ts); }
+    var out: List<VcfTerm> = [vcf_seed_term()];
+    var found = false; var i = 1;
+    while i < ts.len() {
+        let t = ts[i];
+        if t.idx == idx {
+            found = true;
+            match self.vc_fast_arith.vcf_safe_add(t.coeff, coeff) {
+                .Some(nc) => { if nc != 0 { out.push(VcfTerm { idx: idx, coeff: nc }); } },
+                .None => { return .None; },
+            }
+        } else { out.push(t); }
+        i = i + 1;
+    }
+    if !found { if out.len() > 32 { return .None; } out.push(VcfTerm { idx: idx, coeff: coeff }); }
+    return .Some(out);
+}
+
+fn vcf_scale_terms(ts: List<VcfTerm>, k: Int) -> Option<List<VcfTerm>> {
+    var out: List<VcfTerm> = [vcf_seed_term()];
+    if k == 0 { return .Some(out); }
+    var i = 1;
+    while i < ts.len() {
+        match self.vc_fast_arith.vcf_safe_mul(ts[i].coeff, k) {
+            .Some(nc) => { if nc != 0 { out.push(VcfTerm { idx: ts[i].idx, coeff: nc }); } },
+            .None => { return .None; },
+        }
+        i = i + 1;
+    }
+    return .Some(out);
+}
+
+fn vcf_intern_atom(st_in: VcfState, e: self.vc_cert.VcExpr) -> VcfNorm {
+    let w = self.vc_cert.vc_expr_to_wire(e);
+    var i = 1;
+    while i < st_in.wires.len() {
+        if st_in.wires[i] == w { return VcfNorm { st: st_in, ok: true, c: self.vc_fast_arith.vcf_di(0), terms: [vcf_seed_term(), VcfTerm { idx: i, coeff: 1 }] }; }
+        i = i + 1;
+    }
+    var st = st_in;
+    if st.wires.len() > 128 { return vcf_bad_norm(st); }
+    let idx = st.wires.len();
+    st.wires.push(w);
+    match e {
+        .VLen(inner) => {
+            var p = vcf_seed_farkas(); p.push(self.vc_cert.VcFarkasTerm { weight: 1, src: .FsLenNonNeg(inner) });
+            st.lbs.push(VcfBound { has: true, c: self.vc_fast_arith.vcf_di(0), prov: p });
+        },
+        _ => { st.lbs.push(vcf_seed_bound()); },
+    }
+    st.ubs.push(vcf_seed_bound());
+    return VcfNorm { st: st, ok: true, c: self.vc_fast_arith.vcf_di(0), terms: [vcf_seed_term(), VcfTerm { idx: idx, coeff: 1 }] };
+}
+
+fn vcf_norm_add(st0: VcfState, a: self.vc_cert.VcExpr, b: self.vc_cert.VcExpr, sub: Bool) -> VcfNorm {
+    let ra = vcf_norm_expr(st0, a, 0); if !ra.ok { return ra; }
+    let rb = vcf_norm_expr(ra.st, b, 0); if !rb.ok { return rb; }
+    let bc = if sub { self.vc_fast_arith.vcf_di_neg(rb.c) } else { .Some(rb.c) };
+    var nc = self.vc_fast_arith.vcf_di(0);
+    match bc {
+        .Some(vb) => match self.vc_fast_arith.vcf_di_add(ra.c, vb) { .Some(s) => { nc = s; }, .None => { return vcf_bad_norm(rb.st); }, },
+        .None => { return vcf_bad_norm(rb.st); },
+    }
+    var ts = ra.terms; var i = 1;
+    while i < rb.terms.len() {
+        let cf = if sub { 0 - rb.terms[i].coeff } else { rb.terms[i].coeff };
+        match vcf_add_term(ts, rb.terms[i].idx, cf) { .Some(nt) => { ts = nt; }, .None => { return vcf_bad_norm(rb.st); }, }
+        i = i + 1;
+    }
+    return VcfNorm { st: rb.st, ok: true, c: nc, terms: ts };
+}
+
+fn vcf_norm_mul_const(st: VcfState, cval: self.vc_fast_arith.VcfDInt, other: self.vc_cert.VcExpr, depth: Int) -> VcfNorm {
+    if cval.hi != 0 || cval.lo > 1000000 { return vcf_bad_norm(st); }
+    let r = vcf_norm_expr(st, other, depth + 1); if !r.ok { return r; }
+    match self.vc_fast_arith.vcf_di_mul(r.c, cval.lo) {
+        .Some(nc) => match vcf_scale_terms(r.terms, cval.lo) {
+            .Some(nt) => { return VcfNorm { st: r.st, ok: true, c: nc, terms: nt }; },
+            .None => { return vcf_bad_norm(r.st); },
+        },
+        .None => { return vcf_bad_norm(r.st); },
+    }
+}
+
+fn vcf_norm_expr(st: VcfState, e: self.vc_cert.VcExpr, depth: Int) -> VcfNorm {
+    if depth > 16 { return vcf_bad_norm(st); }
+    return match e {
+        .VInt(s) => match self.vc_fast_arith.vcf_di_parse(s) { .Some(v) => VcfNorm { st: st, ok: true, c: v, terms: [vcf_seed_term()] }, .None => vcf_bad_norm(st) },
+        .VNeg(x) => {
+            let rx = vcf_norm_expr(st, x, depth + 1); if !rx.ok { return rx; }
+            yield match self.vc_fast_arith.vcf_di_neg(rx.c) {
+                .Some(nc) => match vcf_scale_terms(rx.terms, 0 - 1) { .Some(nt) => VcfNorm { st: rx.st, ok: true, c: nc, terms: nt }, .None => vcf_bad_norm(rx.st) },
+                .None => vcf_bad_norm(rx.st),
+            };
+        },
+        .VAdd(a, b) => vcf_norm_add(st, a, b, false),
+        .VSub(a, b) => vcf_norm_add(st, a, b, true),
+        .VMul(a, b) => match self.vc_fast_arith.vcf_eval_const_expr(a) {
+            .Some(ca) => vcf_norm_mul_const(st, ca, b, depth),
+            .None => match self.vc_fast_arith.vcf_eval_const_expr(b) { .Some(cb) => vcf_norm_mul_const(st, cb, a, depth), .None => vcf_bad_norm(st) },
+        },
+        _ => vcf_intern_atom(st, e),
+    };
+}
+
+fn vcf_norm_cmp(st: VcfState, lhs: self.vc_cert.VcExpr, rhs: self.vc_cert.VcExpr, delta: Int) -> VcfNorm {
+    let r = vcf_norm_add(st, lhs, rhs, true);
+    if !r.ok || delta == 0 { return r; }
+    return match self.vc_fast_arith.vcf_di_add(r.c, self.vc_fast_arith.vcf_di(delta)) {
+        .Some(nc) => VcfNorm { st: r.st, ok: true, c: nc, terms: r.terms },
+        .None => vcf_bad_norm(r.st),
+    };
+}
+
+fn vcf_norm_pred(st: VcfState, p: self.vc_cert.VcPred) -> VcfNorm {
+    return match p {
+        .VTrue => VcfNorm { st: st, ok: true, c: self.vc_fast_arith.vcf_di(0), terms: [vcf_seed_term()] },
+        .VFalse => VcfNorm { st: st, ok: true, c: self.vc_fast_arith.vcf_di(1), terms: [vcf_seed_term()] },
+        .VLe(a, b) => vcf_norm_cmp(st, a, b, 0),
+        .VLt(a, b) => vcf_norm_cmp(st, a, b, 1),
+        .VGe(a, b) => vcf_norm_cmp(st, b, a, 0),
+        .VGt(a, b) => vcf_norm_cmp(st, b, a, 1),
+        .VNot(inner) => match inner {
+            .VTrue => VcfNorm { st: st, ok: true, c: self.vc_fast_arith.vcf_di(1), terms: [vcf_seed_term()] },
+            .VFalse => VcfNorm { st: st, ok: true, c: self.vc_fast_arith.vcf_di(0), terms: [vcf_seed_term()] },
+            .VLe(a, b) => vcf_norm_cmp(st, b, a, 1),
+            .VLt(a, b) => vcf_norm_cmp(st, b, a, 0),
+            .VGe(a, b) => vcf_norm_cmp(st, a, b, 1),
+            .VGt(a, b) => vcf_norm_cmp(st, a, b, 0),
+            .VNot(x) => vcf_norm_pred(st, x),
+            _ => vcf_bad_norm(st),
+        },
+        _ => vcf_bad_norm(st),
+    };
+}
+
+fn vcf_merge_prov(a: List<self.vc_cert.VcFarkasTerm>, b: List<self.vc_cert.VcFarkasTerm>, scale_b: Int) -> List<self.vc_cert.VcFarkasTerm> {
+    var out = a; var i = 1;
+    while i < b.len() {
+        let t = b[i];
+        if t.weight > 0 && scale_b > 0 {
+            let nw = t.weight * scale_b;
+            let key = self.vc_cert.vc_farkas_src_to_wire(t.src);
+            var merged = false; var j = 1;
+            var nxt: List<self.vc_cert.VcFarkasTerm> = [self.vc_cert.vc_seed_farkas_term()];
+            while j < out.len() {
+                if self.vc_cert.vc_farkas_src_to_wire(out[j].src) == key {
+                    nxt.push(self.vc_cert.VcFarkasTerm { weight: out[j].weight + nw, src: out[j].src });
+                    merged = true;
+                } else { nxt.push(out[j]); }
+                j = j + 1;
+            }
+            if !merged { nxt.push(self.vc_cert.VcFarkasTerm { weight: nw, src: t.src }); }
+            out = nxt;
+        }
+        i = i + 1;
+    }
+    return out;
+}
+
+fn vcf_set_bound(xs: List<VcfBound>, idx: Int, val: VcfBound) -> List<VcfBound> {
+    var out: List<VcfBound> = [vcf_seed_bound()]; var i = 1;
+    while i < xs.len() { out.push(if i == idx { val } else { xs[i] }); i = i + 1; }
+    return out;
+}
+
+fn vcf_check_contra(st_in: VcfState, idx: Int) -> VcfState {
+    var st = st_in;
+    let lb = st.lbs[idx]; let ub = st.ubs[idx];
+    if lb.has && ub.has {
+        match self.vc_fast_arith.vcf_di_add(lb.c, ub.c) {
+            .Some(s) => { if self.vc_fast_arith.vcf_di_is_pos(s) { st.contradicted = true; st.contra_prov = vcf_merge_prov(lb.prov, ub.prov, 1); } },
+            .None => {},
+        }
+    }
+    return st;
+}
+
+fn vcf_upd_bound(st_in: VcfState, is_ub: Bool, idx: Int, c: self.vc_fast_arith.VcfDInt, prov: List<self.vc_cert.VcFarkasTerm>) -> VcfState {
+    var st = st_in;
+    if prov.len() > 33 || idx < 1 || idx >= st.lbs.len() { return st; }
+    let cur = if is_ub { st.ubs[idx] } else { st.lbs[idx] };
+    if !cur.has || self.vc_fast_arith.vcf_di_cmp(c, cur.c) > 0 {
+        let nb = VcfBound { has: true, c: c, prov: prov };
+        if is_ub { st.ubs = vcf_set_bound(st.ubs, idx, nb); } else { st.lbs = vcf_set_bound(st.lbs, idx, nb); }
+    }
+    return vcf_check_contra(st, idx);
+}
+
+fn vcf_upd_edge(st_in: VcfState, x: Int, y: Int, c: self.vc_fast_arith.VcfDInt, prov: List<self.vc_cert.VcFarkasTerm>) -> VcfState {
+    var st = st_in;
+    if prov.len() > 33 || x == y { return st; }
+    var i = 1;
+    while i < st.edges.len() {
+        let e = st.edges[i];
+        if e.x == x && e.y == y {
+            if self.vc_fast_arith.vcf_di_cmp(c, e.c) > 0 {
+                var nes: List<VcfEdge> = [vcf_seed_edge()]; var j = 1;
+                while j < st.edges.len() { nes.push(if j == i { VcfEdge { x: x, y: y, c: c, prov: prov } } else { st.edges[j] }); j = j + 1; }
+                st.edges = nes;
+            }
+            return st;
+        }
+        i = i + 1;
+    }
+    if st.edges.len() <= 48 { st.edges.push(VcfEdge { x: x, y: y, c: c, prov: prov }); }
+    return st;
+}
+
+fn vcf_ingest_row(st_in: VcfState, r: VcfNorm, src: self.vc_cert.VcFarkasSrc) -> VcfState {
+    if !r.ok { return st_in; }
+    var st = r.st;
+    var p = vcf_seed_farkas(); p.push(self.vc_cert.VcFarkasTerm { weight: 1, src: src });
+    if r.terms.len() == 1 { if self.vc_fast_arith.vcf_di_is_pos(r.c) { st.contradicted = true; st.contra_prov = p; } return st; }
+    if r.terms.len() == 2 {
+        let t = r.terms[1];
+        if t.coeff == 1 { return vcf_upd_bound(st, true, t.idx, r.c, p); }
+        if t.coeff == 0 - 1 { return vcf_upd_bound(st, false, t.idx, r.c, p); }
+        return st;
+    }
+    if r.terms.len() == 3 {
+        let t1 = r.terms[1]; let t2 = r.terms[2];
+        if t1.coeff == 1 && t2.coeff == 0 - 1 { return vcf_upd_edge(st, t1.idx, t2.idx, r.c, p); }
+        if t1.coeff == 0 - 1 && t2.coeff == 1 { return vcf_upd_edge(st, t2.idx, t1.idx, r.c, p); }
+    }
+    return st;
+}
+
+fn vcf_propagate(st_in: VcfState) -> VcfState {
+    var st = st_in; var pass = 0;
+    while pass < 2 && !st.contradicted {
+        let ne = st.edges.len(); var i = 1;
+        while i < ne && !st.contradicted {
+            let e = st.edges[i];
+            if st.ubs[e.y].has {
+                match self.vc_fast_arith.vcf_di_add(e.c, st.ubs[e.y].c) { .Some(nc) => { st = vcf_upd_bound(st, true, e.x, nc, vcf_merge_prov(e.prov, st.ubs[e.y].prov, 1)); }, .None => {}, }
+            }
+            if !st.contradicted && st.lbs[e.x].has {
+                match self.vc_fast_arith.vcf_di_add(e.c, st.lbs[e.x].c) { .Some(nc) => { st = vcf_upd_bound(st, false, e.y, nc, vcf_merge_prov(e.prov, st.lbs[e.x].prov, 1)); }, .None => {}, }
+            }
+            i = i + 1;
+        }
+        if pass == 0 && !st.contradicted {
+            i = 1;
+            while i < ne && st.edges.len() <= 48 {
+                let e1 = st.edges[i]; var j = 1;
+                while j < ne && st.edges.len() <= 48 {
+                    let e2 = st.edges[j];
+                    if e1.y == e2.x && e1.x != e2.y {
+                        match self.vc_fast_arith.vcf_di_add(e1.c, e2.c) { .Some(nc) => { st = vcf_upd_edge(st, e1.x, e2.y, nc, vcf_merge_prov(e1.prov, e2.prov, 1)); }, .None => {}, }
+                    }
+                    j = j + 1;
+                }
+                i = i + 1;
+            }
+        }
+        pass = pass + 1;
+    }
+    return st;
+}
+
+fn vcf_emit_farkas_pruned(g: self.vc_cert.VcGoal, prov: List<self.vc_cert.VcFarkasTerm>) -> Str {
+    var used_old: List<Int> = [0];
+    var pknown: List<self.vc_cert.VcPred> = [self.vc_cert.vc_seed_pred()];
+    var rterms: List<self.vc_cert.VcFarkasTerm> = [self.vc_cert.vc_seed_farkas_term()];
+    var i = 1;
+    while i < prov.len() {
+        let t = prov[i];
+        let old_k = match t.src { .FsKnown(k) => k, .FsEqLe(k) => k, .FsEqGe(k) => k, _ => 0 - 1 };
+        if old_k < 0 { rterms.push(t); }
+        else {
+            var mapped = 0 - 1; var j = 1;
+            while j < used_old.len() { if used_old[j] == old_k { mapped = j - 1; } j = j + 1; }
+            if mapped < 0 { mapped = used_old.len() - 1; used_old.push(old_k); pknown.push(g.known[old_k + 1]); }
+            let nsrc: self.vc_cert.VcFarkasSrc = match t.src { .FsKnown(_) => .FsKnown(mapped), .FsEqLe(_) => .FsEqLe(mapped), _ => .FsEqGe(mapped) };
+            rterms.push(self.vc_cert.VcFarkasTerm { weight: t.weight, src: nsrc });
+        }
+        i = i + 1;
+    }
+    let pg = self.vc_cert.VcGoal { fn_key: g.fn_key, check_id: g.check_id, line: g.line, label: g.label, deps: g.deps, axioms: g.axioms, known: pknown, goal: g.goal, spec_unfolds: g.spec_unfolds };
+    return self.vc_cert.vc_emit_cert(pg, .PFarkas(rterms));
+}
+
+fn vcf_refute_neg_row(st: VcfState, nr: VcfNorm, neg_src: self.vc_cert.VcFarkasSrc) -> Option<List<self.vc_cert.VcFarkasTerm>> {
+    if !nr.ok { return .None; }
+    var base = vcf_seed_farkas(); base.push(self.vc_cert.VcFarkasTerm { weight: 1, src: neg_src });
+    if nr.terms.len() == 1 { return if self.vc_fast_arith.vcf_di_is_pos(nr.c) { .Some(base) } else { .None }; }
+    if nr.terms.len() == 3 {
+        let t1 = nr.terms[1]; let t2 = nr.terms[2];
+        if t1.coeff == 0 - t2.coeff && t1.coeff != 0 {
+            let k = if t1.coeff > 0 { t1.coeff } else { t2.coeff };
+            if k <= 1000000 {
+                let y = if t1.coeff > 0 { t1.idx } else { t2.idx };
+                let x = if t1.coeff > 0 { t2.idx } else { t1.idx };
+                var ei = 1;
+                while ei < st.edges.len() {
+                    let e = st.edges[ei];
+                    if e.x == x && e.y == y {
+                        match self.vc_fast_arith.vcf_di_mul(e.c, k) {
+                            .Some(kc) => match self.vc_fast_arith.vcf_di_add(nr.c, kc) {
+                                .Some(tot) => { if self.vc_fast_arith.vcf_di_is_pos(tot) { return .Some(vcf_merge_prov(base, e.prov, k)); } },
+                                .None => {},
+                            },
+                            .None => {},
+                        }
+                    }
+                    ei = ei + 1;
+                }
+            }
+        }
+    }
+    var c_acc = nr.c; var prov = base; var i = 1;
+    while i < nr.terms.len() {
+        let t = nr.terms[i];
+        let is_neg = t.coeff < 0;
+        let k = if is_neg { 0 - t.coeff } else { t.coeff };
+        if k > 1000000 || t.idx < 1 || t.idx >= st.lbs.len() { return .None; }
+        let b = if is_neg { st.ubs[t.idx] } else { st.lbs[t.idx] };
+        if !b.has { return .None; }
+        match self.vc_fast_arith.vcf_di_mul(b.c, k) {
+            .Some(kc) => match self.vc_fast_arith.vcf_di_add(c_acc, kc) { .Some(s) => { c_acc = s; }, .None => { return .None; }, },
+            .None => { return .None; },
+        }
+        prov = vcf_merge_prov(prov, b.prov, k);
+        i = i + 1;
+    }
+    return if self.vc_fast_arith.vcf_di_is_pos(c_acc) { .Some(prov) } else { .None };
+}
+
+fn vcf_try_direct(g: self.vc_cert.VcGoal) -> Option<Str> {
+    let eg = self.vc_cert.VcGoal { fn_key: g.fn_key, check_id: g.check_id, line: g.line, label: g.label, deps: g.deps, axioms: g.axioms, known: [self.vc_cert.vc_seed_pred()], goal: g.goal, spec_unfolds: g.spec_unfolds };
+    match self.vc_fast_arith.vcf_eval_const_pred(g.goal) { .Some(b) => { if b { return .Some(self.vc_cert.vc_emit_cert(eg, .PTrivialTrue)); } }, .None => {}, }
+    let is_refl = match g.goal {
+        .VEq(a, b) => self.vc_cert.vc_expr_eq(a, b), .VLe(a, b) => self.vc_cert.vc_expr_eq(a, b), .VGe(a, b) => self.vc_cert.vc_expr_eq(a, b), _ => false,
+    };
+    if is_refl { return .Some(self.vc_cert.vc_emit_cert(eg, .PRefl)); }
+    let gw = self.vc_cert.vc_pred_to_wire(g.goal); var i = 1;
+    while i < g.known.len() {
+        let kw = self.vc_cert.vc_pred_to_wire(g.known[i]);
+        if kw == gw || kw == "false" {
+            let og = self.vc_cert.VcGoal { fn_key: g.fn_key, check_id: g.check_id, line: g.line, label: g.label, deps: g.deps, axioms: g.axioms, known: [self.vc_cert.vc_seed_pred(), g.known[i]], goal: g.goal, spec_unfolds: g.spec_unfolds };
+            return .Some(self.vc_cert.vc_emit_cert(og, .PAssume(0)));
+        }
+        i = i + 1;
+    }
+    return .None;
+}
+
+struct VcfNegPair { is_ne: Bool, a: self.vc_cert.VcExpr, b: self.vc_cert.VcExpr }
+
+@intent("Fast O(N) interval and difference-constraint solver emitting pruned .bmcert v1 Farkas proofs")
+pub fn vcf_try_solve_goal(g: self.vc_cert.VcGoal) -> Option<Str> {
+    match vcf_try_direct(g) { .Some(c) => { return .Some(c); }, .None => {}, }
+    var st = vcf_empty_state(); var i = 1;
+    while i < g.known.len() && !st.contradicted {
+        let kidx = i - 1;
+        match g.known[i] {
+            .VEq(a, b) => {
+                st = vcf_ingest_row(st, vcf_norm_cmp(st, a, b, 0), .FsEqLe(kidx));
+                if !st.contradicted { st = vcf_ingest_row(st, vcf_norm_cmp(st, b, a, 0), .FsEqGe(kidx)); }
+            },
+            _ => { st = vcf_ingest_row(st, vcf_norm_pred(st, g.known[i]), .FsKnown(kidx)); },
+        }
+        i = i + 1;
+    }
+    let sd = self.vc_cert.vc_seed_expr();
+    let neg_pair = match g.goal {
+        .VNe(a, b) => VcfNegPair { is_ne: true, a: a, b: b },
+        .VNot(inner) => match inner { .VEq(a, b) => VcfNegPair { is_ne: true, a: a, b: b }, _ => VcfNegPair { is_ne: false, a: sd, b: sd } },
+        _ => VcfNegPair { is_ne: false, a: sd, b: sd },
+    };
+    var nr1 = vcf_bad_norm(st); var nr2 = vcf_bad_norm(st);
+    if neg_pair.is_ne { nr1 = vcf_norm_cmp(st, neg_pair.a, neg_pair.b, 0); if nr1.ok { st = nr1.st; } nr2 = vcf_norm_cmp(st, neg_pair.b, neg_pair.a, 0); if nr2.ok { st = nr2.st; } }
+    else { let np: self.vc_cert.VcPred = match g.goal { .VNot(x) => x, _ => .VNot(g.goal) }; nr1 = vcf_norm_pred(st, np); if nr1.ok { st = nr1.st; } }
+    st = vcf_propagate(st);
+    if st.contradicted { return .Some(vcf_emit_farkas_pruned(g, st.contra_prov)); }
+    if neg_pair.is_ne {
+        match vcf_refute_neg_row(st, nr1, .FsNegGoalLe) { .Some(p) => { return .Some(vcf_emit_farkas_pruned(g, p)); }, .None => {}, }
+        match vcf_refute_neg_row(st, nr2, .FsNegGoalGe) { .Some(p) => { return .Some(vcf_emit_farkas_pruned(g, p)); }, .None => {}, }
+        return .None;
+    }
+    match vcf_refute_neg_row(st, nr1, .FsNegGoal) { .Some(p) => { return .Some(vcf_emit_farkas_pruned(g, p)); }, .None => { return .None; }, }
+}
+
+test "vc_fast proves bounds, loop preservation, LEN_NONNEG, and rejects unproved goals" {
+    var g = self.vc_cert.vc_seed_goal(); g.fn_key = "m::sum"; g.check_id = "m::sum#bounds:5:hi";
+    let iv: self.vc_cert.VcExpr = .VVar("i"); let ov: self.vc_cert.VcExpr = .VVar("_old0"); let lv: self.vc_cert.VcExpr = .VLen(.VVar("xs"));
+    g.known = [self.vc_cert.vc_seed_pred(), .VGe(iv, self.vc_cert.vc_int(0)), .VLt(iv, lv)];
+    g.goal = .VLt(iv, lv);
+    match vcf_try_solve_goal(g) { .Some(c) => assert(c.contains("ASSUME 0")), .None => assert(false), }
+    g.check_id = "m::sum#bounds:5:lo"; g.goal = .VLe(self.vc_cert.vc_int(0), iv);
+    match vcf_try_solve_goal(g) { .Some(c) => assert(c.contains("FARKAS ")), .None => assert(false), }
+    g.check_id = "m::sum#inv:4:auto_2_0:pres";
+    g.known = [self.vc_cert.vc_seed_pred(), .VGe(ov, self.vc_cert.vc_int(0)), .VEq(iv, .VAdd(ov, self.vc_cert.vc_int(1)))];
+    g.goal = .VGe(iv, self.vc_cert.vc_int(0));
+    match vcf_try_solve_goal(g) { .Some(c) => assert(c.contains("FARKAS ") && c.contains("EQ_GE")), .None => assert(false), }
+    g.known = [self.vc_cert.vc_seed_pred()]; g.goal = .VLe(self.vc_cert.vc_int(0), lv);
+    match vcf_try_solve_goal(g) { .Some(c) => assert(c.contains("LEN_NONNEG xs")), .None => assert(false), }
+    g.known = [self.vc_cert.vc_seed_pred(), .VLe(iv, self.vc_cert.vc_int(10))]; g.goal = .VLe(iv, self.vc_cert.vc_int(5));
+    let unproved = match vcf_try_solve_goal(g) { .Some(_) => false, .None => true };
+    assert(unproved, "unproved goal returns None");
+}

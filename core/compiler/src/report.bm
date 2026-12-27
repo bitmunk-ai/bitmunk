@@ -8,7 +8,7 @@ pub struct VerifyRunRes {
     pub proved_count: Int, pub holes_count: Int, pub world_ops: List<Str>,
 }
 
-struct RptFnTable { keys: List<Str>, ifaces: List<Str>, bodies: List<Str>, files: List<Str>, verified: List<Bool> }
+struct RptFnTable { keys: List<Str>, ifaces: List<Str>, bodies: List<Str>, files: List<Str>, verified: List<Bool>, contracted: List<Bool> }
 struct RptPendingStore { fn_key: Str, iface_sha: Str, body_sha: Str, deps: List<self.vc_cert.VcDep>, checks: List<Str>, cert_bundle: Str }
 
 fn rpt_seed_store() -> RptPendingStore {
@@ -65,13 +65,12 @@ pub fn rpt_base_check_id(cid: Str) -> Str {
     return cid;
 }
 
-@intent("Collect unique base CheckIds across all goals in a VcBundle")
+@intent("Collect unique non-synthetic base CheckIds across all goals in a VcBundle")
 fn rpt_unique_bases(bundle: self.vc_gen.VcBundle) -> List<Str> {
-    var out: List<Str> = [""];
-    var i = 1;
+    var out: List<Str> = [""]; var i = 1;
     while i < bundle.goals.len() {
         let b = rpt_base_check_id(bundle.goals[i].check_id);
-        if b != "" && !rpt_has_str(out, b) { out.push(b); }
+        if b != "" && !b.contains(":auto_") && !rpt_has_str(out, b) { out.push(b); }
         i = i + 1;
     }
     return out;
@@ -79,29 +78,26 @@ fn rpt_unique_bases(bundle: self.vc_gen.VcBundle) -> List<Str> {
 
 @intent("Collapse verified sub-goal CheckIds into sound emit_c base CheckIds")
 pub fn rpt_collapse_proved_checks(raw_proved: List<Str>, bundle: self.vc_gen.VcBundle) -> List<Str> {
-    var bases = rpt_unique_bases(bundle);
-    var out: List<Str> = [""];
-    var bi = 1;
+    var bad_auto: List<Str> = [""]; var gi = 1;
+    while gi < bundle.goals.len() {
+        let g = bundle.goals[gi];
+        if g.check_id.contains(":auto_") && !rpt_has_str(raw_proved, g.check_id) && !rpt_has_str(bad_auto, g.fn_key) { bad_auto.push(g.fn_key); }
+        gi = gi + 1;
+    }
+    var bases = rpt_unique_bases(bundle); var out: List<Str> = [""]; var bi = 1;
     while bi < bases.len() {
-        let base = bases[bi];
-        var ok = true; var saw = false; var gi = 1;
+        let base = bases[bi]; var ok = true; var saw = false; gi = 1;
         while gi < bundle.goals.len() {
-            let gcid = bundle.goals[gi].check_id;
-            if rpt_base_check_id(gcid) == base {
+            let g = bundle.goals[gi];
+            if rpt_base_check_id(g.check_id) == base {
                 saw = true;
-                if !rpt_has_str(raw_proved, gcid) { ok = false; }
+                if rpt_has_str(bad_auto, g.fn_key) || !rpt_has_str(raw_proved, g.check_id) { ok = false; }
             }
             gi = gi + 1;
         }
-        if base.contains("#arith:") || base.contains("#bounds:") {
-            if !rpt_has_str(raw_proved, base + ":lo") || !rpt_has_str(raw_proved, base + ":hi") { ok = false; }
-        }
-        if base.contains("#div:") {
-            if !rpt_has_str(raw_proved, base + ":nz") || !rpt_has_str(raw_proved, base + ":ovf") { ok = false; }
-        }
-        if base.contains("#inv:") {
-            if !rpt_has_str(raw_proved, base) { ok = false; }
-        }
+        if base.contains("#arith:") || base.contains("#bounds:") { if !rpt_has_str(raw_proved, base + ":lo") || !rpt_has_str(raw_proved, base + ":hi") { ok = false; } }
+        if base.contains("#div:") { if !rpt_has_str(raw_proved, base + ":nz") || !rpt_has_str(raw_proved, base + ":ovf") { ok = false; } }
+        if base.contains("#inv:") { if !rpt_has_str(raw_proved, base) { ok = false; } }
         if saw && ok { out.push(base); }
         bi = bi + 1;
     }
@@ -180,20 +176,37 @@ fn rpt_collect_holes(mods: List<self.ast.BmModule>) -> List<self.sema.Diag> {
     return ds;
 }
 
-@intent("Build parallel tables of interface/body SHA-256 hashes, files, and verified flags")
+fn rpt_stmts_has_inv(ss: List<self.ast.BmStmt>) -> Bool {
+    var i = 1;
+    while i < ss.len() {
+        let hit = match ss[i] {
+            .SWhile(_, invs, b) => invs.len() > 1 || rpt_stmts_has_inv(b),
+            .SFor(_, _, b) => rpt_stmts_has_inv(b),
+            .SDefer(b) => rpt_stmts_has_inv(b),
+            .SExpr(e, _) => match e { .EIf(_, ts, he, es) => rpt_stmts_has_inv(ts) || (he && rpt_stmts_has_inv(es)), .EBlock(b) => rpt_stmts_has_inv(b), _ => false },
+            _ => false,
+        };
+        if hit { return true; } i = i + 1;
+    }
+    return false;
+}
+
+@intent("Build parallel tables of interface/body SHA-256 hashes, files, verified, and contracted flags")
 fn rpt_build_fn_table(all_mods: List<self.ast.BmModule>) -> RptFnTable {
     var keys: List<Str> = [""]; var ifaces: List<Str> = [""]; var bodies: List<Str> = [""];
-    var files: List<Str> = [""]; var verified: List<Bool> = [false]; var mi = 1;
+    var files: List<Str> = [""]; var verified: List<Bool> = [false]; var contracted: List<Bool> = [false]; var mi = 1;
     while mi < all_mods.len() {
         let m = all_mods[mi]; var fi = 1;
         while fi < m.fns.len() {
             let f = m.fns[fi];
             keys.push(self.mir.mir_fn_key(m.name, f.name)); ifaces.push(self.vc_gen_expr.vcg_hash_interface(f)); bodies.push(self.vc_gen_expr.vcg_hash_body(f));
-            files.push(m.file); verified.push(f.is_verified); fi = fi + 1;
+            files.push(m.file); verified.push(f.is_verified);
+            contracted.push(f.is_verified || f.requires_clauses.len() > 1 || f.ensures_clauses.len() > 1 || rpt_stmts_has_inv(f.body));
+            fi = fi + 1;
         }
         mi = mi + 1;
     }
-    return RptFnTable { keys: keys, ifaces: ifaces, bodies: bodies, files: files, verified: verified };
+    return RptFnTable { keys: keys, ifaces: ifaces, bodies: bodies, files: files, verified: verified, contracted: contracted };
 }
 
 @intent("Check whether a function key matches the optional --only prefix filter")
@@ -284,6 +297,20 @@ struct RptState {
     all_certs: List<Str>, solved_gidx: List<Int>, pending: List<RptPendingStore>, diags: List<self.sema.Diag>,
 }
 
+fn rpt_check_all_batches(core_bin: Str, all_certs: List<Str>, proj_dir: Str) -> Str {
+    var i = 1;
+    var bidx = 0;
+    while i < all_certs.len() {
+        var batch: List<Str> = [""];
+        var cnt = 0;
+        while i < all_certs.len() && cnt < 400 { batch.push(all_certs[i]); i = i + 1; cnt = cnt + 1; }
+        let err = rpt_run_core_check(core_bin, self.vc_cert.vc_emit_bundle(batch), proj_dir + ":" + Str.from_int(bidx));
+        if err != "" { return err; }
+        bidx = bidx + 1;
+    }
+    return "";
+}
+
 fn rpt_process_fn(
     st_in: RptState, proj_dir: Str, bundle: self.vc_gen.VcBundle, ftab: RptFnTable, opts: self.driver_opts.BuildOpts,
     allow_cache: Bool, core_present: Bool, kernel_sha: Str, fk: Str,
@@ -291,6 +318,7 @@ fn rpt_process_fn(
     var st = st_in;
     let ti = rpt_find_str(ftab.keys, fk);
     let is_ver = ti >= 1 && ftab.verified[ti];
+    let is_con = ti >= 1 && ftab.contracted[ti];
     if is_ver { st.matched_ver = st.matched_ver + 1; }
     let fn_file = if ti >= 1 { ftab.files[ti] } else { "" };
     let fi_sha = if ti >= 1 { ftab.ifaces[ti] } else { "" };
@@ -323,22 +351,25 @@ fn rpt_process_fn(
     var fn_certs: List<Str> = [""]; var fn_all_ok = true; var q = 1;
     while q < fn_gidx.len() {
         let g = bundle.goals[fn_gidx[q]];
-        match self.vc_solve.vc_solve_goal(g, lim) {
-            .VsProved(cert) => { fn_certs.push(cert); st.all_certs.push(cert); st.solved_gidx.push(fn_gidx[q]); },
-            .VsRefuted(ce, hint) => {
-                fn_all_ok = false;
-                if is_ver {
-                    st.diags.push(self.sema.sema_err("E_VERIFICATION_FAILED", g.check_id + " refuted (" + ce + "): " + hint, fn_file, g.line, 1));
-                    st.ok = false; st.exit_code = 1;
+        var fast_hit = false;
+        match self.vc_fast.vcf_try_solve_goal(g) {
+            .Some(cert) => { fn_certs.push(cert); st.all_certs.push(cert); st.solved_gidx.push(fn_gidx[q]); fast_hit = true; },
+            .None => {},
+        }
+        if !fast_hit {
+            if is_ver || is_con || opts.only_prefix != "" {
+                match self.vc_solve.vc_solve_goal(g, lim) {
+                    .VsProved(cert) => { fn_certs.push(cert); st.all_certs.push(cert); st.solved_gidx.push(fn_gidx[q]); },
+                    .VsRefuted(ce, hint) => {
+                        fn_all_ok = false;
+                        if is_ver { st.diags.push(self.sema.sema_err("E_VERIFICATION_FAILED", g.check_id + " refuted (" + ce + "): " + hint, fn_file, g.line, 1)); st.ok = false; st.exit_code = 1; }
+                    },
+                    .VsBudgetExceeded(reason) => {
+                        fn_all_ok = false;
+                        if is_ver { st.diags.push(self.sema.sema_err("E_VERIFICATION_BUDGET", g.check_id + " exceeded step budget: " + reason, fn_file, g.line, 1)); st.ok = false; if st.exit_code == 0 { st.exit_code = 3; } }
+                    },
                 }
-            },
-            .VsBudgetExceeded(reason) => {
-                fn_all_ok = false;
-                if is_ver {
-                    st.diags.push(self.sema.sema_err("E_VERIFICATION_BUDGET", g.check_id + " exceeded step budget: " + reason, fn_file, g.line, 1));
-                    st.ok = false; if st.exit_code == 0 { st.exit_code = 3; }
-                }
-            },
+            } else { fn_all_ok = false; }
         }
         q = q + 1;
     }
@@ -367,42 +398,6 @@ fn rpt_collect_raw_proved(bundle: self.vc_gen.VcBundle, solved_gidx: List<Int>, 
     return out;
 }
 
-@intent("Determine whether a lowered MirFn requires static verification extraction")
-fn rpt_fn_needs_vc(mf: self.mir.MirFn, ckeys: List<Str>, only_prefix: Str) -> Bool {
-    if mf.is_verified || mf.requires_clauses.len() > 1 || mf.ensures_clauses.len() > 1 { return true; }
-    if only_prefix != "" && rpt_matches_only(mf.key, only_prefix) { return true; }
-    var bi = 1;
-    while bi < mf.blocks.len() {
-        let blk = mf.blocks[bi]; var ii = 1;
-        while ii < blk.insts.len() {
-            match blk.insts[ii] {
-                .MCheck(c) => { match c.kind { .ChkInv => { return true; }, _ => {}, } },
-                .MCall(_, callee, _, _, _) => { var ci = 1; while ci < ckeys.len() { if callee == ckeys[ci] || ckeys[ci].ends_with("::" + callee) { return true; } ci = ci + 1; } },
-                _ => {},
-            }
-            ii = ii + 1;
-        }
-        bi = bi + 1;
-    }
-    return false;
-}
-
-@intent("Filter MIR modules to only functions that carry contracts, call contracts, or match --only")
-fn rpt_filter_mirs(mirs: List<self.mir.MirModule>, only_prefix: Str) -> List<self.mir.MirModule> {
-    var ckeys: List<Str> = [""]; var mi = 1;
-    while mi < mirs.len() {
-        var fi = 1; while fi < mirs[mi].fns.len() { let mf = mirs[mi].fns[fi]; if mf.is_verified || mf.requires_clauses.len() > 1 || mf.ensures_clauses.len() > 1 { ckeys.push(mf.key); } fi = fi + 1; }
-        mi = mi + 1;
-    }
-    var out: List<self.mir.MirModule> = [self.mir.mir_seed_module()]; mi = 1;
-    while mi < mirs.len() {
-        var keep: List<self.mir.MirFn> = [self.mir.mir_seed_fn()]; var fi = 1;
-        while fi < mirs[mi].fns.len() { if rpt_fn_needs_vc(mirs[mi].fns[fi], ckeys, only_prefix) { keep.push(mirs[mi].fns[fi]); } fi = fi + 1; }
-        out.push(self.mir.MirModule { name: mirs[mi].name, fns: keep }); mi = mi + 1;
-    }
-    return out;
-}
-
 @intent("Collect deduplicated MWorld boundary operations from all lowered MIR modules")
 fn rpt_collect_world_ops(mirs: List<self.mir.MirModule>) -> List<Str> {
     var out: List<Str> = [""]; var mi = 1;
@@ -425,7 +420,7 @@ pub fn rpt_verify_project(proj_dir: Str, all_mods: List<self.ast.BmModule>, opts
     while mi < all_mods.len() { mirs.push(self.mir_lower.mir_lower_module(all_mods[mi], all_mods)); mi = mi + 1; }
     let ftab = rpt_build_fn_table(all_mods);
     let all_wops = rpt_collect_world_ops(mirs);
-    let bundle = self.vc_gen.vc_gen_project(all_mods, rpt_filter_mirs(mirs, opts.only_prefix));
+    let bundle = self.vc_gen.vc_gen_project(all_mods, self.vc_fast_arith.vcf_filter_mirs(mirs, opts.only_prefix));
     let hole_diags = rpt_collect_holes(all_mods); let holes_count = hole_diags.len() - 1;
     let core_bin = rpt_find_core_bin(opts.exe_path); let core_present = core_bin != "";
     let kernel_sha = self.vc_cache.vcc_kernel_sha256(core_bin);
@@ -443,8 +438,8 @@ pub fn rpt_verify_project(proj_dir: Str, all_mods: List<self.ast.BmModule>, opts
     }
     var certified = false;
     if st.all_certs.len() > 1 {
-        let bundle_txt = self.vc_cert.vc_emit_bundle(st.all_certs);
         if opts.emit_cert_path != "" {
+            let bundle_txt = self.vc_cert.vc_emit_bundle(st.all_certs);
             let pdir = self.driver_opts.drv_dirname(opts.emit_cert_path);
             if pdir != "" && pdir != "." { match fs.mkdir_all(pdir) { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, } }
             match fs.write_str(opts.emit_cert_path, bundle_txt) { .Ok(_) => {}, .Err(e) => { st.diags.push(self.sema.sema_err("E_IO_ERROR", "failed to write cert: " + e, opts.emit_cert_path, 1, 1)); st.ok = false; st.exit_code = 1; }, }
@@ -452,7 +447,7 @@ pub fn rpt_verify_project(proj_dir: Str, all_mods: List<self.ast.BmModule>, opts
         if !core_present {
             if st.matched_ver > 0 { st.diags.push(self.sema.sema_err("E_VERIFIER_MISSING", "bitmunk-core binary not found; cannot certify @verified functions", proj_dir, 1, 1)); st.ok = false; st.exit_code = 1; st.ver_static = 0; }
         } else {
-            let cerr = rpt_run_core_check(core_bin, bundle_txt, proj_dir);
+            let cerr = rpt_check_all_batches(core_bin, st.all_certs, proj_dir);
             if cerr != "" { st.diags.push(self.sema.sema_err("E_CERT_INVALID", "bitmunk-core rejected certificates: " + cerr, proj_dir, 1, 1)); st.ok = false; st.exit_code = 1; st.ver_static = 0; }
             else { certified = true; var pi = 1; while pi < st.pending.len() { let ps = st.pending[pi]; let _s = self.vc_cache.vcc_store(proj_dir, ps.fn_key, kernel_sha, ps.iface_sha, ps.body_sha, "proved", ps.deps, ps.checks, ps.cert_bundle); pi = pi + 1; } }
         }

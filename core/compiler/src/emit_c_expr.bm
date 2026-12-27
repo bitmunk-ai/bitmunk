@@ -58,9 +58,9 @@ fn ec_emit_method_gen(ce_in: self.emit_c_ctx.CEmit, obj: self.ast.BmExpr, meth: 
     let static_ns = match obj { .EIdent(n) => match self.emit_c_ctx.ec_find_var(ce_in, n) < 1 { true => n, false => "" }, _ => "" };
     if static_ns != "" {
         if self.emit_c_types.ec_is_enum_name(ce_in.tab, static_ns) && self.emit_c_ctx.ec_enum_has_variant(ce_in.tab, static_ns, meth) {
-            var ce = ce_in; let csb = StrBuf.new(); var i = 1;
-            while i < args.len() { if i > 1 { csb.push(", "); } let av = ec_expr_exp(ce, args[i], self.emit_c_ctx.ec_variant_field_ty(ce.tab, static_ns, meth, i - 1)); ce = av.ce; csb.push(av.code); i = i + 1; }
-            return self.emit_c_ctx.EVal { ce: ce, code: "__bm_mk_" + self.emit_c_types.ec_mangle(static_ns) + "_" + self.emit_c_types.ec_mangle(meth) + "(" + csb.finish() + ")", ty: .TyNamed(static_ns) };
+            var ce = ce_in; var acodes: List<Str> = [""]; var i = 1;
+            while i < args.len() { let av = ec_expr_exp(ce, args[i], self.emit_c_ctx.ec_variant_field_ty(ce.tab, static_ns, meth, i - 1)); ce = av.ce; acodes.push(av.code); i = i + 1; }
+            return self.emit_c_access.eca_emit_enum_ctor_codes(ce, static_ns, meth, acodes);
         }
         if static_ns == "http" && meth == "serve" && args.len() > 3 {
             let hv = ec_expr(ce_in, args[1]); let pv = ec_expr(hv.ce, args[2]);
@@ -102,13 +102,7 @@ fn ec_emit_list_lit_typed(ce_in: self.emit_c_ctx.CEmit, es: List<self.ast.BmExpr
         if i == 1 && !has_hint { elem_ty = ev.ty; }
         codes.push(self.emit_c_eq.ec_cow_retain(ce.tab, elem_ty, es[i], ev.code)); i = i + 1;
     }
-    let cty = self.emit_c_types.ec_c_type_st(ce.tab, elem_ty);
-    ce.sb.push("    BmList* " + tr.name + " = bm_list_new(sizeof(" + cty + "));\n"); i = 1;
-    while i < codes.len() {
-        let et = self.emit_c_ctx.ec_fresh_tmp(ce, "el"); ce = et.ce;
-        ce.sb.push("    " + cty + " " + et.name + " = " + codes[i] + "; bm_list_push(&" + tr.name + ", &" + et.name + ");\n"); i = i + 1;
-    }
-    return self.emit_c_ctx.EVal { ce: ce, code: tr.name, ty: .TyList(elem_ty) };
+    return self.emit_c_access.eca_emit_list_from_codes(ce, tr.name, elem_ty, codes);
 }
 
 @intent("Emit an if / else if / else expression or statement supporting value-producing branches")
@@ -120,25 +114,7 @@ fn ec_emit_if_expr(ce_in: self.emit_c_ctx.CEmit, cond: self.ast.BmExpr, then_s: 
         let esb = StrBuf.new(); let ev = ec_emit_block_exp(self.emit_c_ctx.ec_with_sb(ce, esb), else_s, want_val, exp_ty);
         ce = self.emit_c_ctx.ec_with_sb(ev.ce, cv.ce.sb); esb_str = esb.finish(); ev_code = ev.code; ev_ty = ev.ty;
     }
-    var res_ty: self.ast.BmType = .TyUnit; var is_val = false;
-    let tv_is_val = tv.code != "" && tv.code != "BM_UNIT" && !self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(ce.tab, tv.ty));
-    let ev_is_val = ev_code != "" && ev_code != "BM_UNIT" && !self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(ce.tab, ev_ty));
-    if want_val && has_else {
-        if tv_is_val { res_ty = tv.ty; is_val = true; }
-        else if ev_is_val { res_ty = ev_ty; is_val = true; }
-    }
-    var res_name = "BM_UNIT";
-    if is_val { let tr = self.emit_c_ctx.ec_fresh_tmp(ce, "ifres"); ce = tr.ce; res_name = tr.name; ce.sb.push("    " + self.emit_c_types.ec_c_type_st(ce.tab, res_ty) + " " + res_name + " = " + self.emit_c_types.ec_zero_val_st(ce.tab, res_ty) + ";\n"); }
-    ce.sb.push("    if (" + cv.code + ") {\n" + tsb.finish());
-    if is_val && tv_is_val { ce.sb.push("    " + res_name + " = " + tv.code + ";\n"); }
-    else if tv.code != "" && tv.code != "BM_UNIT" { ce.sb.push("    (void)(" + tv.code + ");\n"); }
-    if has_else {
-        ce.sb.push("    } else {\n" + esb_str);
-        if is_val && ev_is_val { ce.sb.push("    " + res_name + " = " + ev_code + ";\n"); }
-        else if ev_code != "" && ev_code != "BM_UNIT" { ce.sb.push("    (void)(" + ev_code + ");\n"); }
-    }
-    ce.sb.push("    }\n");
-    return self.emit_c_ctx.EVal { ce: ce, code: res_name, ty: res_ty };
+    return self.emit_c_access.eca_emit_if_join(ce, cv.code, tsb.finish(), tv.code, tv.ty, has_else, esb_str, ev_code, ev_ty, want_val);
 }
 
 @intent("Emit a match expression across literal, builtin Result/Option, and dot/qualified variants")
@@ -160,17 +136,7 @@ fn ec_emit_match(ce_in: self.emit_c_ctx.CEmit, scr: self.ast.BmExpr, arms: List<
         if !any_val && aiv { res_ty = bv.ty; any_val = true; }
         i = i + 1;
     }
-    let mr = self.emit_c_ctx.ec_fresh_tmp(ce, "mres"); ce = mr.ce;
-    if any_val { ce.sb.push("    " + self.emit_c_types.ec_c_type_st(ce.tab, res_ty) + " " + mr.name + " = " + self.emit_c_types.ec_zero_val_st(ce.tab, res_ty) + ";\n"); }
-    i = 1;
-    while i < arm_conds.len() {
-        ce.sb.push((match i == 1 { true => "    if (", false => "    else if (" }) + arm_conds[i] + ") {\n" + arm_bodies[i]);
-        if any_val && arm_is_val[i] { ce.sb.push("    " + mr.name + " = " + arm_vals[i] + ";\n"); }
-        else if arm_vals[i] != "" && arm_vals[i] != "BM_UNIT" { ce.sb.push("    (void)(" + arm_vals[i] + ");\n"); }
-        ce.sb.push("    }\n"); i = i + 1;
-    }
-    if any_val { return self.emit_c_ctx.EVal { ce: ce, code: mr.name, ty: res_ty }; }
-    return self.emit_c_ctx.EVal { ce: ce, code: "BM_UNIT", ty: .TyUnit };
+    return self.emit_c_access.eca_emit_match_join(ce, arm_conds, arm_bodies, arm_vals, arm_is_val, any_val, res_ty);
 }
 
 @intent("Emit par { field: expr, ... } timeout(dur) with hoisted tasks and bm_par_run")
@@ -387,18 +353,14 @@ pub fn ec_expr_exp(ce_in: self.emit_c_ctx.CEmit, e: self.ast.BmExpr, exp_ty: sel
         .ELitBool(b) => self.emit_c_ctx.EVal { ce: ce_in, code: match b { true => "true", false => "false" }, ty: .TyNamed("Bool") },
         .EIdent(n) => {
             if n == "Unit" { return self.emit_c_ctx.EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit }; }
-            if n == "None" {
-                let pexp = self.emit_c_types.ec_peel_alias(ce_in.tab, exp_ty);
-                let target = match pexp { .TyOption(_) => pexp, _ => self.emit_c_types.ec_peel_alias(ce_in.tab, ce_in.cur_ret) };
-                return self.emit_c_ctx.EVal { ce: ce_in, code: "__bm_none_" + (match target { .TyOption(o) => self.emit_c_stdlib_ext.ec_opt_key(ce_in.tab, o), _ => "Option_Str" }) + "()", ty: target };
-            }
+            if n == "None" { return self.emit_c_access.eca_emit_none_val(ce_in, exp_ty); }
             let ix = self.emit_c_ctx.ec_find_var(ce_in, n);
             if ix >= 1 { return self.emit_c_ctx.EVal { ce: ce_in, code: ce_in.var_cnames[ix], ty: ce_in.var_types[ix] }; }
             yield self.emit_c_ctx.EVal { ce: ce_in, code: self.emit_c_types.ec_mangle(n), ty: .TyNamed("Int") };
         },
         .EPath(en, vn) => {
             let ren = if en != "" { en } else { self.emit_c_ctx.ec_resolve_dot_enum(ce_in.tab, vn, exp_ty) };
-            yield self.emit_c_ctx.EVal { ce: ce_in, code: "__bm_mk_" + self.emit_c_types.ec_mangle(ren) + "_" + self.emit_c_types.ec_mangle(vn) + "()", ty: .TyNamed(ren) };
+            yield self.emit_c_access.eca_emit_enum_unit_ctor(ce_in, ren, vn);
         },
         .EUnary(op, inner) => { let iv = ec_expr(ce_in, inner); yield self.emit_c_ops.ec_emit_unaryop(iv.ce, self.ast.ast_unop_sym(op), iv); },
         .EBinary(op, l, r) => {
@@ -423,15 +385,12 @@ pub fn ec_expr_exp(ce_in: self.emit_c_ctx.CEmit, e: self.ast.BmExpr, exp_ty: sel
         .EMethodGen(obj, meth, targs, args) => ec_emit_method_gen(ce_in, obj, meth, targs, args),
         .EField(obj, f) => {
             let ens = match obj { .EIdent(n) => if self.emit_c_ctx.ec_find_var(ce_in, n) < 1 && self.emit_c_types.ec_is_enum_name(ce_in.tab, n) { n } else { "" }, _ => "" };
-            if ens != "" { return self.emit_c_ctx.EVal { ce: ce_in, code: "__bm_mk_" + self.emit_c_types.ec_mangle(ens) + "_" + self.emit_c_types.ec_mangle(f) + "()", ty: .TyNamed(ens) }; }
-            let ov = ec_expr(ce_in, obj); yield self.emit_c_ctx.EVal { ce: ov.ce, code: "(" + ov.code + "." + self.emit_c_types.ec_mangle(f) + ")", ty: self.emit_c_ctx.ec_lookup_field_ty_ce(ov.ce, ov.ty, f) };
+            if ens != "" { return self.emit_c_access.eca_emit_enum_unit_ctor(ce_in, ens, f); }
+            yield self.emit_c_access.eca_emit_field_access(ec_expr(ce_in, obj), f);
         },
         .EIndex(obj, ix) => {
-            let ov = ec_expr(ce_in, obj); let iv = ec_expr(ov.ce, ix);
-            let ety: self.ast.BmType = match self.emit_c_types.ec_peel_alias(iv.ce.tab, ov.ty) { .TyList(t) => t, _ => .TyNamed("Int") };
-            let tr = self.emit_c_ctx.ec_fresh_tmp(iv.ce, "idx");
-            tr.ce.sb.push("    " + self.emit_c_types.ec_c_type_st(tr.ce.tab, ety) + " " + tr.name + " = " + self.emit_c_types.ec_zero_val_st(tr.ce.tab, ety) + "; bm_list_get(" + ov.code + ", (uint64_t)(" + iv.code + "), &" + tr.name + ");\n");
-            yield self.emit_c_ctx.EVal { ce: tr.ce, code: tr.name, ty: ety };
+            let ov = ec_expr(ce_in, obj);
+            yield self.emit_c_access.eca_emit_index(ov, ec_expr(ov.ce, ix));
         },
         .ETry(inner) => self.emit_c_hoist.ec_hoist_try_val(ec_expr(ce_in, inner)),
         .EStructLit(sname, flds) => ec_emit_struct_lit(ce_in, sname, flds),

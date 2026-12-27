@@ -28,7 +28,7 @@ struct LineCur {
 
 @intent("Maximum total lines allowed in a .bmcert file")
 pub fn max_cert_lines() -> Int {
-    return 100000;
+    return 1000000;
 }
 
 @intent("Maximum items allowed in DEPS, AXIOMS, or KNOWN header sections")

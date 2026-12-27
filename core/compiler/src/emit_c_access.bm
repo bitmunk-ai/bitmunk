@@ -1,0 +1,174 @@
+module bitmunk.emit_c_access uses {}
+
+
+@intent("Emit C11 list indexing using bm_list_get_unchecked when #bounds is proved in CEmit")
+pub fn eca_emit_index(ov: self.emit_c_ctx.EVal, iv: self.emit_c_ctx.EVal) -> self.emit_c_ctx.EVal {
+    let ety: self.ast.BmType = match self.emit_c_types.ec_peel_alias(iv.ce.tab, ov.ty) { .TyList(t) => t, _ => .TyNamed("Int") };
+    let tr = self.emit_c_ctx.ec_fresh_tmp(iv.ce, "idx");
+    let fk = self.emit_c_ctx.ec_cur_fn_key(tr.ce);
+    let cid = fk + "#bounds:" + self.emit_c_ctx.ec_cur_line_str(tr.ce);
+    let getter = if fk != "" && self.emit_c_ctx.ec_is_proved(tr.ce, cid) { "bm_list_get_unchecked" } else { "bm_list_get" };
+    let cty = self.emit_c_types.ec_c_type_st(tr.ce.tab, ety);
+    let zero = self.emit_c_types.ec_zero_val_st(tr.ce.tab, ety);
+    tr.ce.sb.push("    " + cty + " " + tr.name + " = " + zero + "; " + getter + "(" + ov.code + ", (uint64_t)(" + iv.code + "), &" + tr.name + ");\n");
+    return self.emit_c_ctx.EVal { ce: tr.ce, code: tr.name, ty: ety };
+}
+
+@intent("Emit C11 struct field access or unit enum variant constructor")
+pub fn eca_emit_field_access(ov: self.emit_c_ctx.EVal, f: Str) -> self.emit_c_ctx.EVal {
+    return self.emit_c_ctx.EVal {
+        ce: ov.ce,
+        code: "(" + ov.code + "." + self.emit_c_types.ec_mangle(f) + ")",
+        ty: self.emit_c_ctx.ec_lookup_field_ty_ce(ov.ce, ov.ty, f),
+    };
+}
+
+@intent("Emit C11 unit enum variant constructor expression")
+pub fn eca_emit_enum_unit_ctor(ce_in: self.emit_c_ctx.CEmit, ens: Str, vn: Str) -> self.emit_c_ctx.EVal {
+    return self.emit_c_ctx.EVal {
+        ce: ce_in,
+        code: "__bm_mk_" + self.emit_c_types.ec_mangle(ens) + "_" + self.emit_c_types.ec_mangle(vn) + "()",
+        ty: .TyNamed(ens),
+    };
+}
+
+@intent("Emit C11 Option None constructor matching expected or enclosing return type")
+pub fn eca_emit_none_val(ce_in: self.emit_c_ctx.CEmit, exp_ty: self.ast.BmType) -> self.emit_c_ctx.EVal {
+    let pexp = self.emit_c_types.ec_peel_alias(ce_in.tab, exp_ty);
+    let target = match pexp { .TyOption(_) => pexp, _ => self.emit_c_types.ec_peel_alias(ce_in.tab, ce_in.cur_ret) };
+    let key = match target { .TyOption(o) => self.emit_c_stdlib_ext.ec_opt_key(ce_in.tab, o), _ => "Option_Str" };
+    return self.emit_c_ctx.EVal { ce: ce_in, code: "__bm_none_" + key + "()", ty: target };
+}
+
+@intent("Emit C11 enum variant constructor from pre-evaluated argument C expressions")
+pub fn eca_emit_enum_ctor_codes(ce: self.emit_c_ctx.CEmit, ens: Str, vn: Str, arg_codes: List<Str>) -> self.emit_c_ctx.EVal {
+    let csb = StrBuf.new();
+    var i = 1;
+    while i < arg_codes.len() {
+        if i > 1 { csb.push(", "); }
+        csb.push(arg_codes[i]);
+        i = i + 1;
+    }
+    return self.emit_c_ctx.EVal {
+        ce: ce,
+        code: "__bm_mk_" + self.emit_c_types.ec_mangle(ens) + "_" + self.emit_c_types.ec_mangle(vn) + "(" + csb.finish() + ")",
+        ty: .TyNamed(ens),
+    };
+}
+
+@intent("Emit BmList allocation and push statements from pre-evaluated element codes")
+pub fn eca_emit_list_from_codes(ce_in: self.emit_c_ctx.CEmit, list_name: Str, elem_ty: self.ast.BmType, codes: List<Str>) -> self.emit_c_ctx.EVal {
+    var ce = ce_in;
+    let cty = self.emit_c_types.ec_c_type_st(ce.tab, elem_ty);
+    ce.sb.push("    BmList* " + list_name + " = bm_list_new(sizeof(" + cty + "));\n");
+    var i = 1;
+    while i < codes.len() {
+        let et = self.emit_c_ctx.ec_fresh_tmp(ce, "el");
+        ce = et.ce;
+        ce.sb.push("    " + cty + " " + et.name + " = " + codes[i] + "; bm_list_push(&" + list_name + ", &" + et.name + ");\n");
+        i = i + 1;
+    }
+    return self.emit_c_ctx.EVal { ce: ce, code: list_name, ty: .TyList(elem_ty) };
+}
+
+@intent("Assemble C11 if/else control flow and optional value join temp from pre-emitted branches")
+pub fn eca_emit_if_join(
+    ce_in: self.emit_c_ctx.CEmit, cv_code: Str, tsb_str: Str, tv_code: Str, tv_ty: self.ast.BmType,
+    has_else: Bool, esb_str: Str, ev_code: Str, ev_ty: self.ast.BmType, want_val: Bool,
+) -> self.emit_c_ctx.EVal {
+    var ce = ce_in;
+    var res_ty: self.ast.BmType = .TyUnit;
+    var is_val = false;
+    let tv_is_val = tv_code != "" && tv_code != "BM_UNIT" && !self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(ce.tab, tv_ty));
+    let ev_is_val = ev_code != "" && ev_code != "BM_UNIT" && !self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(ce.tab, ev_ty));
+    if want_val && has_else {
+        if tv_is_val { res_ty = tv_ty; is_val = true; }
+        else if ev_is_val { res_ty = ev_ty; is_val = true; }
+    }
+    var res_name = "BM_UNIT";
+    if is_val {
+        let tr = self.emit_c_ctx.ec_fresh_tmp(ce, "ifres");
+        ce = tr.ce;
+        res_name = tr.name;
+        ce.sb.push("    " + self.emit_c_types.ec_c_type_st(ce.tab, res_ty) + " " + res_name + " = " + self.emit_c_types.ec_zero_val_st(ce.tab, res_ty) + ";\n");
+    }
+    ce.sb.push("    if (" + cv_code + ") {\n" + tsb_str);
+    if is_val && tv_is_val { ce.sb.push("    " + res_name + " = " + tv_code + ";\n"); }
+    else if tv_code != "" && tv_code != "BM_UNIT" { ce.sb.push("    (void)(" + tv_code + ");\n"); }
+    if has_else {
+        ce.sb.push("    } else {\n" + esb_str);
+        if is_val && ev_is_val { ce.sb.push("    " + res_name + " = " + ev_code + ";\n"); }
+        else if ev_code != "" && ev_code != "BM_UNIT" { ce.sb.push("    (void)(" + ev_code + ");\n"); }
+    }
+    ce.sb.push("    }\n");
+    return self.emit_c_ctx.EVal { ce: ce, code: res_name, ty: res_ty };
+}
+
+@intent("Assemble C11 if/else-if chain for match arms from pre-emitted arm bodies")
+pub fn eca_emit_match_join(
+    ce_in: self.emit_c_ctx.CEmit, arm_conds: List<Str>, arm_bodies: List<Str>,
+    arm_vals: List<Str>, arm_is_val: List<Bool>, any_val: Bool, res_ty: self.ast.BmType,
+) -> self.emit_c_ctx.EVal {
+    let mr = self.emit_c_ctx.ec_fresh_tmp(ce_in, "mres");
+    var ce = mr.ce;
+    if any_val {
+        ce.sb.push("    " + self.emit_c_types.ec_c_type_st(ce.tab, res_ty) + " " + mr.name + " = " + self.emit_c_types.ec_zero_val_st(ce.tab, res_ty) + ";\n");
+    }
+    var i = 1;
+    while i < arm_conds.len() {
+        ce.sb.push((match i == 1 { true => "    if (", false => "    else if (" }) + arm_conds[i] + ") {\n" + arm_bodies[i]);
+        if any_val && arm_is_val[i] { ce.sb.push("    " + mr.name + " = " + arm_vals[i] + ";\n"); }
+        else if arm_vals[i] != "" && arm_vals[i] != "BM_UNIT" { ce.sb.push("    (void)(" + arm_vals[i] + ");\n"); }
+        ce.sb.push("    }\n");
+        i = i + 1;
+    }
+    if any_val { return self.emit_c_ctx.EVal { ce: ce, code: mr.name, ty: res_ty }; }
+    return self.emit_c_ctx.EVal { ce: ce, code: "BM_UNIT", ty: .TyUnit };
+}
+
+test "emit_c_access emits bm_list_get_unchecked only when bounds check is proved" {
+    let tab = self.emit_c_types.ec_build_symtab([self.ast.ast_empty_module("", "")]);
+    let sb_u = StrBuf.new();
+    var ce_u = self.emit_c_ctx.CEmit {
+        sb: sb_u, hoist_sb: StrBuf.new(), tab: tab, tmp_id: 0, fn_id: 1,
+        var_names: [""], var_cnames: [""], var_types: [.TyUnit],
+        cur_ret: .TyNamed("Int"), cur_file: "t.bm", in_test: false,
+    };
+    ce_u = self.emit_c_contracts.ec_attach_proved(ce_u, "m", "sum", 10, ["", "m::sum#bounds:99"]);
+    ce_u = self.emit_c_contracts.ec_set_line_str(ce_u, "12");
+    let ov_u = self.emit_c_ctx.EVal { ce: ce_u, code: "xs", ty: .TyList(.TyNamed("Int")) };
+    let iv_u = self.emit_c_ctx.EVal { ce: ce_u, code: "i", ty: .TyNamed("Int") };
+    let ru = eca_emit_index(ov_u, iv_u);
+    let cu = ru.ce.sb.finish();
+    assert(cu.contains("bm_list_get(xs, (uint64_t)(i), &"), "unproved bounds retains bm_list_get");
+    assert(!cu.contains("bm_list_get_unchecked"), "unproved bounds must not emit unchecked get");
+
+    let sb_p = StrBuf.new();
+    var ce_p = self.emit_c_ctx.CEmit {
+        sb: sb_p, hoist_sb: StrBuf.new(), tab: tab, tmp_id: 0, fn_id: 1,
+        var_names: [""], var_cnames: [""], var_types: [.TyUnit],
+        cur_ret: .TyNamed("Int"), cur_file: "t.bm", in_test: false,
+    };
+    ce_p = self.emit_c_contracts.ec_attach_proved(ce_p, "m", "sum", 10, ["", "m::sum#bounds:12"]);
+    ce_p = self.emit_c_contracts.ec_set_line_str(ce_p, "12");
+    let ov_p = self.emit_c_ctx.EVal { ce: ce_p, code: "xs", ty: .TyList(.TyNamed("Int")) };
+    let iv_p = self.emit_c_ctx.EVal { ce: ce_p, code: "i", ty: .TyNamed("Int") };
+    let rp = eca_emit_index(ov_p, iv_p);
+    let cp = rp.ce.sb.finish();
+    assert(cp.contains("bm_list_get_unchecked(xs, (uint64_t)(i), &"), "proved bounds emits bm_list_get_unchecked");
+    assert(self.ast.ast_type_key(rp.ty) == "Int", "element type preserved");
+
+    let sb_l = StrBuf.new();
+    let ce_l = self.emit_c_ctx.CEmit {
+        sb: sb_l, hoist_sb: StrBuf.new(), tab: tab, tmp_id: 0, fn_id: 1,
+        var_names: [""], var_cnames: [""], var_types: [.TyUnit],
+        cur_ret: .TyOption(.TyNamed("Int")), cur_file: "t.bm", in_test: false,
+    };
+    let lv = eca_emit_list_from_codes(ce_l, "lst1", .TyNamed("Int"), ["", "1LL", "2LL"]);
+    assert(lv.ce.sb.finish().contains("bm_list_new(sizeof(int64_t))"), "list alloc emitted");
+    assert_eq(eca_emit_none_val(lv.ce, .TyUnit).code, "__bm_none_Option_Int()");
+    assert_eq(eca_emit_enum_unit_ctor(lv.ce, "Color", "Red").code, "__bm_mk_Color_Red()");
+    assert_eq(eca_emit_enum_ctor_codes(lv.ce, "Tok", "Num", ["", "7LL"]).code, "__bm_mk_Tok_Num(7LL)");
+    let fv = eca_emit_field_access(self.emit_c_ctx.EVal { ce: lv.ce, code: "pt", ty: .TyNamed("Pt") }, "x");
+    assert_eq(fv.code, "(pt.x)");
+}

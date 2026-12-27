@@ -801,6 +801,12 @@ static inline bool bm_list_get_inl(const BmList* list, uint64_t idx, void* out_e
     return true;
 }
 
+static inline void bm_list_get_unchecked(const BmList* list, uint64_t idx, void* out_elem) {
+    if (list->elem_size > 0 && out_elem) {
+        memcpy(out_elem, list->data_ptr + idx * list->elem_size, (size_t)list->elem_size);
+    }
+}
+
 static inline void bm_list_push_inl(BmList** list_ptr, const void* elem) {
     if (BM_LIKELY(list_ptr != NULL)) {
         BmList* l = *list_ptr;

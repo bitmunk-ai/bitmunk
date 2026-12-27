@@ -291,7 +291,7 @@ pub fn vc_has_body_dep(deps: List<VcDep>, sym: Str, sha256: Str) -> Bool {
 }
 
 @intent("Serialize a VcFarkasSrc into canonical .bmcert v1 TERM source syntax")
-fn vc_farkas_src_to_wire(src: VcFarkasSrc) -> Str {
+pub fn vc_farkas_src_to_wire(src: VcFarkasSrc) -> Str {
     match src {
         .FsKnown(i) => { return "K " + Str.from_int(i); },
         .FsEqLe(i) => { return "EQ_LE " + Str.from_int(i); },
