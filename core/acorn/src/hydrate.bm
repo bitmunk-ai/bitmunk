@@ -1,0 +1,224 @@
+module acorn.hydrate uses { fs, env, proc, crypto }
+
+
+@desc("Recursive dependency hydration state tracking visited dirs and count")
+pub struct HydrateState {
+    pub visited: List<Str>,
+    pub hydrated: Int,
+    pub err_code: Str,
+    pub err_msg: Str,
+}
+
+@intent("Return index of dep_name inside a 1-indexed lockfile entry list, or -1")
+pub fn hy_find_lock_idx(entries: List<self.manifest.AcornLockEntry>, dep_name: Str) -> Int {
+    var i = 1;
+    while i < entries.len() {
+        if entries[i].name == dep_name { return i; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+@intent("Load and parse acorn.lock.json from proj_dir if present")
+pub fn hy_read_lock(proj_dir: Str) -> List<self.manifest.AcornLockEntry> {
+    let lock_path = proj_dir + "/acorn.lock.json";
+    if !fs.exists(lock_path) { return [self.manifest.manifest_seed_lock()]; }
+    var raw = "";
+    match fs.read_to_str(lock_path) {
+        .Ok(s) => { raw = s; },
+        .Err(e) => { let _d = e.len(); raw = ""; },
+    }
+    if raw == "" { return [self.manifest.manifest_seed_lock()]; }
+    return self.manifest.manifest_parse_lock_json(raw);
+}
+
+@intent("Resolve a dependency directory from path, lockfile source, or content-addressable store")
+pub fn hy_resolve_dep_root(proj_dir: Str, dep: self.manifest.AcornDep, lock: List<self.manifest.AcornLockEntry>) -> Str {
+    if dep.path != "" { return self.manifest.manifest_resolve_dep_dir(proj_dir, dep.path); }
+    let lidx = hy_find_lock_idx(lock, self.manifest.manifest_dep_key(dep));
+    if lidx < 1 { return ""; }
+    let e = lock[lidx];
+    if e.source != "" && !e.source.starts_with("registry:") && !e.source.starts_with("http") && !e.source.starts_with("file:") && !e.source.starts_with("store:") {
+        return self.manifest.manifest_resolve_dep_dir(proj_dir, e.source);
+    }
+    if e.merkle_sha256 != "" { return self.store.store_pkg_dir(e.merkle_sha256); }
+    return "";
+}
+
+@intent("Hydrate a single missing dependency into the local content-addressable store")
+pub fn hydrate_one_dep(d: self.manifest.AcornDep, existing: List<self.manifest.AcornLockEntry>, lidx: Int) -> Result<Str, Str> {
+    var expected = ""; var src = ""; var ver = d.version;
+    if lidx >= 1 {
+        expected = existing[lidx].merkle_sha256;
+        src = existing[lidx].source;
+        if ver == "" { ver = existing[lidx].version; }
+    }
+    let bundled = self.store.store_find_bundled_pkg(d.name);
+    if bundled != "" {
+        let bsha = self.manifest.manifest_dir_merkle_sha256(bundled);
+        if expected == "" || bsha == expected {
+            let isha = self.store.store_import_dir(bundled)?;
+            return .Ok(self.store.store_pkg_dir(isha));
+        }
+    }
+    if self.remote.remote_is_offline() { return .Err("offline"); }
+    if src.starts_with("http://") || src.starts_with("https://") || src.starts_with("file://") {
+        let st = self.remote.remote_fetch_to_store(src, "", "", expected)?;
+        return .Ok(self.store.store_pkg_dir(st.sha));
+    }
+    if d.git != "" {
+        let st = self.remote.remote_fetch_to_store(d.git, "", "", expected)?;
+        return .Ok(self.store.store_pkg_dir(st.sha));
+    }
+    if src.starts_with("store:") || src.starts_with("registry:") || d.path == "" {
+        let meta = self.remote.remote_lookup_pkg(d.name, ver)?;
+        let fetch_url = if meta.tarball_url != "" { meta.tarball_url } else { meta.repository };
+        if fetch_url == "" { return .Err("registry entry `" + d.name + "` missing tarball_url"); }
+        let st = self.remote.remote_fetch_to_store(fetch_url, meta.subdir, meta.git_ref, expected)?;
+        return .Ok(self.store.store_pkg_dir(st.sha));
+    }
+    return .Err("missing local path `" + d.path + "`");
+}
+
+@intent("Create a clean initial HydrateState")
+pub fn hydrate_new_state() -> HydrateState {
+    let vis: List<Str> = [""];
+    return HydrateState { visited: vis, hydrated: 0, err_code: "", err_msg: "" };
+}
+
+@intent("Record a hydration error in HydrateState preserving the first failure")
+fn hy_fail(st: HydrateState, code: Str, msg: Str) -> HydrateState {
+    if st.err_code != "" { return st; }
+    return HydrateState { visited: st.visited, hydrated: st.hydrated, err_code: code, err_msg: msg };
+}
+
+@intent("Recursively hydrate and Merkle-verify sub-dependencies under pkg_dir")
+pub fn hydrate_tree(pkg_dir: Str, st_in: HydrateState) -> HydrateState {
+    if st_in.err_code != "" || pkg_dir == "" || !fs.is_dir(pkg_dir) { return st_in; }
+    if self.scan.man_str_list_has(st_in.visited, pkg_dir) { return st_in; }
+    var st = st_in;
+    st.visited.push(pkg_dir);
+    let m = self.manifest.manifest_load(pkg_dir);
+    if !m.found { return st; }
+    let lock = hy_read_lock(pkg_dir);
+    var i = 1;
+    while i < m.deps.len() {
+        let d = m.deps[i];
+        let dk = self.manifest.manifest_dep_key(d);
+        let lidx = hy_find_lock_idx(lock, dk);
+        var dir = hy_resolve_dep_root(pkg_dir, d, lock);
+        if dir == "" || !fs.is_dir(dir) {
+            match hydrate_one_dep(d, lock, lidx) {
+                .Ok(hdir) => { dir = hdir; st.hydrated = st.hydrated + 1; },
+                .Err(he) => {
+                    let code = if he.contains("E_LOCKFILE_MISMATCH") { "E_LOCKFILE_MISMATCH" } else { "E_DEP_NOT_FOUND" };
+                    return hy_fail(st, code, "transitive dependency `" + dk + "` of `" + m.name + "` is missing (" + he + ")");
+                },
+            }
+        }
+        if lidx >= 1 && lock[lidx].merkle_sha256 != "" {
+            let actual = self.manifest.manifest_dir_merkle_sha256(dir);
+            if actual != lock[lidx].merkle_sha256 {
+                return hy_fail(st, "E_LOCKFILE_MISMATCH", "transitive dependency `" + dk + "` of `" + m.name + "` hash mismatch");
+            }
+        }
+        st = hydrate_tree(dir, st);
+        if st.err_code != "" { return st; }
+        i = i + 1;
+    }
+    return st;
+}
+
+@intent("Merge a single transitive Grant entry into grants_in deduplicating by via chain")
+pub fn hy_merge_one_grant(grants_in: List<self.grant.AcornGrant>, via_hops: List<Str>, caps_in: List<Str>) -> List<self.grant.AcornGrant> {
+    let caps = self.scan.man_sort_dedup_strs(caps_in);
+    if via_hops.len() < 3 || caps.len() <= 1 { return grants_in; }
+    let key = self.grant.grant_via_key(via_hops);
+    var out: List<self.grant.AcornGrant> = [self.grant.grant_seed()];
+    var merged = false;
+    var i = 1;
+    while i < grants_in.len() {
+        let g = grants_in[i];
+        if self.grant.grant_via_key(g.via) == key {
+            var combined = self.scan.man_copy_str_list(g.allow_uses);
+            var ci = 1;
+            while ci < caps.len() { combined.push(caps[ci]); ci = ci + 1; }
+            out.push(self.grant.AcornGrant { via: g.via, allow_uses: self.scan.man_sort_dedup_strs(combined), allow_ffi: g.allow_ffi });
+            merged = true;
+        } else {
+            out.push(g);
+        }
+        i = i + 1;
+    }
+    if !merged {
+        out.push(self.grant.AcornGrant { via: self.scan.man_copy_str_list(via_hops), allow_uses: caps, allow_ffi: false });
+    }
+    return self.grant.grant_sort_list(out);
+}
+
+@intent("Recursively collect and merge required transitive Grants for a dependency directory")
+pub fn hydrate_collect_grants(dep_dir: Str, via_hops: List<Str>, grants_in: List<self.grant.AcornGrant>, visited_in: List<Str>) -> List<self.grant.AcornGrant> {
+    if dep_dir == "" || !fs.is_dir(dep_dir) { return grants_in; }
+    if self.scan.man_str_list_has(visited_in, dep_dir) { return grants_in; }
+    var visited = self.scan.man_copy_str_list(visited_in);
+    visited.push(dep_dir);
+    let m = self.manifest.manifest_load(dep_dir);
+    if !m.found { return grants_in; }
+    let lock = hy_read_lock(dep_dir);
+    var grants = grants_in;
+    var i = 1;
+    while i < m.deps.len() {
+        let sub = m.deps[i];
+        let sk = self.manifest.manifest_dep_key(sub);
+        var next_hops = self.scan.man_copy_str_list(via_hops);
+        next_hops.push(sk);
+        grants = hy_merge_one_grant(grants, next_hops, sub.allow_uses);
+        let sub_dir = hy_resolve_dep_root(dep_dir, sub, lock);
+        if sub_dir != "" && fs.is_dir(sub_dir) {
+            grants = hydrate_collect_grants(sub_dir, next_hops, grants, visited);
+        }
+        i = i + 1;
+    }
+    return grants;
+}
+
+test "hydrate recursively fetches 2-hop file:// deps and merges transitive grants" {
+    let tmp = proc.run("mktemp", ["-d", "/tmp/acorn_hy_unit_XXXXXX"]).unwrap_or("").trim();
+    assert(tmp != "", "mktemp created");
+    let leaf_dir = tmp + "/leaf"; let _ = fs.mkdir_all(leaf_dir + "/src");
+    let _ = fs.write_str(leaf_dir + "/acorn.bm", "Package { name: \"leaf\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [] }\n");
+    let _ = fs.write_str(leaf_dir + "/src/lib.bm", "module leaf uses { crypto }\npub fn h(s: Str) -> Str { return s; }\n");
+    let leaf_sha = self.manifest.manifest_dir_merkle_sha256(leaf_dir);
+    let leaf_tar = tmp + "/leaf.tar.gz";
+    assert(proc.run("tar", ["-czf", leaf_tar, "-C", tmp, "leaf"]).is_ok(), "leaf tar");
+    let mid_dir = tmp + "/mid"; let _ = fs.mkdir_all(mid_dir + "/src");
+    let _ = fs.write_str(mid_dir + "/acorn.bm", "Package { name: \"mid\", version: \"0.2.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"leaf\", version: \"0.1.0\", allow_uses: [\"crypto\", \"fs\"] } ] }\n");
+    let _ = fs.write_str(mid_dir + "/acorn.lock.json", "{ \"leaf\": { \"version\": \"0.1.0\", \"path\": \"file://" + leaf_tar + "\", \"sha256_merkle\": \"" + leaf_sha + "\", \"allow_uses\": [\"crypto\", \"fs\"] } }\n");
+    let _ = fs.write_str(mid_dir + "/src/lib.bm", "module mid uses {}\npub fn m() -> Int { return 1; }\n");
+    let mid_sha = self.manifest.manifest_dir_merkle_sha256(mid_dir);
+    let mid_tar = tmp + "/mid.tar.gz";
+    assert(proc.run("tar", ["-czf", mid_tar, "-C", tmp, "mid"]).is_ok(), "mid tar");
+    let _rm1 = proc.run("rm", ["-rf", self.store.store_pkg_dir(leaf_sha)]);
+    let _rm2 = proc.run("rm", ["-rf", self.store.store_pkg_dir(mid_sha)]);
+    let app_dir = tmp + "/app"; let _ = fs.mkdir_all(app_dir);
+    let _ = fs.write_str(app_dir + "/acorn.bm", "Package { name: \"app\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"mid\", version: \"0.2.0\", allow_uses: [\"crypto\", \"fs\"] } ] }\n");
+    let _ = fs.write_str(app_dir + "/acorn.lock.json", "{ \"mid\": { \"version\": \"0.2.0\", \"path\": \"file://" + mid_tar + "\", \"sha256_merkle\": \"" + mid_sha + "\", \"allow_uses\": [\"crypto\", \"fs\"] } }\n");
+    assert(!self.store.store_has(mid_sha) && !self.store.store_has(leaf_sha), "clean store");
+    let res = hydrate_tree(app_dir, hydrate_new_state());
+    assert_eq(res.err_code, "");
+    assert_eq(res.hydrated, 2);
+    assert(self.store.store_has(mid_sha) && self.store.store_has(leaf_sha), "both hops hydrated");
+    let gs = hydrate_collect_grants(self.store.store_pkg_dir(mid_sha), ["", "mid"], [self.grant.grant_seed()], [""]);
+    assert_eq(gs.len(), 2);
+    assert_eq(self.grant.grant_via_key(gs[1].via), "mid->leaf");
+    assert_eq(self.scan.man_join_strs(gs[1].allow_uses, ","), "crypto,fs");
+    let gs2 = hy_merge_one_grant(gs, ["", "mid", "leaf"], ["", "cache"]);
+    assert_eq(self.scan.man_join_strs(gs2[1].allow_uses, ","), "cache,crypto,fs");
+    assert_eq(hy_find_lock_idx(hy_read_lock(app_dir), "mid"), 1);
+    let bad_app = tmp + "/bad_app"; let _ = fs.mkdir_all(bad_app);
+    let _ = fs.write_str(bad_app + "/acorn.bm", "Package { name: \"bad_app\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"leaf\", version: \"0.1.0\", allow_uses: [] } ] }\n");
+    let _ = fs.write_str(bad_app + "/acorn.lock.json", "{ \"leaf\": { \"version\": \"0.1.0\", \"path\": \"file://" + leaf_tar + "\", \"sha256_merkle\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"allow_uses\": [] } }\n");
+    let bad_res = hydrate_tree(bad_app, hydrate_new_state());
+    assert_eq(bad_res.err_code, "E_LOCKFILE_MISMATCH");
+    let _rm_all = proc.run("rm", ["-rf", tmp]);
+}

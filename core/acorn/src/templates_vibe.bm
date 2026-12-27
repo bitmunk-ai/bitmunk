@@ -61,8 +61,8 @@ fn vibe_attach_bundled_dep(dep_name: Str, default_ver: Str, allow_uses: List<Str
     }
 }
 
-@intent("Write acorn.bm and acorn.lock.json for a vibe template with bm_json and bm_web_kit")
-pub fn vibe_write_manifest_and_lock(dir: Str, pkg_name: Str, ai_profile: Str) -> Str {
+@intent("Write acorn.bm and acorn.lock.json for a vibe template including bm_web_game for game")
+pub fn vibe_write_manifest_and_lock_for(dir: Str, tpl_id: Str, pkg_name: Str, ai_profile: Str) -> Str {
     var m = self.manifest.manifest_default(pkg_name);
     m.ai_profile = ai_profile;
     let empty_caps: List<Str> = [""];
@@ -73,7 +73,13 @@ pub fn vibe_write_manifest_and_lock(dir: Str, pkg_name: Str, ai_profile: Str) ->
     wk_caps.push("secret.expose");
     var acc = VibeDepAcc { deps: [self.manifest.manifest_seed_dep()], lock: [self.manifest.manifest_seed_lock()], err: "" };
     acc = vibe_attach_bundled_dep("bm_json", "0.1.1", empty_caps, acc);
-    acc = vibe_attach_bundled_dep("bm_web_kit", "0.5.1", wk_caps, acc);
+    acc = vibe_attach_bundled_dep("bm_web_kit", "0.6.0", wk_caps, acc);
+    if tpl_id == "game" {
+        acc = vibe_attach_bundled_dep("bm_web_game", "0.1.0", wk_caps, acc);
+        var grants: List<self.grant.AcornGrant> = [self.grant.grant_seed()];
+        grants.push(self.grant.AcornGrant { via: ["", "bm_web_game", "bm_web_kit"], allow_uses: wk_caps, allow_ffi: false });
+        m.grants = self.grant.grant_sort_list(grants);
+    }
     if acc.err != "" { return acc.err; }
     m.deps = self.manifest.man_sort_deps(acc.deps);
     let man_path = dir + "/acorn.bm";
@@ -82,11 +88,16 @@ pub fn vibe_write_manifest_and_lock(dir: Str, pkg_name: Str, ai_profile: Str) ->
         .Err(e) => { return e; },
     }
     let lock_path = dir + "/acorn.lock.json";
-    match fs.write_str(lock_path, self.manifest.manifest_format_lock_json(acc.lock)) {
+    match fs.write_str(lock_path, self.manifest.manifest_format_lock_full(acc.lock, m.grants)) {
         .Ok(_) => {},
         .Err(e) => { return e; },
     }
     return "";
+}
+
+@intent("Write acorn.bm and acorn.lock.json for a vibe template with bm_json and bm_web_kit")
+pub fn vibe_write_manifest_and_lock(dir: Str, pkg_name: Str, ai_profile: Str) -> Str {
+    return vibe_write_manifest_and_lock_for(dir, "tracker", pkg_name, ai_profile);
 }
 
 @intent("Generate src/main.bm for the tracker vibe quick-start template")
@@ -212,13 +223,13 @@ fn vibe_game_src(pkg_name: Str) -> Str {
     sb.push("@intent(\"Render HTML5 Canvas arcade view for " + pn + "\")\nfn render_arcade() -> Str {\n    let nav = bm_web_kit.components.ui_navbar(\"" + pn + "\", \"Daily Seed Arcade\", bm_web_kit.components.ui_badge(\"Anti-Cheat\", \"ok\"), \"\");\n");
     sb.push("    return \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><link rel=\\\"stylesheet\\\" href=\\\"/styles.css\\\"></head><body>\" + nav + \"<canvas id=\\\"board\\\" width=\\\"480\\\" height=\\\"320\\\"></canvas><script src=\\\"/rpc/client.js\\\"></script></body></html>\";\n}\n\n");
     sb.push("@intent(\"Dispatch Typed RPC requests for game\")\nfn handle_rpc(proc_name: Str, body: Untrusted<Str>) -> HttpResponse {\n");
-    sb.push("    if proc_name == \"game.seed\" {\n        return match Json.decode_validated<SeedReq>(body) {\n            .Ok(req) => {\n                let base_seed = bm_web_kit.game.rng_seed_from_day(req.unix_sec);\n                let step = bm_web_kit.game.rng_next(base_seed, 20);\n                let sx = bm_web_kit.game.clamp_coord(step.value, 20);\n                let _dist = bm_web_kit.game.manhattan_dist(0, 0, sx, 4);\n                yield bm_web_kit.rpc.rpc_ok(proc_name, \"{\\\"seed\\\":\" + Str.from_int(base_seed) + \",\\\"spawn_x\\\":\" + Str.from_int(sx) + \"}\");\n            },\n            .Err(e) => bm_web_kit.rpc.rpc_validation_err(proc_name, e),\n        };\n    }\n");
-    sb.push("    if proc_name == \"game.submit_score\" {\n        return match Json.decode_validated<ScoreReq>(body) {\n            .Ok(req) => {\n                let bonus = clamp_combo_bonus(req.combo, 5000);\n                let ok = bm_web_kit.game.verify_arcade_score(req.stars, bonus, 5000, req.claimed_score);\n                let tok = bm_web_kit.auth.sign_session(game_secret(), req.player, 1900000000);\n                let preview = bm_web_kit.auth.secret_masked_preview(tok);\n                if ok { bm_web_kit.store.store_ranked_put(\"scores\", req.player, req.claimed_score, \"{\\\"player\\\":\" + bm_json.encode.json_quote(req.player) + \",\\\"score\\\":\" + Str.from_int(req.claimed_score) + \"}\"); }\n                yield bm_web_kit.rpc.rpc_ok(proc_name, \"{\\\"accepted\\\":\" + Str.from_bool(ok) + \",\\\"session_preview\\\":\" + bm_json.encode.json_quote(preview) + \"}\");\n            },\n            .Err(e) => bm_web_kit.rpc.rpc_validation_err(proc_name, e),\n        };\n    }\n");
+    sb.push("    if proc_name == \"game.seed\" {\n        return match Json.decode_validated<SeedReq>(body) {\n            .Ok(req) => {\n                let base_seed = bm_web_game.game.rng_seed_from_day(req.unix_sec);\n                let step = bm_web_game.game.rng_next(base_seed, 20);\n                let sx = bm_web_game.game.clamp_coord(step.value, 20);\n                let _dist = bm_web_game.game.manhattan_dist(0, 0, sx, 4);\n                yield bm_web_kit.rpc.rpc_ok(proc_name, \"{\\\"seed\\\":\" + Str.from_int(base_seed) + \",\\\"spawn_x\\\":\" + Str.from_int(sx) + \"}\");\n            },\n            .Err(e) => bm_web_kit.rpc.rpc_validation_err(proc_name, e),\n        };\n    }\n");
+    sb.push("    if proc_name == \"game.submit_score\" {\n        return match Json.decode_validated<ScoreReq>(body) {\n            .Ok(req) => {\n                let bonus = clamp_combo_bonus(req.combo, 5000);\n                let ok = bm_web_game.game.verify_arcade_score(req.stars, bonus, 5000, req.claimed_score);\n                let tok = bm_web_kit.auth.sign_session(game_secret(), req.player, 1900000000);\n                let preview = bm_web_kit.auth.secret_masked_preview(tok);\n                if ok { bm_web_kit.store.store_ranked_put(\"scores\", req.player, req.claimed_score, \"{\\\"player\\\":\" + bm_json.encode.json_quote(req.player) + \",\\\"score\\\":\" + Str.from_int(req.claimed_score) + \"}\"); }\n                yield bm_web_kit.rpc.rpc_ok(proc_name, \"{\\\"accepted\\\":\" + Str.from_bool(ok) + \",\\\"session_preview\\\":\" + bm_json.encode.json_quote(preview) + \"}\");\n            },\n            .Err(e) => bm_web_kit.rpc.rpc_validation_err(proc_name, e),\n        };\n    }\n");
     sb.push("    return bm_web_kit.rpc.rpc_err(404, proc_name, \"E_RPC_NOT_FOUND\", \"unknown rpc procedure\");\n}\n\n");
     sb.push("@intent(\"Handle incoming HTTP requests for " + pn + "\")\npub fn handle_request(req: HttpRequest) -> HttpResponse {\n");
     sb.push("    let path = bm_web_kit.url.strip_query(req.path);\n");
     sb.push("    if req.method == \"GET\" && path == \"/health\" { return bm_web_kit.http.respond_json(200, \"{\\\"ok\\\":true,\\\"service\\\":\" + bm_json.encode.json_quote(\"" + pn + "\") + \"}\"); }\n");
-    sb.push("    if req.method == \"GET\" && path == \"/styles.css\" { return bm_web_kit.http.respond_css(bm_web_kit.components.vibe_shell_css(\"#ea580c\", true)); }\n");
+    sb.push("    if req.method == \"GET\" && path == \"/styles.css\" { return bm_web_kit.http.respond_css(bm_web_game.ui.arcade_shell_css(\"#ea580c\")); }\n");
     sb.push("    if req.method == \"GET\" && path == \"/rpc/schema.json\" { return bm_web_kit.http.respond_json(200, bm_web_kit.rpc.rpc_schema_manifest_json(\"" + pn + "\", rpc_procs())); }\n");
     sb.push("    if req.method == \"GET\" && path == \"/rpc/client.js\" { return bm_web_kit.http.respond_js(bm_web_kit.rpc.rpc_client_js(rpc_procs())); }\n");
     sb.push("    if req.method == \"POST\" {\n        match bm_web_kit.rpc.rpc_match_proc(req.path) {\n            .Some(pname) => { return handle_rpc(pname, req.body); },\n            .None => { let _u = path.len(); },\n        }\n    }\n");
@@ -249,7 +260,8 @@ test "templates_vibe generates all four templates and writes bundled manifest an
     assert(vibe_tracker_src("my_trk").contains("habits.log"), "tracker rpc");
     assert(vibe_crm_src("my_crm").contains("DealTier"), "crm ai enum");
     assert(vibe_saas_src("my_saas").contains("waitlist.join"), "saas rpc");
-    assert(vibe_game_src("my_game").contains("verify_arcade_score"), "game anti-cheat");
+    assert(vibe_game_src("my_game").contains("bm_web_game.game.verify_arcade_score"), "game anti-cheat");
+    assert(vibe_game_src("my_game").contains("bm_web_game.ui.arcade_shell_css"), "game ui css");
     let f_crm = vibe_template_files("crm", "demo_crm");
     assert_eq(f_crm.len(), 3);
     assert_eq(f_crm[1], "src/main.bm");
@@ -258,4 +270,9 @@ test "templates_vibe generates all four templates and writes bundled manifest an
     assert_eq(vibe_write_manifest_and_lock(dir, "demo_trk", "none"), "");
     assert(fs.exists(dir + "/acorn.bm"), "acorn.bm created");
     assert(fs.exists(dir + "/acorn.lock.json"), "acorn.lock.json created");
+    let gdir = "/tmp/acorn_vibe_game_unit";
+    let _ = fs.mkdir_all(gdir);
+    assert_eq(vibe_write_manifest_and_lock_for(gdir, "game", "demo_gm", "none"), "");
+    let gm = self.manifest.manifest_load(gdir);
+    assert_eq(gm.grants.len(), 2);
 }

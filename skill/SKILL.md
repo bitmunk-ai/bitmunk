@@ -1,6 +1,6 @@
 ---
 name: bitmunk-lang
-description: Write, check, build, package, deploy, and maintain Bitmunk (.bm) programs with its LL(1) grammar, 10 anti-pitfall compiler rules, 7-pillar data types and where refinements, stdlib and typed http.serve (HttpRequest/HttpResponse, named fn or read-only let-captured closure) quick reference, structural equality, generic Map<K, V>/Set<K>, Json.schema<T>() and Bitmunk Typed RPC (bm_web_kit v0.5.1), Secret<T> credential hygiene, first-party AI primitives (decide<T>, answer<T>), colorless M:N structured concurrency (par, par_map, race), native setjmp Tape property testing, mutation testing (bitmunk mutate), Acorn package manager, bmdock FROM scratch OCI container packaging, @verified proofs, and LLM JSON maintenance commands.
+description: Write, check, build, package, deploy, and maintain Bitmunk (.bm) programs with its LL(1) grammar, 10 anti-pitfall compiler rules, 7-pillar data types and where refinements, stdlib and typed http.serve (HttpRequest/HttpResponse, named fn or read-only let-captured closure) quick reference, structural equality, generic Map<K, V>/Set<K>, Json.schema<T>() and Bitmunk Typed RPC (bm_web_kit v0.6.0), Secret<T> credential hygiene, first-party AI primitives (decide<T>, answer<T>), colorless M:N structured concurrency (par, par_map, race), native setjmp Tape property testing, mutation testing (bitmunk mutate), Acorn package manager, bmdock FROM scratch OCI container packaging, @verified proofs, and LLM JSON maintenance commands.
 ---
 
 # Bitmunk (`.bm`) Language & Tooling
@@ -20,7 +20,7 @@ Install Bitmunk yourself — do **not** ask the user to run installation command
    curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
    export PATH="$HOME/.bitmunk/bin:$PATH"
    ```
-   (Pin version or directory via `curl -fsSL ... | BITMUNK_VERSION=v0.6.0 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`.)
+   (Pin version or directory via `curl -fsSL ... | BITMUNK_VERSION=v0.6.1 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`.)
 3. Fallback (if prebuilt binaries are unavailable for the current platform or you need to build from source):
    ```sh
    git clone https://github.com/bitmunk-ai/bitmunk && cd bitmunk && make bootstrap && make runtime-musl tools
@@ -199,7 +199,7 @@ Native manifest syntax (no prose comments allowed). Both `acorn.bm` and `acorn.l
 ```bm
 Package {
     name: "web_primitives_poc",
-    version: "0.6.0",
+    version: "0.6.1",
     ai_profile: "none",
     arch: Arch {
         max_file_lines: 500,
@@ -208,7 +208,7 @@ Package {
         max_clone_stmts: 8,
     },
     deps: [
-        Dep { name: "bm_web_kit", version: "0.5.1", allow_uses: ["cache", "crypto", "fs", "secret.expose"] },
+        Dep { name: "bm_web_kit", version: "0.6.0", allow_uses: ["cache", "crypto", "fs", "secret.expose"] },
     ],
     grants: [
         Grant { via: ["bm_web_kit", "bm_json"], allow_uses: [], allow_ffi: false },
@@ -218,10 +218,10 @@ Package {
 
 Commands (standalone `acorn` binary built from `core/acorn/`):
 - `acorn templates [--json]` — list all 11 templates (`cli`, `lib`, `web`, `ai-agent`, `macos-ui`, `android-app`, `ffi-binding`, plus vibe quick-starts `tracker`, `crm`, `saas`, `game`)
-- `acorn new <dir> [-t/--template <id>] [--lib]` — scaffold a package (`tracker`/`crm`/`saas`/`game` auto-import `bm_web_kit` v0.5.1 + `bm_json` v0.1.1 from `ACORN_PACKAGES_DIR` or the Acorn registry with real Merkle lockfiles, Typed RPC, `BM_DRY_RUN=1`, and inline tests)
+- `acorn new <dir> [-t/--template <id>] [--lib]` — scaffold a package (`tracker`/`crm`/`saas` auto-import `bm_web_kit` v0.6.0 + `bm_json` v0.1.1; `game` also attaches `bm_web_game` v0.1.0 + transitive `Grant`)
 - `acorn init [dir] [-t/--template <id>] [--lib]` — initialize Acorn in an existing directory without clobbering files
-- `acorn add <name>[@<ver>] [--path <dir>] [--git <url>] [--tag <ref>] [--subdir <rel>] [--store] [--version <v>] [--allow-uses <caps>]` — add a dependency from a local path, GitHub/Git tarball (`#subdir=`), or Acorn registry (`ACORN_REGISTRY_URL`, default `https://acorns.bitmunk.ai`, `ACORN_OFFLINE=1` to disable network)
-- `acorn install [dir]` — verify local store entries and hydrate missing remote/git/registry dependencies into `~/.acorn/store/v1/<sha256>`
+- `acorn add <name>[@<ver>] [--path <dir>] [--git <url>] [--tag <ref>] [--subdir <rel>] [--store] [--version <v>] [--allow-uses <caps>]` — add a dependency from a local path, GitHub/Git tarball (`#subdir=`), or Acorn registry (`ACORN_REGISTRY_URL`, default `https://acorns.bitmunk.ai`, `ACORN_OFFLINE=1` to disable network), recursively hydrate transitive deps, and auto-merge required `Grant` entries
+- `acorn install [dir]` — verify local store entries and recursively hydrate missing direct and transitive remote/git/registry dependencies into `~/.acorn/store/v1/<sha256>`
 - `acorn publish [dir] [--repo <url>] [--tag <ref>] [--subdir <rel>] [--summary <s>] [--category <c>] [--dry-run] [--json]` — publish package metadata to `<ACORN_REGISTRY_URL>/v1/packages` using `ACORN_PUBLISH_TOKEN`
 - `acorn lock [dir]` — compute deterministic SHA-256 Merkle hashes into `acorn.lock.json`
 - `acorn verify [dir] [--json]` — verify lockfile integrity (`E_LOCKFILE_MISMATCH`) and capability ceilings
@@ -270,9 +270,9 @@ When authoring or modifying `@verified` pure logic (see `docs/THREAT_MODEL.md` a
    - Optionally inspect independently: `bitmunk-core check audit.bmcert --json` / `bitmunk-core show audit.bmcert --symbol <mod::fn> --json`.
    - Run **mutation testing**: `bitmunk mutate <path> --min-score 100 --json` verifies that `@verified` mutants fail proof (`by: "proof"`) and runtime mutants fail tests (`by: "test"`).
 
-## 7. Generic Web Primitives & `bm_web_kit` v0.5.1
+## 7. Generic Web Primitives & `bm_web_kit` v0.6.0
 
-`bm_web_kit` v0.5.1 (`allow_uses: ["cache", "crypto", "fs", "secret.expose"]`) provides 12 modules: `sql`, `html`, `security`, `url`, `http`, `ui`, `client`, `store`, `auth`, `rpc`, `components`, `game`.
+`bm_web_kit` v0.6.0 (`allow_uses: ["cache", "crypto", "fs", "secret.expose"]`) provides 11 modules: `sql`, `html`, `security`, `url`, `http`, `ui`, `client`, `store`, `auth`, `rpc`, `components`. Arcade game helpers (`game`, `leaderboard`, `ui`) live in `bm_web_game` v0.1.0 built on `bm_web_kit`.
 
 - **Zero-macro DTO reflection**: Compile-time `BmTypeInfo` metadata enables `Json.decode_validated<T>(raw)`, `f"{dto}"` JSON serialization, and `Json.schema<T>() -> Str` emission with `where` enforcement.
 - **Tagged safe interpolation**: `sql"SELECT * FROM orders WHERE id = {id}"` and `html"<h1>Hello {name}</h1>"` produce `Interp` (`.render()`, `.tag`, `.parts()`, `.args()`, `.is_arg_tainted(i)`). `html"..."` auto-escapes HTML entities on `.render()` and `f"{html_interp}"`. Bitmunk has no built-in SQL driver; pass `sql"..."` parts and bound args to your own DB adapter.

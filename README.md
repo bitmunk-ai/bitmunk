@@ -108,7 +108,7 @@ To pin a specific release or custom directory:
 
 ```bash
 curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | \
-  BITMUNK_VERSION=v0.6.0 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh
+  BITMUNK_VERSION=v0.6.1 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh
 ```
 
 ### Manual Download
@@ -116,8 +116,8 @@ curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/instal
 Download the tarball for your platform from [Releases](https://github.com/bitmunk-ai/bitmunk/releases), verify against `SHA256SUMS.txt`, extract, and add its `bin/` directory to `PATH`:
 
 ```bash
-tar -xzf bitmunk-v0.6.0-x86_64-unknown-linux-gnu.tar.gz
-export PATH="$PWD/bitmunk-v0.6.0-x86_64-unknown-linux-gnu/bin:$PATH"
+tar -xzf bitmunk-v0.6.1-x86_64-unknown-linux-gnu.tar.gz
+export PATH="$PWD/bitmunk-v0.6.1-x86_64-unknown-linux-gnu/bin:$PATH"
 ```
 
 Each release archive is self-contained:
@@ -182,8 +182,8 @@ Once bootstrapped, artifacts live in `bin/` and `lib/`:
 Push a version tag matching `v*` (or run the **Release** workflow manually via GitHub Actions):
 
 ```bash
-git tag v0.6.0
-git push origin v0.6.0
+git tag v0.6.1
+git push origin v0.6.1
 ```
 
 ---
@@ -235,7 +235,7 @@ Bitmunk is organized into focused repositories with independent SemVer releasesâ
 
 | Repository | Contents & Role | Releases / Live Endpoint |
 |---|---|---|
-| [`bitmunk-ai/bitmunk`](https://github.com/bitmunk-ai/bitmunk) | Core language, offline self-hosted compiler (`bitmunk`), standalone Acorn CLI (`acorn`), pure-Bitmunk `.bmcert` proof verifier (`bitmunk-core`), modular static runtimes, `bmdock` `FROM scratch` OCI container builder, and core language examples. | Toolchain SemVer (`v0.6.0`) |
+| [`bitmunk-ai/bitmunk`](https://github.com/bitmunk-ai/bitmunk) | Core language, offline self-hosted compiler (`bitmunk`), standalone Acorn CLI (`acorn`), pure-Bitmunk `.bmcert` proof verifier (`bitmunk-core`), modular static runtimes, `bmdock` `FROM scratch` OCI container builder, and core language examples. | Toolchain SemVer (`v0.6.1`) |
 | [`bitmunk-ai/acorns`](https://github.com/bitmunk-ai/acorns) | Official first-party Acorn packages and showcase examples. | Per-package tags (`<pkg>-vX.Y.Z`) |
 | [`bitmunk-ai/registry`](https://github.com/bitmunk-ai/registry) | Native Bitmunk service indexing GitHub/Git tags, capability ceilings, and SHA-256 Merkle digests. | [`https://acorns.bitmunk.ai`](https://acorns.bitmunk.ai) |
 | [`bitmunk-ai/website`](https://github.com/bitmunk-ai/website) | Native Bitmunk HTTP server and interactive compiler workbench. | [`https://bitmunk.ai`](https://bitmunk.ai) |

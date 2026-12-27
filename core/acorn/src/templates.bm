@@ -24,7 +24,7 @@ pub fn list_templates() -> List<TemplateInfo> {
     out.push(TemplateInfo { id: "tracker", platform: "web-app", is_lib: false, ai_profile: "none", summary: "Habit & focus tracker with Typed RPC, WAL store, and @verified streak math.", recommended_bindings: "bm_web_kit,bm_json" });
     out.push(TemplateInfo { id: "crm", platform: "web-app", is_lib: false, ai_profile: "cascade", summary: "Kanban deal CRM with Decimal ARR, Secret<Str> sessions, Typed RPC, and AI triage.", recommended_bindings: "bm_web_kit,bm_json" });
     out.push(TemplateInfo { id: "saas", platform: "web-app", is_lib: false, ai_profile: "cascade", summary: "Dual-mode micro-SaaS MVP with Email waitlist, Secret<Str> API keys, and Typed RPC.", recommended_bindings: "bm_web_kit,bm_json" });
-    out.push(TemplateInfo { id: "game", platform: "game", is_lib: false, ai_profile: "none", summary: "HTML5 Canvas arcade game with daily seed, @verified anti-cheat, and Typed RPC.", recommended_bindings: "bm_web_kit,bm_json" });
+    out.push(TemplateInfo { id: "game", platform: "game", is_lib: false, ai_profile: "none", summary: "HTML5 Canvas arcade game with daily seed, @verified anti-cheat, and Typed RPC.", recommended_bindings: "bm_web_game,bm_web_kit,bm_json" });
     return out;
 }
 
@@ -181,7 +181,7 @@ pub fn scaffold_package(dir: Str, tpl_id: Str, is_lib_flag: Bool, is_init: Bool,
     let man_path = dir + "/acorn.bm";
     let lock_path = dir + "/acorn.lock.json";
     if self.templates_vibe.vibe_is_template(tpl.id) && (!is_init || !fs.exists(man_path)) {
-        let ve = self.templates_vibe.vibe_write_manifest_and_lock(dir, pkg_name, tpl.ai_profile);
+        let ve = self.templates_vibe.vibe_write_manifest_and_lock_for(dir, tpl.id, pkg_name, tpl.ai_profile);
         if ve != "" { ac_emit_err("E_SCAFFOLD_ERROR", ve, man_path, json); return 1; }
     } else {
         if !is_init || !fs.exists(man_path) {

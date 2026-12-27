@@ -3,25 +3,12 @@ module acorn.commands uses { fs, io, crypto, env, proc }
 
 @intent("Look up a lockfile entry index by dependency name, or -1 if missing")
 pub fn ac_find_lock_idx(entries: List<self.manifest.AcornLockEntry>, dep_name: Str) -> Int {
-    var i = 1;
-    while i < entries.len() {
-        if entries[i].name == dep_name { return i; }
-        i = i + 1;
-    }
-    return -1;
+    return self.hydrate.hy_find_lock_idx(entries, dep_name);
 }
 
 @intent("Load and parse acorn.lock.json from proj_dir if present")
 pub fn ac_read_lock(proj_dir: Str) -> List<self.manifest.AcornLockEntry> {
-    let lock_path = proj_dir + "/acorn.lock.json";
-    if !fs.exists(lock_path) { return [self.manifest.manifest_seed_lock()]; }
-    var raw = "";
-    match fs.read_to_str(lock_path) {
-        .Ok(s) => { raw = s; },
-        .Err(e) => { let _d = e.len(); raw = ""; },
-    }
-    if raw == "" { return [self.manifest.manifest_seed_lock()]; }
-    return self.manifest.manifest_parse_lock_json(raw);
+    return self.hydrate.hy_read_lock(proj_dir);
 }
 
 @intent("Write text to a file returning empty string on success or error message")
@@ -31,15 +18,7 @@ fn ac_write_text(path: Str, content: Str) -> Str {
 
 @intent("Resolve a dependency directory from path, lockfile source, or content-addressable store")
 pub fn ac_resolve_dep_root(proj_dir: Str, dep: self.manifest.AcornDep, lock: List<self.manifest.AcornLockEntry>) -> Str {
-    if dep.path != "" { return self.manifest.manifest_resolve_dep_dir(proj_dir, dep.path); }
-    let lidx = ac_find_lock_idx(lock, self.manifest.manifest_dep_key(dep));
-    if lidx < 1 { return ""; }
-    let e = lock[lidx];
-    if e.source != "" && !e.source.starts_with("registry:") && !e.source.starts_with("http") && !e.source.starts_with("file:") && !e.source.starts_with("store:") {
-        return self.manifest.manifest_resolve_dep_dir(proj_dir, e.source);
-    }
-    if e.merkle_sha256 != "" { return self.store.store_pkg_dir(e.merkle_sha256); }
-    return "";
+    return self.hydrate.hy_resolve_dep_root(proj_dir, dep, lock);
 }
 
 @intent("Build sorted lockfile entries from a manifest preserving store entries")
@@ -177,6 +156,15 @@ pub fn cmd_add_ex(proj_dir: Str, dep_name_in: Str, dep_path: Str, dep_git: Str, 
         self.templates.ac_emit_err(res.err_code, res.err_msg, bm_path, json);
         return 1;
     }
+    let added_dir = if res.stored { self.store.store_pkg_dir(res.sha) } else { self.manifest.manifest_resolve_dep_dir(proj_dir, res.man_path) };
+    let h_st = self.hydrate.hydrate_tree(added_dir, self.hydrate.hydrate_new_state());
+    if h_st.err_code != "" {
+        self.templates.ac_emit_err(h_st.err_code, h_st.err_msg, bm_path, json);
+        return 1;
+    }
+    let via_root: List<Str> = ["", dep_name];
+    let vis_root: List<Str> = [""];
+    m.grants = self.hydrate.hydrate_collect_grants(added_dir, via_root, m.grants, vis_root);
     var next_deps: List<self.manifest.AcornDep> = [self.manifest.manifest_seed_dep()]; var di = 1;
     while di < m.deps.len() { if self.manifest.manifest_dep_key(m.deps[di]) != dep_name { next_deps.push(m.deps[di]); } di = di + 1; }
     next_deps.push(self.manifest.AcornDep { name: dep_name, alias: "", version: res.ver, path: res.man_path, git: res.man_git, allow_uses: res.caps, allow_ffi: false });
@@ -203,66 +191,22 @@ pub fn cmd_add(proj_dir: Str, dep_name: Str, dep_path: Str, dep_ver: Str, use_st
     return cmd_add_ex(proj_dir, dep_name, dep_path, "", "", "", dep_ver, use_store, allow_uses, json);
 }
 
-@intent("Hydrate a missing dependency into the local content-addressable store from lockfile or registry")
-fn ac_hydrate_dep(d: self.manifest.AcornDep, existing: List<self.manifest.AcornLockEntry>, lidx: Int) -> Result<Str, Str> {
-    if self.remote.remote_is_offline() { return .Err("offline"); }
-    var expected = ""; var src = ""; var ver = d.version;
-    if lidx >= 1 { expected = existing[lidx].merkle_sha256; src = existing[lidx].source; if ver == "" { ver = existing[lidx].version; } }
-    if src.starts_with("http://") || src.starts_with("https://") || src.starts_with("file://") {
-        let st = self.remote.remote_fetch_to_store(src, "", "", expected)?;
-        return .Ok(self.store.store_pkg_dir(st.sha));
-    }
-    if d.git != "" {
-        let st = self.remote.remote_fetch_to_store(d.git, "", "", expected)?;
-        return .Ok(self.store.store_pkg_dir(st.sha));
-    }
-    if src.starts_with("store:") || src.starts_with("registry:") || d.path == "" {
-        let meta = self.remote.remote_lookup_pkg(d.name, ver)?;
-        let fetch_url = if meta.tarball_url != "" { meta.tarball_url } else { meta.repository };
-        if fetch_url == "" { return .Err("registry entry `" + d.name + "` missing tarball_url"); }
-        let st = self.remote.remote_fetch_to_store(fetch_url, meta.subdir, meta.git_ref, expected)?;
-        return .Ok(self.store.store_pkg_dir(st.sha));
-    }
-    return .Err("missing local path `" + d.path + "`");
-}
-
-@intent("Verify or hydrate local store and lockfile for all dependencies in acorn.bm")
+@intent("Recursively verify or hydrate local store entries for all direct and transitive dependencies")
 pub fn cmd_install(proj_dir: Str, json: Bool) -> Int {
     let m = self.manifest.manifest_load(proj_dir);
     if !m.found {
         self.templates.ac_emit_err("E_MANIFEST_ERROR", "no acorn.bm found in `" + proj_dir + "`", proj_dir + "/acorn.bm", json);
         return 1;
     }
-    let existing = ac_read_lock(proj_dir);
-    var missing = 0; var i = 1;
-    while i < m.deps.len() {
-        let d = m.deps[i]; let dk = self.manifest.manifest_dep_key(d);
-        let lidx = ac_find_lock_idx(existing, dk);
-        var dir = ac_resolve_dep_root(proj_dir, d, existing);
-        if dir == "" || !fs.is_dir(dir) {
-            match ac_hydrate_dep(d, existing, lidx) {
-                .Ok(hdir) => { dir = hdir; },
-                .Err(he) => {
-                    missing = missing + 1;
-                    let code = if he.contains("E_LOCKFILE_MISMATCH") { "E_LOCKFILE_MISMATCH" } else { "E_DEP_NOT_FOUND" };
-                    self.templates.ac_emit_err(code, "dependency `" + dk + "` is missing locally (" + he + ")", proj_dir + "/acorn.lock.json", json);
-                },
-            }
-        }
-        if dir != "" && fs.is_dir(dir) && lidx >= 1 && existing[lidx].merkle_sha256 != "" {
-            let actual = self.manifest.manifest_dir_merkle_sha256(dir);
-            if actual != existing[lidx].merkle_sha256 {
-                missing = missing + 1;
-                self.templates.ac_emit_err("E_LOCKFILE_MISMATCH", "dependency `" + dk + "` hash mismatch; run `acorn lock`", proj_dir + "/acorn.lock.json", json);
-            }
-        }
-        i = i + 1;
+    let st = self.hydrate.hydrate_tree(proj_dir, self.hydrate.hydrate_new_state());
+    if st.err_code != "" {
+        self.templates.ac_emit_err(st.err_code, st.err_msg, proj_dir + "/acorn.lock.json", json);
+        return 1;
     }
-    if missing > 0 { return 1; }
     if json {
-        println("{\"ok\":true,\"installed\":" + Str.from_int(m.deps.len() - 1) + ",\"store\":\"" + self.scan.man_escape_str(self.store.store_root()) + "\"}");
+        println("{\"ok\":true,\"installed\":" + Str.from_int(m.deps.len() - 1) + ",\"hydrated\":" + Str.from_int(st.hydrated) + ",\"store\":\"" + self.scan.man_escape_str(self.store.store_root()) + "\"}");
     } else {
-        println("installed: " + Str.from_int(m.deps.len() - 1) + " dependency(ies) verified");
+        println("installed: " + Str.from_int(m.deps.len() - 1) + " dependency(ies) verified (" + Str.from_int(st.hydrated) + " hydrated)");
     }
     return 0;
 }

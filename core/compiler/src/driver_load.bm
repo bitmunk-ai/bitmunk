@@ -162,10 +162,12 @@ fn drv_load_src_dir(st_in: self.driver_opts.LoadRes, src_dir: Str, cur_dep: Str,
     return st;
 }
 
-@intent("Recursively load all declared direct and transitive dependencies for a package directory")
+@intent("Recursively load all declared direct and transitive dependencies deduplicating diamond dep keys")
 fn drv_load_pkg_deps(st_in: self.driver_opts.LoadRes, pkg_dir: Str, man: self.manifest.AcornManifest, lock: List<self.manifest.AcornLockEntry>, is_root: Bool, via_prefix: Str, visited_in: List<Str>) -> self.driver_opts.LoadRes {
     var st = st_in;
     var visited = visited_in;
+    var sub_roots: List<Str> = [""];
+    var sub_vias: List<Str> = [""];
     var di = 1;
     while di < man.deps.len() {
         let dep = man.deps[di];
@@ -176,20 +178,27 @@ fn drv_load_pkg_deps(st_in: self.driver_opts.LoadRes, pkg_dir: Str, man: self.ma
         let via_chain = if via_prefix == "" { dkey } else { via_prefix + "->" + dkey };
         let dep_root = drv_resolve_dep_root(pkg_dir, dep, lock);
         if dep_root != "" && fs.is_dir(dep_root) {
-            let canon = self.driver_opts.drv_resolve_canon(dep_root);
-            let pkey = "pkg:" + dkey + ":" + (if canon == "" { dep_root } else { canon });
-            if !self.manifest_scan.man_str_list_has(visited, pkey) {
-                visited.push(pkey);
+            let kmark = "key:" + dkey;
+            if !self.manifest_scan.man_str_list_has(st.dep_names, dkey) && !self.manifest_scan.man_str_list_has(visited, kmark) {
+                visited.push(kmark);
                 let dman = self.manifest.manifest_load(dep_root);
-                let dlock = drv_read_lock(dep_root);
                 let dcsv = if dman.found { drv_dep_direct_csv(dman) } else { "" };
                 st = drv_load_src_dir(st, dep_root + "/src", dkey, dcsv, via_chain);
                 if dman.found && dman.deps.len() > 1 {
-                    st = drv_load_pkg_deps(st, dep_root, dman, dlock, false, via_chain, visited);
+                    sub_roots.push(dep_root);
+                    sub_vias.push(via_chain);
                 }
             }
         }
         di = di + 1;
+    }
+    var si = 1;
+    while si < sub_roots.len() {
+        let sroot = sub_roots[si];
+        let sman = self.manifest.manifest_load(sroot);
+        let slock = drv_read_lock(sroot);
+        st = drv_load_pkg_deps(st, sroot, sman, slock, false, sub_vias[si], visited);
+        si = si + 1;
     }
     return st;
 }
@@ -282,4 +291,20 @@ test "driver_load resolves path and store deps, sorts files, and checks nested s
     while di < nres.diags.len() { if nres.diags[di].code == "E_NESTED_MODULE_DIR" { has_nested = true; } di = di + 1; }
     assert(has_nested, "E_NESTED_MODULE_DIR emitted");
     match fs.remove_file(nd + "/src/sub/x.bm") { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+    let dm = "/tmp/bm_diamond_test";
+    let _ = fs.mkdir_all(dm + "/kit_a/src"); let _ = fs.mkdir_all(dm + "/kit_b/src");
+    let _ = fs.mkdir_all(dm + "/mid/src"); let _ = fs.mkdir_all(dm + "/app/src");
+    let _ = fs.write_str(dm + "/kit_a/acorn.bm", "Package { name: \"kit\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [] }\n");
+    let _ = fs.write_str(dm + "/kit_a/src/lib.bm", "module lib uses {}\npub fn val() -> Int { return 1; }\n");
+    let _ = fs.write_str(dm + "/kit_b/acorn.bm", "Package { name: \"kit\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [] }\n");
+    let _ = fs.write_str(dm + "/kit_b/src/lib.bm", "module lib uses {}\npub fn val() -> Int { return 1; }\n");
+    let _ = fs.write_str(dm + "/mid/acorn.bm", "Package { name: \"mid\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"kit\", path: \"../kit_b\", allow_uses: [] } ] }\n");
+    let _ = fs.write_str(dm + "/mid/src/lib.bm", "module lib uses {}\npub fn m() -> Int { return kit.lib.val(); }\n");
+    let _ = fs.write_str(dm + "/app/acorn.bm", "Package { name: \"app\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [ Dep { name: \"mid\", path: \"../mid\", allow_uses: [] }, Dep { name: \"kit\", path: \"../kit_a\", allow_uses: [] } ] }\n");
+    let _ = fs.write_str(dm + "/app/src/main.bm", "module main uses {}\npub fn main() -> Int { return mid.lib.m() + kit.lib.val(); }\n");
+    let dres = drv_load_project(dm + "/app");
+    assert(dres.ok, "diamond dep loads cleanly");
+    var kit_count = 0; var ki = 1;
+    while ki < dres.dep_names.len() { if dres.dep_names[ki] == "kit" { kit_count = kit_count + 1; } ki = ki + 1; }
+    assert_eq(kit_count, 1);
 }

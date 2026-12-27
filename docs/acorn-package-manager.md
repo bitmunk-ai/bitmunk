@@ -51,8 +51,8 @@ Running `acorn lock` computes a sorted SHA-256 Merkle hash over every file in ea
 ```json
 {
   "bm_web_kit": {
-    "version": "0.5.1",
-    "path": "https://codeload.github.com/bitmunk-ai/acorns/tar.gz/refs/tags/bm_web_kit-v0.5.1#subdir=packages/bm_web_kit",
+    "version": "0.6.0",
+    "path": "https://codeload.github.com/bitmunk-ai/acorns/tar.gz/refs/tags/bm_web_kit-v0.6.0#subdir=packages/bm_web_kit",
     "sha256_merkle": "<sha256_merkle>",
     "allow_uses": [
       "cache",
@@ -70,15 +70,16 @@ When you add a dependency with `acorn add <name> --path <dir> --store`, Acorn im
 
 ### Remote Registry, Git/Tarball Resolution & Built-In Catalog
 
-When `--path` is omitted, `acorn add <pkg>[@<version>]` first checks `ACORN_PACKAGES_DIR` (and `$BITMUNK_HOME/packages/<name>` if present), then queries the Acorn registry (`ACORN_REGISTRY_URL`, default `https://acorns.bitmunk.ai`) at `/v1/packages/<name>`, verifies the fetched archive's SHA-256 Merkle digest against the registry/lockfile (`E_LOCKFILE_MISMATCH`), and imports it into `~/.acorn/store/v1/<sha256_merkle>`. Passing `--git <url> [--tag <ref>] [--subdir <rel>]` resolves GitHub repos via `codeload.github.com` tarballs (with `#subdir=` fragment support and path-traversal rejection) or falls back to `git clone --depth 1` for other Git hosts. Set `ACORN_OFFLINE=1` to disable all remote calls.
+When `--path` is omitted, `acorn add <pkg>[@<version>]` first checks `ACORN_PACKAGES_DIR` (and `$BITMUNK_HOME/packages/<name>` if present), then queries the Acorn registry (`ACORN_REGISTRY_URL`, default `https://acorns.bitmunk.ai`) at `/v1/packages/<name>`, verifies the fetched archive's SHA-256 Merkle digest against the registry/lockfile (`E_LOCKFILE_MISMATCH`), imports it into `~/.acorn/store/v1/<sha256_merkle>`, recursively hydrates transitive sub-dependencies, and auto-merges required `Grant { via: [...], allow_uses: [...] }` entries into `acorn.bm` and `acorn.lock.json`. Passing `--git <url> [--tag <ref>] [--subdir <rel>]` resolves GitHub repos via `codeload.github.com` tarballs (with `#subdir=` fragment support and path-traversal rejection) or falls back to `git clone --depth 1` for other Git hosts. Set `ACORN_OFFLINE=1` to disable all remote calls.
 
 Built-in catalog entries (`acorn search`):
 
 | Package | Version | Category | Capabilities (`allow_uses`) | Status | Summary |
 |---|---|---|---|---|---|
 | `bm_json` | `0.1.1` | `data` | `[]` | `bundled` | Pure Bitmunk JSON encoding, escaping, and decoding helpers. |
-| `bm_web_kit` | `0.5.1` | `web` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Typed RPC (`rpc`), `Secret<Str>` auth (`auth`), durable WAL storage (`store`), UI components (`components`), arcade game helpers (`game`), SQL/HTML escaping, and crypto helpers. |
-| `bmdock` | `0.6.0` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
+| `bm_web_kit` | `0.6.0` | `web` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Typed RPC (`rpc`), `Secret<Str>` auth (`auth`), durable WAL storage (`store`), UI components (`components`), SQL/HTML escaping, and crypto helpers. |
+| `bm_web_game` | `0.1.0` | `game` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Arcade game kit built on `bm_web_kit`: deterministic PRNG, `@verified` grid/anti-cheat math, signed run tickets, ranked leaderboards, and Canvas HUD/D-pad UI. |
+| `bmdock` | `0.6.1` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
 | `bm_odm` | `0.2.0` | `database` | `["cache", "clock", "crypto", "env", "fs", "net", "rand", "secret.expose"]` | `bundled` | Typed document ODM with GCP Firestore REST v1, named DBs, Metadata ADC, exact `Decimal` sort keys, `defer` transactions, offline Memory TDD engine, and multi-DB-ready core. |
 | `macos_ui` | `0.1.0` | `macos` | `["io"]` | `planned-binding` | Native macOS AppKit/SwiftUI bindings. |
 | `android_sdk` | `0.1.0` | `android` | `["io", "fs", "net"]` | `planned-binding` | Android NDK/Jetpack activity, intent, and UI bindings. |

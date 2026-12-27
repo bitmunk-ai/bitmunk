@@ -5,6 +5,22 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-27
+
+### Added
+- **Transitive Dependency Hydration & Auto-Grant Merging (`core/acorn/src/hydrate.bm`)**:
+  - Recursively hydrates and SHA-256 Merkle-verifies multi-hop sub-dependencies during both `acorn install` and `acorn add` (cycle-safe `visited` tracking, bundled-package fast path when matching expected SHA-256).
+  - Automatically inspects newly added dependencies (and their transitive sub-deps) during `acorn add` and merges required `Grant { via: [...], allow_uses: [...] }` entries into `acorn.bm` and `acorn.lock.json`.
+- **`bm_web_game` Ecosystem Support**:
+  - Added `bm_web_game` `0.1.0` to Acorn's built-in catalog (`core/acorn/src/store.bm`), updated `bm_web_kit` to `0.6.0`, updated `game` template `recommended_bindings` to `bm_web_game,bm_web_kit,bm_json`, attached `bm_web_game` + transitive `Grant` in `templates_vibe.bm`, and switched generated `game` template code to `bm_web_game.game.*` and `bm_web_game.ui.arcade_shell_css`.
+
+### Changed
+- **Version Sync**: Bumped core toolchain (`bitmunk`, `acorn`, `bitmunk-core`), `bmdock`, core examples, docs, `skill/SKILL.md`, and installer references to `0.6.1` (leaving `core/stage0/bitmunk_stage0.c` untouched).
+
+### Fixed
+- **Diamond-Dependency Duplicate Codegen (`core/compiler/src/driver_load.bm`)**:
+  - Switched `drv_load_pkg_deps` to two-pass loading (direct deps before recursive transitive deps) and deduplicated loaded packages by dependency key (`st.dep_names`) instead of filesystem path alone, eliminating duplicate C symbol definitions when the same dependency is reached via both a local path and the content-addressable store.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added
