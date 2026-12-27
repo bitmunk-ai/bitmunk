@@ -85,3 +85,20 @@ BITMUNK_HOME="$PWD" bin/acorn verify <path> --json
 - **Container Packaging (`bmdock`)** ([`.agents/rules/bmdock-deploy.md`](.agents/rules/bmdock-deploy.md)):
   - Package and deploy Bitmunk services as minimal daemonless `FROM scratch` static musl OCI images via `bmdock` / `bitmunk build <path> --release --static --docker -t <ref>`.
   - Use `--no-build --base-image=osonly24 --run-upload` **only** when deploying to a GCP Starter Tier project that blocks custom images / Artifact Registry.
+
+## 5. Mandatory Rule: Git Commit Messages (The 7 Rules)
+
+Every Git commit in this repository **MUST** strictly follow [the seven rules of a great Git commit message](https://cbea.ms/git-commit/):
+
+1. **Separate subject from body with a blank line.**
+2. **Limit the subject line to 50 characters.**
+3. **Capitalize the subject line.**
+4. **Do not end the subject line with a period.**
+5. **Use the imperative mood in the subject line** (*"If applied, this commit will `<subject>`"*).
+6. **Wrap the body at 72 characters.**
+7. **Use the body to explain *what* and *why* vs. *how*.**
+
+Additional commit conventions:
+- **Never name commits after plan milestones** (no `M1`, `M2`, `Milestone 1`, `Step 3`, etc.) and avoid `feat(...):` / `fix(...):` prefixes that break capitalization or the 50-character budget. Describe the change itself.
+- Verify subject length (`<= 50`), capitalization, imperative mood, no trailing period, and body line length (`<= 72`) before creating or amending commits.
+
