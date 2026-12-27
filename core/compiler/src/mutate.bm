@@ -1,0 +1,153 @@
+module bitmunk.mutate uses { env, fs, proc, io }
+
+
+@desc("Outcome record for one executed mutant")
+struct MutOutcome {
+    mutant: self.mutate_gen.Mutant,
+    killed: Bool,
+    by: Str,
+}
+
+@intent("Replace __bm_fn___bm_mutant_id body with getenv(BM_MUTANT_ID) lookup in emitted C11")
+pub fn mut_patch_c_id_fn(c_src: Str) -> Str {
+    let needle = "static int64_t __bm_fn___bm_mutant_id(void) {";
+    let repl = "static int64_t __bm_fn___bm_mutant_id(void) { const char* _ms = getenv(\"BM_MUTANT_ID\"); return _ms ? (int64_t)strtoll(_ms, NULL, 10) : 0LL; }\nstatic int64_t __bm_unused_mid(void) {";
+    if c_src.contains(needle) { return c_src.replace(needle, repl); }
+    let needle2 = "int64_t __bm_fn___bm_mutant_id(void) {";
+    if c_src.contains(needle2) { return c_src.replace(needle2, repl); }
+    return c_src;
+}
+
+@intent("Compile the single combined mutation test binary into target/.bitmunk_build/<pkg>_mutate")
+fn mut_compile_bin(c_src: Str, c_path: Str, bin_path: Str, uses_ai: Bool, caps: List<Str>, home: Str) -> Str {
+    let parent = self.driver_opts.drv_dirname(c_path);
+    if parent != "" && parent != "." {
+        match fs.mkdir_all(parent) { .Ok(_) => {}, .Err(e) => { return "mkdir failed: " + e; }, }
+    }
+    match fs.write_str(c_path, c_src) { .Ok(_) => {}, .Err(e) => { return "write mutate C failed: " + e; }, }
+    let inc = self.driver_opts.drv_find_include_dir(home);
+    let rt_name = if !uses_ai && !self.build_cache.bc_needs_full_rt(caps, uses_ai, c_src) { "libbitmunk_core.a" } else { "libbitmunk_rt.a" };
+    let rt_lib = self.driver_opts.drv_find_lib(home, rt_name, false);
+    if !fs.exists(rt_lib) { return "missing runtime library: " + rt_lib; }
+    var cargs: List<Str> = ["-std=c11", "-O1", "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable", "-Wno-unused-label", "-Wno-unused-but-set-variable", "-Wno-parentheses-equality", "-I" + inc, c_path, "-o", bin_path];
+    if uses_ai {
+        let ai_lib = self.driver_opts.drv_find_lib(home, "libbitmunk_ai.a", false);
+        if !fs.exists(ai_lib) { return "missing AI library: " + ai_lib; }
+        cargs.push(ai_lib);
+    }
+    cargs.push(rt_lib); cargs.push("-lpthread"); cargs.push("-ldl"); cargs.push("-lm");
+    var err = "";
+    match proc.run("clang", cargs) { .Ok(_) => {}, .Err(e) => { err = "clang mutate build failed: " + e; }, }
+    return err;
+}
+
+@intent("Run the compiled mutation test binary once for BM_MUTANT_ID=<id> with optional timeout 5")
+fn mut_run_one(bin_path: Str, id: Int, use_timeout: Bool) -> Bool {
+    let env_arg = "BM_MUTANT_ID=" + Str.from_int(id);
+    var args: List<Str> = [env_arg];
+    if use_timeout { args.push("/usr/bin/timeout"); args.push("5"); }
+    args.push(bin_path);
+    var ok = false;
+    match proc.run("env", args) {
+        .Ok(_) => { ok = true; },
+        .Err(e) => { let _d = e.len(); ok = false; },
+    }
+    return ok;
+}
+
+@intent("Format and print mutation testing report in JSON or human text")
+fn mut_print_report(outcomes: List<MutOutcome>, total: Int, killed: Int, by_proof: Int, by_test: Int, min_score: Int, json: Bool) -> Int {
+    let survived = total - killed;
+    let score = if total == 0 { 100 } else { (killed * 100) / total };
+    let ok = score >= min_score;
+    if json {
+        let sb = StrBuf.new();
+        sb.push("{\"ok\":" + Str.from_bool(ok) + ",\"total\":" + Str.from_int(total) + ",\"killed\":" + Str.from_int(killed) + ",\"killed_by_proof\":" + Str.from_int(by_proof) + ",\"killed_by_test\":" + Str.from_int(by_test) + ",\"survived\":" + Str.from_int(survived) + ",\"score\":" + Str.from_int(score) + ",\"min_score\":" + Str.from_int(min_score) + ",\"mutants\":[");
+        var i = 1;
+        while i < outcomes.len() {
+            let o = outcomes[i]; let m = o.mutant;
+            if i > 1 { sb.push(","); }
+            sb.push("{\"id\":" + Str.from_int(m.id) + ",\"module\":\"" + self.manifest_scan.man_escape_str(m.module_name) + "\",\"fn\":\"" + self.manifest_scan.man_escape_str(m.fn_name) + "\",\"line\":" + Str.from_int(m.line) + ",\"kind\":\"" + m.kind + "\",\"orig\":\"" + self.manifest_scan.man_escape_str(m.orig) + "\",\"mut\":\"" + self.manifest_scan.man_escape_str(m.mut_op) + "\",\"verified\":" + Str.from_bool(m.is_verified) + ",\"killed\":" + Str.from_bool(o.killed) + ",\"by\":\"" + o.by + "\"}");
+            i = i + 1;
+        }
+        sb.push("]}");
+        println(sb.finish());
+    } else {
+        println("mutate: score=" + Str.from_int(score) + "% (" + Str.from_int(killed) + "/" + Str.from_int(total) + " killed: " + Str.from_int(by_proof) + " proof, " + Str.from_int(by_test) + " test, " + Str.from_int(survived) + " survived; min=" + Str.from_int(min_score) + "%)");
+        var i = 1;
+        while i < outcomes.len() {
+            let o = outcomes[i];
+            if !o.killed {
+                let m = o.mutant;
+                println("  SURVIVED #" + Str.from_int(m.id) + " " + m.module_name + "::" + m.fn_name + ":" + Str.from_int(m.line) + " (" + m.orig + " -> " + m.mut_op + ")");
+            }
+            i = i + 1;
+        }
+    }
+    return if ok { 0 } else { 1 };
+}
+
+@intent("Run static @verified and single-compile runtime mutation testing for bitmunk mutate")
+pub fn drv_mutate(opts: self.driver_opts.BuildOpts) -> Int {
+    let loaded = self.driver_load.drv_load_project(opts.input_path);
+    if !loaded.ok { self.driver_build.db_print_diags(loaded.diags, opts.json); return 1; }
+    let sr = self.sema.sema_check_project_full(loaded.proj_dir, loaded.root_mods, loaded.dep_mods, loaded.dep_names, loaded.dep_via_chains, loaded.manifest, true, loaded.is_lib, opts.allow_holes);
+    if !sr.ok { self.driver_build.db_print_diags(sr.diags, opts.json); return 1; }
+    var vopts = opts; vopts.no_cache = true; vopts.only_prefix = "";
+    let base_vr = self.report.rpt_verify_project(loaded.proj_dir, loaded.all_mods, vopts, false);
+    if !base_vr.ok { self.driver_build.db_print_diags(base_vr.diags, opts.json); return base_vr.exit_code; }
+    let comb = self.mutate_gen.mg_build_combined(loaded.all_mods, loaded.root_mods, opts.only_prefix);
+    let muts = comb.mutants;
+    if muts.len() <= 1 { return mut_print_report([MutOutcome { mutant: self.mutate_gen.mg_seed_mutant(), killed: true, by: "" }], 0, 0, 0, 0, opts.min_score, opts.json); }
+    var outcomes: List<MutOutcome> = [MutOutcome { mutant: self.mutate_gen.mg_seed_mutant(), killed: true, by: "" }];
+    var need_rt = false; var by_proof = 0; var i = 1;
+    while i < muts.len() {
+        let m = muts[i];
+        var killed_p = false;
+        if m.is_verified {
+            let smods = self.mutate_gen.mg_apply_single(loaded.all_mods, loaded.root_mods, opts.only_prefix, m.id);
+            let mvr = self.report.rpt_verify_project(loaded.proj_dir, smods, vopts, false);
+            if !mvr.ok { killed_p = true; by_proof = by_proof + 1; }
+        }
+        if killed_p { outcomes.push(MutOutcome { mutant: m, killed: true, by: "proof" }); }
+        else { need_rt = true; outcomes.push(MutOutcome { mutant: m, killed: false, by: "survived" }); }
+        i = i + 1;
+    }
+    var by_test = 0;
+    if need_rt {
+        let pkg = if loaded.manifest.name != "" { loaded.manifest.name } else { self.manifest.man_infer_pkg_name(loaded.proj_dir) };
+        let c_path = loaded.proj_dir + "/target/.bitmunk_build/" + pkg + "_mutate.c";
+        let bin_path = loaded.proj_dir + "/target/.bitmunk_build/" + pkg + "_mutate";
+        let raw_c = self.emit_c.emit_program_c_full_proved(comb.mods, sr.uses_ai, true, "", "", sr.cov_sites, false, false, [""]);
+        let patched_c = mut_patch_c_id_fn(raw_c);
+        let home = self.driver_opts.drv_find_home(opts.exe_path);
+        let cerr = mut_compile_bin(patched_c, c_path, bin_path, sr.uses_ai, self.driver_build.db_collect_caps(loaded.all_mods), home);
+        if cerr != "" { self.driver_build.db_emit_err("E_MUTATE_BUILD_ERROR", cerr, bin_path, opts.json); return 1; }
+        let use_to = fs.exists("/usr/bin/timeout");
+        if !mut_run_one(bin_path, 0, use_to) { self.driver_build.db_emit_err("E_MUTATE_BASELINE_FAILED", "baseline tests failed under BM_MUTANT_ID=0", bin_path, opts.json); return 1; }
+        var oi = 1;
+        while oi < outcomes.len() {
+            if !outcomes[oi].killed {
+                let alive = mut_run_one(bin_path, outcomes[oi].mutant.id, use_to);
+                if !alive {
+                    by_test = by_test + 1;
+                    outcomes.set(oi, MutOutcome { mutant: outcomes[oi].mutant, killed: true, by: "test" });
+                }
+            }
+            oi = oi + 1;
+        }
+    }
+    return mut_print_report(outcomes, muts.len() - 1, by_proof + by_test, by_proof, by_test, opts.min_score, opts.json);
+}
+
+test "mutate patches __bm_mutant_id, formats scores, enforces min-score, and handles missing inputs" with mock { io => .Silent } {
+    let raw = "static int64_t __bm_fn___bm_mutant_id(void) { return ((int64_t)0LL); }\n";
+    let p = mut_patch_c_id_fn(raw);
+    assert(p.contains("getenv(\"BM_MUTANT_ID\")") && p.contains("strtoll("), "mutant id fn patched");
+    let m1 = self.mutate_gen.Mutant { id: 1, module_name: "m", fn_name: "f", line: 3, kind: "arith", orig: "+", mut_op: "sub", is_verified: true };
+    let outs: List<MutOutcome> = [MutOutcome { mutant: self.mutate_gen.mg_seed_mutant(), killed: true, by: "" }, MutOutcome { mutant: m1, killed: true, by: "proof" }];
+    assert_eq(mut_print_report(outs, 1, 1, 1, 0, 100, true), 0);
+    assert_eq(mut_print_report(outs, 2, 1, 1, 0, 80, false), 1);
+    let bad = self.driver_opts.drv_parse_args(["bin/bitmunk", "mutate", "/tmp/no_such_bm_mutate_dir", "--json"]);
+    assert_eq(drv_mutate(bad), 1);
+}

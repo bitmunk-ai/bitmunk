@@ -281,8 +281,13 @@ fn sr_rewrite_module(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModule) -
             nmks.push(self.ast.BmMockArm { kind: mk.kind, ty: rt.ty, expr: re.expr, keys: rks.exprs, vals: rvs.exprs });
             ki = ki + 1;
         }
-        let rtb = self.sema_resolve_expr.sr_rewrite_stmts(ctx, td.body); ctx = rtb.ctx;
-        ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, is_live_ai: td.is_live_ai, budget: td.budget, mocks: nmks, body: rtb.stmts, line: td.line });
+        let saved_tb = ctx.local_binds;
+        if td.tape_param != "" {
+            ctx = self.sema_resolve_ty.sr_check_shadow(ctx, td.tape_param);
+            ctx.local_binds.push(td.tape_param);
+        }
+        let rtb = self.sema_resolve_expr.sr_rewrite_stmts(ctx, td.body); ctx = rtb.ctx; ctx.local_binds = saved_tb;
+        ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, tape_param: td.tape_param, is_live_ai: td.is_live_ai, budget: td.budget, mocks: nmks, body: rtb.stmts, line: td.line });
         i = i + 1;
     }
     let out_m = self.ast.BmModule {

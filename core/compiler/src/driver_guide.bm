@@ -70,14 +70,16 @@ test "driver_guide serves topics and enforces SKILL.md drift gate" {
         let guide_txt = self.driver_guide_topics.dg_all_text();
         let kws = ["", "module", "uses", "pub", "struct", "enum", "fn", "requires", "ensures", "let", "var", "return", "yield", "defer", "errdefer", "par", "par_map", "race", "timeout", "decide", "answer", "test", "with", "mock", "self"];
         let caps = ["", "io", "fs", "env", "net", "crypto", "proc", "cache", "clock", "rand", "ai.decide", "ai.answer", "secret.expose"];
-        let cmds = ["", "build", "check", "test", "run", "verify", "report", "deadcode", "map", "rewrite", "show", "guide"];
+        let cmds = ["", "build", "check", "test", "run", "verify", "report", "deadcode", "map", "rewrite", "show", "guide", "mutate"];
         let attrs = ["", "@intent", "@desc", "@verified", "@spec", "@budget", "@live_ai", "@allow_untested"];
         let errs = ["", "E_PROSE_COMMENT_BANNED", "E_IMPORT_BANNED", "E_NESTED_MODULE_DIR", "E_PRIVATE_SYMBOL", "E_MODULE_CYCLE", "E_ORPHAN_MODULE", "E_FFI_FORBIDDEN_IN_DEP", "E_ERRDEFER_REQUIRES_FALLIBLE", "E_RETURN_IN_DEFER", "E_INVALID_BUDGET_ATTR", "E_UNKNOWN_SYMBOL", "E_VERIFICATION_FAILED"];
+        let prop = ["", "Tape", "Tape.draw"];
         dg_assert_tokens(guide_txt, skill_txt, kws, "keyword");
         dg_assert_tokens(guide_txt, skill_txt, caps, "capability");
         dg_assert_tokens(guide_txt, skill_txt, cmds, "command");
         dg_assert_tokens(guide_txt, skill_txt, attrs, "attribute");
         dg_assert_tokens(guide_txt, skill_txt, errs, "error code");
+        dg_assert_tokens(guide_txt, skill_txt, prop, "property test");
         assert(!skill_txt.contains("import bm_odm."), "stale bm_odm import removed from SKILL.md");
         assert(!skill_txt.contains("import pkg_name.mod_name;"), "stale pkg import removed from SKILL.md");
     }

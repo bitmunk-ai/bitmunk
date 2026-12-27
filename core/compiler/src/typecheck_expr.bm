@@ -390,6 +390,14 @@ fn tc_infer_method(ctx: TcCtx, recv: self.ast.BmExpr, meth: Str, args: List<self
     if meth == "as_bool" { return .TyOption(.TyNamed("Bool")); }
     if meth == "obj_keys" || meth == "parts" || meth == "args" || meth == "split" { return .TyList(.TyNamed("Str")); }
     if meth == "get_field" || meth == "at" { return .TyNamed("Json"); }
+    if (match rty { .TyNamed(n) => n == "Tape", _ => false }) {
+        if meth == "bool" { return .TyNamed("Bool"); }
+        if meth == "int" { return .TyNamed("Int"); }
+        if meth == "byte" { return .TyNamed("Byte"); }
+        if meth == "str" { return .TyNamed("Str"); }
+        if meth == "bytes" { return .TyNamed("Bytes"); }
+        if meth == "assume" || meth == "show" { return .TyUnit; }
+    }
     if meth == "finish" {
         return match rty {
             .TyStrBuf => .TyNamed("Str"),
@@ -450,6 +458,7 @@ fn tc_infer_expr_d(ctx: TcCtx, e: self.ast.BmExpr, d: Int) -> self.ast.BmType {
             if ns == "Set" && meth == "new" && targs.len() >= 2 { return .TySet(targs[1]); }
             if ns == "Secret" && meth == "new" && targs.len() >= 2 { return .TySecret(targs[1]); }
             if ns == "Untrusted" && meth == "new" && targs.len() >= 2 { return .TyUntrusted(targs[1]); }
+            if ns == "Tape" && meth == "draw" && targs.len() >= 2 { return targs[1]; }
             yield tc_unknown();
         },
         .EField(obj, fname) => {

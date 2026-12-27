@@ -269,7 +269,7 @@ pub fn render_crm_app_js() -> Str {
 pub fn render_llms_txt() -> Str {
     return bm_web_kit.url.join_chunks([
         "# AcornCRM (vibe_crm)\n",
-        "Internal Deal CRM, Kanban Dashboard & Concurrent AI Lead Triage built with Bitmunk + bm_web_kit v0.4.1.\n\n",
+        "Internal Deal CRM, Kanban Dashboard & Concurrent AI Lead Triage built with Bitmunk + bm_web_kit v0.5.0.\n\n",
         "## Typed RPC (bitmunk-rpc/1.0)\n",
         "- GET /rpc/schema.json — JSON Schema manifest for all 6 RPC procedures\n",
         "- GET /rpc/client.js — auto-generated validating browser RPC client\n",

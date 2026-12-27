@@ -28,8 +28,8 @@ selfhost:
 	cp $(BOOTSTRAP_DIR)/bitmunk-next $(ROOT)/bin/bitmunk
 	rm -f $(ROOT)/bin/acorn
 	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk build "$(ACORN_DIR)" --release -o $(ROOT)/bin/acorn --emit-c $(BOOTSTRAP_DIR)/acorn.c
-	rm -f $(ROOT)/bin/bitmunk-core
-	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk build "$(VERIFIER_DIR)" --release -o $(ROOT)/bin/bitmunk-core --emit-c $(BOOTSTRAP_DIR)/bitmunk-core.c
+	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk build "$(VERIFIER_DIR)" --release -o $(BOOTSTRAP_DIR)/bitmunk-core-next --emit-c $(BOOTSTRAP_DIR)/bitmunk-core.c
+	mv $(BOOTSTRAP_DIR)/bitmunk-core-next $(ROOT)/bin/bitmunk-core
 	@echo "Self-hosted rebuild complete: bin/bitmunk + standalone bin/acorn + bin/bitmunk-core (fixed-point verified)"
 
 runtime:

@@ -5,6 +5,28 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-26
+
+### Added
+- **Importless Canonical Rooted Paths & Flat Module Layout**:
+  - Eliminated `import` statements (`E_IMPORT_BANNED`) in favor of canonical rooted paths (`self.<mod>.<sym>` and `<dep>.<mod>.<sym>` / `<alias>.<mod>.<sym>`), flat 1-level `src/<mod>.bm` (`E_NESTED_MODULE_DIR`), strict `pub` visibility (`E_PRIVATE_SYMBOL`), lexical casing checks, derived dependency cycle/orphan detection (`E_MODULE_CYCLE`, `E_ORPHAN_MODULE`), and automated `bitmunk rewrite` / `acorn rewrite` migration.
+- **Transitive Supply-Chain `Grant` Ceilings & FFI Gating**:
+  - Added `Grant { via: [...], allow_uses: [...], allow_ffi: Bool }`, `Dep { as: "<alias>", allow_ffi: Bool }`, and `E_FFI_FORBIDDEN_IN_DEP` enforcement across the 12 canonical capabilities plus reserved `ffi`.
+- **Scoped Zero-Vtable Capability Test Doubles (`test "..." with mock { ... }`)**:
+  - Added deterministic hermetic mocks for `clock`, `rand`, `env`, `fs`, `io` (`.Silent` / `.Capture`), `proc`, zero-socket typed `HttpRequest`/`HttpResponse` `http` loopback, and per-test `cache.*` isolation.
+- **Always-On Fast Check Erasure & Pruned Linear Farkas `.bmcert` Proofs**:
+  - Added bounded interval + difference-constraint proof generation (`vc_fast_arith.bm`, `vc_fast.bm`), batch verification in `bitmunk-core`, and `ChkBounds` erasure emitting `bm_list_get_unchecked`.
+- **`errdefer`, `@budget`, `bitmunk show`, and Offline `bitmunk guide`**:
+  - Added LIFO fallible cleanup `errdefer` (`E_ERRDEFER_REQUIRES_FALLIBLE`, `E_RETURN_IN_DEFER`), `@budget(max_steps, max_heap_allocs, max_buffer_copies)` runtime caps (`E_INVALID_BUDGET_ATTR`), `@intent`/`@desc` AST metadata capture, `bitmunk show` / `acorn show`, and offline 14-topic `bitmunk guide` / `acorn guide` with a CI `SKILL.md` drift gate.
+- **Reverse-Dep Selective Testing, Verdict Cache & Modular `.o` Build Cache**:
+  - Added transitive test cone selection (`bitmunk test [path] --list [<sym>] [--json]`, `--only <sym>`), persistent pure/mocked pass-verdict caching (`.bitmunk/cache/verdicts_v1/`), and modular `decls.h` + `mod_<mi>.c` + `entry.c` compilation with content-addressed `.bitmunk/cache/obj/<sha256>.o` caching (single-file `--emit-c` preserved).
+- **Native `setjmp` Property Testing (`Tape`) & Mutation Testing (`bitmunk mutate`)**:
+  - Added `test "name" (t: Tape) { ... }`, `BmTape` / `BmPropRunner` with closure-free ShortLex shrinking, fail-closed `bt1_<hex>` replay tokens, on-demand `__bm_tape_draw_<Type>` helpers (zero `BmTypeInfo` bloat in non-AI builds), explicit `Tape.draw<T>(t)`, and `--seed` / `--seeds` / `--fuzz` / `--replay` flags.
+  - Added `bitmunk mutate` / `acorn mutate` (`--only`, `--min-score`, `--json`) checking `@verified` mutants via proof and runtime mutants via a single `__bm_mutant_id()`-gated test binary.
+
+### Changed
+- **Bundled Package & Toolchain Bump**: Synchronized toolchain, `packages/bm_web_kit`, `apps/website`, `apps/registry`, and monorepo examples to `0.5.0` (`X-Powered-By: Bitmunk/0.5.0`), migrated all 185+ `.bm` files and 11 Acorn templates to importless rooted paths, and refreshed Merkle lockfiles and catalogs.
+
 ## [0.4.1] - 2026-12-26
 
 ### Added

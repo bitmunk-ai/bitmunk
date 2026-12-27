@@ -72,7 +72,7 @@ pub fn render_registry_llms_txt() -> Str {
         "- `GET /v1/packages/:name`: fetch package metadata, `acorn.bm` Dep snippet, and `merkle_sha256`.",
         "- `POST /v1/verify`: verify `{package_name, allow_uses, lock_hash}` against registry ceilings and Merkle digest.",
         "- `POST /v1/packages`: publish or upsert a package record (requires `ACORN_PUBLISH_TOKEN`).",
-        "- `GET /health`: service health, engine version (`Bitmunk 0.4.1`), Firestore backend status, and package count.",
+        "- `GET /health`: service health, engine version (`Bitmunk 0.5.0`), Firestore backend status, and package count.",
         "- `GET /llms.txt`: this machine-readable index.",
         "",
         "## 12 Canonical Capabilities",

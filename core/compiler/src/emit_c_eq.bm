@@ -234,6 +234,7 @@ fn eq_scan_expr(reg_in: EqReg, tab: self.emit_c_types.SymTab, e: self.ast.BmExpr
             if ns == "Map" && m == "new" && ts.len() >= 3 { reg = eq_reg_type(reg, tab, .TyMap(ts[1], ts[2]), 0); }
             else if ns == "Set" && m == "new" && ts.len() >= 2 { reg = eq_reg_type(reg, tab, .TySet(ts[1]), 0); }
             else if ns == "List" && m == "new" && ts.len() >= 2 { reg = eq_reg_type(reg, tab, .TyList(ts[1]), 0); }
+            else if ns == "Tape" && m == "draw" && ts.len() >= 2 { reg = eq_reg_type(reg, tab, ts[1], 0); }
             reg = eq_scan_expr(reg, tab, r); var i = 1; while i < xs.len() { reg = eq_scan_expr(reg, tab, xs[i]); i = i + 1; }
         },
         .EMethod(r, _, xs) => { reg = eq_scan_expr(reg, tab, r); var i = 1; while i < xs.len() { reg = eq_scan_expr(reg, tab, xs[i]); i = i + 1; } },

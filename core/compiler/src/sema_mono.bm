@@ -342,7 +342,7 @@ fn mono_rewrite_mod(st_in: MonoState, m: self.ast.BmModule) -> MonoModRes {
             nmks.push(self.ast.BmMockArm { kind: mk.kind, ty: rmt.ty, expr: rme.expr, keys: rks.exprs, vals: rvs.exprs }); ki = ki + 1;
         }
         let rtb = mono_rewrite_stmts(st, td.body); st = rtb.st;
-        ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, is_live_ai: td.is_live_ai, budget: td.budget, mocks: nmks, body: rtb.stmts, line: td.line }); ti = ti + 1;
+        ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, tape_param: td.tape_param, is_live_ai: td.is_live_ai, budget: td.budget, mocks: nmks, body: rtb.stmts, line: td.line }); ti = ti + 1;
     }
     let nm = self.ast.BmModule { name: m.name, file: m.file, line_count: m.line_count, uses_caps: m.uses_caps, imports: m.imports, pub_decls: m.pub_decls, aliases: nals, structs: nsts, enums: nens, fns: nfns, tests: ntst };
     return MonoModRes { st: st, mod_val: nm };

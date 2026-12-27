@@ -1,0 +1,301 @@
+module bitmunk.mutate_gen uses {}
+
+
+@desc("Metadata for one type-safe AST mutation site")
+pub struct Mutant {
+    pub id: Int,
+    pub module_name: Str,
+    pub fn_name: Str,
+    pub line: Int,
+    pub kind: Str,
+    pub orig: Str,
+    pub mut_op: Str,
+    pub is_verified: Bool,
+}
+
+@desc("Mutable traversal state for mutant discovery and AST rewriting")
+struct MgState {
+    idx: self.typecheck_expr.TcIndex,
+    mod_name: Str,
+    fn_name: Str,
+    line: Int,
+    is_verified: Bool,
+    only_prefix: Str,
+    mode: Int,
+    target_id: Int,
+    next_id: Int,
+    binds: List<self.typecheck_expr.TcBind>,
+    mutants: List<Mutant>,
+}
+
+@desc("Updated MgState paired with rewritten BmExpr")
+struct MgExprRes { st: MgState, expr: self.ast.BmExpr }
+
+@desc("Updated MgState paired with rewritten BmExpr list")
+struct MgExprsRes { st: MgState, exprs: List<self.ast.BmExpr> }
+
+@desc("Updated MgState paired with rewritten BmStmt list")
+struct MgStmtsRes { st: MgState, stmts: List<self.ast.BmStmt> }
+
+@intent("Create a sentinel empty Mutant for 1-indexed lists")
+pub fn mg_seed_mutant() -> Mutant {
+    return Mutant { id: 0, module_name: "", fn_name: "", line: 0, kind: "", orig: "", mut_op: "", is_verified: false };
+}
+
+@intent("Check whether mod_name matches any root module in root_mods")
+fn mg_is_root_mod(root_mods: List<self.ast.BmModule>, mod_name: Str) -> Bool {
+    var i = 1;
+    while i < root_mods.len() {
+        if root_mods[i].name == mod_name { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+@intent("Check whether a binary expression's operands are both known numeric types")
+fn mg_is_numeric_pair(st: MgState, l: self.ast.BmExpr, r: self.ast.BmExpr) -> Bool {
+    let ctx = self.typecheck_expr.TcCtx {
+        mod_name: st.mod_name, file: "", line: st.line, idx: st.idx,
+        binds: st.binds, ret_ty: .TyUnit, issues: [self.sema_types.st_seed_issue()],
+    };
+    let lt = self.sema_types.st_peel_alias(st.idx.aliases, self.typecheck_expr.tc_infer_expr(ctx, l));
+    let rt = self.sema_types.st_peel_alias(st.idx.aliases, self.typecheck_expr.tc_infer_expr(ctx, r));
+    if self.typecheck_expr.tc_is_int_like(st.idx, lt) && self.typecheck_expr.tc_is_int_like(st.idx, rt) { return true; }
+    if self.typecheck_expr.tc_is_float(st.idx, lt) && self.typecheck_expr.tc_is_float(st.idx, rt) { return true; }
+    if self.typecheck_expr.tc_is_dec(st.idx, lt) && self.typecheck_expr.tc_is_dec(st.idx, rt) { return true; }
+    return false;
+}
+
+@intent("Return true if op has a type-safe mutation replacement for operands l and r")
+fn mg_bin_mut_op(st: MgState, op: self.ast.BmBinOp, l: self.ast.BmExpr, r: self.ast.BmExpr) -> Str {
+    return match op {
+        .Add => if mg_is_numeric_pair(st, l, r) { "sub" } else { "" },
+        .Sub => if mg_is_numeric_pair(st, l, r) { "add" } else { "" },
+        .Mul => if mg_is_numeric_pair(st, l, r) { "add" } else { "" },
+        .Lt => "lte", .LtEq => "lt", .Gt => "gte", .GtEq => "gt",
+        .Eq => "neq", .Neq => "eq", .And => "or", .Or => "and",
+        _ => "",
+    };
+}
+
+@intent("Convert a mutation tag string to its BmBinOp enum value")
+fn mg_tag_to_binop(tag: Str, fallback: self.ast.BmBinOp) -> self.ast.BmBinOp {
+    return match tag {
+        "add" => .Add, "sub" => .Sub, "lt" => .Lt, "lte" => .LtEq,
+        "gt" => .Gt, "gte" => .GtEq, "eq" => .Eq, "neq" => .Neq,
+        "and" => .And, "or" => .Or, _ => fallback,
+    };
+}
+
+@intent("Build the AST expression selecting mut_e when __bm_mutant_id() == id else orig_e")
+fn mg_wrap_mutant(st: MgState, id: Int, orig_e: self.ast.BmExpr, mut_e: self.ast.BmExpr) -> self.ast.BmExpr {
+    if st.mode == 1 { return if id == st.target_id { mut_e } else { orig_e }; }
+    if st.mode == 2 {
+        let cond: self.ast.BmExpr = .EBinary(.Eq, .ECall("__bm_mutant_id", [.ENone]), .ELitInt(id));
+        return .EIf(cond, [.SBreak, .SExpr(mut_e, false)], true, [.SBreak, .SExpr(orig_e, false)]);
+    }
+    return orig_e;
+}
+
+@intent("Record a discovered mutant site and return its assigned 1-based ID")
+fn mg_record(st_in: MgState, kind: Str, orig: Str, mut_op: Str) -> MgState {
+    var st = st_in;
+    let id = st.next_id;
+    st.next_id = id + 1;
+    st.mutants.push(Mutant {
+        id: id, module_name: st.mod_name, fn_name: st.fn_name, line: st.line,
+        kind: kind, orig: orig, mut_op: mut_op, is_verified: st.is_verified,
+    });
+    return st;
+}
+
+@intent("Walk and optionally mutate a 1-indexed expression list")
+fn mg_exprs(st_in: MgState, es: List<self.ast.BmExpr>) -> MgExprsRes {
+    var st = st_in; var out: List<self.ast.BmExpr> = [.ENone]; var i = 1;
+    while i < es.len() { let r = mg_expr(st, es[i]); st = r.st; out.push(r.expr); i = i + 1; }
+    return MgExprsRes { st: st, exprs: out };
+}
+
+@intent("Walk and optionally mutate a single BmExpr preserving strict typing")
+fn mg_expr(st_in: MgState, e: self.ast.BmExpr) -> MgExprRes {
+    var st = st_in;
+    return match e {
+        .EBinary(op, l, r) => {
+            let rl = mg_expr(st, l); let rr = mg_expr(rl.st, r); st = rr.st;
+            let tag = mg_bin_mut_op(st, op, l, r);
+            let orig_e: self.ast.BmExpr = .EBinary(op, rl.expr, rr.expr);
+            if tag == "" { return MgExprRes { st: st, expr: orig_e }; }
+            let id = st.next_id;
+            let kind = if tag == "add" || tag == "sub" { "arith" } else if tag == "and" || tag == "or" { "logic" } else { "rel" };
+            let mut_op_e: self.ast.BmExpr = .EBinary(mg_tag_to_binop(tag, op), rl.expr, rr.expr);
+            st = mg_record(st, kind, self.ast.ast_binop_sym(op), tag);
+            yield MgExprRes { st: st, expr: mg_wrap_mutant(st, id, orig_e, mut_op_e) };
+        },
+        .EUnary(op, x) => {
+            let rx = mg_expr(st, x); st = rx.st;
+            let orig_e: self.ast.BmExpr = .EUnary(op, rx.expr);
+            if (match op { .Not => true, _ => false }) {
+                let id = st.next_id;
+                st = mg_record(st, "bool", "!", "drop_not");
+                return MgExprRes { st: st, expr: mg_wrap_mutant(st, id, orig_e, rx.expr) };
+            }
+            yield MgExprRes { st: st, expr: orig_e };
+        },
+        .ELitBool(b) => {
+            let id = st.next_id;
+            st = mg_record(st, "bool", Str.from_bool(b), Str.from_bool(!b));
+            yield MgExprRes { st: st, expr: mg_wrap_mutant(st, id, .ELitBool(b), .ELitBool(!b)) };
+        },
+        .ECall(nm, xs) => { let r = mg_exprs(st, xs); yield MgExprRes { st: r.st, expr: .ECall(nm, r.exprs) }; },
+        .ECallGen(nm, ts, xs) => { let r = mg_exprs(st, xs); yield MgExprRes { st: r.st, expr: .ECallGen(nm, ts, r.exprs) }; },
+        .EMethod(o, m, xs) => { let ro = mg_expr(st, o); let rx = mg_exprs(ro.st, xs); yield MgExprRes { st: rx.st, expr: .EMethod(ro.expr, m, rx.exprs) }; },
+        .EMethodGen(o, m, ts, xs) => { let ro = mg_expr(st, o); let rx = mg_exprs(ro.st, xs); yield MgExprRes { st: rx.st, expr: .EMethodGen(ro.expr, m, ts, rx.exprs) }; },
+        .EField(o, f) => { let r = mg_expr(st, o); yield MgExprRes { st: r.st, expr: .EField(r.expr, f) }; },
+        .EIndex(o, ix) => { let ro = mg_expr(st, o); let ri = mg_expr(ro.st, ix); yield MgExprRes { st: ri.st, expr: .EIndex(ro.expr, ri.expr) }; },
+        .ETry(x) => { let r = mg_expr(st, x); yield MgExprRes { st: r.st, expr: .ETry(r.expr) }; },
+        .EProbe(x) => { let r = mg_expr(st, x); yield MgExprRes { st: r.st, expr: .EProbe(r.expr) }; },
+        .EList(es) => { let r = mg_exprs(st, es); yield MgExprRes { st: r.st, expr: .EList(r.exprs) }; },
+        .EStructLit(sn, flds) => {
+            var nf: List<self.ast.BmFieldInit> = [self.ast.ast_seed_field_init()]; var i = 1;
+            while i < flds.len() { let rf = mg_expr(st, flds[i].value); st = rf.st; nf.push(self.ast.BmFieldInit { name: flds[i].name, value: rf.expr }); i = i + 1; }
+            yield MgExprRes { st: st, expr: .EStructLit(sn, nf) };
+        },
+        .EIf(c, ts, he, es) => {
+            let rc = mg_expr(st, c); let rt = mg_stmts(rc.st, ts); st = rt.st;
+            var nes: List<self.ast.BmStmt> = [.SBreak];
+            if he { let re = mg_stmts(st, es); st = re.st; nes = re.stmts; }
+            yield MgExprRes { st: st, expr: .EIf(rc.expr, rt.stmts, he, nes) };
+        },
+        .EMatch(sc, arms) => {
+            let rsc = mg_expr(st, sc); st = rsc.st;
+            var na: List<self.ast.BmMatchArm> = [self.ast.ast_seed_arm()]; var i = 1;
+            while i < arms.len() { let ra = mg_expr(st, arms[i].body); st = ra.st; na.push(self.ast.BmMatchArm { pat: arms[i].pat, body: ra.expr }); i = i + 1; }
+            yield MgExprRes { st: st, expr: .EMatch(rsc.expr, na) };
+        },
+        .EBlock(ss) => { let r = mg_stmts(st, ss); yield MgExprRes { st: r.st, expr: .EBlock(r.stmts) }; },
+        _ => MgExprRes { st: st, expr: e },
+    };
+}
+
+@intent("Walk and optionally mutate statements tracking local binding types")
+fn mg_stmts(st_in: MgState, ss: List<self.ast.BmStmt>) -> MgStmtsRes {
+    var st = st_in; let saved = st.binds.len();
+    var out: List<self.ast.BmStmt> = [.SBreak]; var i = 1;
+    while i < ss.len() {
+        let s = ss[i];
+        let ns: self.ast.BmStmt = match s {
+            .SLet(is_v, nm, ht, ty, v) => {
+                let rv = mg_expr(st, v); st = rv.st;
+                let ctx = self.typecheck_expr.TcCtx { mod_name: st.mod_name, file: "", line: st.line, idx: st.idx, binds: st.binds, ret_ty: .TyUnit, issues: [self.sema_types.st_seed_issue()] };
+                let bt = if ht { ty } else { self.typecheck_expr.tc_infer_expr(ctx, v) };
+                st.binds.push(self.typecheck_expr.TcBind { name: nm, ty: bt });
+                yield .SLet(is_v, nm, ht, ty, rv.expr);
+            },
+            .SAssign(l, v) => { let rv = mg_expr(st, v); st = rv.st; yield .SAssign(l, rv.expr); },
+            .SReturn(hv, v) => if hv { let rv = mg_expr(st, v); st = rv.st; yield .SReturn(true, rv.expr); } else { .SReturn(false, .ENone) },
+            .SYield(v) => { let rv = mg_expr(st, v); st = rv.st; yield .SYield(rv.expr); },
+            .SWhile(c, invs, b) => { let rc = mg_expr(st, c); let rb = mg_stmts(rc.st, b); st = rb.st; yield .SWhile(rc.expr, invs, rb.stmts); },
+            .SFor(nm, it, b) => { let ri = mg_expr(st, it); let rb = mg_stmts(ri.st, b); st = rb.st; yield .SFor(nm, ri.expr, rb.stmts); },
+            .SDefer(ie, b) => { let rb = mg_stmts(st, b); st = rb.st; yield .SDefer(ie, rb.stmts); },
+            .SExpr(ex, semi) => { let re = mg_expr(st, ex); st = re.st; yield .SExpr(re.expr, semi); },
+            _ => s,
+        };
+        out.push(ns); i = i + 1;
+    }
+    var nb: List<self.typecheck_expr.TcBind> = [self.typecheck_expr.tc_seed_bind()]; var k = 1;
+    while k < saved && k < st.binds.len() { nb.push(st.binds[k]); k = k + 1; }
+    st.binds = nb;
+    return MgStmtsRes { st: st, stmts: out };
+}
+
+@intent("Rewrite all root modules in the requested mode (0=scan, 1=single, 2=combined)")
+fn mg_run_pass(all_mods: List<self.ast.BmModule>, root_mods: List<self.ast.BmModule>, only_prefix: Str, mode: Int, target_id: Int) -> MgPassRes {
+    var st = MgState {
+        idx: self.typecheck_expr.tc_build_index(all_mods), mod_name: "", fn_name: "", line: 0, is_verified: false,
+        only_prefix: only_prefix, mode: mode, target_id: target_id, next_id: 1,
+        binds: [self.typecheck_expr.tc_seed_bind()], mutants: [mg_seed_mutant()],
+    };
+    var nmods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", "")]; var mi = 1;
+    while mi < all_mods.len() {
+        let m = all_mods[mi];
+        let in_root = mg_is_root_mod(root_mods, m.name);
+        var nfns: List<self.ast.BmFnDecl> = [self.ast.ast_seed_fn()]; var fi = 1;
+        while fi < m.fns.len() {
+            let fd = m.fns[fi];
+            let short_fn = self.ast.ast_short_name(fd.name);
+            let match_only = only_prefix == "" || fd.name.contains(only_prefix) || short_fn.contains(only_prefix) || m.name.contains(only_prefix);
+            let do_mut = in_root && !fd.is_spec && short_fn != "main" && match_only;
+            var nbody = fd.body;
+            var keep_ver = fd.is_verified;
+            if do_mut {
+                st.mod_name = m.name; st.fn_name = short_fn; st.line = fd.start_line; st.is_verified = fd.is_verified;
+                st.binds = [self.typecheck_expr.tc_seed_bind()];
+                var pi = 1; while pi < fd.params.len() { st.binds.push(self.typecheck_expr.TcBind { name: fd.params[pi].name, ty: fd.params[pi].ty }); pi = pi + 1; }
+                let before_id = st.next_id;
+                let rb = mg_stmts(st, fd.body); st = rb.st; nbody = rb.stmts;
+                if mode == 1 { keep_ver = fd.is_verified && target_id >= before_id && target_id < st.next_id; }
+            } else if mode == 1 { keep_ver = false; }
+            nfns.push(self.ast.BmFnDecl {
+                name: fd.name, type_params: fd.type_params, module_name: fd.module_name, is_pub: fd.is_pub, allow_untested: fd.allow_untested,
+                requires_clauses: fd.requires_clauses, ensures_clauses: fd.ensures_clauses, is_verified: keep_ver, is_spec: fd.is_spec,
+                intent: fd.intent, budget: fd.budget, params: fd.params, ret_ty: fd.ret_ty, body: nbody, start_line: fd.start_line, end_line: fd.end_line,
+            });
+            fi = fi + 1;
+        }
+        if mode == 2 && mi == 1 {
+            var hf = self.ast.ast_seed_fn();
+            hf.name = "__bm_mutant_id"; hf.module_name = m.name; hf.ret_ty = .TyNamed("Int");
+            hf.body.push(.SReturn(true, .ELitInt(0)));
+            nfns.push(hf);
+        }
+        nmods.push(self.ast.BmModule {
+            name: m.name, file: m.file, line_count: m.line_count, uses_caps: m.uses_caps, imports: m.imports, pub_decls: m.pub_decls,
+            aliases: m.aliases, structs: m.structs, enums: m.enums, fns: nfns, tests: m.tests,
+        });
+        mi = mi + 1;
+    }
+    return MgPassRes { mutants: st.mutants, mods: nmods };
+}
+
+@desc("Result of a mutant scan or rewrite pass")
+pub struct MgPassRes { pub mutants: List<Mutant>, pub mods: List<self.ast.BmModule> }
+
+@intent("Discover all type-safe mutants across root modules (filtered by optional only_prefix)")
+pub fn mg_collect_mutants(all_mods: List<self.ast.BmModule>, root_mods: List<self.ast.BmModule>, only_prefix: Str) -> List<Mutant> {
+    return mg_run_pass(all_mods, root_mods, only_prefix, 0, 0).mutants;
+}
+
+@intent("Produce modules with exactly one mutant applied directly for static @verified proof checking")
+pub fn mg_apply_single(all_mods: List<self.ast.BmModule>, root_mods: List<self.ast.BmModule>, only_prefix: Str, target_id: Int) -> List<self.ast.BmModule> {
+    return mg_run_pass(all_mods, root_mods, only_prefix, 1, target_id).mods;
+}
+
+@intent("Produce modules with all mutants gated by __bm_mutant_id() == id for single-compile runtime testing")
+pub fn mg_build_combined(all_mods: List<self.ast.BmModule>, root_mods: List<self.ast.BmModule>, only_prefix: Str) -> MgPassRes {
+    return mg_run_pass(all_mods, root_mods, only_prefix, 2, 0);
+}
+
+test "mutate_gen emits type-safe numeric, relational, and boolean mutants while skipping Str + Str" {
+    let src = "module mg uses {}\n@spec fn pos(x: Int) -> Bool { return x >= 0; }\n@verified pub fn clamp_add(a: Int, b: Int) -> Int requires a >= 0 requires b >= 0 ensures result >= a { return a + b; }\npub fn tag(s: Str) -> Str { return s + \"!\"; }\npub fn flag(a: Bool, b: Bool) -> Bool { return !a && b; }";
+    let pr = self.parser_items.parse_source(src, "src/mg.bm");
+    assert(pr.ok, "sample parses");
+    let mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), pr.mod_val];
+    let muts = mg_collect_mutants(mods, mods, "");
+    var saw_arith = false; var saw_tag = false; var saw_logic = false; var saw_not = false; var i = 1;
+    while i < muts.len() {
+        if muts[i].fn_name == "clamp_add" && muts[i].kind == "arith" && muts[i].is_verified { saw_arith = true; }
+        if muts[i].fn_name == "tag" { saw_tag = true; }
+        if muts[i].fn_name == "flag" && muts[i].mut_op == "or" { saw_logic = true; }
+        if muts[i].fn_name == "flag" && muts[i].mut_op == "drop_not" { saw_not = true; }
+        i = i + 1;
+    }
+    assert(saw_arith && saw_logic && saw_not, "numeric, logical, and not mutants generated");
+    assert(!saw_tag, "Str + Str never mutated");
+    let s1 = mg_apply_single(mods, mods, "", 1);
+    assert(s1[1].fns[2].is_verified && !s1[1].fns[4].is_verified, "single mutant isolates verified target");
+    let comb = mg_build_combined(mods, mods, "");
+    assert(comb.mutants.len() == muts.len(), "combined mode records all mutants");
+    assert(comb.mods[1].fns.len() == mods[1].fns.len() + 1, "__bm_mutant_id injected into combined AST");
+    let csrc = self.emit_c.emit_program_c_full(comb.mods, false, true, "none", "", [""], false, false);
+    assert(csrc.contains("__bm_fn___bm_mutant_id()"), "combined C gates mutants on __bm_mutant_id()");
+}

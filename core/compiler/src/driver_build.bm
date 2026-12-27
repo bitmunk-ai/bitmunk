@@ -116,7 +116,7 @@ fn db_has_tests(mods: List<self.ast.BmModule>) -> Bool {
 }
 
 @intent("Collect sorted unique module capabilities and detect proc usage")
-fn db_collect_caps(mods: List<self.ast.BmModule>) -> List<Str> {
+pub fn db_collect_caps(mods: List<self.ast.BmModule>) -> List<Str> {
     var caps: List<Str> = [""];
     var mi = 1;
     while mi < mods.len() {
@@ -221,15 +221,15 @@ fn db_run_tests_inner(opts: self.driver_opts.BuildOpts, loaded: self.driver_opts
     let cerr = self.build_cache.bc_compile_modular(loaded.proj_dir, build_dir, loaded.all_mods, tab, opts, sr.uses_ai, true, false, false, prof, liv_path, sr.cov_sites, caps, proved_checks, plan, bin_path, home);
     if cerr != "" { db_emit_err("E_TEST_BUILD_ERROR", cerr, bin_path, opts.json); return 1; }
     if quiet_on_pass {
-        let empty: List<Str> = [];
+        let qargs = db_to_zero_args(opts.prop_args);
         var rc = 1;
-        match proc.run(bin_path, empty) {
+        match proc.run(bin_path, qargs) {
             .Ok(_) => { rc = 0; },
             .Err(e) => { if e != "" { eprintln(e); } rc = 1; },
         }
         return rc;
     }
-    return drv_exec_bin(bin_path, [""]);
+    return drv_exec_bin(bin_path, opts.prop_args);
 }
 
 @intent("Run static semantic, capability, architectural, and verification checks")

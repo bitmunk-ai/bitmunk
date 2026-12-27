@@ -70,7 +70,7 @@ pub fn tc_ty_is_equatable(idx: self.typecheck_expr.TcIndex, ty: self.ast.BmType,
             .TyResult(o, e) => { q.push(o); q.push(e); },
             .TyMap(mk, mv) => { q.push(mk); q.push(mv); },
             .TyNamed(n) => {
-                if n == "StrBuf" || n == "ByteBuf" || n == "Json" || n == "Interp" { return false; }
+                if n == "StrBuf" || n == "ByteBuf" || n == "Json" || n == "Interp" || n == "Tape" { return false; }
                 if n == "Int" || n == "Dec" || n == "Decimal" || n == "Float" || n == "Bool"
                     || n == "Byte" || n == "Char" || n == "Unit" || n == "Str" || n == "Bytes"
                     || n == "Uuid" || n == "Duration" || n == "Instant" { continue; }
@@ -105,7 +105,7 @@ pub fn tc_ty_key_err(idx: self.typecheck_expr.TcIndex, ty: self.ast.BmType, _dep
             .TyResult(o, e) => { q.push(o); q.push(e); },
             .TyNamed(n) => {
                 if n == "Float" { if err == "" { err = "FLOAT"; } }
-                else if n == "StrBuf" || n == "ByteBuf" || n == "Json" || n == "Interp" { if err == "" { err = "UNSUPPORTED"; } }
+                else if n == "StrBuf" || n == "ByteBuf" || n == "Json" || n == "Interp" || n == "Tape" { if err == "" { err = "UNSUPPORTED"; } }
                 else if n == "Str" || n == "Bytes" || n == "Int" || n == "Dec" || n == "Decimal"
                     || n == "Bool" || n == "Byte" || n == "Char" || n == "Uuid"
                     || n == "Duration" || n == "Instant" || n == "Unit" { continue; }

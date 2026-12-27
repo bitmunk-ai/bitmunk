@@ -41,6 +41,9 @@ pub struct BuildOpts {
     pub list_tests: Bool,
     pub list_sym: Str,
     pub step_limit: Int,
+    pub min_score: Int,
+    pub has_prop_flags: Bool,
+    pub prop_args: List<Str>,
     pub cli_err: Str,
     pub run_args: List<Str>,
 }
@@ -66,11 +69,11 @@ pub struct LoadRes {
 
 @intent("Check whether a CLI token is a recognized compiler command name")
 fn drv_is_cmd(tok: Str) -> Bool {
-    return tok == "build" || tok == "check" || tok == "test" || tok == "run" || tok == "verify" || tok == "report" || tok == "deadcode" || tok == "map" || tok == "rewrite" || tok == "show" || tok == "guide" || tok == "version" || tok == "--version" || tok == "-V" || tok == "help" || tok == "--help" || tok == "-h";
+    return tok == "build" || tok == "check" || tok == "test" || tok == "run" || tok == "verify" || tok == "report" || tok == "deadcode" || tok == "map" || tok == "rewrite" || tok == "show" || tok == "guide" || tok == "mutate" || tok == "version" || tok == "--version" || tok == "-V" || tok == "help" || tok == "--help" || tok == "-h";
 }
 
-@intent("Parse a strictly positive decimal integer, returning -1 on invalid input")
-fn drv_parse_pos_int(s: Str) -> Int {
+@intent("Parse a non-negative decimal integer within 0..max_v, returning -1 on invalid input")
+fn drv_parse_uint_max(s: Str, max_v: Int) -> Int {
     if s.len() == 0 || s.len() > 9 { return 0 - 1; }
     let digs = "0123456789"; var acc = 0; var i = 0;
     while i < s.len() {
@@ -79,8 +82,39 @@ fn drv_parse_pos_int(s: Str) -> Int {
         if d >= 10 { return 0 - 1; }
         acc = acc * 10 + d; i = i + 1;
     }
-    if acc <= 0 { return 0 - 1; }
+    if acc > max_v { return 0 - 1; }
     return acc;
+}
+
+@intent("Parse a strictly positive decimal integer, returning -1 on invalid input")
+fn drv_parse_pos_int(s: Str) -> Int {
+    let v = drv_parse_uint_max(s, 999999999);
+    if v <= 0 { return 0 - 1; }
+    return v;
+}
+
+@intent("Validate property test CLI flag values for --seed, --seeds, --fuzz, and --replay")
+fn drv_valid_prop_val(flag: Str, v: Str) -> Bool {
+    if v == "" { return false; }
+    let digs = "0123456789";
+    if flag == "--replay" { return v.starts_with("bt1_") && v.len() >= 12; }
+    if flag == "--seed" {
+        var i = 0; while i < v.len() { if !digs.contains(v.slice(i, i + 1)) { return false; } i = i + 1; }
+        return v.len() <= 20;
+    }
+    if flag == "--seeds" {
+        var col = 0 - 1; var i = 0;
+        while i < v.len() { if v.slice(i, i + 1) == ":" { if col >= 0 { return false; } col = i; } i = i + 1; }
+        if col <= 0 || col + 1 >= v.len() { return false; }
+        return drv_valid_prop_val("--seed", v.slice(0, col)) && drv_parse_pos_int(v.slice(col + 1, v.len())) > 0;
+    }
+    if flag == "--fuzz" {
+        var num = v;
+        if v.ends_with("ms") { num = v.slice(0, v.len() - 2); }
+        else if v.ends_with("s") || v.ends_with("m") || v.ends_with("h") { num = v.slice(0, v.len() - 1); }
+        return drv_parse_pos_int(num) > 0;
+    }
+    return false;
 }
 
 @intent("Construct a default BuildOpts record for argv parsing")
@@ -94,8 +128,18 @@ fn drv_default_opts(exe_path: Str) -> BuildOpts {
         allow_untested: false, skip_tests: false, live_ai: false, unlocked: false,
         reset: false, only_prefix: "", allow_holes: false, no_cache: false, dry_run: false,
         show_sig: false, show_docs: false, show_callers: false, list_tests: false, list_sym: "", step_limit: 0,
-        cli_err: "", run_args: [""],
+        min_score: 0, has_prop_flags: false, prop_args: [""], cli_err: "", run_args: [""],
     };
+}
+
+@intent("Record a validated property-testing flag onto BuildOpts")
+fn drv_push_prop_flag(o_in: BuildOpts, flag: Str, val: Str) -> BuildOpts {
+    var o = o_in;
+    if !drv_valid_prop_val(flag, val) { o.cli_err = "invalid " + flag + " value: " + val; return o; }
+    o.has_prop_flags = true;
+    o.prop_args.push(flag);
+    o.prop_args.push(val);
+    return o;
 }
 
 @intent("Parse CLI argv into BuildOpts for all bitmunk compiler subcommands")
@@ -129,6 +173,13 @@ pub fn drv_parse_args(args: List<Str>) -> BuildOpts {
         else if a.starts_with("--ai-profile=") { o.ai_profile = a.slice(13, a.len()); i = i + 1; }
         else if a == "--only" { if i + 1 >= n || args[i + 1] == "" { o.cli_err = "missing value for --only"; i = n; } else { o.only_prefix = args[i + 1]; i = i + 2; } }
         else if a.starts_with("--only=") { let v = a.slice(7, a.len()); if v == "" { o.cli_err = "empty value for --only"; } else { o.only_prefix = v; } i = i + 1; }
+        else if a == "--seed" || a == "--seeds" || a == "--fuzz" || a == "--replay" { if i + 1 >= n { o.cli_err = "missing value for " + a; i = n; } else { o = drv_push_prop_flag(o, a, args[i + 1]); if o.cli_err != "" { return o; } i = i + 2; } }
+        else if a.starts_with("--seed=") { o = drv_push_prop_flag(o, "--seed", a.slice(7, a.len())); if o.cli_err != "" { return o; } i = i + 1; }
+        else if a.starts_with("--seeds=") { o = drv_push_prop_flag(o, "--seeds", a.slice(8, a.len())); if o.cli_err != "" { return o; } i = i + 1; }
+        else if a.starts_with("--fuzz=") { o = drv_push_prop_flag(o, "--fuzz", a.slice(7, a.len())); if o.cli_err != "" { return o; } i = i + 1; }
+        else if a.starts_with("--replay=") { o = drv_push_prop_flag(o, "--replay", a.slice(9, a.len())); if o.cli_err != "" { return o; } i = i + 1; }
+        else if a == "--min-score" { if i + 1 >= n { o.cli_err = "missing value for --min-score"; i = n; } else { let ms = drv_parse_uint_max(args[i + 1], 100); if ms < 0 { o.cli_err = "invalid --min-score value: " + args[i + 1]; return o; } o.min_score = ms; i = i + 2; } }
+        else if a.starts_with("--min-score=") { let vs = a.slice(12, a.len()); let ms = drv_parse_uint_max(vs, 100); if ms < 0 { o.cli_err = "invalid --min-score value: " + vs; return o; } o.min_score = ms; i = i + 1; }
         else if a.starts_with("--list=") { o.list_tests = true; o.list_sym = a.slice(7, a.len()); i = i + 1; }
         else if a == "--list" {
             o.list_tests = true;
@@ -323,4 +374,10 @@ test "driver_opts parses bitmunk flags and resolves toolchain paths" {
     assert_eq(drv_parse_args(["bin/bitmunk", "build", "--help"]).cmd, "help");
     assert(drv_parse_args(["bin/bitmunk", "build", "--bogus"]).cli_err.contains("unknown option"), "unknown flag rejected");
     assert(drv_parse_args(["bin/bitmunk", "nosuchcmd"]).cli_err.contains("unknown command"), "unknown cmd rejected");
+    let pf = drv_parse_args(["bin/bitmunk", "test", "--seed", "42", "--seeds=0:10", "--fuzz", "2s", "--replay", "bt1_0100000000000000"]);
+    assert(pf.has_prop_flags && pf.prop_args.len() == 9 && pf.cli_err == "", "prop flags parsed");
+    assert(drv_parse_args(["bin/bitmunk", "test", "--seed", "abc"]).cli_err != "" && drv_parse_args(["bin/bitmunk", "test", "--replay", "bad"]).cli_err != "", "invalid prop flags rejected");
+    let mt = drv_parse_args(["bin/bitmunk", "mutate", "examples/app", "--min-score", "80", "--json"]);
+    assert(mt.cmd == "mutate" && mt.min_score == 80 && mt.json && mt.cli_err == "", "mutate flags parsed");
+    assert(drv_parse_args(["bin/bitmunk", "mutate", "--min-score", "101"]).cli_err != "", "min-score > 100 rejected");
 }

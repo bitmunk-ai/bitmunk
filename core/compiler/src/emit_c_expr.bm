@@ -73,12 +73,14 @@ fn ec_emit_method_gen(ce_in: self.emit_c_ctx.CEmit, obj: self.ast.BmExpr, meth: 
         if static_ns == "Untrusted" && meth == "validate" && args.len() > 1 { let uv = ec_expr(ce_in, args[1]); return if args.len() > 2 { ec_emit_untrusted_validate_val(uv, true, args[2]) } else { ec_emit_untrusted_validate_val(uv, false, .ENone) }; }
         var ce = ce_in; var evals: List<self.emit_c_ctx.EVal> = [self.emit_c_stdlib_ext.ec_seed_eval(ce)]; var i = 1;
         while i < args.len() { let av = ec_expr(ce, args[i]); ce = av.ce; evals.push(av); i = i + 1; }
+        if static_ns == "Tape" { let tr = self.emit_c_tape.ect_emit_static_tape(ce, meth, targs, evals); if tr.handled { return tr.val; } }
         let sr = self.emit_c_stdlib.ec_emit_static_call(ce, static_ns, meth, targs, evals);
         return if sr.handled { sr.val } else { self.emit_c_ctx.EVal { ce: ce, code: "0", ty: .TyNamed("Int") } };
     }
     if args.len() <= 1 && (meth == "as_str" || meth == "as_int" || meth == "as_float" || meth == "as_bool") { match obj { .EMethod(jo, gm, ga) => { if gm == "get_field" && ga.len() >= 2 { let jv = ec_expr(ce_in, jo); if match self.emit_c_types.ec_peel_alias(jv.ce.tab, jv.ty) { .TyNamed(n) => n == "Json", _ => false } { let kv = ec_expr(jv.ce, ga[1]); return self.emit_c_stdlib.ec_emit_json_get_fused(kv.ce, jv.code, kv.code, meth); } } }, _ => {} } }
     let ov = ec_expr(ce_in, obj); let pty = self.emit_c_types.ec_peel_alias(ov.ce.tab, ov.ty); var ce = ov.ce; var evals: List<self.emit_c_ctx.EVal> = [self.emit_c_stdlib_ext.ec_seed_eval(ce)]; var i = 1;
     while i < args.len() { let ae: self.ast.BmType = match pty { .TyList(el) => if (meth == "push" && i == 1) || (meth == "set" && i == 2) { el } else { .TyUnit }, .TySet(k) => if (meth == "insert" || meth == "contains") && i == 1 { k } else { .TyUnit }, .TyMap(k, v) => if (meth == "insert" || meth == "get" || meth == "contains" || meth == "remove") && i == 1 { k } else if meth == "insert" && i == 2 { v } else { .TyUnit }, _ => .TyUnit }; let av = ec_expr_exp(ce, args[i], ae); ce = av.ce; evals.push(av); i = i + 1; }
+    if (match pty { .TyNamed(n) => n == "Tape", _ => false }) { let tr = self.emit_c_tape.ect_emit_inst_tape(ce, ov, meth, evals); if tr.handled { return tr.val; } }
     let ms = self.emit_c_eq.ec_inst_map_set(ce, ov, meth, evals); if ms.handled { return ms.val; }
     let sr = self.emit_c_stdlib_ext.ec_emit_instance_method(ce, ov, meth, evals); return if sr.handled { sr.val } else { self.emit_c_ctx.EVal { ce: ce, code: "0", ty: .TyNamed("Int") } };
 }

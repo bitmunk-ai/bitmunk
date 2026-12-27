@@ -18,7 +18,7 @@ fn rt_build_runtime_json() -> Str {
     let digest = crypto.sha256_hex(Bytes.from_str("bitmunk.ai|" + req_id + "|" + proof_str));
     return bm_json.encode.json_object([
         bm_json.encode.json_kv_bool("ok", true),
-        bm_json.encode.json_kv_str("engine", "Bitmunk 0.4.1"),
+        bm_json.encode.json_kv_str("engine", "Bitmunk 0.5.0"),
         bm_json.encode.json_kv_str("container_mode", "FROM scratch (bmdock)"),
         bm_json.encode.json_kv_str("request_id", req_id),
         bm_json.encode.json_kv_str("request_sha256", digest),

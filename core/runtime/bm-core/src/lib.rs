@@ -6,12 +6,14 @@ pub mod cache_rt;
 pub mod firestore_rt;
 pub mod gzip;
 pub mod json_rt;
+pub mod tape_rt;
 pub mod types_rt;
 
 pub use budget_rt::*;
 pub use cache_rt::*;
 pub use firestore_rt::*;
 pub use gzip::*;
+pub use tape_rt::*;
 pub use types_rt::*;
 
 pub fn abi_version() -> u32 {

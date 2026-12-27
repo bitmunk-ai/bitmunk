@@ -213,6 +213,8 @@ fn tc_check_method_gen(ctx_in: self.typecheck_expr.TcCtx, recv: self.ast.BmExpr,
         }
     } else if (ns == "Untrusted" || ns == "Secret") && meth == "new" && tn != 1 {
         ctx = self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "`" + ns + ".new<T>` expects 1 type argument, got " + Str.from_int(tn));
+    } else if ns == "Tape" && meth == "draw" {
+        ctx = self.typecheck_calls.tcc_check_tape_draw(ctx, targs, args);
     }
     ctx = tc_check_expr(self.typecheck_calls.tcc_check_method_call(ctx, recv, meth, args), recv);
     var i = 1; while i < args.len() { ctx = tc_check_expr(ctx, args[i]); i = i + 1; }
@@ -248,6 +250,7 @@ fn tc_check_expr(ctx_in: self.typecheck_expr.TcCtx, e: self.ast.BmExpr) -> self.
                 var k = 1; while k < args.len() { ctx = tc_check_field_sink(ctx, args[k], "secret", "Json.stringify"); k = k + 1; }
             }
             if meth == "to_str" || meth == "to_json" { ctx = tc_check_field_sink(ctx, recv, "secret", "." + meth + "()"); }
+            if meth == "show" && args.len() >= 3 { ctx = tc_check_field_sink(ctx, args[2], "secret", "Tape.show"); }
             ctx = self.typecheck_calls.tcc_check_method_call(ctx, recv, meth, args);
             ctx = tc_check_expr(ctx, recv);
             var i = 1; while i < args.len() { ctx = tc_check_expr(ctx, args[i]); i = i + 1; }
@@ -381,6 +384,7 @@ pub fn tc_check_module(m: self.ast.BmModule, all_mods: List<self.ast.BmModule>) 
     var ti = 1;
     while ti < m.tests.len() {
         let td = m.tests[ti]; ctx.line = td.line; ctx.ret_ty = self.typecheck_expr.tc_unknown(); ctx.binds = [self.typecheck_expr.tc_seed_bind()];
+        if td.tape_param != "" { ctx.binds.push(self.typecheck_expr.TcBind { name: td.tape_param, ty: .TyNamed("Tape") }); }
         var mki = 1;
         while mki < td.mocks.len() {
             let mk = td.mocks[mki]; ctx = self.typecheck_calls.tcc_check_mock_arm(ctx, mk);

@@ -98,7 +98,7 @@ pub fn ts_build_plan(proj_dir: Str, all_mods: List<self.ast.BmModule>, root_mods
         let elig = self.test_select_cone.tsc_is_eligible(td, cone);
         let csha = self.test_select_cone.tsc_hash_cone(td, cone, ix);
         let sel = ts_matches_filter(td, cone, sym, ix);
-        let vpath = if elig && cache_on { vdir + "/" + crypto.sha256_hex("verdict_v1|" + salt + "|" + csha) + ".ok" } else { "" };
+        let vpath = if elig && cache_on && !(opts.has_prop_flags && td.tape_param != "") { vdir + "/" + crypto.sha256_hex("verdict_v1|" + salt + "|" + csha) + ".ok" } else { "" };
         let hit = sel && vpath != "" && fs.exists(vpath);
         selected.push(sel); cached.push(hit); eligible.push(elig); vpaths.push(vpath); cshas.push(csha);
         ccaps.push(self.manifest_scan.man_join_strs(cone.caps, ","));

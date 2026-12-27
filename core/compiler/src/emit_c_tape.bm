@@ -1,0 +1,399 @@
+module bitmunk.emit_c_tape uses {}
+
+
+@desc("Registry of concrete types requiring on-demand __bm_tape_draw_* helpers")
+struct TapeReg {
+    keys: List<Str>,
+    tys: List<self.ast.BmType>,
+}
+
+@intent("Return true if any test declaration in SymTab takes a Tape parameter")
+pub fn ect_tab_has_prop_tests(tab: self.emit_c_types.SymTab) -> Bool {
+    var i = 1;
+    while i < tab.tests.len() {
+        if tab.tests[i].tape_param != "" { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+@intent("Emit C11 call for Tape.draw<T>(t) static generic method")
+pub fn ect_emit_static_tape(ce_in: self.emit_c_ctx.CEmit, meth: Str, targs: List<self.ast.BmType>, evals: List<self.emit_c_ctx.EVal>) -> self.emit_c_stdlib_ext.StdRes {
+    if meth == "draw" && targs.len() >= 2 && evals.len() >= 2 {
+        let ty = targs[1];
+        let key = self.emit_c_types.ec_mangle(self.ast.ast_type_key(ty));
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal {
+            ce: ce_in,
+            code: "__bm_tape_draw_" + key + "(" + evals[1].code + ", 0)",
+            ty: ty,
+        });
+    }
+    return self.emit_c_stdlib_ext.ec_std_none(ce_in);
+}
+
+@intent("Emit C11 code for Tape instance methods including assume and show")
+pub fn ect_emit_inst_tape(ce_in: self.emit_c_ctx.CEmit, recv: self.emit_c_ctx.EVal, meth: Str, evals: List<self.emit_c_ctx.EVal>) -> self.emit_c_stdlib_ext.StdRes {
+    let rc = recv.code;
+    if meth == "bool" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_tape_bool(" + rc + ")", ty: .TyNamed("Bool") }); }
+    if meth == "byte" { return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_tape_byte(" + rc + ")", ty: .TyNamed("Byte") }); }
+    if meth == "int" && evals.len() >= 3 {
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_tape_int(" + rc + ", (int64_t)(" + evals[1].code + "), (int64_t)(" + evals[2].code + "))", ty: .TyNamed("Int") });
+    }
+    if meth == "str" && evals.len() >= 2 {
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_tape_str(" + rc + ", (int64_t)(" + evals[1].code + "))", ty: .TyNamed("Str") });
+    }
+    if meth == "bytes" && evals.len() >= 2 {
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "bm_tape_bytes(" + rc + ", (int64_t)(" + evals[1].code + "))", ty: .TyNamed("Bytes") });
+    }
+    if meth == "assume" && evals.len() >= 2 {
+        ce_in.sb.push("    if (!(" + evals[1].code + ")) { bm_tape_mark_rejected(" + rc + "); longjmp(__bm_test_jmp, 1); }\n");
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: ce_in, code: "BM_UNIT", ty: .TyUnit });
+    }
+    if meth == "show" && evals.len() >= 3 {
+        let sv = self.emit_c_stdlib_ext.ec_val_to_bm_str(ce_in, evals[2]);
+        sv.ce.sb.push("    bm_tape_show(" + rc + ", " + evals[1].code + ", " + sv.code + ");\n");
+        return self.emit_c_stdlib_ext.ec_std_ok(self.emit_c_ctx.EVal { ce: sv.ce, code: "BM_UNIT", ty: .TyUnit });
+    }
+    return self.emit_c_stdlib_ext.ec_std_none(ce_in);
+}
+
+@intent("Find alias declaration index in SymTab by exact name (0 if absent)")
+fn ect_find_alias(tab: self.emit_c_types.SymTab, name: Str) -> Int {
+    var i = 1;
+    while i < tab.aliases.len() { if tab.aliases[i].name == name { return i; } i = i + 1; }
+    return 0;
+}
+
+@intent("Find struct declaration index in SymTab by exact name (0 if absent)")
+fn ect_find_struct(tab: self.emit_c_types.SymTab, name: Str) -> Int {
+    var i = 1;
+    while i < tab.structs.len() { if tab.structs[i].name == name { return i; } i = i + 1; }
+    return 0;
+}
+
+@intent("Find enum declaration index in SymTab by exact name (0 if absent)")
+fn ect_find_enum(tab: self.emit_c_types.SymTab, name: Str) -> Int {
+    var i = 1;
+    while i < tab.enums.len() { if tab.enums[i].name == name { return i; } i = i + 1; }
+    return 0;
+}
+
+@intent("Register a BmType and all transitive child types needed for Tape.draw generation")
+fn ect_reg_type(reg_in: TapeReg, tab: self.emit_c_types.SymTab, ty: self.ast.BmType, depth: Int) -> TapeReg {
+    if depth >= 16 { return reg_in; }
+    var reg = reg_in;
+    let key = self.emit_c_types.ec_mangle(self.ast.ast_type_key(ty));
+    if self.emit_c_types.ec_str_list_has(reg.keys, key) { return reg; }
+    reg.keys.push(key);
+    reg.tys.push(ty);
+    let nd = depth + 1;
+    match ty {
+        .TyOption(a) => { reg = ect_reg_type(reg, tab, a, nd); },
+        .TyUntrusted(a) => { reg = ect_reg_type(reg, tab, a, nd); },
+        .TyResult(o, e) => { reg = ect_reg_type(ect_reg_type(reg, tab, o, nd), tab, e, nd); },
+        .TyList(a) => { reg = ect_reg_type(reg, tab, a, nd); },
+        .TySet(k) => { reg = ect_reg_type(reg, tab, k, nd); },
+        .TyMap(k, v) => { reg = ect_reg_type(ect_reg_type(reg, tab, k, nd), tab, v, nd); },
+        .TyNamed(n) => {
+            let ai = ect_find_alias(tab, n);
+            if ai > 0 { return ect_reg_type(reg, tab, tab.aliases[ai].target, nd); }
+            let si = ect_find_struct(tab, n);
+            if si > 0 {
+                var fi = 1;
+                while fi < tab.structs[si].fields.len() {
+                    reg = ect_reg_type(reg, tab, tab.structs[si].fields[fi].ty, nd);
+                    fi = fi + 1;
+                }
+                return reg;
+            }
+            let ei = ect_find_enum(tab, n);
+            if ei > 0 {
+                var vi = 1;
+                while vi < tab.enums[ei].variants.len() {
+                    var vfi = 1;
+                    while vfi < tab.enums[ei].variants[vi].fields.len() {
+                        reg = ect_reg_type(reg, tab, tab.enums[ei].variants[vi].fields[vfi], nd);
+                        vfi = vfi + 1;
+                    }
+                    vi = vi + 1;
+                }
+            }
+        },
+        _ => {},
+    }
+    return reg;
+}
+
+@intent("Scan an expression tree for Tape.draw<T> calls")
+fn ect_scan_expr(reg_in: TapeReg, tab: self.emit_c_types.SymTab, e: self.ast.BmExpr) -> TapeReg {
+    var reg = reg_in;
+    match e {
+        .EMethodGen(r, m, ts, xs) => {
+            let ns = match r { .EIdent(n) => n, _ => "" };
+            if ns == "Tape" && m == "draw" && ts.len() >= 2 { reg = ect_reg_type(reg, tab, ts[1], 0); }
+            reg = ect_scan_expr(reg, tab, r);
+            var i = 1; while i < xs.len() { reg = ect_scan_expr(reg, tab, xs[i]); i = i + 1; }
+        },
+        .EMethod(r, _, xs) => { reg = ect_scan_expr(reg, tab, r); var i = 1; while i < xs.len() { reg = ect_scan_expr(reg, tab, xs[i]); i = i + 1; } },
+        .ECall(_, xs) => { var i = 1; while i < xs.len() { reg = ect_scan_expr(reg, tab, xs[i]); i = i + 1; } },
+        .ECallGen(_, _, xs) => { var i = 1; while i < xs.len() { reg = ect_scan_expr(reg, tab, xs[i]); i = i + 1; } },
+        .EBinary(_, l, r) => { reg = ect_scan_expr(ect_scan_expr(reg, tab, l), tab, r); },
+        .EUnary(_, x) => { reg = ect_scan_expr(reg, tab, x); },
+        .ETry(x) => { reg = ect_scan_expr(reg, tab, x); },
+        .EField(o, _) => { reg = ect_scan_expr(reg, tab, o); },
+        .EIndex(o, ix) => { reg = ect_scan_expr(ect_scan_expr(reg, tab, o), tab, ix); },
+        .EStructLit(_, flds) => { var i = 1; while i < flds.len() { reg = ect_scan_expr(reg, tab, flds[i].value); i = i + 1; } },
+        .EList(es) => { var i = 1; while i < es.len() { reg = ect_scan_expr(reg, tab, es[i]); i = i + 1; } },
+        .EIf(c, ts, he, es) => { reg = ect_scan_stmts(ect_scan_expr(reg, tab, c), tab, ts); if he { reg = ect_scan_stmts(reg, tab, es); } },
+        .EMatch(sc, arms) => { reg = ect_scan_expr(reg, tab, sc); var i = 1; while i < arms.len() { reg = ect_scan_expr(reg, tab, arms[i].body); i = i + 1; } },
+        .EBlock(ss) => { reg = ect_scan_stmts(reg, tab, ss); },
+        .EClosure(_, _, _, b) => { reg = ect_scan_expr(reg, tab, b); },
+        _ => {},
+    }
+    return reg;
+}
+
+@intent("Scan statement lists for Tape.draw<T> calls")
+fn ect_scan_stmts(reg_in: TapeReg, tab: self.emit_c_types.SymTab, ss: List<self.ast.BmStmt>) -> TapeReg {
+    var reg = reg_in; var i = 1;
+    while i < ss.len() {
+        reg = match ss[i] {
+            .SLet(_, _, _, _, v) => ect_scan_expr(reg, tab, v),
+            .SAssign(l, r) => ect_scan_expr(ect_scan_expr(reg, tab, l), tab, r),
+            .SReturn(hv, v) => if hv { ect_scan_expr(reg, tab, v) } else { reg },
+            .SYield(v) => ect_scan_expr(reg, tab, v),
+            .SWhile(c, _, b) => ect_scan_stmts(ect_scan_expr(reg, tab, c), tab, b),
+            .SFor(_, it, b) => ect_scan_stmts(ect_scan_expr(reg, tab, it), tab, b),
+            .SDefer(_, b) => ect_scan_stmts(reg, tab, b),
+            .SExpr(ex, _) => ect_scan_expr(reg, tab, ex),
+            _ => reg,
+        };
+        i = i + 1;
+    }
+    return reg;
+}
+
+@intent("Emit __bm_tape_draw_* body for a named scalar, alias, struct, or enum type")
+fn ect_emit_named_body(sb: StrBuf, tab: self.emit_c_types.SymTab, n: Str, ct: Str) {
+    if n == "Int" { sb.push("    (void)_depth; return bm_tape_int(_t, INT64_MIN, INT64_MAX);\n"); return; }
+    if n == "Bool" { sb.push("    (void)_depth; return bm_tape_bool(_t);\n"); return; }
+    if n == "Byte" { sb.push("    (void)_depth; return bm_tape_byte(_t);\n"); return; }
+    if n == "Char" { sb.push("    (void)_depth; return (uint32_t)bm_tape_int(_t, 32LL, 126LL);\n"); return; }
+    if n == "Float" { sb.push("    (void)_depth; int64_t _fi = bm_tape_int(_t, -1000000000LL, 1000000000LL); return (double)_fi / (bm_tape_bool(_t) ? 1000.0 : 1.0);\n"); return; }
+    if n == "Unit" { sb.push("    (void)_t; (void)_depth; return BM_UNIT;\n"); return; }
+    if n == "Str" { sb.push("    (void)_depth; return bm_tape_str(_t, 32LL);\n"); return; }
+    if n == "Bytes" { sb.push("    (void)_depth; return bm_tape_bytes(_t, 32LL);\n"); return; }
+    if n == "Uuid" { sb.push("    (void)_depth; return bm_tape_uuid(_t);\n"); return; }
+    if n == "Duration" { sb.push("    (void)_depth; BmDuration _d; _d.nanos = bm_tape_int(_t, 0LL, 86400000000000LL); return _d;\n"); return; }
+    if n == "Instant" { sb.push("    (void)_depth; BmInstant _i; _i.epoch_nanos = bm_tape_int(_t, 0LL, 4102444800000000000LL); return _i;\n"); return; }
+    if n == "Decimal" || n == "Dec" {
+        sb.push("    (void)_depth; int64_t _w = bm_tape_int(_t, -100000LL, 100000LL); int64_t _f = bm_tape_int(_t, 0LL, 99LL); char _db[48];\n");
+        sb.push("    snprintf(_db, sizeof(_db), \"%\" PRId64 \".%02\" PRId64, _w, _f);\n");
+        sb.push("    BmDecimal _dec = {{0}}; bm_dec_from_str(bm_str_lit(_db), &_dec); return _dec;\n");
+        return;
+    }
+    let ai = ect_find_alias(tab, n);
+    if ai > 0 {
+        let al = tab.aliases[ai];
+        let tk = self.emit_c_types.ec_mangle(self.ast.ast_type_key(al.target));
+        if al.has_where || self.emit_c_contracts.ec_ty_needs_val(tab, .TyNamed(n)) {
+            let vn = self.emit_c_json_val.ec_val_name(al.name);
+            sb.push("    for (int _att = 0; _att < 16; _att++) { " + ct + " _v = __bm_tape_draw_" + tk + "(_t, _depth); BmStr _we = {0}; if (" + vn + "(&_v, &_we)) return _v; }\n");
+            sb.push("    bm_tape_mark_rejected(_t); longjmp(__bm_test_jmp, 1); " + ct + " _z = " + self.emit_c_types.ec_zero_val_st(tab, al.target) + "; return _z;\n");
+            return;
+        }
+        sb.push("    return __bm_tape_draw_" + tk + "(_t, _depth);\n");
+        return;
+    }
+    let si = ect_find_struct(tab, n);
+    if si > 0 {
+        let sd = tab.structs[si];
+        let needs_val = sd.has_where || self.emit_c_contracts.ec_ty_needs_val(tab, .TyNamed(n));
+        if needs_val { sb.push("    for (int _att = 0; _att < 16; _att++) {\n    "); }
+        sb.push("    " + ct + " _v = {0};\n");
+        var fi = 1;
+        while fi < sd.fields.len() {
+            let fld = sd.fields[fi];
+            let fk = self.emit_c_types.ec_mangle(self.ast.ast_type_key(fld.ty));
+            sb.push("    _v." + self.emit_c_types.ec_mangle(fld.name) + " = __bm_tape_draw_" + fk + "(_t, _depth + 1);\n");
+            fi = fi + 1;
+        }
+        if needs_val {
+            let vn = self.emit_c_json_val.ec_val_name(sd.name);
+            sb.push("    BmStr _we = {0}; if (" + vn + "(&_v, &_we)) return _v;\n    }\n");
+            sb.push("    bm_tape_mark_rejected(_t); longjmp(__bm_test_jmp, 1); " + ct + " _z = {0}; return _z;\n");
+            return;
+        }
+        sb.push("    (void)_t; (void)_depth; return _v;\n");
+        return;
+    }
+    let ei = ect_find_enum(tab, n);
+    if ei > 0 { ect_emit_enum_body(sb, tab, tab.enums[ei], ct); return; }
+    sb.push("    (void)_t; (void)_depth; " + ct + " _z = {0}; return _z;\n");
+}
+
+@intent("Emit enum variant draw switch choosing non-recursive base variants once _depth >= 4")
+fn ect_emit_enum_body(sb: StrBuf, tab: self.emit_c_types.SymTab, en: self.ast.BmEnumDecl, ct: Str) {
+    let cn = self.emit_c_types.ec_mangle(en.name);
+    let vc = en.variants.len() - 1;
+    if vc <= 0 { sb.push("    (void)_t; (void)_depth; " + ct + " _z = {0}; return _z;\n"); return; }
+    var bases: List<Int> = [0]; var vi = 1;
+    while vi <= vc {
+        let v = en.variants[vi]; var rec = false; var fi = 1;
+        while fi < v.fields.len() { if self.emit_c_types.ec_is_rec_field(self.emit_c_types.ec_peel_alias(tab, v.fields[fi]), en.name) { rec = true; } fi = fi + 1; }
+        if !rec { bases.push(vi - 1); }
+        vi = vi + 1;
+    }
+    if vc == 1 { sb.push("    int64_t _vi = 0;\n"); }
+    else if bases.len() > 1 && bases.len() - 1 < vc {
+        sb.push("    static const int64_t _bvs[] = {");
+        var bi = 1; while bi < bases.len() { if bi > 1 { sb.push(", "); } sb.push(Str.from_int(bases[bi]) + "LL"); bi = bi + 1; }
+        sb.push("};\n    int64_t _vi = (_depth >= 4) ? _bvs[bm_tape_int(_t, 0LL, " + Str.from_int(bases.len() - 2) + "LL)] : bm_tape_int(_t, 0LL, " + Str.from_int(vc - 1) + "LL);\n");
+    } else {
+        sb.push("    int64_t _vi = bm_tape_int(_t, 0LL, " + Str.from_int(vc - 1) + "LL);\n");
+    }
+    sb.push("    switch (_vi) {\n");
+    vi = 1;
+    while vi <= vc {
+        let v = en.variants[vi]; let vn = self.emit_c_types.ec_mangle(v.name);
+        sb.push("    case " + Str.from_int(vi - 1) + ": {\n");
+        let ab = StrBuf.new(); var fi = 1;
+        while fi < v.fields.len() {
+            let fty = v.fields[fi];
+            let fct = self.emit_c_types.ec_c_type_st(tab, fty);
+            let fk = self.emit_c_types.ec_mangle(self.ast.ast_type_key(fty));
+            let an = "_a" + Str.from_int(fi - 1);
+            sb.push("        " + fct + " " + an + " = __bm_tape_draw_" + fk + "(_t, _depth + 1);\n");
+            if fi > 1 { ab.push(", "); } ab.push(an); fi = fi + 1;
+        }
+        sb.push("        return __bm_mk_" + cn + "_" + vn + "(" + ab.finish() + ");\n    }\n");
+        vi = vi + 1;
+    }
+    sb.push("    default: { " + ct + " _z = {0}; return _z; }\n    }\n");
+}
+
+@intent("Emit one static __bm_tape_draw_<M> helper definition")
+fn ect_emit_one_def(sb: StrBuf, tab: self.emit_c_types.SymTab, mk: Str, ty: self.ast.BmType) {
+    let ct = self.emit_c_types.ec_c_type_st(tab, ty);
+    sb.push("static " + ct + " __bm_tape_draw_" + mk + "(BmTape* _t, int _depth) {\n");
+    match ty {
+        .TyScore(lo, hi) => { sb.push("    (void)_depth; return bm_tape_int(_t, " + Str.from_int(lo) + "LL, " + Str.from_int(hi) + "LL);\n"); },
+        .TyUnit => { sb.push("    (void)_t; (void)_depth; return BM_UNIT;\n"); },
+        .TyOption(a) => {
+            let ok = self.emit_c_stdlib_ext.ec_opt_key(tab, a);
+            let ak = self.emit_c_types.ec_mangle(self.ast.ast_type_key(a));
+            sb.push("    if (!bm_tape_bool(_t)) return __bm_none_" + ok + "();\n    return __bm_some_" + ok + "(__bm_tape_draw_" + ak + "(_t, _depth + 1));\n");
+        },
+        .TyResult(o, e) => {
+            let rk = self.emit_c_stdlib_ext.ec_res_key(tab, o, e);
+            let ok = self.emit_c_types.ec_mangle(self.ast.ast_type_key(o));
+            let ek = self.emit_c_types.ec_mangle(self.ast.ast_type_key(e));
+            sb.push("    if (!bm_tape_bool(_t)) return __bm_ok_" + rk + "(__bm_tape_draw_" + ok + "(_t, _depth + 1));\n    return __bm_err_" + rk + "(__bm_tape_draw_" + ek + "(_t, _depth + 1));\n");
+        },
+        .TyUntrusted(a) => {
+            let uk = self.emit_c_types.ec_mangle(self.ast.ast_type_key(.TyUntrusted(self.emit_c_types.ec_peel_alias(tab, a))));
+            let ak = self.emit_c_types.ec_mangle(self.ast.ast_type_key(a));
+            sb.push("    return __bm_untrusted_" + uk + "(__bm_tape_draw_" + ak + "(_t, _depth + 1));\n");
+        },
+        .TyList(a) => {
+            let ect = self.emit_c_types.ec_c_type_st(tab, a);
+            let ak = self.emit_c_types.ec_mangle(self.ast.ast_type_key(a));
+            sb.push("    BmList* _out = bm_list_new(sizeof(" + ect + "));\n");
+            sb.push("    if (_depth < 4) { while (bm_tape_coin(_t, 16LL, (int64_t)bm_list_len(_out))) { " + ect + " _el = __bm_tape_draw_" + ak + "(_t, _depth + 1); bm_list_push(&_out, &_el); } }\n    return _out;\n");
+        },
+        .TySet(k) => {
+            let ak = self.emit_c_types.ec_mangle(self.ast.ast_type_key(k));
+            let kct = self.emit_c_types.ec_c_type_st(tab, k);
+            if self.emit_c_eq.ec_is_raw_str_ty(tab, k) {
+                sb.push("    BmSet* _out = bm_set_new();\n    if (_depth < 4) { while (bm_tape_coin(_t, 16LL, (int64_t)bm_set_len(_out))) { BmStr _k = __bm_tape_draw_" + ak + "(_t, _depth + 1); bm_set_insert(&_out, _k); } }\n    return _out;\n");
+            } else {
+                let km = self.emit_c_types.ec_mangle(self.ast.ast_type_key(self.emit_c_types.ec_peel_alias(tab, k)));
+                sb.push("    BmSet* _out = bm_set_new_typed(&__bm_keyops_" + km + ");\n    if (_depth < 4) { while (bm_tape_coin(_t, 16LL, (int64_t)bm_set_len(_out))) { " + kct + " _k = __bm_tape_draw_" + ak + "(_t, _depth + 1); bm_set_insert_typed(&_out, &_k); } }\n    return _out;\n");
+            }
+        },
+        .TyMap(k, v) => {
+            let kk = self.emit_c_types.ec_mangle(self.ast.ast_type_key(k));
+            let vk = self.emit_c_types.ec_mangle(self.ast.ast_type_key(v));
+            let kct = self.emit_c_types.ec_c_type_st(tab, k);
+            let vct = self.emit_c_types.ec_c_type_st(tab, v);
+            if self.emit_c_eq.ec_is_raw_str_ty(tab, k) {
+                sb.push("    BmMap* _out = bm_map_new(sizeof(" + vct + "));\n    if (_depth < 4) { while (bm_tape_coin(_t, 16LL, (int64_t)bm_map_len(_out))) { BmStr _k = __bm_tape_draw_" + kk + "(_t, _depth + 1); " + vct + " _v = __bm_tape_draw_" + vk + "(_t, _depth + 1); bm_map_insert(&_out, _k, &_v); } }\n    return _out;\n");
+            } else {
+                let km = self.emit_c_types.ec_mangle(self.ast.ast_type_key(self.emit_c_types.ec_peel_alias(tab, k)));
+                sb.push("    BmMap* _out = bm_map_new_typed(&__bm_keyops_" + km + ", sizeof(" + vct + "));\n    if (_depth < 4) { while (bm_tape_coin(_t, 16LL, (int64_t)bm_map_len(_out))) { " + kct + " _k = __bm_tape_draw_" + kk + "(_t, _depth + 1); " + vct + " _v = __bm_tape_draw_" + vk + "(_t, _depth + 1); bm_map_insert_typed(&_out, &_k, &_v); } }\n    return _out;\n");
+            }
+        },
+        .TyNamed(n) => { ect_emit_named_body(sb, tab, n, ct); },
+        _ => { sb.push("    (void)_t; (void)_depth; " + ct + " _z = " + self.emit_c_types.ec_zero_val_st(tab, ty) + "; return _z;\n"); },
+    }
+    sb.push("}\n");
+}
+
+@intent("Emit on-demand __bm_tape_draw_* helpers for test builds (empty string when unused)")
+pub fn ect_emit_tape_helpers(mods: List<self.ast.BmModule>, tab: self.emit_c_types.SymTab) -> Str {
+    let _m = mods.len();
+    var reg = TapeReg { keys: [""], tys: [.TyUnit] };
+    var fi = 1;
+    while fi < tab.fns.len() { reg = ect_scan_stmts(reg, tab, tab.fns[fi].body); fi = fi + 1; }
+    var ti = 1;
+    while ti < tab.tests.len() { reg = ect_scan_stmts(reg, tab, tab.tests[ti].body); ti = ti + 1; }
+    if reg.keys.len() <= 1 { return ""; }
+    let sb = StrBuf.new();
+    var i = 1;
+    while i < reg.keys.len() {
+        let ct = self.emit_c_types.ec_c_type_st(tab, reg.tys[i]);
+        sb.push("static " + ct + " __bm_tape_draw_" + reg.keys[i] + "(BmTape* _t, int _depth);\n");
+        i = i + 1;
+    }
+    i = 1;
+    while i < reg.keys.len() { ect_emit_one_def(sb, tab, reg.keys[i], reg.tys[i]); i = i + 1; }
+    sb.push("\n");
+    return sb.finish();
+}
+
+@intent("Emit setjmp-protected BmPropRunner loop invoking one property test")
+pub fn ect_emit_prop_test_call(sb: StrBuf, ti_str: Str, teardown_c: Str, has_budget: Bool) {
+    sb.push("    { BmPropRunner* _pr = bm_prop_runner_new();\n");
+    sb.push("      while (bm_prop_runner_next(_pr)) {\n");
+    sb.push("          BmTape* _pt = bm_prop_runner_tape(_pr);\n");
+    sb.push("          __bm_test_failed = false; __bm_test_fail_msg[0] = '\\0';\n");
+    sb.push("          bm_cache_test_scope_begin();\n");
+    sb.push("          if (setjmp(__bm_test_jmp) == 0) { __bm_test_" + ti_str + "(_pt); }\n");
+    sb.push(teardown_c);
+    if has_budget { sb.push("          bm_budget_reset();\n"); }
+    sb.push("          bm_prop_runner_report(_pr, __bm_test_failed, bm_tape_was_rejected(_pt), __bm_test_fail_msg);\n");
+    sb.push("      }\n");
+    sb.push("      __bm_test_failed = bm_prop_runner_failed(_pr);\n");
+    sb.push("      if (__bm_test_failed) { snprintf(__bm_test_fail_msg, sizeof(__bm_test_fail_msg), \"%s\", bm_prop_runner_err(_pr)); }\n");
+    sb.push("      bm_prop_runner_free(_pr); }\n");
+}
+
+test "emit_c_tape emits on-demand draw helpers, typed maps, recursive enums, and prop runner loop" {
+    let plain = self.parser_items.parse_source("module pt uses {}\npub fn id(x: Int) -> Int { return x; }\ntest \"u\" { assert_eq(id(1), 1); }", "pt.bm");
+    assert(plain.ok, "plain parses");
+    let ptab = self.emit_c_types.ec_build_symtab([self.ast.ast_empty_module("", ""), plain.mod_val]);
+    assert(!ect_tab_has_prop_tests(ptab), "plain has no prop tests");
+    assert_eq(ect_emit_tape_helpers([self.ast.ast_empty_module("", ""), plain.mod_val], ptab), "");
+    let src = "module tp uses {}\ntype Port = Int where self >= 1 && self <= 65535\nenum Expr { Lit(Int), Add(Expr, Expr) }\nstruct Bag { p: Port, m: Map<Int, Str>, e: Expr, u: Untrusted<Str>, o: Option<Bool> }\ntest \"prop\" (t: Tape) { let b = Tape.draw<Bag>(t); let x = t.int(0, 10); t.assume(x >= 0); t.show(\"x\", x); assert(b.p >= 1, \"ok\"); }";
+    let pr = self.parser_items.parse_source(src, "tp.bm");
+    assert(pr.ok, "prop sample parses");
+    let mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), pr.mod_val];
+    let tab = self.emit_c_types.ec_build_symtab(mods);
+    assert(ect_tab_has_prop_tests(tab), "prop test detected");
+    let helpers = ect_emit_tape_helpers(mods, tab);
+    assert(helpers.contains("__bm_tape_draw_Bag(") && helpers.contains("__bm_validate_Port("), "struct and refined alias draw emitted");
+    assert(helpers.contains("bm_map_new_typed(&__bm_keyops_Int") && helpers.contains("__bm_untrusted_Untrusted_Str("), "typed map and untrusted draw emitted");
+    assert(helpers.contains("_depth >= 4") && helpers.contains("__bm_mk_Expr_Lit("), "recursive enum base-variant termination emitted");
+    assert(helpers.contains("bm_tape_mark_rejected(_t); longjmp(__bm_test_jmp, 1);"), "16-retry reject path emitted");
+    let sb = StrBuf.new();
+    ect_emit_prop_test_call(sb, "1", "", false);
+    let call_c = sb.finish();
+    assert(call_c.contains("bm_prop_runner_new()") && call_c.contains("bm_prop_runner_report("), "runner loop emitted");
+    let ce = self.emit_c_ctx.CEmit { sb: StrBuf.new(), hoist_sb: StrBuf.new(), tab: tab, tmp_id: 0, fn_id: 1, var_names: [""], var_cnames: [""], var_types: [.TyUnit], cur_ret: .TyUnit, cur_file: "tp.bm", in_test: true };
+    let r_dr = ect_emit_static_tape(ce, "draw", [.TyUnit, .TyNamed("Port")], [self.emit_c_stdlib_ext.ec_seed_eval(ce), self.emit_c_ctx.EVal { ce: ce, code: "_p_t", ty: .TyNamed("Tape") }]);
+    assert(r_dr.handled && r_dr.val.code == "__bm_tape_draw_Port(_p_t, 0)", "static draw emitted");
+    let r_as = ect_emit_inst_tape(r_dr.val.ce, self.emit_c_ctx.EVal { ce: r_dr.val.ce, code: "_p_t", ty: .TyNamed("Tape") }, "assume", [self.emit_c_stdlib_ext.ec_seed_eval(r_dr.val.ce), self.emit_c_ctx.EVal { ce: r_dr.val.ce, code: "true", ty: .TyNamed("Bool") }]);
+    let as_c = r_as.val.ce.sb.finish();
+    assert(r_as.handled && as_c.contains("bm_tape_mark_rejected(_p_t); longjmp(__bm_test_jmp, 1);"), "assume reject emitted");
+    assert(as_c.len() > 0 && !helpers.contains("BmTypeInfo"), "no BmTypeInfo emitted");
+}

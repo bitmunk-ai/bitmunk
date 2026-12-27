@@ -173,10 +173,12 @@ fn ec_emit_fn_def(sb: StrBuf, hoist_sb: StrBuf, tab: self.emit_c_types.SymTab, f
     ec_emit_fn_def_mod(sb, hoist_sb, tab, fd, fn_idx, total_sites, proved_checks, true);
 }
 
-@intent("Emit test runner main() with @live_ai skipping, cache scope isolation, mock teardown, and JSON/human reporting")
+@intent("Emit test runner main() with @live_ai skipping, cache scope isolation, mock teardown, Tape prop runner, and JSON/human reporting")
 fn ec_emit_test_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, liveness_path: Str, total_sites: Int, live_ai: Bool, json_test: Bool) {
     let has_budget = self.emit_c_types.ec_tab_has_budget(tab);
-    sb.push("int main(void) {\n");
+    let has_prop = self.emit_c_tape.ect_tab_has_prop_tests(tab);
+    if has_prop { sb.push("int main(int argc, char** argv) {\n    bm_prop_config_args(argc, argv);\n"); }
+    else { sb.push("int main(void) {\n"); }
     if liveness_path != "" {
         sb.push("    bm_liveness_init(" + self.emit_c_types.ec_c_str(liveness_path) + ", __bm_cov_sites, __bm_cov_counters, " + Str.from_int(total_sites) + "ULL, 1);\n");
     }
@@ -193,11 +195,17 @@ fn ec_emit_test_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, l
             if json_test { sb.push("    fputs(\"  {\\\"name\\\":\", stdout); __bm_print_json_escaped(" + tc + "); fputs(\",\\\"status\\\":\\\"skipped\\\",\\\"reason\\\":\\\"live_ai\\\"}\", stdout);\n"); }
             else { sb.push("    printf(\"SKIP %s (@live_ai)\\n\", " + tc + ");\n"); }
         } else {
-            sb.push("    __bm_test_failed = false; __bm_test_fail_msg[0] = '\\0';\n");
-            sb.push("    bm_cache_test_scope_begin();\n");
-            sb.push("    if (setjmp(__bm_test_jmp) == 0) { __bm_test_" + Str.from_int(ti) + "(); }\n");
-            self.emit_c_mocks.ecm_emit_test_teardown(sb, td.mocks, uses_ai);
-            if has_budget { sb.push("    bm_budget_reset();\n"); }
+            if td.tape_param != "" {
+                let tsb = StrBuf.new();
+                self.emit_c_mocks.ecm_emit_test_teardown(tsb, td.mocks, uses_ai);
+                self.emit_c_tape.ect_emit_prop_test_call(sb, Str.from_int(ti), tsb.finish(), has_budget);
+            } else {
+                sb.push("    __bm_test_failed = false; __bm_test_fail_msg[0] = '\\0';\n");
+                sb.push("    bm_cache_test_scope_begin();\n");
+                sb.push("    if (setjmp(__bm_test_jmp) == 0) { __bm_test_" + Str.from_int(ti) + "(); }\n");
+                self.emit_c_mocks.ecm_emit_test_teardown(sb, td.mocks, uses_ai);
+                if has_budget { sb.push("    bm_budget_reset();\n"); }
+            }
             sb.push("    if (__bm_test_failed) { failed++; ");
             if json_test { sb.push("fputs(\"  {\\\"name\\\":\", stdout); __bm_print_json_escaped(" + tc + "); fputs(\",\\\"status\\\":\\\"failed\\\",\\\"error\\\":\", stdout); __bm_print_json_escaped(__bm_test_fail_msg); fputs(\"}\", stdout);"); }
             else { sb.push("fprintf(stderr, \"FAIL %s: %s\\n\", " + tc + ", __bm_test_fail_msg);"); }
@@ -281,6 +289,7 @@ pub fn emit_program_c_full_proved(mods: List<self.ast.BmModule>, uses_ai: Bool, 
     sb.push(self.emit_c_eq.ec_emit_eq_and_keyops(mods, tab));
     if uses_ai { sb.push(self.emit_c_schema.ec_emit_reflection_tables(mods, tab)); }
     sb.push(self.emit_c_json.ec_emit_validators_and_json_codecs(mods, tab));
+    if is_test { sb.push(self.emit_c_tape.ect_emit_tape_helpers(mods, tab)); }
     let total_sites = ec_emit_liveness_globals(sb, tab, cov_sites, liveness_path != "");
     var fi = 1;
     while fi < tab.fns.len() { ec_emit_fn_proto(sb, tab, tab.fns[fi]); fi = fi + 1; }
@@ -297,12 +306,14 @@ pub fn emit_program_c_full_proved(mods: List<self.ast.BmModule>, uses_ai: Bool, 
         while ti < tab.tests.len() {
             let td = tab.tests[ti];
             if !td.is_live_ai || live_ai {
-                body_sb.push("static void __bm_test_" + Str.from_int(ti) + "(void) {\n");
+                let sig = if td.tape_param != "" { "BmTape* _p_t" } else { "void" };
+                body_sb.push("static void __bm_test_" + Str.from_int(ti) + "(" + sig + ") {\n");
                 var tce = self.emit_c_ctx.CEmit {
                     sb: body_sb, hoist_sb: hoist_sb, tab: tab, tmp_id: 0, fn_id: tab.fns.len() + ti,
                     var_names: [""], var_cnames: [""], var_types: [.TyUnit],
                     cur_ret: .TyUnit, cur_file: td.module_name, in_test: true,
                 };
+                if td.tape_param != "" { tce = self.emit_c_ctx.ec_bind_var(tce, td.tape_param, "_p_t", .TyNamed("Tape")); }
                 if td.mocks.len() > 1 { tce = self.emit_c_mocks.ecm_emit_test_mocks(tce, td.mocks, uses_ai); }
                 if td.budget.has_budget {
                     body_sb.push(ec_budget_enter_stmt(td.name, td.module_name, td.line, td.budget));

@@ -127,7 +127,7 @@ pub fn sr_is_prelude_type(name: Str) -> Bool {
         || name == "List" || name == "Map" || name == "Set" || name == "Option" || name == "Result"
         || name == "Decision" || name == "Untrusted" || name == "Secret" || name == "Score"
         || name == "Json" || name == "JsonKind" || name == "Interp" || name == "HttpRequest"
-        || name == "HttpResponse" || name == "Dec";
+        || name == "HttpResponse" || name == "Dec" || name == "Tape";
 }
 
 @intent("Validate local binding casing and reject shadowing stdlib namespaces or direct deps")

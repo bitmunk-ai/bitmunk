@@ -964,6 +964,33 @@ bool bm_budget_exit(const char** out_msg, const char** out_file, int32_t* out_li
 void bm_budget_reset(void);
 
 /* ============================================================================
+ * Native Property Testing Tape & ShortLex Shrinking (bm_tape_*, bm_prop_*)
+ * ============================================================================ */
+
+typedef struct BmTape BmTape;
+typedef struct BmPropRunner BmPropRunner;
+
+void bm_prop_config_args(int argc, char** argv);
+BmPropRunner* bm_prop_runner_new(void);
+bool bm_prop_runner_next(BmPropRunner* r);
+BmTape* bm_prop_runner_tape(BmPropRunner* r);
+void bm_prop_runner_report(BmPropRunner* r, bool failed, bool rejected, const char* fail_msg);
+bool bm_prop_runner_failed(const BmPropRunner* r);
+const char* bm_prop_runner_err(const BmPropRunner* r);
+void bm_prop_runner_free(BmPropRunner* r);
+
+bool bm_tape_bool(BmTape* t);
+uint8_t bm_tape_byte(BmTape* t);
+int64_t bm_tape_int(BmTape* t, int64_t lo, int64_t hi);
+bool bm_tape_coin(BmTape* t, int64_t max_len, int64_t cur_len);
+BmStr bm_tape_str(BmTape* t, int64_t max_len);
+BmBytes bm_tape_bytes(BmTape* t, int64_t max_len);
+BmUuid bm_tape_uuid(BmTape* t);
+void bm_tape_mark_rejected(BmTape* t);
+bool bm_tape_was_rejected(const BmTape* t);
+void bm_tape_show(BmTape* t, BmStr label, BmStr val);
+
+/* ============================================================================
  * Firestore Streaming Wire Transcoder & Sort-Key Intrinsics (bm_fs_*)
  * ============================================================================ */
 

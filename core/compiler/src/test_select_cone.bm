@@ -359,7 +359,7 @@ fn tsc_check_fn_seg(cid: Str) -> Str {
 @intent("Compute canonical SHA-256 hash of a test and its transitive cone using TscIndex")
 pub fn tsc_hash_cone(td: self.ast.BmTestDecl, cone: TsCone, ix: TscIndex) -> Str {
     let sb = StrBuf.new();
-    sb.push("CONE1|" + td.module_name + "|" + td.name + "|live=" + Str.from_bool(td.is_live_ai));
+    sb.push("CONE1|" + td.module_name + "|" + td.name + "|tp=" + td.tape_param + "|live=" + Str.from_bool(td.is_live_ai));
     sb.push("|B(" + Str.from_int(td.budget.max_steps) + "," + Str.from_int(td.budget.max_heap_allocs) + "," + Str.from_int(td.budget.max_buffer_copies) + ")|M[");
     var mi = 1;
     while mi < td.mocks.len() {

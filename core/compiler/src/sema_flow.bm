@@ -461,7 +461,7 @@ pub fn sf_check_module_flow(m: self.ast.BmModule, all_mods: List<self.ast.BmModu
         if f.body.len() > 1 && !sf_is_unit(aliases, f.ret_ty) && !sf_stmts_return(f.body) { ctx = sf_err(ctx, "E_MISSING_RETURN", "function '" + f.name + "' must return explicitly with 'return <expr>;' on all paths"); }
         ctx = sf_walk_stmts(ctx, f.body); fi = fi + 1;
     }
-    var ti = 1; while ti < m.tests.len() { ctx.line = m.tests[ti].line; ctx.binds = [sf_seed_bind()]; ctx.fn_ret = .TyUnit; ctx.in_val_blk = false; ctx.blk_exp = .TyUnit; ctx = sf_walk_stmts(ctx, m.tests[ti].body); ti = ti + 1; }
+    var ti = 1; while ti < m.tests.len() { ctx.line = m.tests[ti].line; ctx.binds = [sf_seed_bind()]; if m.tests[ti].tape_param != "" { ctx.binds.push(SfBind { name: m.tests[ti].tape_param, is_var: false, is_buf: true, ty: .TyNamed("Tape") }); } ctx.fn_ret = .TyUnit; ctx.in_val_blk = false; ctx.blk_exp = .TyUnit; ctx = sf_walk_stmts(ctx, m.tests[ti].body); ti = ti + 1; }
     return ctx.issues;
 }
 

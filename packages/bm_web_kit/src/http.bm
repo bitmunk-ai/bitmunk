@@ -7,7 +7,7 @@ pub fn http_response_cached(status: Int, content_type: Str, cache_control: Str, 
     hdrs.insert("cache-control", cache_control);
     hdrs.insert("x-content-type-options", "nosniff");
     hdrs.insert("referrer-policy", "strict-origin-when-cross-origin");
-    hdrs.insert("x-powered-by", "Bitmunk/0.4.1");
+    hdrs.insert("x-powered-by", "Bitmunk/0.5.0");
     hdrs.insert("access-control-allow-origin", "*");
     hdrs.insert("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     hdrs.insert("access-control-allow-headers", "Content-Type, Authorization, Accept");
@@ -226,7 +226,7 @@ test "http response builders, resolvers, and verified clamps work" {
     assert_eq(raw.headers.get("cache-control").unwrap_or(""), "no-store");
     assert_eq(raw.headers.get("x-content-type-options").unwrap_or(""), "nosniff");
     assert_eq(raw.headers.get("referrer-policy").unwrap_or(""), "strict-origin-when-cross-origin");
-    assert_eq(raw.headers.get("x-powered-by").unwrap_or(""), "Bitmunk/0.4.1");
+    assert_eq(raw.headers.get("x-powered-by").unwrap_or(""), "Bitmunk/0.5.0");
     assert_eq(raw.headers.get("access-control-allow-origin").unwrap_or(""), "*");
     assert_eq(raw.headers.get("access-control-allow-methods").unwrap_or(""), "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     assert_eq(raw.headers.get("access-control-allow-headers").unwrap_or(""), "Content-Type, Authorization, Accept");

@@ -75,6 +75,7 @@ pub fn bi_bare_generic_err(ns: Str, meth: Str) -> Str {
     if ns == "Set" && meth == "new" { return "`Set.new` requires explicit type arguments `Set.new<T>()`"; }
     if ns == "Json" && meth == "schema" { return "`Json.schema` requires explicit type argument `Json.schema<T>()`"; }
     if ns == "Json" && meth == "decode_validated" { return "`Json.decode_validated` requires explicit type argument `Json.decode_validated<T>(raw)`"; }
+    if ns == "Tape" && meth == "draw" { return "`Tape.draw` requires explicit type argument `Tape.draw<T>(t)`"; }
     return "";
 }
 

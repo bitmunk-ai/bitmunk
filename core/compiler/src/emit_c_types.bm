@@ -116,7 +116,7 @@ pub fn ec_c_type(ty: self.ast.BmType) -> Str {
             "Duration" => "BmDuration", "Instant" => "BmInstant",
             "Uuid" => "BmUuid", "Str" => "BmStr",
             "Bytes" => "BmBytes", "StrBuf" => "BmStrBuf*",
-            "ByteBuf" => "BmByteBuf*", "Json" => "BmJson*", "Interp" => "BmInterp",
+            "ByteBuf" => "BmByteBuf*", "Json" => "BmJson*", "Interp" => "BmInterp", "Tape" => "BmTape*",
             _ => ec_mangle(n),
         },
         .TyList(_) => "BmList*",
@@ -147,7 +147,7 @@ pub fn ec_zero_val(ty: self.ast.BmType) -> Str {
         .TyNamed(n) => match n {
             "Int" => "0", "Byte" => "0",
             "Char" => "0", "Unit" => "0", "Float" => "0.0",
-            "Bool" => "false", "StrBuf" => "NULL", "ByteBuf" => "NULL", "Json" => "NULL",
+            "Bool" => "false", "StrBuf" => "NULL", "ByteBuf" => "NULL", "Json" => "NULL", "Tape" => "NULL",
             _ => "((" + ec_c_type(ty) + "){0})",
         },
         .TyList(_) => "NULL",

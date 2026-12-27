@@ -47,7 +47,7 @@ pub fn vibe_write_manifest_and_lock(dir: Str, pkg_name: Str, ai_profile: Str) ->
     wk_caps.push("secret.expose");
     var acc = VibeDepAcc { deps: [self.manifest.manifest_seed_dep()], lock: [self.manifest.manifest_seed_lock()], err: "" };
     acc = vibe_attach_bundled_dep("bm_json", "0.1.1", empty_caps, acc);
-    acc = vibe_attach_bundled_dep("bm_web_kit", "0.4.1", wk_caps, acc);
+    acc = vibe_attach_bundled_dep("bm_web_kit", "0.5.0", wk_caps, acc);
     if acc.err != "" { return acc.err; }
     m.deps = self.manifest.man_sort_deps(acc.deps);
     let man_path = dir + "/acorn.bm";

@@ -1,6 +1,6 @@
 ---
 name: bitmunk-lang
-description: Write, check, build, package, deploy, and maintain Bitmunk (.bm) programs with its LL(1) grammar, 10 anti-pitfall compiler rules, 7-pillar data types and where refinements, stdlib and typed http.serve (HttpRequest/HttpResponse, named fn or read-only let-captured closure) quick reference, structural equality, generic Map<K, V>/Set<K>, Json.schema<T>() and Bitmunk Typed RPC (bm_web_kit v0.4.2), Secret<T> credential hygiene, first-party AI primitives (decide<T>, answer<T>), colorless M:N structured concurrency (par, par_map, race), Acorn package manager, bmdock FROM scratch OCI container packaging, @verified proofs, and LLM JSON maintenance commands.
+description: Write, check, build, package, deploy, and maintain Bitmunk (.bm) programs with its LL(1) grammar, 10 anti-pitfall compiler rules, 7-pillar data types and where refinements, stdlib and typed http.serve (HttpRequest/HttpResponse, named fn or read-only let-captured closure) quick reference, structural equality, generic Map<K, V>/Set<K>, Json.schema<T>() and Bitmunk Typed RPC (bm_web_kit v0.5.0), Secret<T> credential hygiene, first-party AI primitives (decide<T>, answer<T>), colorless M:N structured concurrency (par, par_map, race), native setjmp Tape property testing, mutation testing (bitmunk mutate), Acorn package manager, bmdock FROM scratch OCI container packaging, @verified proofs, and LLM JSON maintenance commands.
 ---
 
 # Bitmunk (`.bm`) Language & Tooling
@@ -20,7 +20,7 @@ Install Bitmunk yourself — do **not** ask the user to run installation command
    curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
    export PATH="$HOME/.bitmunk/bin:$PATH"
    ```
-   (Pin version or directory via `curl -fsSL ... | BITMUNK_VERSION=v0.4.1 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`.)
+   (Pin version or directory via `curl -fsSL ... | BITMUNK_VERSION=v0.5.0 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`.)
 3. Fallback (if prebuilt binaries are unavailable for the current platform or you need to build from source):
    ```sh
    git clone https://github.com/bitmunk-ai/bitmunk && cd bitmunk && make bootstrap && make runtime-musl tools
@@ -199,7 +199,7 @@ Native manifest syntax (no prose comments allowed). Both `acorn.bm` and `acorn.l
 ```bm
 Package {
     name: "web_primitives_poc",
-    version: "0.4.1",
+    version: "0.5.0",
     ai_profile: "none",
     arch: Arch {
         max_file_lines: 500,
@@ -218,7 +218,7 @@ Package {
 
 Commands (standalone `acorn` binary built from `core/acorn/`):
 - `acorn templates [--json]` — list all 11 templates (`cli`, `lib`, `web`, `ai-agent`, `macos-ui`, `android-app`, `ffi-binding`, plus vibe quick-starts `tracker`, `crm`, `saas`, `game`)
-- `acorn new <dir> [-t/--template <id>] [--lib]` — scaffold a package (`tracker`/`crm`/`saas`/`game` auto-import bundled `bm_web_kit` v0.4.2 + `bm_json` v0.1.1 with real Merkle lockfiles, Typed RPC, `BM_DRY_RUN=1`, and inline tests)
+- `acorn new <dir> [-t/--template <id>] [--lib]` — scaffold a package (`tracker`/`crm`/`saas`/`game` auto-import bundled `bm_web_kit` v0.5.0 + `bm_json` v0.1.1 with real Merkle lockfiles, Typed RPC, `BM_DRY_RUN=1`, and inline tests)
 - `acorn init [dir] [-t/--template <id>] [--lib]` — initialize Acorn in an existing directory without clobbering files
 - `acorn add <name> [--path <dir>] [--store] [--version <v>] --allow-uses <caps>` — add a dependency (`acorn add <bundled_pkg>` auto-resolves bundled packages like `bm_web_kit`/`bm_json`/`bm_base64`/`bm_nb3`/`bm_odm` into `~/.acorn/store/v1/<sha256>` without `--path`)
 - `acorn install [dir]` — verify local store and lockfile entries
@@ -228,7 +228,7 @@ Commands (standalone `acorn` binary built from `core/acorn/`):
 - `acorn search [query] [--json]` — search local store and built-in catalog
 - `acorn store [status|path] [--json]` — inspect the local content-addressable store
 - `acorn check [dir] [--json] [--only <pfx>] [--allow-holes] [--no-cache] [--step-limit <N>] [--unlocked]` — delegate to `bitmunk check`
-- `acorn test [dir] [--live-ai] [--json] [--unlocked]` — delegate to `bitmunk test`
+- `acorn test [dir] [--live-ai] [--json] [--unlocked] [--seed <N>] [--seeds <A:B>] [--fuzz <N|Dur>] [--replay <bt1_...>]` — delegate to `bitmunk test`
 - `acorn build [dir] [--release] [--static] [--docker] [-t <ref>] [--allow-proc] [--unlocked] [--ai-profile=<p>] ...` — delegate to `bitmunk build`
 - `acorn run [dir] [--release] [--ai-profile <p>] [--unlocked] [-- <args>...]` — delegate to `bitmunk run`
 - `acorn deadcode [dir] [--json] [--reset]` — delegate to `bitmunk deadcode`
@@ -236,15 +236,16 @@ Commands (standalone `acorn` binary built from `core/acorn/`):
 - `acorn rewrite [dir] [--dry-run] [--json]` — delegate to `bitmunk rewrite`
 - `acorn show <symbol> [dir] [--sig] [--docs] [--callers] [--json]` — delegate to `bitmunk show`
 - `acorn guide [topic] [--json]` — delegate to `bitmunk guide`
+- `acorn mutate [dir] [--only <prefix>] [--min-score <0..100>] [--json]` — delegate to `bitmunk mutate`
 
-Direct `bitmunk` commands: `build`, `check`, `test`, `run`, `verify`, `report`, `deadcode`, `map`, `rewrite`, `show`, `guide`, `version`, `help` (unknown commands/flags exit `2`). Key flags: `--emit-cert <file.bmcert>`, `--allow-proc`, `--unlocked`, `--no-cache`, `--dry-run`, `--sig`, `--docs`, `--callers`, `--list [<sym>]`, `--only <prefix>`, `--step-limit <N>`, `--allow-holes`.
+Direct `bitmunk` commands: `build`, `check`, `test`, `run`, `verify`, `report`, `deadcode`, `map`, `rewrite`, `show`, `guide`, `mutate`, `version`, `help` (unknown commands/flags exit `2`). Key flags: `--emit-cert <file.bmcert>`, `--allow-proc`, `--unlocked`, `--no-cache`, `--dry-run`, `--sig`, `--docs`, `--callers`, `--list [<sym>]`, `--only <prefix>`, `--seed <N>`, `--seeds <START:COUNT>`, `--fuzz <N|Duration>`, `--replay <bt1_hex>`, `--min-score <0..100>`, `--step-limit <N>`, `--allow-holes`.
 
 ## 6. LLM Maintenance Workflow
 
 1. **Orient**: Run `bitmunk map <path> --json` to inspect module Merkle hashes, symbols (`signature`, `intent`), calls/callers, and test status; use `bitmunk show <symbol> [path] [--sig] [--docs] [--callers] [--json]` (`E_UNKNOWN_SYMBOL` if missing) for single-symbol inspection, and `bitmunk guide [topic] [--json]` for offline built-in reference.
 2. **Edit & check**: Make minimal, comment-free edits within file/function budgets; run `bitmunk check <path> --json`. Exact diagnostic JSON schema:
    `{"severity": "error"|"info", "code": "E_...", "message": "...", "fix_hint": "...", "file": "...", "line": N, "col": N}`.
-3. **Verify**: Run `bitmunk test <path> --json` (supports `--list [<symbol>]` and `--only <symbol>`; pure `uses {}` and fully mocked non-`@live_ai` tests cache pass verdicts under `.bitmunk/cache/verdicts_v1/`, and modular `.o` objects cache under `.bitmunk/cache/obj/`; bypass with `--no-cache` or `BITMUNK_NO_VERDICT_CACHE=1`), `--live-ai` when touching AI prompts/types, plus `acorn verify --json` (or `bitmunk verify`) when dependencies change.
+3. **Verify**: Run `bitmunk test <path> --json` (supports `--list [<symbol>]`, `--only <symbol>`, and native `setjmp` property testing `test "name" (t: Tape) { ... }` with `t.{bool,byte,int,str,bytes,assume,show}`, explicit `Tape.draw<T>(t)`, ShortLex shrinking, and `--seed`/`--seeds`/`--fuzz`/`--replay <bt1_hex>`; pure `uses {}` and fully mocked non-`@live_ai` tests cache pass verdicts under `.bitmunk/cache/verdicts_v1/`, and modular `.o` objects cache under `.bitmunk/cache/obj/`; bypass with `--no-cache` or `BITMUNK_NO_VERDICT_CACHE=1`), `--live-ai` when touching AI prompts/types, `bitmunk mutate <path> --min-score 80 --json` for proof + single-compile runtime mutation scoring, plus `acorn verify --json` (or `bitmunk verify`) when dependencies change.
 4. **Build & audit liveness**: Run `bitmunk build <path>` (optional `--emit-llvm` / `--emit-asm`), execute the binary so `.bitmunk/liveness.json` records runtime hits (`SIGUSR1` flushes long-running servers), then run `bitmunk deadcode <path> --json`.
 
 ### Verified-Coding Agent Inner Loop (`@verified` & `@spec`)
@@ -266,11 +267,11 @@ When authoring or modifying `@verified` pure logic (see `docs/THREAT_MODEL.md` a
 5. **Clean sign-off, `.bmcert` export & mutation testing**:
    - Run `bitmunk report <path> --no-cache --emit-cert audit.bmcert --json` and verify `"ok": true` and `"trust": { "clean": true }` (`cached_certs: 0`, `holes: 0`, `core_kernel_present: true`).
    - Optionally inspect independently: `bitmunk-core check audit.bmcert --json` / `bitmunk-core show audit.bmcert --symbol <mod::fn> --json`.
-   - Run **mutation testing**: temporarily break a `@verified` body or tighten a postcondition, confirm `bitmunk check <path> --no-cache --json` fails with exit `1` (`E_VERIFICATION_FAILED`), then revert and re-verify `bitmunk test <path> --json`.
+   - Run **mutation testing**: `bitmunk mutate <path> --min-score 100 --json` verifies that `@verified` mutants fail proof (`by: "proof"`) and runtime mutants fail tests (`by: "test"`).
 
-## 7. Generic Web Primitives & `bm_web_kit` v0.4.2
+## 7. Generic Web Primitives & `bm_web_kit` v0.5.0
 
-`bm_web_kit` v0.4.2 (`allow_uses: ["cache", "crypto", "fs", "secret.expose"]`) provides 12 modules: `sql`, `html`, `security`, `url`, `http`, `ui`, `client`, `store`, `auth`, `rpc`, `components`, `game`.
+`bm_web_kit` v0.5.0 (`allow_uses: ["cache", "crypto", "fs", "secret.expose"]`) provides 12 modules: `sql`, `html`, `security`, `url`, `http`, `ui`, `client`, `store`, `auth`, `rpc`, `components`, `game`.
 
 - **Zero-macro DTO reflection**: Compile-time `BmTypeInfo` metadata enables `Json.decode_validated<T>(raw)`, `f"{dto}"` JSON serialization, and `Json.schema<T>() -> Str` emission with `where` enforcement.
 - **Tagged safe interpolation**: `sql"SELECT * FROM orders WHERE id = {id}"` and `html"<h1>Hello {name}</h1>"` produce `Interp` (`.render()`, `.tag`, `.parts()`, `.args()`, `.is_arg_tainted(i)`). `html"..."` auto-escapes HTML entities on `.render()` and `f"{html_interp}"`. Bitmunk has no built-in SQL driver; pass `sql"..."` parts and bound args to your own DB adapter.

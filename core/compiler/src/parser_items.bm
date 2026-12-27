@@ -308,12 +308,30 @@ fn p_parse_test(p_in: self.parser_core.Parser, mod_name: Str, pre_ar: self.parse
     p = self.parser_core.p_expect(p, .StrLit, "test name");
     let post_ar = self.parser_core.p_parse_attrs(p);
     p = post_ar.p;
-    let is_live = pre_ar.is_live_ai || post_ar.is_live_ai;
-    let eff_budget = if post_ar.budget.has_budget { post_ar.budget } else { pre_ar.budget };
+    var tape_param = "";
+    if self.parser_core.p_at(p, .LParen) {
+        p = self.parser_core.p_bump(p);
+        if self.parser_core.p_at(p, .RParen) { p = self.parser_core.p_fail_code(p, "E_TYPE_MISMATCH", "property test expects exactly one parameter `(t: Tape)`"); }
+        else {
+            let pnr = self.parser_core.p_expect_name(p, "tape parameter name");
+            tape_param = pnr.val;
+            p = self.parser_core.p_expect(pnr.p, .Colon, "`:`");
+            let ptr = self.parser_core.p_parse_type(p);
+            p = ptr.p;
+            let is_tape = match ptr.ty { .TyNamed(tn) => tn == "Tape", _ => false };
+            if !is_tape { p = self.parser_core.p_fail_code(p, "E_TYPE_MISMATCH", "property test parameter must have type `Tape`"); }
+            if self.parser_core.p_at(p, .Comma) { p = self.parser_core.p_fail_code(p, "E_TYPE_MISMATCH", "property test expects exactly one parameter `(t: Tape)`"); }
+            p = self.parser_core.p_expect(p, .RParen, "`)`");
+        }
+    }
+    let post_ar2 = self.parser_core.p_parse_attrs(p);
+    p = post_ar2.p;
+    let is_live = pre_ar.is_live_ai || post_ar.is_live_ai || post_ar2.is_live_ai;
+    let eff_budget = if post_ar2.budget.has_budget { post_ar2.budget } else if post_ar.budget.has_budget { post_ar.budget } else { pre_ar.budget };
     let mr = p_parse_mock_arms(p);
     let br = self.parser_expr.p_parse_block(mr.p);
     let td = self.ast.BmTestDecl {
-        name: name, module_name: mod_name, is_live_ai: is_live, budget: eff_budget,
+        name: name, module_name: mod_name, tape_param: tape_param, is_live_ai: is_live, budget: eff_budget,
         mocks: mr.mocks, body: br.stmts, line: line,
     };
     return PTestRes { p: br.p, td: td };

@@ -76,6 +76,7 @@ fn bc_emit_decls_h(mods: List<self.ast.BmModule>, tab: self.emit_c_types.SymTab,
     sb.push(self.emit_c_eq.ec_emit_eq_and_keyops(mods, tab));
     if uses_ai { sb.push(self.emit_c_schema.ec_emit_reflection_tables(mods, tab)); }
     sb.push(self.emit_c_json.ec_emit_validators_and_json_codecs_mod(mods, tab, false));
+    if is_test { sb.push(self.emit_c_tape.ect_emit_tape_helpers(mods, tab)); }
     sb.push("extern _Atomic uint64_t __bm_cov_counters[];\n\n");
     var fi = 1;
     while fi < tab.fns.len() { self.emit_c.ec_emit_fn_proto_mod(sb, tab, tab.fns[fi], false); fi = fi + 1; }
@@ -84,7 +85,8 @@ fn bc_emit_decls_h(mods: List<self.ast.BmModule>, tab: self.emit_c_types.SymTab,
         while ti < tab.tests.len() {
             let td = tab.tests[ti];
             if plan.selected[ti] && !plan.cached[ti] && (!td.is_live_ai || live_ai) {
-                sb.push("void __bm_test_" + Str.from_int(ti) + "(void);\n");
+                let sig = if td.tape_param != "" { "BmTape* _p_t" } else { "void" };
+                sb.push("void __bm_test_" + Str.from_int(ti) + "(" + sig + ");\n");
             }
             ti = ti + 1;
         }
@@ -105,12 +107,14 @@ fn bc_emit_mod_c(m: self.ast.BmModule, tab: self.emit_c_types.SymTab, fn_base: I
         while ti < m.tests.len() {
             let gti = test_base + ti; let td = m.tests[ti];
             if plan.selected[gti] && !plan.cached[gti] && (!td.is_live_ai || live_ai) {
-                body_sb.push("void __bm_test_" + Str.from_int(gti) + "(void) {\n");
+                let sig = if td.tape_param != "" { "BmTape* _p_t" } else { "void" };
+                body_sb.push("void __bm_test_" + Str.from_int(gti) + "(" + sig + ") {\n");
                 var tce = self.emit_c_ctx.CEmit {
                     sb: body_sb, hoist_sb: hoist_sb, tab: tab, tmp_id: 0, fn_id: tab.fns.len() + gti,
                     var_names: [""], var_cnames: [""], var_types: [.TyUnit],
                     cur_ret: .TyUnit, cur_file: td.module_name, in_test: true,
                 };
+                if td.tape_param != "" { tce = self.emit_c_ctx.ec_bind_var(tce, td.tape_param, "_p_t", .TyNamed("Tape")); }
                 if td.mocks.len() > 1 { tce = self.emit_c_mocks.ecm_emit_test_mocks(tce, td.mocks, uses_ai); }
                 if td.budget.has_budget {
                     body_sb.push(self.emit_c.ec_budget_enter_stmt(td.name, td.module_name, td.line, td.budget));
@@ -134,7 +138,10 @@ fn bc_emit_entry_c(tab: self.emit_c_types.SymTab, uses_ai: Bool, is_test: Bool, 
     let total_sites = self.emit_c.ec_emit_liveness_globals_mod(sb, tab, cov_sites, liv_path != "", false);
     if !is_test { self.emit_c.ec_emit_app_main(sb, tab, uses_ai, ai_profile, liv_path, total_sites); return sb.finish(); }
     let has_budget = self.emit_c_types.ec_tab_has_budget(tab);
-    sb.push("jmp_buf __bm_test_jmp;\nbool __bm_test_failed = false;\nchar __bm_test_fail_msg[1024];\n\nint main(void) {\n");
+    let has_prop = self.emit_c_tape.ect_tab_has_prop_tests(tab);
+    sb.push("jmp_buf __bm_test_jmp;\nbool __bm_test_failed = false;\nchar __bm_test_fail_msg[1024];\n\n");
+    if has_prop { sb.push("int main(int argc, char** argv) {\n    bm_prop_config_args(argc, argv);\n"); }
+    else { sb.push("int main(void) {\n"); }
     if liv_path != "" { sb.push("    bm_liveness_init(" + self.emit_c_types.ec_c_str(liv_path) + ", __bm_cov_sites, __bm_cov_counters, " + Str.from_int(total_sites) + "ULL, 1);\n"); }
     sb.push("    int64_t total = 0, passed = 0, cached_pass = 0, failed = 0, skipped = 0;\n");
     if json_test { sb.push("    fputs(\"{\\\"results\\\":[\\n\", stdout);\n    bool first = true;\n"); }
@@ -153,10 +160,16 @@ fn bc_emit_entry_c(tab: self.emit_c_types.SymTab, uses_ai: Bool, is_test: Bool, 
                 if json_test { sb.push("    fputs(\"  {\\\"name\\\":\", stdout); __bm_print_json_escaped(" + tc + "); fputs(\",\\\"status\\\":\\\"cached_pass\\\"}\", stdout);\n"); }
                 else { sb.push("    printf(\"CACHED %s\\n\", " + tc + ");\n"); }
             } else {
-                sb.push("    __bm_test_failed = false; __bm_test_fail_msg[0] = '\\0';\n    bm_cache_test_scope_begin();\n");
-                sb.push("    if (setjmp(__bm_test_jmp) == 0) { __bm_test_" + Str.from_int(ti) + "(); }\n");
-                self.emit_c_mocks.ecm_emit_test_teardown(sb, td.mocks, uses_ai);
-                if has_budget { sb.push("    bm_budget_reset();\n"); }
+                if td.tape_param != "" {
+                    let tsb = StrBuf.new();
+                    self.emit_c_mocks.ecm_emit_test_teardown(tsb, td.mocks, uses_ai);
+                    self.emit_c_tape.ect_emit_prop_test_call(sb, Str.from_int(ti), tsb.finish(), has_budget);
+                } else {
+                    sb.push("    __bm_test_failed = false; __bm_test_fail_msg[0] = '\\0';\n    bm_cache_test_scope_begin();\n");
+                    sb.push("    if (setjmp(__bm_test_jmp) == 0) { __bm_test_" + Str.from_int(ti) + "(); }\n");
+                    self.emit_c_mocks.ecm_emit_test_teardown(sb, td.mocks, uses_ai);
+                    if has_budget { sb.push("    bm_budget_reset();\n"); }
+                }
                 sb.push("    if (__bm_test_failed) { failed++; ");
                 if json_test { sb.push("fputs(\"  {\\\"name\\\":\", stdout); __bm_print_json_escaped(" + tc + "); fputs(\",\\\"status\\\":\\\"failed\\\",\\\"error\\\":\", stdout); __bm_print_json_escaped(__bm_test_fail_msg); fputs(\"}\", stdout);"); }
                 else { sb.push("fprintf(stderr, \"FAIL %s: %s\\n\", " + tc + ", __bm_test_fail_msg);"); }

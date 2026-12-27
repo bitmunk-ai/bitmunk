@@ -214,6 +214,7 @@ pub struct BmFnDecl {
 pub struct BmTestDecl {
     pub name: Str,
     pub module_name: Str,
+    pub tape_param: Str,
     pub is_live_ai: Bool,
     pub budget: BmBudget,
     pub mocks: List<BmMockArm>,
@@ -315,7 +316,7 @@ pub fn ast_seed_fn() -> BmFnDecl {
 @intent("Create a sentinel empty BmTestDecl for typed list initialization")
 pub fn ast_seed_test() -> BmTestDecl {
     let ms: List<BmMockArm> = [ast_seed_mock_arm()]; let ss: List<BmStmt> = [.SBreak];
-    return BmTestDecl { name: "", module_name: "", is_live_ai: false, budget: ast_seed_budget(), mocks: ms, body: ss, line: 0 };
+    return BmTestDecl { name: "", module_name: "", tape_param: "", is_live_ai: false, budget: ast_seed_budget(), mocks: ms, body: ss, line: 0 };
 }
 
 @intent("Create an empty BmModule with sentinel-seeded typed lists")

@@ -109,31 +109,31 @@ fn ac_mk_real_pkg(
     };
 }
 
-@intent("Return core Bitmunk repository packages including bm_json, bm_web_kit v0.4.2, and bm_odm v0.2.0")
+@intent("Return core Bitmunk repository packages including bm_json, bm_web_kit v0.5.0, and bm_odm v0.2.0")
 fn ac_core_packages() -> List<self.types.AcornPkg> {
     let p1 = ac_mk_real_pkg(
-        "bitmunk", "0.4.1",
+        "bitmunk", "0.5.0",
         "Self-hosted modular Bitmunk compiler (C11 stage0 snapshot, zero Rust seed) with structural equality, generic Map/Set keys, http.serve closures, @verified proofs, and bitmunk report.",
         "core", "io,fs,env,crypto,proc", "", "none",
         "pub fn main() -> Int {\n    let opts = drv_parse_args(env.args());\n    return drv_execute(opts);\n}",
         898, 60, 19809,
-        "c8693cee038f2f1b908120a1770b00adbc7e20fec0f491eb8394fb06a184ea32",
+        "b8718836fc08acb2301bf211b1e12f6784235a112bd3bb277912cb26294a2b77",
     );
     let p2 = ac_mk_real_pkg(
-        "bmdock", "0.4.1",
+        "bmdock", "0.5.0",
         "Daemonless FROM scratch OCI and Docker container compiler written purely in Bitmunk with 12-capability provenance.",
         "core", "io,fs,env,proc,crypto,net,secret.expose", "", "none",
         "let bundle = build_oci_bundle(app, elf_bytes, img_ref, \"65532:65532\", \"8080/tcp\", prov);",
         40, 11, 1470,
-        "9367ca1ba8238c58fd67227cce1b15131b21991395c16ae34430609b6132090a",
+        "f41116ee18dd505916ced22c434e56ad40b200facb3be6bc458b2edc6fc053a8",
     );
     let p_ac = ac_mk_real_pkg(
-        "acorn", "0.4.1",
+        "acorn", "0.5.0",
         "Standalone SHA-256 Merkle hash-locked, capability-sandboxed package manager for Bitmunk.",
         "core", "io,fs,env,crypto,proc", "", "none",
         "let ok = cmd_verify(\".\", true);",
         92, 7, 1949,
-        "9ea689ffb23d35246f91b5adbc6877c01267389e75711ecf6f56dcef428a552a",
+        "386315150fc4634cc637be677bc699971181da7a47430598d603bbaa51d4ab5d",
     );
     let p3 = ac_mk_real_pkg(
         "bm_json", "0.1.1",
@@ -141,15 +141,15 @@ fn ac_core_packages() -> List<self.types.AcornPkg> {
         "core", "", "", "none",
         "let body = json_object([json_kv_str(\"name\", \"bm_json\"), json_kv_bool(\"pure\", true)]);",
         26, 6, 554,
-        "0b20924a619dcad11d767328c9e00d1aa5d8bc759cf23c8346a4d65c403ffe4f",
+        "3c100a24476eec531c0a3883d6a0d5d97c6921baa9aea8ae55ff727811f67d58",
     );
     let p4 = ac_mk_real_pkg(
-        "bm_web_kit", "0.4.2",
+        "bm_web_kit", "0.5.0",
         "Declarative Bitmunk web framework: Typed RPC, Secret<Str> auth, durable WAL store, UI components, @verified guards, HTML5/llms.txt builders, and arcade game helpers.",
         "web", "cache,crypto,fs,secret.expose", "", "none",
         "pub fn greeting_template(name: Str) -> Interp {\n    return html\"<h1>Hello {escape_html(name)}</h1>\";\n}",
         125, 13, 2262,
-        "58715403a72ba4288eff904f9cc53ba1548a3ccda823f9132a0f1728009fe439",
+        "20ad327e4360057783db5de0d937cd5402a265b1df6da2c513c41d7ddd28ce9b",
     );
     let p_odm = ac_mk_real_pkg(
         "bm_odm", "0.2.0",
@@ -157,7 +157,7 @@ fn ac_core_packages() -> List<self.types.AcornPkg> {
         "data", "cache,clock,crypto,env,fs,net,rand,secret.expose", "", "none",
         "let page = odm_query<Order>(db, orders_col(), odm_on_index(\"by_org_created\", [odm_eq_str(\"org_id\", org)], .Desc, 25))?;",
         235, 9, 4424,
-        "7596c7fa8cac4bf59fbfc9be02c2eedf39f5832ad2ac60cbc9a982dd094e9108",
+        "c829d413c3f38bc0ab632726a4ca72aed03aaa8d9365c927efb05bfc69b495d4",
     );
     let p_b64 = ac_mk_real_pkg(
         "bm_base64", "0.1.1",
@@ -165,7 +165,7 @@ fn ac_core_packages() -> List<self.types.AcornPkg> {
         "core", "", "", "none",
         "let uri = format_data_uri(\"image/png\", raw_bytes);",
         16, 3, 267,
-        "555979cd2e622eb54bf540db3b9d37ccbfca30f126c79931b02d338b30255ef4",
+        "6ef2722c8a972f151ecaa4747a5777707d46c7b69ce54cd274c641a3c1c37dd8",
     );
     let p_nb3 = ac_mk_real_pkg(
         "bm_nb3", "0.1.1",
@@ -173,7 +173,7 @@ fn ac_core_packages() -> List<self.types.AcornPkg> {
         "ai", "net,env,secret.expose", "", "none",
         "let img = nb3_generate_image(\"cobalt enamel dial\", \"1:1\", true)?;",
         31, 4, 551,
-        "3da8d26512708bb70a5f27cdc2dcf99d09b5168ef2c5e8644ead29fe5216e38d",
+        "5fff8206af50e6c213b66c72877bf2a03db0f76048462a738b68e24e3dfbc111",
     );
     return [p1, p2, p_ac, p3, p4, p_odm, p_b64, p_nb3];
 }
@@ -181,36 +181,36 @@ fn ac_core_packages() -> List<self.types.AcornPkg> {
 @intent("Return formal verification core and bundled reference example packages")
 fn ac_verification_packages() -> List<self.types.AcornPkg> {
     let p_core = ac_mk_real_pkg(
-        "bitmunk-core", "0.4.1",
+        "bitmunk-core", "0.5.0",
         "Standalone pure-Bitmunk .bmcert v1 proof certificate checker (core/verifier) with zero AI, net, or tokio deps.",
         "core", "io,fs,env", "", "none",
         "bitmunk-core check proof.bmcert --json\nbitmunk-core show proof.bmcert --symbol clamp_budget",
         116, 9, 2865,
-        "840aa084714c6048e79bc52aa7b14be5dc048f97eca7bc07a684ce782637de2e",
+        "389f75d124b942b9ca662fb7114c154fe5a83f1ff71d48fa1813e70442d1dad7",
     );
     let p5 = ac_mk_real_pkg(
-        "web_primitives_poc", "0.4.1",
+        "web_primitives_poc", "0.5.0",
         "End-to-end showcase combining Decimal billing, defer cleanup, par_map, structural equality, generic Map/Set keys, CoW isolation, and http.serve closures.",
         "web", "io,crypto", "bm_json,bm_web_kit", "none",
         "let out = par_map(orders, limit: 4, timeout: 2s, fn(item: Str) -> Str {\n    return process_order(item);\n});",
         35, 7, 334,
-        "2a9c7261273f37590b2136313b0baa53497aeb58a768a92629ab7025e09b0a72",
+        "bf657f34439b195203b095876c2b256859bdb1b534a10f436982df6f23480348",
     );
     let p6 = ac_mk_real_pkg(
-        "ai_triage_engine", "0.4.1",
+        "ai_triage_engine", "0.5.0",
         "Concurrent support triage engine powered by decide<T>, Score<1,5>, and answer<DraftReply>.",
         "ai", "io,ai.decide,ai.answer", "", "cascade",
         "let batch = par {\n    route_dec: decide<Queue>(ctx, \"Which queue owns this ticket?\"),\n    urg_dec: decide<Score<1, 5>>(ctx, \"Urgency 1 to 5?\"),\n} timeout(10s);",
         12, 6, 371,
-        "0ad90f3bd363bbee759676e482ab4bc57ccbbf0d188877ef68333a4c6503dc46",
+        "edd7639fb32a23ad2dce79b2c85681bb8a8b8fed2bbd500d57201155fba37c7a",
     );
     let p_ver = ac_mk_real_pkg(
-        "verified_triage_core", "0.4.1",
+        "verified_triage_core", "0.5.0",
         "Bundled example placing a @verified pure decision core behind a decide<Score<1, 5>> World boundary.",
         "ai", "io,ai.decide", "", "cascade",
         "@verified\npub fn clamp_budget(requested: Int, ceiling: Int) -> Int\n    requires(bounds) requested >= 0 && ceiling >= 0\n    ensures(non_neg) result >= 0\n{ if requested > ceiling { return ceiling; } return requested; }",
         7, 2, 107,
-        "0232e6838ca9d6e64d09d04aac209616d630085c8bd081d7b446e61a74167938",
+        "571031fb226c193e3416084ecd9085de6eacd9b98c9aafb25d7aa69923e6102b",
     );
     return [p_core, p5, p6, p_ver];
 }
@@ -391,7 +391,7 @@ test "acorn catalog includes bm_json, filters, computes merkle, and verifies pol
     assert(all.contains("verified_triage_core"));
 
     let wk_opt = find_acorn_package("bm_web_kit");
-    assert(match wk_opt { .Some(p) => p.version == "0.4.2", .None => false });
+    assert(match wk_opt { .Some(p) => p.version == "0.5.0", .None => false });
     let filtered = filter_acorn_packages("", "crypto", true);
     assert(filtered.len() >= 1);
     let crypto_only = search_packages_json("", "crypto", true);
@@ -411,7 +411,7 @@ test "acorn catalog includes bm_json, filters, computes merkle, and verifies pol
         .Some(p) => pkg_merkle(p),
         .None => "",
     };
-    assert_eq(expected, "58715403a72ba4288eff904f9cc53ba1548a3ccda823f9132a0f1728009fe439");
+    assert_eq(expected, "20ad327e4360057783db5de0d937cd5402a265b1df6da2c513c41d7ddd28ce9b");
     let ok_rep = evaluate_policy_verify(Untrusted.new("{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"cache,crypto,fs,secret.expose\",\"lock_hash\":\"" + expected + "\"}"));
     assert(ok_rep.ok && ok_rep.verified && ok_rep.code == "OK");
     let cap_fail = evaluate_policy_verify(Untrusted.new("{\"package_name\":\"bm_web_kit\",\"allow_uses\":\"io\",\"lock_hash\":\"" + expected + "\"}"));
