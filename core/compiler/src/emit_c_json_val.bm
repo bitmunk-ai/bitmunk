@@ -377,8 +377,8 @@ fn ec_val_emit_field_check(sb: StrBuf, st: self.emit_c_types.SymTab, fty: self.a
 }
 
 @intent("Emit forward declarations for validators and @spec helpers callable from where clauses")
-fn ec_val_emit_fwd(sb: StrBuf, mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) {
-    var mi = 1;
+fn ec_val_emit_fwd(sb: StrBuf, mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab, is_static: Bool) {
+    var mi = 1; let q = if is_static { "static " } else { "" };
     while mi < mods.len() {
         let m = mods[mi];
         var i = 1;
@@ -391,7 +391,7 @@ fn ec_val_emit_fwd(sb: StrBuf, mods: List<self.ast.BmModule>, st: self.emit_c_ty
         while i < m.fns.len() {
             let fd = m.fns[i];
             if fd.is_spec {
-                sb.push("static " + self.emit_c_types.ec_c_type_st(st, fd.ret_ty) + " __bm_fn_" + self.emit_c_types.ec_mangle(fd.name) + "(");
+                sb.push(q + self.emit_c_types.ec_c_type_st(st, fd.ret_ty) + " __bm_fn_" + self.emit_c_types.ec_mangle(fd.name) + "(");
                 if fd.params.len() <= 1 { sb.push("void"); } else { var pi = 1; while pi < fd.params.len() { if pi > 1 { sb.push(", "); } sb.push(self.emit_c_types.ec_c_type_st(st, fd.params[pi].ty)); pi = pi + 1; } }
                 sb.push(");\n");
             }
@@ -401,8 +401,9 @@ fn ec_val_emit_fwd(sb: StrBuf, mods: List<self.ast.BmModule>, st: self.emit_c_ty
     }
 }
 
-@intent("Emit all Score, alias, struct, and enum validators and return decodable type names")
-pub fn ec_val_emit_and_scan(sb: StrBuf, mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -> List<Str> {
+@intent("Emit all Score, alias, struct, and enum validators with configurable @spec prototype linkage")
+pub fn ec_val_emit_and_scan(sb: StrBuf, mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -> List<Str> { return ec_val_emit_and_scan_mod(sb, mods, st, true); }
+pub fn ec_val_emit_and_scan_mod(sb: StrBuf, mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab, is_static: Bool) -> List<Str> {
     let vs = ec_val_collect(mods, st);
     var i = 1;
     while i < vs.score_keys.len() {
@@ -413,7 +414,7 @@ pub fn ec_val_emit_and_scan(sb: StrBuf, mods: List<self.ast.BmModule>, st: self.
         sb.push("    return true;\n}\n");
         i = i + 1;
     }
-    ec_val_emit_fwd(sb, mods, st);
+    ec_val_emit_fwd(sb, mods, st, is_static);
     var mi = 1;
     while mi < mods.len() {
         let m = mods[mi];

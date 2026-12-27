@@ -288,7 +288,7 @@ fn eq_emit_eq_def(sb: StrBuf, tab: self.emit_c_types.SymTab, mk: Str, ty: self.a
         .TyResult(o, e) => sb.push("    if (_a.is_ok != _b.is_ok) return false;\n    return _a.is_ok ? " + ec_eq_expr(tab, o, "_a.data.ok", "_b.data.ok") + " : " + ec_eq_expr(tab, e, "_a.data.err", "_b.data.err") + ";\n"),
         .TyList(a) => {
             let ect = self.emit_c_types.ec_c_type_st(tab, a); let ez = self.emit_c_types.ec_zero_val_st(tab, a);
-            sb.push("    uint64_t _n = bm_list_len(_a); if (_n != bm_list_len(_b)) return false;\n    for (uint64_t _i = 0; _i < _n; _i++) { " + ect + " _x = " + ez + ", _y = " + ez + "; bm_list_get(_a, _i, &_x); bm_list_get(_b, _i, &_y); if (!" + ec_eq_expr(tab, a, "_x", "_y") + ") return false; }\n    return true;\n");
+            sb.push("    uint64_t _n = bm_list_len(_a); if (_n != bm_list_len(_b)) return false;\n    for (uint64_t _i = 0; _i < _n; _i++) { " + ect + " _x = " + ez + "; " + ect + " _y = " + ez + "; bm_list_get(_a, _i, &_x); bm_list_get(_b, _i, &_y); if (!" + ec_eq_expr(tab, a, "_x", "_y") + ") return false; }\n    return true;\n");
         },
         .TySet(k) => {
             let is_s = ec_is_raw_str_ty(tab, k);
@@ -299,8 +299,8 @@ fn eq_emit_eq_def(sb: StrBuf, tab: self.emit_c_types.SymTab, mk: Str, ty: self.a
         .TyMap(k, v) => {
             let is_s = ec_is_raw_str_ty(tab, k); let vct = self.emit_c_types.ec_c_type_st(tab, v); let vz = self.emit_c_types.ec_zero_val_st(tab, v);
             sb.push("    uint64_t _n = bm_map_len(_a); if (_n != bm_map_len(_b)) return false;\n");
-            if is_s { sb.push("    for (uint64_t _i = 0; _i < _n; _i++) { BmStr _k = bm_map_key_at(_a, _i); " + vct + " _x = " + vz + ", _y = " + vz + "; if (!bm_map_val_at(_a, _i, &_x) || !bm_map_get(_b, _k, &_y) || !" + ec_eq_expr(tab, v, "_x", "_y") + ") return false; }\n    return true;\n"); }
-            else { let kct = self.emit_c_types.ec_c_type_st(tab, k); let kz = self.emit_c_types.ec_zero_val_st(tab, k); sb.push("    for (uint64_t _i = 0; _i < _n; _i++) { " + kct + " _k = " + kz + "; " + vct + " _x = " + vz + ", _y = " + vz + "; if (!bm_map_key_at_typed(_a, _i, &_k) || !bm_map_val_at(_a, _i, &_x) || !bm_map_get_typed(_b, &_k, &_y) || !" + ec_eq_expr(tab, v, "_x", "_y") + ") return false; }\n    return true;\n"); }
+            if is_s { sb.push("    for (uint64_t _i = 0; _i < _n; _i++) { BmStr _k = bm_map_key_at(_a, _i); " + vct + " _x = " + vz + "; " + vct + " _y = " + vz + "; if (!bm_map_val_at(_a, _i, &_x) || !bm_map_get(_b, _k, &_y) || !" + ec_eq_expr(tab, v, "_x", "_y") + ") return false; }\n    return true;\n"); }
+            else { let kct = self.emit_c_types.ec_c_type_st(tab, k); let kz = self.emit_c_types.ec_zero_val_st(tab, k); sb.push("    for (uint64_t _i = 0; _i < _n; _i++) { " + kct + " _k = " + kz + "; " + vct + " _x = " + vz + "; " + vct + " _y = " + vz + "; if (!bm_map_key_at_typed(_a, _i, &_k) || !bm_map_val_at(_a, _i, &_x) || !bm_map_get_typed(_b, &_k, &_y) || !" + ec_eq_expr(tab, v, "_x", "_y") + ") return false; }\n    return true;\n"); }
         },
         .TyNamed(n) => {
             let si = eq_find_struct(tab, n);
@@ -408,7 +408,7 @@ pub fn ec_emit_eq_and_keyops(mods: List<self.ast.BmModule>, tab: self.emit_c_typ
     while i < reg.ko_keys.len() {
         let mk = reg.ko_keys[i]; let ty = reg.ko_tys[i]; let ct = self.emit_c_types.ec_c_type_st(tab, ty); let z = self.emit_c_types.ec_zero_val_st(tab, ty);
         sb.push("static uint64_t __bm_khash_" + mk + "(const void* _p) { " + ct + " _v = " + z + "; memcpy(&_v, _p, sizeof(_v)); return " + eq_hash_expr(tab, ty, "_v") + "; }\n");
-        sb.push("static bool __bm_keq_" + mk + "(const void* _a, const void* _b) { " + ct + " _x = " + z + ", _y = " + z + "; memcpy(&_x, _a, sizeof(_x)); memcpy(&_y, _b, sizeof(_y)); return " + ec_eq_expr(tab, ty, "_x", "_y") + "; }\n");
+        sb.push("static bool __bm_keq_" + mk + "(const void* _a, const void* _b) { " + ct + " _x = " + z + "; " + ct + " _y = " + z + "; memcpy(&_x, _a, sizeof(_x)); memcpy(&_y, _b, sizeof(_y)); return " + ec_eq_expr(tab, ty, "_x", "_y") + "; }\n");
         sb.push("static const BmKeyOps __bm_keyops_" + mk + " = { sizeof(" + ct + "), __bm_khash_" + mk + ", __bm_keq_" + mk + " };\n");
         i = i + 1;
     }

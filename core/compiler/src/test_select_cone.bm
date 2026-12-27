@@ -1,0 +1,423 @@
+module bitmunk.test_select_cone uses { crypto }
+
+
+@desc("Transitive definition cone for a single test declaration")
+pub struct TsCone {
+    pub fns: List<Str>,
+    pub types: List<Str>,
+    pub caps: List<Str>,
+    pub calls_http_serve: Bool,
+}
+
+@intent("Collect named type identifiers referenced inside a BmType recursively")
+fn tsc_types_from_ty(ty: self.ast.BmType, acc_in: List<Str>) -> List<Str> {
+    var acc = acc_in;
+    match ty {
+        .TyNamed(n) => {
+            if n != "" && n != "Int" && n != "Float" && n != "Bool" && n != "Str" && n != "Bytes" && n != "Char" && n != "Byte" && n != "Unit" && n != "Decimal" && n != "Uuid" && n != "Duration" && n != "Instant" && n != "Json" && n != "JsonKind" && n != "Interp" && n != "HttpRequest" && n != "HttpResponse" {
+                if !self.manifest_scan.man_str_list_has(acc, n) { acc.push(n); }
+            }
+        },
+        .TyList(a) => { acc = tsc_types_from_ty(a, acc); },
+        .TyMap(k, v) => { acc = tsc_types_from_ty(v, tsc_types_from_ty(k, acc)); },
+        .TySet(a) => { acc = tsc_types_from_ty(a, acc); },
+        .TyOption(a) => { acc = tsc_types_from_ty(a, acc); },
+        .TyResult(o, e) => { acc = tsc_types_from_ty(e, tsc_types_from_ty(o, acc)); },
+        .TyUntrusted(a) => { acc = tsc_types_from_ty(a, acc); },
+        .TySecret(a) => { acc = tsc_types_from_ty(a, acc); },
+        .TyDecision(a) => { acc = tsc_types_from_ty(a, acc); },
+        .TyFn(ps, r) => {
+            var i = 1; while i < ps.len() { acc = tsc_types_from_ty(ps[i], acc); i = i + 1; }
+            acc = tsc_types_from_ty(r, acc);
+        },
+        .TyApp(nm, args) => {
+            if nm != "" && !self.manifest_scan.man_str_list_has(acc, nm) { acc.push(nm); }
+            var i = 1; while i < args.len() { acc = tsc_types_from_ty(args[i], acc); i = i + 1; }
+        },
+        _ => {},
+    }
+    return acc;
+}
+
+@intent("Collect referenced type names inside a BmExpr recursively")
+fn tsc_types_from_expr(e: self.ast.BmExpr, acc_in: List<Str>) -> List<Str> {
+    var acc = acc_in;
+    match e {
+        .EPath(en, _) => { if en != "" && !self.manifest_scan.man_str_list_has(acc, en) { acc.push(en); } },
+        .EStructLit(sn, flds) => {
+            if sn != "" && !self.manifest_scan.man_str_list_has(acc, sn) { acc.push(sn); }
+            var i = 1; while i < flds.len() { acc = tsc_types_from_expr(flds[i].value, acc); i = i + 1; }
+        },
+        .ECall(_, args) => { var i = 1; while i < args.len() { acc = tsc_types_from_expr(args[i], acc); i = i + 1; } },
+        .ECallGen(_, ts, args) => {
+            var i = 1; while i < ts.len() { acc = tsc_types_from_ty(ts[i], acc); i = i + 1; }
+            i = 1; while i < args.len() { acc = tsc_types_from_expr(args[i], acc); i = i + 1; }
+        },
+        .EMethod(r, _, args) => {
+            acc = tsc_types_from_expr(r, acc);
+            var i = 1; while i < args.len() { acc = tsc_types_from_expr(args[i], acc); i = i + 1; }
+        },
+        .EMethodGen(r, _, ts, args) => {
+            acc = tsc_types_from_expr(r, acc);
+            var i = 1; while i < ts.len() { acc = tsc_types_from_ty(ts[i], acc); i = i + 1; }
+            i = 1; while i < args.len() { acc = tsc_types_from_expr(args[i], acc); i = i + 1; }
+        },
+        .EUnary(_, x) => { acc = tsc_types_from_expr(x, acc); },
+        .ETry(x) => { acc = tsc_types_from_expr(x, acc); },
+        .EProbe(x) => { acc = tsc_types_from_expr(x, acc); },
+        .EField(o, _) => { acc = tsc_types_from_expr(o, acc); },
+        .EIndex(o, ix) => { acc = tsc_types_from_expr(ix, tsc_types_from_expr(o, acc)); },
+        .EBinary(_, l, r) => { acc = tsc_types_from_expr(r, tsc_types_from_expr(l, acc)); },
+        .EList(es) => { var i = 1; while i < es.len() { acc = tsc_types_from_expr(es[i], acc); i = i + 1; } },
+        .ETaggedStr(_, ps) => { var i = 1; while i < ps.len() { if ps[i].is_expr { acc = tsc_types_from_expr(ps[i].expr, acc); } i = i + 1; } },
+        .EClosure(ps, hr, rty, b) => {
+            var i = 1; while i < ps.len() { acc = tsc_types_from_ty(ps[i].ty, acc); i = i + 1; }
+            if hr { acc = tsc_types_from_ty(rty, acc); }
+            acc = tsc_types_from_expr(b, acc);
+        },
+        .EIf(c, th, he, el) => {
+            acc = tsc_types_from_stmts(th, tsc_types_from_expr(c, acc));
+            if he { acc = tsc_types_from_stmts(el, acc); }
+        },
+        .EMatch(sc, arms) => {
+            acc = tsc_types_from_expr(sc, acc);
+            var i = 1; while i < arms.len() { acc = tsc_types_from_expr(arms[i].body, acc); i = i + 1; }
+        },
+        .EDecide(ty, c, q) => { acc = tsc_types_from_expr(q, tsc_types_from_expr(c, tsc_types_from_ty(ty, acc))); },
+        .EAnswer(ty, c, p) => { acc = tsc_types_from_expr(p, tsc_types_from_expr(c, tsc_types_from_ty(ty, acc))); },
+        .EBlock(ss) => { acc = tsc_types_from_stmts(ss, acc); },
+        _ => {},
+    }
+    return acc;
+}
+
+@intent("Collect referenced type names inside a 1-indexed statement list")
+fn tsc_types_from_stmts(ss: List<self.ast.BmStmt>, acc_in: List<Str>) -> List<Str> {
+    var acc = acc_in; var i = 1;
+    while i < ss.len() {
+        match ss[i] {
+            .SLet(_, _, ht, ty, v) => { if ht { acc = tsc_types_from_ty(ty, acc); } acc = tsc_types_from_expr(v, acc); },
+            .SAssign(l, v) => { acc = tsc_types_from_expr(v, tsc_types_from_expr(l, acc)); },
+            .SReturn(hv, v) => { if hv { acc = tsc_types_from_expr(v, acc); } },
+            .SYield(v) => { acc = tsc_types_from_expr(v, acc); },
+            .SWhile(c, invs, b) => {
+                acc = tsc_types_from_expr(c, acc);
+                var k = 1; while k < invs.len() { acc = tsc_types_from_expr(invs[k], acc); k = k + 1; }
+                acc = tsc_types_from_stmts(b, acc);
+            },
+            .SFor(_, it, b) => { acc = tsc_types_from_stmts(b, tsc_types_from_expr(it, acc)); },
+            .SDefer(_, b) => { acc = tsc_types_from_stmts(b, acc); },
+            .SExpr(e, _) => { acc = tsc_types_from_expr(e, acc); },
+            _ => {},
+        }
+        i = i + 1;
+    }
+    return acc;
+}
+
+@intent("Detect whether a statement list calls http.serve directly")
+fn tsc_stmts_has_http_serve(ss: List<self.ast.BmStmt>) -> Bool {
+    var i = 1;
+    while i < ss.len() {
+        let hit = match ss[i] {
+            .SLet(_, _, _, _, v) => tsc_expr_has_http_serve(v),
+            .SAssign(l, v) => tsc_expr_has_http_serve(l) || tsc_expr_has_http_serve(v),
+            .SReturn(hv, v) => hv && tsc_expr_has_http_serve(v),
+            .SYield(v) => tsc_expr_has_http_serve(v),
+            .SWhile(c, _, b) => tsc_expr_has_http_serve(c) || tsc_stmts_has_http_serve(b),
+            .SFor(_, it, b) => tsc_expr_has_http_serve(it) || tsc_stmts_has_http_serve(b),
+            .SDefer(_, b) => tsc_stmts_has_http_serve(b),
+            .SExpr(e, _) => tsc_expr_has_http_serve(e),
+            _ => false,
+        };
+        if hit { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+@intent("Detect whether an expression calls http.serve")
+fn tsc_expr_has_http_serve(e: self.ast.BmExpr) -> Bool {
+    return match e {
+        .ECall(nm, args) => {
+            if nm == "http.serve" { return true; }
+            var i = 1; while i < args.len() { if tsc_expr_has_http_serve(args[i]) { return true; } i = i + 1; }
+            yield false;
+        },
+        .EIf(c, th, he, el) => tsc_expr_has_http_serve(c) || tsc_stmts_has_http_serve(th) || (he && tsc_stmts_has_http_serve(el)),
+        .EBlock(ss) => tsc_stmts_has_http_serve(ss),
+        .EMatch(sc, arms) => {
+            if tsc_expr_has_http_serve(sc) { return true; }
+            var i = 1; while i < arms.len() { if tsc_expr_has_http_serve(arms[i].body) { return true; } i = i + 1; }
+            yield false;
+        },
+        _ => false,
+    };
+}
+
+@desc("Precomputed O(1) lookup index shared across all tests during ts_build_plan")
+pub struct TscIndex {
+    pub fn_map: Map<Str, Int>,
+    pub fn_mod: Map<Str, Str>,
+    pub fn_file: Map<Str, Str>,
+    pub fn_hash: List<Str>,
+    pub fn_types_csv: List<Str>,
+    pub fn_serve: List<Bool>,
+    pub mod_map: Map<Str, Int>,
+    pub mod_caps_csv: List<Str>,
+    pub struct_map: Map<Str, Int>,
+    pub enum_map: Map<Str, Int>,
+    pub alias_map: Map<Str, Int>,
+    pub type_hash: Map<Str, Str>,
+    pub sorted_proved: List<Str>,
+}
+
+@intent("Serialize one struct, enum, or alias declaration into a canonical string")
+fn tsc_ser_struct(st: self.ast.BmStructDecl) -> Str {
+    let sb = StrBuf.new(); sb.push("S:" + st.name + "{");
+    var k = 1; while k < st.fields.len() { sb.push(st.fields[k].name + ":"); self.vc_gen_expr.vcg_canon_type(sb, st.fields[k].ty); sb.push(","); k = k + 1; }
+    if st.has_where { sb.push("W:"); self.vc_gen_expr.vcg_canon_expr(sb, st.where_expr); }
+    sb.push("}"); return sb.finish();
+}
+
+@intent("Serialize one enum declaration into a canonical string")
+fn tsc_ser_enum(en: self.ast.BmEnumDecl) -> Str {
+    let sb = StrBuf.new(); sb.push("E:" + en.name + "{");
+    var k = 1; while k < en.variants.len() { sb.push(en.variants[k].name + "("); var f = 1; while f < en.variants[k].fields.len() { self.vc_gen_expr.vcg_canon_type(sb, en.variants[k].fields[f]); sb.push(","); f = f + 1; } sb.push(")"); k = k + 1; }
+    sb.push("}"); return sb.finish();
+}
+
+@intent("Serialize one alias declaration into a canonical string")
+fn tsc_ser_alias(al: self.ast.BmAliasDecl) -> Str {
+    let sb = StrBuf.new(); sb.push("A:" + al.name + "="); self.vc_gen_expr.vcg_canon_type(sb, al.target);
+    if al.has_where { sb.push("W:"); self.vc_gen_expr.vcg_canon_expr(sb, al.where_expr); }
+    sb.push(";"); return sb.finish();
+}
+
+@intent("Append unique non-empty items from a comma-separated string into acc")
+fn tsc_add_csv(acc_in: List<Str>, csv: Str) -> List<Str> {
+    var acc = acc_in;
+    if csv == "" { return acc; }
+    let parts = csv.split(","); var i = 0;
+    while i < parts.len() {
+        let p = parts[i];
+        if p != "" && !self.manifest_scan.man_str_list_has(acc, p) { acc.push(p); }
+        i = i + 1;
+    }
+    return acc;
+}
+
+@intent("Build an O(1) TscIndex once per test plan across all modules, types, and proved checks")
+pub fn tsc_build_index(all_mods: List<self.ast.BmModule>, root_mods: List<self.ast.BmModule>, tab: self.emit_c_types.SymTab, proved_checks: List<Str>) -> TscIndex {
+    var fn_map = Map.new<Str, Int>(); var fn_mod = Map.new<Str, Str>(); var fn_file = Map.new<Str, Str>();
+    var fn_hash: List<Str> = [""]; var fn_types_csv: List<Str> = [""]; var fn_serve: List<Bool> = [false];
+    var mod_map = Map.new<Str, Int>(); var mod_caps_csv: List<Str> = [""];
+    var struct_map = Map.new<Str, Int>(); var enum_map = Map.new<Str, Int>(); var alias_map = Map.new<Str, Int>();
+    var type_hash = Map.new<Str, Str>();
+    var i = 1;
+    while i < all_mods.len() { mod_map.insert(all_mods[i].name, i); mod_caps_csv.push(self.manifest_scan.man_join_strs(all_mods[i].uses_caps, ",")); i = i + 1; }
+    i = 1;
+    while i < root_mods.len() {
+        var k = 1;
+        while k < root_mods[i].fns.len() { fn_file.insert(root_mods[i].fns[k].name, root_mods[i].file); k = k + 1; }
+        i = i + 1;
+    }
+    i = 1;
+    while i < tab.fns.len() {
+        let fd = tab.fns[i]; fn_map.insert(fd.name, i); fn_mod.insert(fd.name, fd.module_name);
+        fn_hash.push(fd.name + "=" + self.vc_gen_expr.vcg_hash_body(fd) + ":" + Str.from_int(fd.budget.max_steps) + "," + Str.from_int(fd.budget.max_heap_allocs) + "," + Str.from_int(fd.budget.max_buffer_copies) + ";");
+        var ft: List<Str> = [""]; var p = 1;
+        while p < fd.params.len() { ft = tsc_types_from_ty(fd.params[p].ty, ft); p = p + 1; }
+        ft = tsc_types_from_stmts(fd.body, tsc_types_from_ty(fd.ret_ty, ft));
+        p = 1; while p < fd.requires_clauses.len() { ft = tsc_types_from_expr(fd.requires_clauses[p].expr, ft); p = p + 1; }
+        p = 1; while p < fd.ensures_clauses.len() { ft = tsc_types_from_expr(fd.ensures_clauses[p].expr, ft); p = p + 1; }
+        fn_types_csv.push(self.manifest_scan.man_join_strs(ft, ",")); fn_serve.push(tsc_stmts_has_http_serve(fd.body)); i = i + 1;
+    }
+    i = 1; while i < tab.structs.len() { let s = tab.structs[i]; struct_map.insert(s.name, i); type_hash.insert(s.name, tsc_ser_struct(s)); i = i + 1; }
+    i = 1; while i < tab.enums.len() { let e = tab.enums[i]; enum_map.insert(e.name, i); type_hash.insert(e.name, tsc_ser_enum(e)); i = i + 1; }
+    i = 1; while i < tab.aliases.len() { let a = tab.aliases[i]; alias_map.insert(a.name, i); type_hash.insert(a.name, tsc_ser_alias(a)); i = i + 1; }
+    return TscIndex { fn_map: fn_map, fn_mod: fn_mod, fn_file: fn_file, fn_hash: fn_hash, fn_types_csv: fn_types_csv, fn_serve: fn_serve, mod_map: mod_map, mod_caps_csv: mod_caps_csv, struct_map: struct_map, enum_map: enum_map, alias_map: alias_map, type_hash: type_hash, sorted_proved: self.manifest_scan.man_sort_dedup_strs(proved_checks) };
+}
+
+@desc("Accumulator for expanding types and @spec calls from SymTab")
+struct TscExpand { tys: List<Str>, spec_calls: List<Str> }
+
+@intent("Expand referenced struct, enum, and alias declarations using O(1) TscIndex maps")
+fn tsc_expand_types(tab: self.emit_c_types.SymTab, ix: TscIndex, tys_in: List<Str>, fn_names: List<Str>) -> TscExpand {
+    var tys = tys_in; var wca = self.sema_arch.CallAcc { fn_names: fn_names, calls: [""] }; var ti = 1;
+    while ti < tys.len() {
+        let tn = tys[ti];
+        let si = ix.struct_map.get(tn).unwrap_or(0);
+        if si > 0 {
+            let st = tab.structs[si]; var fk = 1;
+            while fk < st.fields.len() { tys = tsc_types_from_ty(st.fields[fk].ty, tys); fk = fk + 1; }
+            if st.has_where { tys = tsc_types_from_expr(st.where_expr, tys); wca = self.sema_arch.sa_calls_expr(wca, st.where_expr); }
+        }
+        let ei = ix.enum_map.get(tn).unwrap_or(0);
+        if ei > 0 {
+            let en = tab.enums[ei]; var vk = 1;
+            while vk < en.variants.len() { var fk = 1; while fk < en.variants[vk].fields.len() { tys = tsc_types_from_ty(en.variants[vk].fields[fk], tys); fk = fk + 1; } vk = vk + 1; }
+        }
+        let ai = ix.alias_map.get(tn).unwrap_or(0);
+        if ai > 0 {
+            let al = tab.aliases[ai]; tys = tsc_types_from_ty(al.target, tys);
+            if al.has_where { tys = tsc_types_from_expr(al.where_expr, tys); wca = self.sema_arch.sa_calls_expr(wca, al.where_expr); }
+        }
+        ti = ti + 1;
+    }
+    return TscExpand { tys: tys, spec_calls: wca.calls };
+}
+
+@intent("Collect capabilities across the test's module and all functions in its cone via TscIndex")
+fn tsc_collect_caps(td: self.ast.BmTestDecl, fns: List<Str>, ix: TscIndex) -> List<Str> {
+    var caps: List<Str> = [""];
+    let tmi = ix.mod_map.get(td.module_name).unwrap_or(0);
+    if tmi > 0 { caps = tsc_add_csv(caps, ix.mod_caps_csv[tmi]); }
+    var fi = 1;
+    while fi < fns.len() {
+        let fmod = ix.fn_mod.get(fns[fi]).unwrap_or("");
+        if fmod != "" {
+            let fmi = ix.mod_map.get(fmod).unwrap_or(0);
+            if fmi > 0 { caps = tsc_add_csv(caps, ix.mod_caps_csv[fmi]); }
+        }
+        fi = fi + 1;
+    }
+    return self.manifest_scan.man_sort_dedup_strs(caps);
+}
+
+@intent("Build the full transitive function, type, and capability cone for one test via TscIndex")
+pub fn tsc_build_cone(td: self.ast.BmTestDecl, tab: self.emit_c_types.SymTab, ix: TscIndex, fn_names: List<Str>, cg: self.sema_arch.CallGraph) -> TsCone {
+    var ca = self.sema_arch.sa_calls_stmts(self.sema_arch.CallAcc { fn_names: fn_names, calls: [""] }, td.body);
+    var tys = tsc_types_from_stmts(td.body, [""]); var ki = 1;
+    while ki < td.mocks.len() {
+        let mk = td.mocks[ki]; tys = tsc_types_from_ty(mk.ty, tys);
+        if mk.kind != "io" { ca = self.sema_arch.sa_calls_expr(ca, mk.expr); tys = tsc_types_from_expr(mk.expr, tys); }
+        var j = 1;
+        while j < mk.keys.len() {
+            ca = self.sema_arch.sa_calls_expr(self.sema_arch.sa_calls_expr(ca, mk.keys[j]), mk.vals[j]);
+            tys = tsc_types_from_expr(mk.vals[j], tsc_types_from_expr(mk.keys[j], tys)); j = j + 1;
+        }
+        ki = ki + 1;
+    }
+    var fns = self.sema_arch.sa_bfs_reach(cg, fn_names, ca.calls);
+    var has_serve = tsc_stmts_has_http_serve(td.body);
+    var changed = true; var pass = 0;
+    while changed && pass < 8 {
+        changed = false; pass = pass + 1; var fi = 1;
+        while fi < fns.len() {
+            let idx = ix.fn_map.get(fns[fi]).unwrap_or(0);
+            if idx > 0 {
+                if ix.fn_serve[idx] { has_serve = true; }
+                tys = tsc_add_csv(tys, ix.fn_types_csv[idx]);
+            }
+            fi = fi + 1;
+        }
+        let ex = tsc_expand_types(tab, ix, tys, fn_names); tys = ex.tys; var wk = 1;
+        while wk < ex.spec_calls.len() {
+            if self.manifest_scan.man_str_list_has(fn_names, ex.spec_calls[wk]) && !self.manifest_scan.man_str_list_has(fns, ex.spec_calls[wk]) { fns.push(ex.spec_calls[wk]); changed = true; }
+            wk = wk + 1;
+        }
+        if changed { fns = self.sema_arch.sa_bfs_reach(cg, fn_names, fns); }
+    }
+    return TsCone { fns: self.manifest_scan.man_sort_dedup_strs(fns), types: self.manifest_scan.man_sort_dedup_strs(tys), caps: tsc_collect_caps(td, fns, ix), calls_http_serve: has_serve };
+}
+
+@intent("Check whether a test cone is pure (uses {}) or mocks every required capability")
+pub fn tsc_is_eligible(td: self.ast.BmTestDecl, cone: TsCone) -> Bool {
+    if td.is_live_ai { return false; }
+    var i = 1;
+    while i < cone.caps.len() {
+        let cap = cone.caps[i];
+        var need = "";
+        if cap == "clock" { need = "clock"; }
+        else if cap == "rand" { need = "rand"; }
+        else if cap == "env" { need = "env"; }
+        else if cap == "fs" { need = "fs"; }
+        else if cap == "io" { need = "io"; }
+        else if cap == "proc" { need = "proc"; }
+        else if cap == "ai.decide" { need = "decide"; }
+        else if cap == "ai.answer" { need = "answer"; }
+        else if cap == "net" && !cone.calls_http_serve { need = "http"; }
+        else { return false; }
+        var mocked = false; var mk = 1;
+        while mk < td.mocks.len() { if td.mocks[mk].kind == need { mocked = true; } mk = mk + 1; }
+        if !mocked { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+@intent("Extract function name segment between :: and # from a canonical check ID")
+fn tsc_check_fn_seg(cid: Str) -> Str {
+    var start = 0; var i = 0; let n = cid.len();
+    while i + 2 <= n { if cid.slice(i, i + 2) == "::" { start = i + 2; break; } i = i + 1; }
+    var end_i = start;
+    while end_i < n && cid.slice(end_i, end_i + 1) != "#" { end_i = end_i + 1; }
+    return cid.slice(start, end_i);
+}
+
+@intent("Compute canonical SHA-256 hash of a test and its transitive cone using TscIndex")
+pub fn tsc_hash_cone(td: self.ast.BmTestDecl, cone: TsCone, ix: TscIndex) -> Str {
+    let sb = StrBuf.new();
+    sb.push("CONE1|" + td.module_name + "|" + td.name + "|live=" + Str.from_bool(td.is_live_ai));
+    sb.push("|B(" + Str.from_int(td.budget.max_steps) + "," + Str.from_int(td.budget.max_heap_allocs) + "," + Str.from_int(td.budget.max_buffer_copies) + ")|M[");
+    var mi = 1;
+    while mi < td.mocks.len() {
+        let mk = td.mocks[mi];
+        sb.push(mk.kind + ":"); self.vc_gen_expr.vcg_canon_type(sb, mk.ty); sb.push("=");
+        self.vc_gen_expr.vcg_canon_expr(sb, mk.expr); sb.push("|");
+        var kj = 1; while kj < mk.keys.len() { self.vc_gen_expr.vcg_canon_expr(sb, mk.keys[kj]); sb.push(":"); self.vc_gen_expr.vcg_canon_expr(sb, mk.vals[kj]); sb.push(","); kj = kj + 1; }
+        mi = mi + 1;
+    }
+    sb.push("]|TB{"); self.vc_gen_expr.vcg_canon_stmts(sb, td.body); sb.push("}|FN[");
+    var fn_set = Set.new<Str>(); var fi = 1;
+    while fi < cone.fns.len() {
+        fn_set.insert(cone.fns[fi]);
+        let idx = ix.fn_map.get(cone.fns[fi]).unwrap_or(0);
+        if idx > 0 { sb.push(ix.fn_hash[idx]); }
+        fi = fi + 1;
+    }
+    sb.push("]|TY["); var ti = 1;
+    while ti < cone.types.len() { sb.push(ix.type_hash.get(cone.types[ti]).unwrap_or("")); ti = ti + 1; }
+    sb.push("]|PR["); var pi = 1;
+    while pi < ix.sorted_proved.len() {
+        if fn_set.contains(tsc_check_fn_seg(ix.sorted_proved[pi])) { sb.push(ix.sorted_proved[pi] + ";"); }
+        pi = pi + 1;
+    }
+    sb.push("]");
+    return crypto.sha256_hex(sb.finish());
+}
+
+@intent("Match a symbol filter query against raw, short, generic-base, rooted, and :: names")
+pub fn tsc_matches_sym(query: Str, raw_name: Str, mod_name: Str, file: Str) -> Bool {
+    if query == "" { return false; }
+    if query == raw_name { return true; }
+    let short_nm = self.ast.ast_short_name(raw_name);
+    if query == short_nm { return true; }
+    var bi = 0;
+    while bi + 2 <= short_nm.len() {
+        if short_nm.slice(bi, bi + 2) == "__" { if query == short_nm.slice(0, bi) { return true; } break; }
+        bi = bi + 1;
+    }
+    let stem = self.ast.ast_mod_stem(mod_name, file);
+    if query == "self." + stem + "." + short_nm || query == stem + "." + short_nm || query == mod_name + "." + short_nm { return true; }
+    return query == mod_name + "::" + short_nm || query == stem + "::" + short_nm;
+}
+
+test "test_select_cone tracks transitive fns types where specs caps and eligibility" {
+    let s1 = "module m uses {}\n@spec fn ok(v: Int) -> Bool { return v >= 0; }\nstruct S { x: Int } where ok(self.x)\nfn a() -> Int { return 1; }\ntest \"t\" { let s = S { x: a() }; assert_eq(s.x, 1); }";
+    let s2 = "module m uses {}\n@spec fn ok(v: Int) -> Bool { return v >= 1; }\nstruct S { x: Int } where ok(self.x)\nfn a() -> Int { return 1; }\ntest \"t\" { let s = S { x: a() }; assert_eq(s.x, 1); }";
+    let m1: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), self.parser_items.parse_source(s1, "src/m.bm").mod_val];
+    let m2: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), self.parser_items.parse_source(s2, "src/m.bm").mod_val];
+    let t1 = self.emit_c_types.ec_build_symtab(m1); let t2 = self.emit_c_types.ec_build_symtab(m2);
+    let ix1 = tsc_build_index(m1, m1, t1, ["", "m::a#arith:3"]); let ix2 = tsc_build_index(m2, m2, t2, [""]);
+    let fn1 = self.sema_arch.sa_all_fn_names(m1); let fn2 = self.sema_arch.sa_all_fn_names(m2);
+    let c1 = tsc_build_cone(t1.tests[1], t1, ix1, fn1, self.sema_arch.sa_build_graph(m1, fn1));
+    let c2 = tsc_build_cone(t2.tests[1], t2, ix2, fn2, self.sema_arch.sa_build_graph(m2, fn2));
+    assert(self.manifest_scan.man_str_list_has(c1.fns, "ok") && self.manifest_scan.man_str_list_has(c1.types, "S"), "where spec and struct pulled into cone");
+    assert(tsc_is_eligible(t1.tests[1], c1), "pure cone eligible");
+    assert(tsc_hash_cone(t1.tests[1], c1, ix1) != tsc_hash_cone(t2.tests[1], c2, ix2), "spec edit changes cone hash");
+    assert_eq(tsc_check_fn_seg("pkg.m::ok#arith:12"), "ok");
+    assert_eq(tsc_check_fn_seg("ok#bounds:4"), "ok");
+    assert(tsc_matches_sym("self.m.ok", "ok", "m", "src/m.bm") && !tsc_matches_sym("nope", "ok", "m", "src/m.bm"), "symbol match works");
+}

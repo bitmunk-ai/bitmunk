@@ -48,8 +48,8 @@ pub fn dg_topics() -> List<GuideTopic> {
     });
     out.push(GuideTopic {
         name: "testing",
-        summary: "Mandatory inline TDD, @budget limits, and @live_ai skipping",
-        content: "# Testing & @budget Limits\n\n- Every non-main fn must be reached by a non-tautological inline `test \"...\" { ... }` block (exempt only with `@allow_untested`).\n- `@budget(max_steps: N, max_heap_allocs: N, max_buffer_copies: N)` enforces runtime step, heap alloc, and CoW/buffer copy limits on `fn` and `test` items (E_INVALID_BUDGET_ATTR on bad keys/values).\n- Tag live model tests with `@live_ai` (run via `bitmunk test --live-ai`).",
+        summary: "Mandatory inline TDD, selective testing, verdict cache, @budget, and @live_ai",
+        content: "# Testing, Caching & @budget Limits\n\n- Every non-main fn must be reached by a non-tautological inline `test \"...\" { ... }` block (exempt only with `@allow_untested`).\n- `bitmunk test [path] --list [<symbol>] [--json]` lists tests whose transitive cone covers `<symbol>`; `--only <symbol>` runs matching tests.\n- Pass verdicts for non-`@live_ai` tests whose cone is pure (`uses {}`) or fully mocked in `with mock` are cached in `.bitmunk/cache/verdicts_v1/` (bypass with `--no-cache` or `BITMUNK_NO_VERDICT_CACHE=1`).\n- Modular builds cache per-module objects in `.bitmunk/cache/obj/` (single-file `--emit-c` stays unchanged).\n- `@budget(max_steps: N, max_heap_allocs: N, max_buffer_copies: N)` enforces runtime step, heap alloc, and CoW/buffer copy limits on `fn` and `test` items (E_INVALID_BUDGET_ATTR on bad keys/values).\n- Tag live model tests with `@live_ai` (run via `bitmunk test --live-ai`).",
     });
     out.push(GuideTopic {
         name: "concurrency",

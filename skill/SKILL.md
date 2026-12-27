@@ -237,14 +237,14 @@ Commands (standalone `acorn` binary built from `core/acorn/`):
 - `acorn show <symbol> [dir] [--sig] [--docs] [--callers] [--json]` — delegate to `bitmunk show`
 - `acorn guide [topic] [--json]` — delegate to `bitmunk guide`
 
-Direct `bitmunk` commands: `build`, `check`, `test`, `run`, `verify`, `report`, `deadcode`, `map`, `rewrite`, `show`, `guide`, `version`, `help` (unknown commands/flags exit `2`). Key flags: `--emit-cert <file.bmcert>`, `--allow-proc`, `--unlocked`, `--no-cache`, `--dry-run`, `--sig`, `--docs`, `--callers`, `--only <prefix>`, `--step-limit <N>`, `--allow-holes`.
+Direct `bitmunk` commands: `build`, `check`, `test`, `run`, `verify`, `report`, `deadcode`, `map`, `rewrite`, `show`, `guide`, `version`, `help` (unknown commands/flags exit `2`). Key flags: `--emit-cert <file.bmcert>`, `--allow-proc`, `--unlocked`, `--no-cache`, `--dry-run`, `--sig`, `--docs`, `--callers`, `--list [<sym>]`, `--only <prefix>`, `--step-limit <N>`, `--allow-holes`.
 
 ## 6. LLM Maintenance Workflow
 
 1. **Orient**: Run `bitmunk map <path> --json` to inspect module Merkle hashes, symbols (`signature`, `intent`), calls/callers, and test status; use `bitmunk show <symbol> [path] [--sig] [--docs] [--callers] [--json]` (`E_UNKNOWN_SYMBOL` if missing) for single-symbol inspection, and `bitmunk guide [topic] [--json]` for offline built-in reference.
 2. **Edit & check**: Make minimal, comment-free edits within file/function budgets; run `bitmunk check <path> --json`. Exact diagnostic JSON schema:
    `{"severity": "error"|"info", "code": "E_...", "message": "...", "fix_hint": "...", "file": "...", "line": N, "col": N}`.
-3. **Verify**: Run `bitmunk test <path> --json` (and `--live-ai` when touching AI prompts/types), plus `acorn verify --json` (or `bitmunk verify`) when dependencies change.
+3. **Verify**: Run `bitmunk test <path> --json` (supports `--list [<symbol>]` and `--only <symbol>`; pure `uses {}` and fully mocked non-`@live_ai` tests cache pass verdicts under `.bitmunk/cache/verdicts_v1/`, and modular `.o` objects cache under `.bitmunk/cache/obj/`; bypass with `--no-cache` or `BITMUNK_NO_VERDICT_CACHE=1`), `--live-ai` when touching AI prompts/types, plus `acorn verify --json` (or `bitmunk verify`) when dependencies change.
 4. **Build & audit liveness**: Run `bitmunk build <path>` (optional `--emit-llvm` / `--emit-asm`), execute the binary so `.bitmunk/liveness.json` records runtime hits (`SIGUSR1` flushes long-running servers), then run `bitmunk deadcode <path> --json`.
 
 ### Verified-Coding Agent Inner Loop (`@verified` & `@spec`)

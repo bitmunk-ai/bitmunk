@@ -1,0 +1,198 @@
+module bitmunk.test_select uses { env, fs, io, crypto }
+
+
+@desc("Per-test selection, purity eligibility, and verdict-cache plan aligned 1:1 with SymTab.tests")
+pub struct TsTestPlan {
+    pub selected: List<Bool>,
+    pub cached: List<Bool>,
+    pub eligible: List<Bool>,
+    pub verdict_paths: List<Str>,
+    pub cone_shas: List<Str>,
+    pub cone_caps_csv: List<Str>,
+    pub selected_count: Int,
+    pub cached_count: Int,
+    pub run_count: Int,
+}
+
+@intent("Check whether a test matches the --list or --only symbol filter in O(cone)")
+fn ts_matches_filter(td: self.ast.BmTestDecl, cone: self.test_select_cone.TsCone, sym: Str, ix: self.test_select_cone.TscIndex) -> Bool {
+    if sym == "" { return true; }
+    if td.name.contains(sym) || td.module_name.contains(sym) { return true; }
+    var fi = 1;
+    while fi < cone.fns.len() {
+        let fnm = cone.fns[fi];
+        let fmod = ix.fn_mod.get(fnm).unwrap_or(td.module_name);
+        let ffile = ix.fn_file.get(fnm).unwrap_or("");
+        if self.test_select_cone.tsc_matches_sym(sym, fnm, td.module_name, "") { return true; }
+        if self.test_select_cone.tsc_matches_sym(sym, fnm, fmod, ffile) { return true; }
+        fi = fi + 1;
+    }
+    var ti = 1;
+    while ti < cone.types.len() {
+        if self.test_select_cone.tsc_matches_sym(sym, cone.types[ti], td.module_name, "") { return true; }
+        ti = ti + 1;
+    }
+    return false;
+}
+
+@intent("Fingerprint BITMUNK_* environment variables excluding BITMUNK_HOME and BITMUNK_NO_VERDICT_CACHE")
+pub fn ts_env_fingerprint() -> Str {
+    var entries: List<Str> = [""];
+    if fs.exists("/proc/self/environ") {
+        match fs.read_bytes("/proc/self/environ") {
+            .Ok(raw) => {
+                let n = raw.len(); var start = 0; var i = 0;
+                while i <= n {
+                    let b = if i < n { raw.byte_at(i).unwrap_or(0) } else { 0 };
+                    if b == 0 {
+                        if i > start {
+                            let seg = raw.slice(start, i).to_str();
+                            if seg.starts_with("BITMUNK_") && !seg.starts_with("BITMUNK_HOME=") && !seg.starts_with("BITMUNK_NO_VERDICT_CACHE=") {
+                                entries.push(seg);
+                            }
+                        }
+                        start = i + 1;
+                    }
+                    i = i + 1;
+                }
+            },
+            .Err(e) => { let _d = e.len(); },
+        }
+    }
+    let keys = ["", "BITMUNK_AI_PROFILE", "BITMUNK_AI_CONFIG", "BITMUNK_LAYA_URL", "BITMUNK_QWEN_URL", "BITMUNK_GEMINI_BASE_URL"];
+    var k = 1;
+    while k < keys.len() {
+        match env.get(keys[k]) { .Some(v) => { entries.push(keys[k] + "=" + v); }, .None => {}, }
+        k = k + 1;
+    }
+    return crypto.sha256_hex(self.manifest_scan.man_join_strs(self.manifest_scan.man_sort_dedup_strs(entries), "\n"));
+}
+
+@intent("Check whether persistent test verdict caching is enabled")
+pub fn ts_cache_enabled(opts: self.driver_opts.BuildOpts) -> Bool {
+    if opts.no_cache { return false; }
+    let v = env.get("BITMUNK_NO_VERDICT_CACHE").unwrap_or("");
+    return v != "1" && v != "true";
+}
+
+@intent("Build the selective test and verdict-cache plan aligned 1:1 with SymTab.tests")
+pub fn ts_build_plan(proj_dir: Str, all_mods: List<self.ast.BmModule>, root_mods: List<self.ast.BmModule>, tab: self.emit_c_types.SymTab, opts: self.driver_opts.BuildOpts, ai_prof: Str, env_salt: Str, proved_checks: List<Str>) -> TsTestPlan {
+    let fn_names = self.sema_arch.sa_all_fn_names(all_mods);
+    let cg = self.sema_arch.sa_build_graph(all_mods, fn_names);
+    let ix = self.test_select_cone.tsc_build_index(all_mods, root_mods, tab, proved_checks);
+    let sym = if opts.list_tests { opts.list_sym } else { opts.only_prefix };
+    let cache_on = ts_cache_enabled(opts);
+    let salt = crypto.sha256_hex(env_salt + "|ai=" + ai_prof + "|live=" + Str.from_bool(opts.live_ai) + "|env=" + ts_env_fingerprint());
+    let vdir = proj_dir + "/.bitmunk/cache/verdicts_v1";
+    var selected: List<Bool> = [false];
+    var cached: List<Bool> = [false];
+    var eligible: List<Bool> = [false];
+    var vpaths: List<Str> = [""];
+    var cshas: List<Str> = [""];
+    var ccaps: List<Str> = [""];
+    var scnt = 0; var ccnt = 0; var rcnt = 0;
+    var ti = 1;
+    while ti < tab.tests.len() {
+        let td = tab.tests[ti];
+        let cone = self.test_select_cone.tsc_build_cone(td, tab, ix, fn_names, cg);
+        let elig = self.test_select_cone.tsc_is_eligible(td, cone);
+        let csha = self.test_select_cone.tsc_hash_cone(td, cone, ix);
+        let sel = ts_matches_filter(td, cone, sym, ix);
+        let vpath = if elig && cache_on { vdir + "/" + crypto.sha256_hex("verdict_v1|" + salt + "|" + csha) + ".ok" } else { "" };
+        let hit = sel && vpath != "" && fs.exists(vpath);
+        selected.push(sel); cached.push(hit); eligible.push(elig); vpaths.push(vpath); cshas.push(csha);
+        ccaps.push(self.manifest_scan.man_join_strs(cone.caps, ","));
+        if sel { scnt = scnt + 1; if hit { ccnt = ccnt + 1; } else if !td.is_live_ai || opts.live_ai { rcnt = rcnt + 1; } }
+        ti = ti + 1;
+    }
+    return TsTestPlan { selected: selected, cached: cached, eligible: eligible, verdict_paths: vpaths, cone_shas: cshas, cone_caps_csv: ccaps, selected_count: scnt, cached_count: ccnt, run_count: rcnt };
+}
+
+@intent("Print matching tests for bitmunk test --list [<symbol>] [--json]")
+pub fn ts_print_list(opts: self.driver_opts.BuildOpts, tab: self.emit_c_types.SymTab, plan: TsTestPlan) -> Int {
+    if opts.json {
+        let sb = StrBuf.new();
+        sb.push("{\"ok\":true,\"filter\":\"" + self.manifest_scan.man_escape_str(opts.list_sym) + "\",\"total\":" + Str.from_int(plan.selected_count) + ",\"tests\":[");
+        var first = true; var ti = 1;
+        while ti < tab.tests.len() {
+            if plan.selected[ti] {
+                let td = tab.tests[ti];
+                if !first { sb.push(","); } first = false;
+                sb.push("{\"name\":\"" + self.manifest_scan.man_escape_str(td.name) + "\",\"module\":\"" + self.manifest_scan.man_escape_str(td.module_name) + "\",\"line\":" + Str.from_int(td.line) + ",\"pure_or_mocked\":" + Str.from_bool(plan.eligible[ti]) + ",\"cached\":" + Str.from_bool(plan.cached[ti]) + ",\"cone_sha256\":\"" + plan.cone_shas[ti] + "\"}");
+            }
+            ti = ti + 1;
+        }
+        sb.push("]}"); println(sb.finish());
+    } else {
+        var ti = 1;
+        while ti < tab.tests.len() {
+            if plan.selected[ti] {
+                let td = tab.tests[ti];
+                println(td.module_name + "::" + td.name + " (pure=" + Str.from_bool(plan.eligible[ti]) + ", cached=" + Str.from_bool(plan.cached[ti]) + ")");
+            }
+            ti = ti + 1;
+        }
+        println("total: " + Str.from_int(plan.selected_count) + " test(s)");
+    }
+    return 0;
+}
+
+@intent("Emit cached_pass/skipped test summary without invoking clang when run_count == 0")
+pub fn ts_print_all_cached(tab: self.emit_c_types.SymTab, plan: TsTestPlan, live_ai: Bool, json_test: Bool, quiet_on_pass: Bool) -> Int {
+    if quiet_on_pass { return 0; }
+    var total = 0; var passed = 0; var cpass = 0; var skipped = 0;
+    if json_test {
+        let sb = StrBuf.new(); sb.push("{\"results\":[\n"); var first = true; var ti = 1;
+        while ti < tab.tests.len() {
+            if plan.selected[ti] {
+                total = total + 1; let td = tab.tests[ti];
+                if !first { sb.push(",\n"); } first = false;
+                if td.is_live_ai && !live_ai { skipped = skipped + 1; sb.push("  {\"name\":\"" + self.manifest_scan.man_escape_str(td.name) + "\",\"status\":\"skipped\",\"reason\":\"live_ai\"}"); }
+                else { passed = passed + 1; cpass = cpass + 1; sb.push("  {\"name\":\"" + self.manifest_scan.man_escape_str(td.name) + "\",\"status\":\"cached_pass\"}"); }
+            }
+            ti = ti + 1;
+        }
+        sb.push("\n],\"total\":" + Str.from_int(total) + ",\"passed\":" + Str.from_int(passed) + ",\"cached_pass\":" + Str.from_int(cpass) + ",\"failed\":0,\"skipped\":" + Str.from_int(skipped) + "}");
+        println(sb.finish());
+    } else {
+        var ti = 1;
+        while ti < tab.tests.len() {
+            if plan.selected[ti] {
+                total = total + 1; let td = tab.tests[ti];
+                if td.is_live_ai && !live_ai { skipped = skipped + 1; println("SKIP " + td.name + " (@live_ai)"); }
+                else { passed = passed + 1; cpass = cpass + 1; println("CACHED " + td.name); }
+            }
+            ti = ti + 1;
+        }
+        println("{\"total\":" + Str.from_int(total) + ",\"passed\":" + Str.from_int(passed) + ",\"cached_pass\":" + Str.from_int(cpass) + ",\"failed\":0,\"skipped\":" + Str.from_int(skipped) + "}");
+    }
+    return 0;
+}
+
+test "test_select computes selective plans, purity eligibility, and verdict cache hits" with mock { io => .Silent } {
+    let s1 = "module m uses {}\nstruct S { x: Int } where self.x >= 0\nfn h() -> Int { return 1; }\nfn a() -> Int { return h(); }\nfn b() -> Int { return 2; }\ntest \"ta\" { let s = S { x: a() }; assert_eq(s.x, 1); }\ntest \"tb\" { assert_eq(b(), 2); }";
+    let s2 = "module m uses {}\nstruct S { x: Int } where self.x >= 0\nfn h() -> Int { return 9; }\nfn a() -> Int { return h(); }\nfn b() -> Int { return 2; }\ntest \"ta\" { let s = S { x: a() }; assert_eq(s.x, 1); }\ntest \"tb\" { assert_eq(b(), 2); }";
+    let s3 = "module imp uses { fs }\nfn rd() -> Bool { return fs.exists(\"/nope\"); }\ntest \"ti\" { assert(!rd(), \"no\"); }\ntest \"tm\" with mock { fs => { \"/a\": \"1\" } } { assert(!rd(), \"no\"); }";
+    let m1: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), self.parser_items.parse_source(s1, "src/m.bm").mod_val];
+    let m2: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), self.parser_items.parse_source(s2, "src/m.bm").mod_val];
+    let m3: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), self.parser_items.parse_source(s3, "src/imp.bm").mod_val];
+    let t1 = self.emit_c_types.ec_build_symtab(m1); let t2 = self.emit_c_types.ec_build_symtab(m2); let t3 = self.emit_c_types.ec_build_symtab(m3);
+    let opts = self.driver_opts.drv_parse_args(["bin/bitmunk", "test", "--json"]);
+    let pl1 = ts_build_plan("/tmp/bm_ts_unit", m1, m1, t1, opts, "", "salt", [""]);
+    let pl2 = ts_build_plan("/tmp/bm_ts_unit", m2, m2, t2, opts, "", "salt", [""]);
+    assert(pl1.eligible[1] && pl1.eligible[2], "uses {} tests eligible");
+    assert(pl1.cone_shas[1] != pl2.cone_shas[1], "indirect callee edit invalidates ta");
+    assert_eq(pl1.cone_shas[2], pl2.cone_shas[2]);
+    let pl3 = ts_build_plan("/tmp/bm_ts_unit", m3, m3, t3, opts, "", "salt", [""]);
+    assert(!pl3.eligible[1] && pl3.eligible[2], "unmocked fs ineligible, mocked fs eligible");
+    let opts_f = self.driver_opts.drv_parse_args(["bin/bitmunk", "test", "--list", "a"]);
+    let plf = ts_build_plan("/tmp/bm_ts_unit", m1, m1, t1, opts_f, "", "salt", [""]);
+    assert(plf.selected[1] && !plf.selected[2] && plf.selected_count == 1, "list filter selects ta only");
+    assert_eq(ts_print_list(opts_f, t1, plf), 0);
+    assert_eq(ts_print_all_cached(t1, plf, false, true, true), 0);
+    assert(ts_env_fingerprint().len() == 64, "env fingerprint sha256");
+    match fs.write_str(pl1.verdict_paths[1], "ok\n") { .Ok(_) => {}, .Err(e) => { assert(false, e); }, }
+    let pl_hit = ts_build_plan("/tmp/bm_ts_unit", m1, m1, t1, opts, "", "salt", [""]);
+    assert(pl_hit.cached[1] && !pl_hit.cached[2] && pl_hit.cached_count == 1, "verdict cache hit recorded");
+    match fs.remove_file(pl1.verdict_paths[1]) { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, }
+}

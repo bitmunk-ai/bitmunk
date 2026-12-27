@@ -38,6 +38,8 @@ pub struct BuildOpts {
     pub show_sig: Bool,
     pub show_docs: Bool,
     pub show_callers: Bool,
+    pub list_tests: Bool,
+    pub list_sym: Str,
     pub step_limit: Int,
     pub cli_err: Str,
     pub run_args: List<Str>,
@@ -91,7 +93,7 @@ fn drv_default_opts(exe_path: Str) -> BuildOpts {
         port: "", user: "", allow_proc: false, ai_profile: "", no_liveness: false,
         allow_untested: false, skip_tests: false, live_ai: false, unlocked: false,
         reset: false, only_prefix: "", allow_holes: false, no_cache: false, dry_run: false,
-        show_sig: false, show_docs: false, show_callers: false, step_limit: 0,
+        show_sig: false, show_docs: false, show_callers: false, list_tests: false, list_sym: "", step_limit: 0,
         cli_err: "", run_args: [""],
     };
 }
@@ -127,6 +129,15 @@ pub fn drv_parse_args(args: List<Str>) -> BuildOpts {
         else if a.starts_with("--ai-profile=") { o.ai_profile = a.slice(13, a.len()); i = i + 1; }
         else if a == "--only" { if i + 1 >= n || args[i + 1] == "" { o.cli_err = "missing value for --only"; i = n; } else { o.only_prefix = args[i + 1]; i = i + 2; } }
         else if a.starts_with("--only=") { let v = a.slice(7, a.len()); if v == "" { o.cli_err = "empty value for --only"; } else { o.only_prefix = v; } i = i + 1; }
+        else if a.starts_with("--list=") { o.list_tests = true; o.list_sym = a.slice(7, a.len()); i = i + 1; }
+        else if a == "--list" {
+            o.list_tests = true;
+            if i + 1 < n && !args[i + 1].starts_with("-") && args[i + 1] != "--" {
+                let nx = args[i + 1];
+                if saw_pos || (!nx.contains("/") && !nx.ends_with(".bm") && nx != "." && nx != ".." && !fs.exists(nx)) { o.list_sym = nx; i = i + 2; }
+                else { i = i + 1; }
+            } else { i = i + 1; }
+        }
         else if a == "--step-limit" {
             if i + 1 >= n { o.cli_err = "missing value for --step-limit"; i = n; }
             else { let sv = drv_parse_pos_int(args[i + 1]); if sv <= 0 { o.cli_err = "invalid --step-limit value: " + args[i + 1]; i = n; } else { o.step_limit = sv; i = i + 2; } }
@@ -300,6 +311,14 @@ test "driver_opts parses bitmunk flags and resolves toolchain paths" {
     assert(sh.cmd == "show" && sh.input_path == "self.driver.drv_main" && sh.show_sig && sh.show_docs && sh.show_callers && sh.json, "show flags parsed");
     let gd = drv_parse_args(["bin/bitmunk", "guide", "modules", "--json"]);
     assert(gd.cmd == "guide" && gd.input_path == "modules" && gd.json, "guide flags parsed");
+    let l1 = drv_parse_args(["bin/bitmunk", "test", "--list", "--json"]);
+    assert(l1.cmd == "test" && l1.list_tests && l1.list_sym == "" && l1.input_path == ".", "list all parsed");
+    let l2 = drv_parse_args(["bin/bitmunk", "test", "--list=foo_fn"]);
+    assert(l2.list_tests && l2.list_sym == "foo_fn", "list= parsed");
+    let l3 = drv_parse_args(["bin/bitmunk", "test", "examples/app", "--list", "my_sym"]);
+    assert(l3.list_tests && l3.input_path == "examples/app" && l3.list_sym == "my_sym", "dir then list sym parsed");
+    let l4 = drv_parse_args(["bin/bitmunk", "test", "--list", "my_sym"]);
+    assert(l4.list_tests && l4.list_sym == "my_sym" && l4.input_path == ".", "list sym before path parsed");
     assert_eq(drv_parse_args(["bin/bitmunk", "report", ".", "--emit-cert=/tmp/a.bmcert"]).emit_cert_path, "/tmp/a.bmcert");
     assert_eq(drv_parse_args(["bin/bitmunk", "build", "--help"]).cmd, "help");
     assert(drv_parse_args(["bin/bitmunk", "build", "--bogus"]).cli_err.contains("unknown option"), "unknown flag rejected");

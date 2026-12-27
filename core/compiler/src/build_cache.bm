@@ -1,0 +1,281 @@
+module bitmunk.build_cache uses { env, fs, proc, crypto }
+
+
+@desc("Result of compiling one modular C11 translation unit with .o caching")
+struct BcUnitRes {
+    obj_path: Str,
+    err: Str,
+    hit: Bool,
+}
+
+@intent("Locate rustc musl self-contained libunwind directory for static linking")
+pub fn bc_find_musl_unwind_dir() -> Str {
+    var args: List<Str> = ["--print", "sysroot"];
+    var sysroot = "";
+    match proc.run("rustc", args) { .Ok(s) => { sysroot = s.trim(); }, .Err(e) => { let _d = e.len(); }, }
+    if sysroot == "" { return ""; }
+    let d = sysroot + "/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained";
+    if fs.exists(d + "/libunwind.a") { return d; }
+    let d_arm = sysroot + "/lib/rustlib/aarch64-unknown-linux-musl/lib/self-contained";
+    if fs.exists(d_arm + "/libunwind.a") { return d_arm; }
+    return "";
+}
+
+@intent("Determine whether a compiled program requires full libbitmunk_rt.a instead of slim libbitmunk_core.a")
+pub fn bc_needs_full_rt(caps: List<Str>, uses_ai: Bool, c_src: Str) -> Bool {
+    if uses_ai { return true; }
+    if self.manifest_scan.man_str_list_has(caps, "net") || self.manifest_scan.man_str_list_has(caps, "ai.decide") || self.manifest_scan.man_str_list_has(caps, "ai.answer") { return true; }
+    if c_src.contains("= bm_par_" + "run(__bm_") { return true; }
+    if c_src.contains("|| bm_par_map_" + "run(__bm_") { return true; }
+    if c_src.contains("= bm_race_" + "run(__bm_") { return true; }
+    if c_src.contains("bm_http_" + "mock_set(") { return true; }
+    return false;
+}
+
+@intent("Compute SHA-256 over all Bitmunk runtime C headers in inc_dir")
+pub fn bc_include_sha(inc_dir: Str) -> Str {
+    let hdrs = ["", "bitmunk_core.h", "bitmunk_os.h", "bitmunk_crypto.h", "bitmunk_net.h", "bitmunk_ai.h"];
+    let sb = StrBuf.new(); var i = 1;
+    while i < hdrs.len() {
+        let p = inc_dir + "/" + hdrs[i]; sb.push(hdrs[i] + ":");
+        if fs.exists(p) {
+            match fs.read_to_str(p) { .Ok(s) => { sb.push(crypto.sha256_hex(s)); }, .Err(e) => { sb.push(e); }, }
+        } else { sb.push("missing"); }
+        sb.push("|"); i = i + 1;
+    }
+    return crypto.sha256_hex(sb.finish());
+}
+
+@intent("Check whether persistent modular .o build caching is enabled")
+pub fn bc_obj_cache_enabled(opts: self.driver_opts.BuildOpts) -> Bool {
+    if opts.no_cache { return false; }
+    let v = env.get("BITMUNK_NO_BUILD_CACHE").unwrap_or("");
+    return v != "1" && v != "true";
+}
+
+@intent("Compute shared compiler/runtime/header salt for test verdict caching")
+pub fn bc_verdict_env_salt(opts: self.driver_opts.BuildOpts, home: Str) -> Str {
+    let comp_sha = self.vc_cache.vcc_kernel_sha256(opts.exe_path);
+    let core_sha = self.vc_cache.vcc_kernel_sha256(self.driver_opts.drv_find_lib(home, "libbitmunk_core.a", opts.static_musl));
+    let rt_sha = self.vc_cache.vcc_kernel_sha256(self.driver_opts.drv_find_lib(home, "libbitmunk_rt.a", opts.static_musl));
+    let inc_sha = bc_include_sha(self.driver_opts.drv_find_include_dir(home));
+    return crypto.sha256_hex(comp_sha + "|" + core_sha + "|" + rt_sha + "|" + inc_sha + "|rel=" + Str.from_bool(opts.release) + "|musl=" + Str.from_bool(opts.static_musl));
+}
+
+@intent("Emit shared decls.h header declaring types, codecs, extern globals, and prototypes")
+fn bc_emit_decls_h(mods: List<self.ast.BmModule>, tab: self.emit_c_types.SymTab, uses_ai: Bool, is_test: Bool, live_ai: Bool, no_liv: Bool, plan: self.test_select.TsTestPlan) -> Str {
+    let sb = StrBuf.new();
+    sb.push("#ifndef BM_MOD_DECLS_H\n#define BM_MOD_DECLS_H\n");
+    if no_liv { sb.push("#define BM_NO_LIVENESS 1\n"); }
+    self.emit_c_types.ec_emit_preamble_mod(sb, uses_ai, is_test, true);
+    if self.emit_c_types.ec_tab_has_budget(tab) { self.emit_c_types.ec_emit_budget_helpers(sb, is_test); }
+    sb.push(self.emit_c_wrappers.ec_emit_wrappers_split(mods, tab, true));
+    self.emit_c_types.ec_emit_structs_and_enums(sb, tab);
+    self.builtins.bi_emit_c_builtins(sb);
+    sb.push(self.emit_c_wrappers.ec_emit_wrappers_split(mods, tab, false));
+    sb.push(self.emit_c_eq.ec_emit_eq_and_keyops(mods, tab));
+    if uses_ai { sb.push(self.emit_c_schema.ec_emit_reflection_tables(mods, tab)); }
+    sb.push(self.emit_c_json.ec_emit_validators_and_json_codecs_mod(mods, tab, false));
+    sb.push("extern _Atomic uint64_t __bm_cov_counters[];\n\n");
+    var fi = 1;
+    while fi < tab.fns.len() { self.emit_c.ec_emit_fn_proto_mod(sb, tab, tab.fns[fi], false); fi = fi + 1; }
+    if is_test {
+        var ti = 1;
+        while ti < tab.tests.len() {
+            let td = tab.tests[ti];
+            if plan.selected[ti] && !plan.cached[ti] && (!td.is_live_ai || live_ai) {
+                sb.push("void __bm_test_" + Str.from_int(ti) + "(void);\n");
+            }
+            ti = ti + 1;
+        }
+    }
+    sb.push("#endif\n");
+    return sb.finish();
+}
+
+@intent("Emit one module translation unit mod_<mi>.c containing its functions and executing tests")
+fn bc_emit_mod_c(m: self.ast.BmModule, tab: self.emit_c_types.SymTab, fn_base: Int, test_base: Int, total_sites: Int, uses_ai: Bool, is_test: Bool, live_ai: Bool, proved_checks: List<Str>, plan: self.test_select.TsTestPlan) -> Str {
+    let hoist_sb = StrBuf.new(); let body_sb = StrBuf.new(); var fi = 1;
+    while fi < m.fns.len() {
+        self.emit_c.ec_emit_fn_def_mod(body_sb, hoist_sb, tab, m.fns[fi], fn_base + (fi - 1), total_sites, proved_checks, false);
+        fi = fi + 1;
+    }
+    if is_test {
+        var ti = 1;
+        while ti < m.tests.len() {
+            let gti = test_base + ti; let td = m.tests[ti];
+            if plan.selected[gti] && !plan.cached[gti] && (!td.is_live_ai || live_ai) {
+                body_sb.push("void __bm_test_" + Str.from_int(gti) + "(void) {\n");
+                var tce = self.emit_c_ctx.CEmit {
+                    sb: body_sb, hoist_sb: hoist_sb, tab: tab, tmp_id: 0, fn_id: tab.fns.len() + gti,
+                    var_names: [""], var_cnames: [""], var_types: [.TyUnit],
+                    cur_ret: .TyUnit, cur_file: td.module_name, in_test: true,
+                };
+                if td.mocks.len() > 1 { tce = self.emit_c_mocks.ecm_emit_test_mocks(tce, td.mocks, uses_ai); }
+                if td.budget.has_budget {
+                    body_sb.push(self.emit_c.ec_budget_enter_stmt(td.name, td.module_name, td.line, td.budget));
+                    tce = self.emit_c_defer.ecd_push_defer(tce, false, "    __bm_budget_exit_chk();\n");
+                }
+                let _ = self.emit_c_expr.ec_emit_block(tce, td.body, false);
+                if td.budget.has_budget && !self.emit_c.ec_ends_with_return(td.body) { body_sb.push("    __bm_budget_exit_chk();\n"); }
+                body_sb.push("}\n\n");
+            }
+            ti = ti + 1;
+        }
+    }
+    let hs = hoist_sb.finish(); let bs = body_sb.finish();
+    if hs == "" && bs == "" { return ""; }
+    return "#include \"decls.h\"\n\n" + hs + bs;
+}
+
+@intent("Emit modular entry.c defining liveness counters, test harness globals, and main()")
+fn bc_emit_entry_c(tab: self.emit_c_types.SymTab, uses_ai: Bool, is_test: Bool, ai_profile: Str, liv_path: Str, cov_sites: List<Str>, live_ai: Bool, json_test: Bool, plan: self.test_select.TsTestPlan) -> Str {
+    let sb = StrBuf.new(); sb.push("#include \"decls.h\"\n\n");
+    let total_sites = self.emit_c.ec_emit_liveness_globals_mod(sb, tab, cov_sites, liv_path != "", false);
+    if !is_test { self.emit_c.ec_emit_app_main(sb, tab, uses_ai, ai_profile, liv_path, total_sites); return sb.finish(); }
+    let has_budget = self.emit_c_types.ec_tab_has_budget(tab);
+    sb.push("jmp_buf __bm_test_jmp;\nbool __bm_test_failed = false;\nchar __bm_test_fail_msg[1024];\n\nint main(void) {\n");
+    if liv_path != "" { sb.push("    bm_liveness_init(" + self.emit_c_types.ec_c_str(liv_path) + ", __bm_cov_sites, __bm_cov_counters, " + Str.from_int(total_sites) + "ULL, 1);\n"); }
+    sb.push("    int64_t total = 0, passed = 0, cached_pass = 0, failed = 0, skipped = 0;\n");
+    if json_test { sb.push("    fputs(\"{\\\"results\\\":[\\n\", stdout);\n    bool first = true;\n"); }
+    var ti = 1;
+    while ti < tab.tests.len() {
+        if plan.selected[ti] {
+            let td = tab.tests[ti]; let tc = self.emit_c_types.ec_c_str(td.name);
+            sb.push("    total++;\n");
+            if json_test { sb.push("    if (!first) fputs(\",\\n\", stdout); first = false;\n"); }
+            if td.is_live_ai && !live_ai {
+                sb.push("    skipped++;\n");
+                if json_test { sb.push("    fputs(\"  {\\\"name\\\":\", stdout); __bm_print_json_escaped(" + tc + "); fputs(\",\\\"status\\\":\\\"skipped\\\",\\\"reason\\\":\\\"live_ai\\\"}\", stdout);\n"); }
+                else { sb.push("    printf(\"SKIP %s (@live_ai)\\n\", " + tc + ");\n"); }
+            } else if plan.cached[ti] {
+                sb.push("    passed++; cached_pass++;\n");
+                if json_test { sb.push("    fputs(\"  {\\\"name\\\":\", stdout); __bm_print_json_escaped(" + tc + "); fputs(\",\\\"status\\\":\\\"cached_pass\\\"}\", stdout);\n"); }
+                else { sb.push("    printf(\"CACHED %s\\n\", " + tc + ");\n"); }
+            } else {
+                sb.push("    __bm_test_failed = false; __bm_test_fail_msg[0] = '\\0';\n    bm_cache_test_scope_begin();\n");
+                sb.push("    if (setjmp(__bm_test_jmp) == 0) { __bm_test_" + Str.from_int(ti) + "(); }\n");
+                self.emit_c_mocks.ecm_emit_test_teardown(sb, td.mocks, uses_ai);
+                if has_budget { sb.push("    bm_budget_reset();\n"); }
+                sb.push("    if (__bm_test_failed) { failed++; ");
+                if json_test { sb.push("fputs(\"  {\\\"name\\\":\", stdout); __bm_print_json_escaped(" + tc + "); fputs(\",\\\"status\\\":\\\"failed\\\",\\\"error\\\":\", stdout); __bm_print_json_escaped(__bm_test_fail_msg); fputs(\"}\", stdout);"); }
+                else { sb.push("fprintf(stderr, \"FAIL %s: %s\\n\", " + tc + ", __bm_test_fail_msg);"); }
+                sb.push(" } else { passed++; ");
+                if plan.verdict_paths[ti] != "" { sb.push("{ FILE* _vf = fopen(" + self.emit_c_types.ec_c_str(plan.verdict_paths[ti]) + ", \"wb\"); if (_vf) { fputs(\"ok\\n\", _vf); fclose(_vf); } } "); }
+                if json_test { sb.push("fputs(\"  {\\\"name\\\":\", stdout); __bm_print_json_escaped(" + tc + "); fputs(\",\\\"status\\\":\\\"passed\\\"}\", stdout);"); }
+                else { sb.push("printf(\"PASS %s\\n\", " + tc + ");"); }
+                sb.push(" }\n");
+            }
+        }
+        ti = ti + 1;
+    }
+    if json_test { sb.push("    printf(\"\\n],\\\"total\\\":%\" PRId64 \",\\\"passed\\\":%\" PRId64 \",\\\"cached_pass\\\":%\" PRId64 \",\\\"failed\\\":%\" PRId64 \",\\\"skipped\\\":%\" PRId64 \"}\\n\", total, passed, cached_pass, failed, skipped);\n"); }
+    else { sb.push("    printf(\"{\\\"total\\\":%\" PRId64 \",\\\"passed\\\":%\" PRId64 \",\\\"cached_pass\\\":%\" PRId64 \",\\\"failed\\\":%\" PRId64 \",\\\"skipped\\\":%\" PRId64 \"}\\n\", total, passed, cached_pass, failed, skipped);\n"); }
+    if liv_path != "" { sb.push("    bm_liveness_flush();\n"); }
+    sb.push("    return failed > 0 ? 1 : 0;\n}\n");
+    return sb.finish();
+}
+
+@intent("Compile one modular C translation unit using content-addressed .o caching")
+fn bc_compile_unit(cc: Str, opt_flag: Str, static_musl: Bool, inc_dir: Str, inc_sha: Str, decls_sha: Str, build_dir: Str, obj_dir: Str, unit_name: Str, unit_src: Str, cache_on: Bool) -> BcUnitRes {
+    let key = crypto.sha256_hex("obj_v1|" + cc + "|" + opt_flag + "|musl=" + Str.from_bool(static_musl) + "|inc=" + inc_sha + "|decls=" + decls_sha + "\n" + unit_src);
+    let obj_path = if cache_on { obj_dir + "/" + key + ".o" } else { build_dir + "/" + unit_name + ".o" };
+    if cache_on && fs.exists(obj_path) { return BcUnitRes { obj_path: obj_path, err: "", hit: true }; }
+    let c_path = build_dir + "/" + unit_name + ".c";
+    match fs.write_str(c_path, unit_src) { .Ok(_) => {}, .Err(e) => { return BcUnitRes { obj_path: "", err: "write failed: " + e, hit: false }; }, }
+    let tmp_o = if cache_on { obj_dir + "/" + key + ".o.tmp" } else { obj_path };
+    var cargs: List<Str> = ["-c", "-std=c11", opt_flag, "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable", "-Wno-unused-const-variable", "-Wno-unused-label", "-Wno-unused-but-set-variable", "-Wno-parentheses-equality", "-I" + build_dir, "-I" + inc_dir, c_path, "-o", tmp_o];
+    match proc.run(cc, cargs) { .Ok(_) => {}, .Err(e) => { return BcUnitRes { obj_path: "", err: cc + " -c failed on " + unit_name + ": " + e, hit: false }; }, }
+    if cache_on { match fs.rename(tmp_o, obj_path) { .Ok(_) => {}, .Err(e) => { return BcUnitRes { obj_path: "", err: "cache rename failed: " + e, hit: false }; }, } }
+    return BcUnitRes { obj_path: obj_path, err: "", hit: false };
+}
+
+@intent("Compile and link a project via shared decls.h and cached per-module .o files")
+pub fn bc_compile_modular(proj_dir: Str, build_dir: Str, mods: List<self.ast.BmModule>, tab: self.emit_c_types.SymTab, opts: self.driver_opts.BuildOpts, uses_ai: Bool, is_test: Bool, release: Bool, static_musl: Bool, ai_prof: Str, liv_path: Str, cov_sites: List<Str>, caps: List<Str>, proved_checks: List<Str>, plan: self.test_select.TsTestPlan, bin_path: Str, home: Str) -> Str {
+    match fs.mkdir_all(build_dir) { .Ok(_) => {}, .Err(e) => { return "mkdir build_dir failed: " + e; }, }
+    let obj_dir = proj_dir + "/.bitmunk/cache/obj"; let cache_on = bc_obj_cache_enabled(opts);
+    if cache_on { match fs.mkdir_all(obj_dir) { .Ok(_) => {}, .Err(e) => { return "mkdir obj_dir failed: " + e; }, } }
+    if is_test && self.test_select.ts_cache_enabled(opts) {
+        match fs.mkdir_all(proj_dir + "/.bitmunk/cache/verdicts_v1") { .Ok(_) => {}, .Err(e) => { return "mkdir verdicts dir failed: " + e; }, }
+    }
+    let inc_dir = self.driver_opts.drv_find_include_dir(home); let inc_sha = bc_include_sha(inc_dir);
+    let decls_src = bc_emit_decls_h(mods, tab, uses_ai, is_test, opts.live_ai, liv_path == "", plan);
+    let decls_sha = crypto.sha256_hex(decls_src);
+    match fs.write_str(build_dir + "/decls.h", decls_src) { .Ok(_) => {}, .Err(e) => { return "write decls.h failed: " + e; }, }
+    let cc = if static_musl { "musl-gcc" } else { "clang" }; let opt_flag = if release { "-O3" } else { "-O2" };
+    var total_sites = cov_sites.len() - 1;
+    if total_sites < tab.fns.len() - 1 { total_sites = tab.fns.len() - 1; }
+    if total_sites < 1 { total_sites = 1; }
+    var objs: List<Str> = [""]; var need_full_rt = bc_needs_full_rt(caps, uses_ai, decls_src);
+    var fn_base = 0; var test_base = 0; var mi = 1;
+    while mi < mods.len() {
+        let msrc = bc_emit_mod_c(mods[mi], tab, fn_base, test_base, total_sites, uses_ai, is_test, opts.live_ai, proved_checks, plan);
+        if msrc != "" {
+            if !need_full_rt && bc_needs_full_rt(caps, uses_ai, msrc) { need_full_rt = true; }
+            let ur = bc_compile_unit(cc, opt_flag, static_musl, inc_dir, inc_sha, decls_sha, build_dir, obj_dir, "mod_" + Str.from_int(mi), msrc, cache_on);
+            if ur.err != "" { return ur.err; }
+            objs.push(ur.obj_path);
+        }
+        fn_base = fn_base + (mods[mi].fns.len() - 1); test_base = test_base + (mods[mi].tests.len() - 1); mi = mi + 1;
+    }
+    let esrc = bc_emit_entry_c(tab, uses_ai, is_test, ai_prof, liv_path, cov_sites, opts.live_ai, opts.json, plan);
+    let er = bc_compile_unit(cc, opt_flag, static_musl, inc_dir, inc_sha, decls_sha, build_dir, obj_dir, "entry", esrc, cache_on);
+    if er.err != "" { return er.err; }
+    objs.push(er.obj_path);
+    let parent = self.driver_opts.drv_dirname(bin_path);
+    if parent != "" && parent != "." { match fs.mkdir_all(parent) { .Ok(_) => {}, .Err(e) => { return "mkdir output dir failed: " + e; }, } }
+    let rt_name = if !uses_ai && !need_full_rt { "libbitmunk_core.a" } else { "libbitmunk_rt.a" };
+    let rt_lib = self.driver_opts.drv_find_lib(home, rt_name, static_musl);
+    if !fs.exists(rt_lib) { return "cannot find " + rt_lib + " under `" + home + "`"; }
+    var largs: List<Str> = [];
+    if static_musl { largs.push("-static"); largs.push("-Wl,--build-id=none"); if release { largs.push("-s"); } }
+    var oi = 1; while oi < objs.len() { largs.push(objs[oi]); oi = oi + 1; }
+    largs.push("-o"); largs.push(bin_path);
+    if uses_ai {
+        let ai_lib = self.driver_opts.drv_find_lib(home, "libbitmunk_ai.a", static_musl);
+        if !fs.exists(ai_lib) { return "program uses AI but " + ai_lib + " was not found"; }
+        largs.push(ai_lib);
+    }
+    largs.push(rt_lib);
+    if static_musl {
+        let uw = bc_find_musl_unwind_dir();
+        if uw != "" { largs.push("-L" + uw); largs.push("-lunwind"); }
+        largs.push("-lpthread"); largs.push("-lm");
+    } else { largs.push("-lpthread"); largs.push("-ldl"); largs.push("-lm"); }
+    match proc.run(cc, largs) { .Ok(_) => { if !fs.exists(bin_path) { return cc + " did not produce " + bin_path; } }, .Err(e) => { return cc + " link failed: " + e; }, }
+    return "";
+}
+
+test "build_cache emits modular decls/units/entry with shared extern globals and hits obj cache" {
+    let pr = self.parser_items.parse_source("module bm uses {}\npub fn sq(x: Int) -> Int { return x * x; }\npub fn main() -> Int { return sq(3); }\ntest \"t_sq\" { assert_eq(sq(4), 16); }", "src/bm.bm");
+    assert(pr.ok, "sample parses");
+    let mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), pr.mod_val];
+    let tab = self.emit_c_types.ec_build_symtab(mods);
+    let opts = self.driver_opts.drv_parse_args(["bin/bitmunk", "test", "--json"]);
+    let plan = self.test_select.ts_build_plan("/tmp/bm_bc_unit", mods, mods, tab, opts, "", "s", [""]);
+    let dh = bc_emit_decls_h(mods, tab, false, true, false, true, plan);
+    assert(dh.contains("extern jmp_buf __bm_test_jmp;") && dh.contains("extern _Atomic uint64_t __bm_cov_counters[];"), "extern globals declared");
+    assert(dh.contains("void __bm_test_1(void);") && !dh.contains("static int64_t __bm_fn_sq"), "non-static prototypes");
+    let mc = bc_emit_mod_c(pr.mod_val, tab, 0, 0, 1, false, true, false, [""], plan);
+    assert(mc.contains("#include \"decls.h\"") && mc.contains("void __bm_test_1(void)") && !mc.contains("static int64_t __bm_fn_sq"), "mod unit emitted");
+    let ec = bc_emit_entry_c(tab, false, true, "", "", [""], false, true, plan);
+    assert(ec.contains("jmp_buf __bm_test_jmp;") && ec.contains("cached_pass") && ec.contains("verdicts_v1"), "entry defines globals and verdict write");
+    assert(bc_obj_cache_enabled(opts) && !bc_obj_cache_enabled(self.driver_opts.drv_parse_args(["bin/bitmunk", "build", "--no-cache"])), "cache flag respected");
+    assert(!bc_needs_full_rt([""], false, "") && bc_needs_full_rt(["", "net"], false, ""), "rt classification");
+    let _uw = bc_find_musl_unwind_dir();
+    let home = self.driver_opts.drv_find_home("bin/bitmunk");
+    let inc = self.driver_opts.drv_find_include_dir(home);
+    assert_eq(bc_include_sha(inc).len(), 64);
+    assert_eq(bc_verdict_env_salt(opts, home).len(), 64);
+    match fs.mkdir_all("/tmp/bm_bc_unit/b") { .Ok(_) => {}, .Err(e) => { assert(false, e); }, }
+    match fs.mkdir_all("/tmp/bm_bc_unit/o") { .Ok(_) => {}, .Err(e) => { assert(false, e); }, }
+    let d_src = "int bm_unit_dummy(void) { return 42; }\n";
+    let d_key = crypto.sha256_hex("obj_v1|clang|-O2|musl=false|inc=i|decls=d\n" + d_src);
+    let d_obj = "/tmp/bm_bc_unit/o/" + d_key + ".o";
+    if fs.exists(d_obj) { match fs.remove_file(d_obj) { .Ok(_) => {}, .Err(e) => { assert(false, e); }, } }
+    let u1 = bc_compile_unit("clang", "-O2", false, inc, "i", "d", "/tmp/bm_bc_unit/b", "/tmp/bm_bc_unit/o", "u", d_src, true);
+    let u2 = bc_compile_unit("clang", "-O2", false, inc, "i", "d", "/tmp/bm_bc_unit/b", "/tmp/bm_bc_unit/o", "u", d_src, true);
+    assert(u1.err == "" && !u1.hit && u2.err == "" && u2.hit && u1.obj_path == u2.obj_path, "second compile hits .o cache");
+    if fs.exists(d_obj) { match fs.remove_file(d_obj) { .Ok(_) => {}, .Err(e) => { let _d = e.len(); }, } }
+    assert(bc_compile_modular("/tmp/bm_bc_unit", "/tmp/bm_bc_unit/b2", mods, tab, opts, false, true, false, false, "", "", [""], [""], [""], plan, "/tmp/bm_bc_unit/tbin", home) == "", "modular compile and link succeeds");
+}

@@ -120,7 +120,7 @@ fn ds_mono_base(short_nm: Str) -> Str {
 }
 
 @intent("Match a user symbol query against raw, short, rooted, and :: qualified forms")
-fn ds_matches_sym(query: Str, raw_name: Str, mod_name: Str, file: Str, is_root: Bool) -> Bool {
+pub fn ds_matches_sym(query: Str, raw_name: Str, mod_name: Str, file: Str, is_root: Bool) -> Bool {
     if query == "" { return false; }
     if query == raw_name { return true; }
     let short_nm = self.ast.ast_short_name(raw_name);

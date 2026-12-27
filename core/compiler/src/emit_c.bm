@@ -6,16 +6,17 @@ fn ec_emit_cov(sb: StrBuf, fn_idx: Int, total_sites: Int) {
     sb.push("    __bm_cov_hit(" + Str.from_int(fn_idx) + "ULL, " + Str.from_int(total_sites) + "ULL, __bm_cov_counters);\n");
 }
 
-@intent("Emit static __bm_cov_counters and optional __bm_cov_sites liveness tables")
-fn ec_emit_liveness_globals(sb: StrBuf, tab: self.emit_c_types.SymTab, cov_sites: List<Str>, with_sites: Bool) -> Int {
+@intent("Emit __bm_cov_counters and optional __bm_cov_sites liveness tables with configurable linkage")
+pub fn ec_emit_liveness_globals_mod(sb: StrBuf, tab: self.emit_c_types.SymTab, cov_sites: List<Str>, with_sites: Bool, is_static: Bool) -> Int {
+    let q = if is_static { "static " } else { "" };
     if !with_sites {
-        sb.push("static _Atomic uint64_t __bm_cov_counters[1];\n\n");
+        sb.push(q + "_Atomic uint64_t __bm_cov_counters[1];\n\n");
         return 1;
     }
     var count = cov_sites.len() - 1;
     if count < tab.fns.len() - 1 { count = tab.fns.len() - 1; }
     if count < 1 { count = 1; }
-    sb.push("static _Atomic uint64_t __bm_cov_counters[" + Str.from_int(count) + "];\n");
+    sb.push(q + "_Atomic uint64_t __bm_cov_counters[" + Str.from_int(count) + "];\n");
     sb.push("static const BmCovSite __bm_cov_sites[" + Str.from_int(count) + "] = {\n");
     var i = 0;
     while i < count {
@@ -29,9 +30,15 @@ fn ec_emit_liveness_globals(sb: StrBuf, tab: self.emit_c_types.SymTab, cov_sites
     return count;
 }
 
-@intent("Emit a single function prototype using alias-peeled C11 types")
-fn ec_emit_fn_proto(sb: StrBuf, tab: self.emit_c_types.SymTab, fd: self.ast.BmFnDecl) {
-    sb.push("static " + self.emit_c_types.ec_c_type_st(tab, fd.ret_ty) + " __bm_fn_" + self.emit_c_types.ec_mangle(fd.name) + "(");
+@intent("Emit static __bm_cov_counters and optional __bm_cov_sites liveness tables")
+fn ec_emit_liveness_globals(sb: StrBuf, tab: self.emit_c_types.SymTab, cov_sites: List<Str>, with_sites: Bool) -> Int {
+    return ec_emit_liveness_globals_mod(sb, tab, cov_sites, with_sites, true);
+}
+
+@intent("Emit a single function prototype with configurable linkage and alias-peeled C11 types")
+pub fn ec_emit_fn_proto_mod(sb: StrBuf, tab: self.emit_c_types.SymTab, fd: self.ast.BmFnDecl, is_static: Bool) {
+    let q = if is_static { "static " } else { "" };
+    sb.push(q + self.emit_c_types.ec_c_type_st(tab, fd.ret_ty) + " __bm_fn_" + self.emit_c_types.ec_mangle(fd.name) + "(");
     if fd.params.len() <= 1 {
         sb.push("void");
     } else {
@@ -43,6 +50,11 @@ fn ec_emit_fn_proto(sb: StrBuf, tab: self.emit_c_types.SymTab, fd: self.ast.BmFn
         }
     }
     sb.push(");\n");
+}
+
+@intent("Emit a single static function prototype using alias-peeled C11 types")
+fn ec_emit_fn_proto(sb: StrBuf, tab: self.emit_c_types.SymTab, fd: self.ast.BmFnDecl) {
+    ec_emit_fn_proto_mod(sb, tab, fd, true);
 }
 
 @intent("Emit function parameter list into sb and bind parameters into ce_in")
@@ -94,20 +106,21 @@ fn ec_emit_contract_clauses(ce_in: self.emit_c_ctx.CEmit, fd: self.ast.BmFnDecl,
 }
 
 @intent("Format a bm_budget_enter C11 statement for a function or test declaration")
-fn ec_budget_enter_stmt(label: Str, file: Str, line: Int, b: self.ast.BmBudget) -> Str {
+pub fn ec_budget_enter_stmt(label: Str, file: Str, line: Int, b: self.ast.BmBudget) -> Str {
     return "    bm_budget_enter(" + self.emit_c_types.ec_c_str(label) + ", " + self.emit_c_types.ec_c_str(file) + ", " + Str.from_int(line) + ", " + Str.from_int(b.max_steps) + "LL, " + Str.from_int(b.max_heap_allocs) + "LL, " + Str.from_int(b.max_buffer_copies) + "LL);\n";
 }
 
 @intent("Check whether a statement list ends directly with a return statement")
-fn ec_ends_with_return(stmts: List<self.ast.BmStmt>) -> Bool {
+pub fn ec_ends_with_return(stmts: List<self.ast.BmStmt>) -> Bool {
     if stmts.len() <= 1 { return false; }
     return match stmts[stmts.len() - 1] { .SReturn(_, _) => true, _ => false };
 }
 
 @intent("Emit a single function definition body enforcing params, requires, ensures, and @budget contracts")
-fn ec_emit_fn_def(sb: StrBuf, hoist_sb: StrBuf, tab: self.emit_c_types.SymTab, fd: self.ast.BmFnDecl, fn_idx: Int, total_sites: Int, proved_checks: List<Str>) {
+pub fn ec_emit_fn_def_mod(sb: StrBuf, hoist_sb: StrBuf, tab: self.emit_c_types.SymTab, fd: self.ast.BmFnDecl, fn_idx: Int, total_sites: Int, proved_checks: List<Str>, is_static: Bool) {
     let rct = self.emit_c_types.ec_c_type_st(tab, fd.ret_ty);
     let mname = self.emit_c_types.ec_mangle(fd.name);
+    let q = if is_static { "static " } else { "" };
     let need_ens = self.emit_c_contracts.ec_has_unchecked_clauses(fd.module_name, fd.name, fd.ensures_clauses, false, proved_checks);
     var next_tid = 0;
     if need_ens {
@@ -124,7 +137,7 @@ fn ec_emit_fn_def(sb: StrBuf, hoist_sb: StrBuf, tab: self.emit_c_types.SymTab, f
         if self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(tab, fd.ret_ty)) { sb.push("    return BM_UNIT;\n"); }
         sb.push("}\n\n");
     }
-    sb.push("static " + rct + " __bm_fn_" + mname + "(");
+    sb.push(q + rct + " __bm_fn_" + mname + "(");
     let ce0 = self.emit_c_ctx.CEmit {
         sb: sb, hoist_sb: hoist_sb, tab: tab, tmp_id: next_tid, fn_id: fn_idx,
         var_names: [""], var_cnames: [""], var_types: [.TyUnit],
@@ -153,6 +166,11 @@ fn ec_emit_fn_def(sb: StrBuf, hoist_sb: StrBuf, tab: self.emit_c_types.SymTab, f
         }
     }
     sb.push("}\n\n");
+}
+
+@intent("Emit a single static function definition body")
+fn ec_emit_fn_def(sb: StrBuf, hoist_sb: StrBuf, tab: self.emit_c_types.SymTab, fd: self.ast.BmFnDecl, fn_idx: Int, total_sites: Int, proved_checks: List<Str>) {
+    ec_emit_fn_def_mod(sb, hoist_sb, tab, fd, fn_idx, total_sites, proved_checks, true);
 }
 
 @intent("Emit test runner main() with @live_ai skipping, cache scope isolation, mock teardown, and JSON/human reporting")
@@ -200,7 +218,7 @@ fn ec_emit_test_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, l
 }
 
 @intent("Emit application main() with optional liveness and AI profile startup check")
-fn ec_emit_app_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, ai_profile: Str, liveness_path: Str, total_sites: Int) {
+pub fn ec_emit_app_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, ai_profile: Str, liveness_path: Str, total_sites: Int) {
     var main_ret: self.ast.BmType = .TyUnit;
     var has_main = false;
     var fi = 1;

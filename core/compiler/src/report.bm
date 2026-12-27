@@ -357,7 +357,7 @@ fn rpt_process_fn(
             .None => {},
         }
         if !fast_hit {
-            if is_ver || is_con || opts.only_prefix != "" {
+            if is_ver || is_con || (opts.cmd == "report" && opts.only_prefix != "") {
                 match self.vc_solve.vc_solve_goal(g, lim) {
                     .VsProved(cert) => { fn_certs.push(cert); st.all_certs.push(cert); st.solved_gidx.push(fn_gidx[q]); },
                     .VsRefuted(ce, hint) => {

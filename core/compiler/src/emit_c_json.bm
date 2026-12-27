@@ -395,9 +395,10 @@ fn ec_json_emit_enum(sb: StrBuf, st: self.emit_c_types.SymTab, en: self.ast.BmEn
 }
 
 @intent("Emit all validators and zero-macro JSON codecs for all modules in C11")
-pub fn ec_emit_validators_and_json_codecs(mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -> Str {
+pub fn ec_emit_validators_and_json_codecs(mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab) -> Str { return ec_emit_validators_and_json_codecs_mod(mods, st, true); }
+pub fn ec_emit_validators_and_json_codecs_mod(mods: List<self.ast.BmModule>, st: self.emit_c_types.SymTab, is_static: Bool) -> Str {
     let sb = StrBuf.new();
-    let decodable = self.emit_c_json_val.ec_val_emit_and_scan(sb, mods, st);
+    let decodable = self.emit_c_json_val.ec_val_emit_and_scan_mod(sb, mods, st, is_static);
     var done_ps: List<Str> = [""]; var done_pe: List<Str> = [""]; var mi = 1;
     while mi < mods.len() {
         let m = mods[mi]; var si = 1;

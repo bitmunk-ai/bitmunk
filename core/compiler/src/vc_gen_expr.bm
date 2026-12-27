@@ -8,7 +8,7 @@ fn vcg_no_expr() -> VcOptExpr { return VcOptExpr { ok: false, val: self.vc_cert.
 fn vcg_no_pred() -> VcOptPred { return VcOptPred { ok: false, val: self.vc_cert.vc_seed_pred() }; }
 
 @intent("Serialize a BmType canonically into a StrBuf for hashing")
-fn vcg_canon_type(sb: StrBuf, ty: self.ast.BmType) {
+pub fn vcg_canon_type(sb: StrBuf, ty: self.ast.BmType) {
     match ty {
         .TyNamed(n) => { sb.push("N(" + n + ")"); },
         .TyList(a) => { sb.push("L("); vcg_canon_type(sb, a); sb.push(")"); },
@@ -32,19 +32,19 @@ fn vcg_canon_type(sb: StrBuf, ty: self.ast.BmType) {
 }
 
 @intent("Serialize a 1-indexed list of BmExpr canonically into a StrBuf")
-fn vcg_canon_exprs(sb: StrBuf, es: List<self.ast.BmExpr>) {
+pub fn vcg_canon_exprs(sb: StrBuf, es: List<self.ast.BmExpr>) {
     var i = 1;
     while i < es.len() { if i > 1 { sb.push(","); } vcg_canon_expr(sb, es[i]); i = i + 1; }
 }
 
 @intent("Serialize a 1-indexed list of BmStmt canonically into a StrBuf")
-fn vcg_canon_stmts(sb: StrBuf, ss: List<self.ast.BmStmt>) {
+pub fn vcg_canon_stmts(sb: StrBuf, ss: List<self.ast.BmStmt>) {
     var i = 1;
     while i < ss.len() { if i > 1 { sb.push(";"); } vcg_canon_stmt(sb, ss[i]); i = i + 1; }
 }
 
 @intent("Serialize a BmExpr canonically into a StrBuf for SHA-256 hashing")
-fn vcg_canon_expr(sb: StrBuf, e: self.ast.BmExpr) {
+pub fn vcg_canon_expr(sb: StrBuf, e: self.ast.BmExpr) {
     match e {
         .ELitInt(n) => { sb.push("i:" + Str.from_int(n)); },
         .ELitFloat(s) => { sb.push("f:" + s); },
