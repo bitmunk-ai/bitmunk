@@ -121,8 +121,16 @@ pub enum BmStmt {
     SFor(Str, BmExpr, List<BmStmt>),
     SBreak,
     SContinue,
-    SDefer(List<BmStmt>),
+    SDefer(Bool, List<BmStmt>),
     SExpr(BmExpr, Bool),
+}
+
+@desc("Optional runtime execution budget attached via @budget(...)")
+pub struct BmBudget {
+    pub has_budget: Bool,
+    pub max_steps: Int,
+    pub max_heap_allocs: Int,
+    pub max_buffer_copies: Int,
 }
 
 @desc("Struct or variant field declaration")
@@ -171,6 +179,7 @@ pub struct BmAliasDecl {
     pub target: BmType,
     pub has_where: Bool,
     pub where_expr: BmExpr,
+    pub desc: Str,
     pub line: Int,
 }
 
@@ -192,6 +201,8 @@ pub struct BmFnDecl {
     pub ensures_clauses: List<BmContractClause>,
     pub is_verified: Bool,
     pub is_spec: Bool,
+    pub intent: Str,
+    pub budget: BmBudget,
     pub params: List<BmParam>,
     pub ret_ty: BmType,
     pub body: List<BmStmt>,
@@ -204,6 +215,7 @@ pub struct BmTestDecl {
     pub name: Str,
     pub module_name: Str,
     pub is_live_ai: Bool,
+    pub budget: BmBudget,
     pub mocks: List<BmMockArm>,
     pub body: List<BmStmt>,
     pub line: Int,
@@ -279,34 +291,31 @@ pub fn ast_seed_enum() -> BmEnumDecl {
     return BmEnumDecl { name: "", type_params: [""], variants: vs, desc: "", line: 0 };
 }
 
+@intent("Create a sentinel empty BmBudget representing no execution limits")
+pub fn ast_seed_budget() -> BmBudget { return BmBudget { has_budget: false, max_steps: -1, max_heap_allocs: -1, max_buffer_copies: -1 }; }
+
 @intent("Create a sentinel empty BmAliasDecl for typed list initialization")
-pub fn ast_seed_alias() -> BmAliasDecl {
-    return BmAliasDecl { name: "", target: .TyUnit, has_where: false, where_expr: .ENone, line: 0 };
-}
+pub fn ast_seed_alias() -> BmAliasDecl { return BmAliasDecl { name: "", target: .TyUnit, has_where: false, where_expr: .ENone, desc: "", line: 0 }; }
 
 @intent("Create a sentinel empty BmContractClause for typed list initialization")
-pub fn ast_seed_contract_clause() -> BmContractClause {
-    return BmContractClause { label: "", expr: .ENone, line: 0 };
-}
+pub fn ast_seed_contract_clause() -> BmContractClause { return BmContractClause { label: "", expr: .ENone, line: 0 }; }
 
 @intent("Create a sentinel empty BmFnDecl for typed list initialization")
 pub fn ast_seed_fn() -> BmFnDecl {
-    let ps: List<BmParam> = [ast_seed_param()];
-    let ss: List<BmStmt> = [.SBreak];
-    let reqs: List<BmContractClause> = [ast_seed_contract_clause()];
-    let enss: List<BmContractClause> = [ast_seed_contract_clause()];
+    let ps: List<BmParam> = [ast_seed_param()]; let ss: List<BmStmt> = [.SBreak];
+    let reqs: List<BmContractClause> = [ast_seed_contract_clause()]; let enss: List<BmContractClause> = [ast_seed_contract_clause()];
     return BmFnDecl {
         name: "", type_params: [""], module_name: "", is_pub: false, allow_untested: false,
         requires_clauses: reqs, ensures_clauses: enss, is_verified: false, is_spec: false,
+        intent: "", budget: ast_seed_budget(),
         params: ps, ret_ty: .TyUnit, body: ss, start_line: 0, end_line: 0,
     };
 }
 
 @intent("Create a sentinel empty BmTestDecl for typed list initialization")
 pub fn ast_seed_test() -> BmTestDecl {
-    let ms: List<BmMockArm> = [ast_seed_mock_arm()];
-    let ss: List<BmStmt> = [.SBreak];
-    return BmTestDecl { name: "", module_name: "", is_live_ai: false, mocks: ms, body: ss, line: 0 };
+    let ms: List<BmMockArm> = [ast_seed_mock_arm()]; let ss: List<BmStmt> = [.SBreak];
+    return BmTestDecl { name: "", module_name: "", is_live_ai: false, budget: ast_seed_budget(), mocks: ms, body: ss, line: 0 };
 }
 
 @intent("Create an empty BmModule with sentinel-seeded typed lists")

@@ -148,7 +148,7 @@ fn p_parse_enum(p_in: self.parser_core.Parser, desc: Str, line: Int) -> PEnumRes
 }
 
 @intent("Parse a type alias declaration with optional where clause")
-fn p_parse_alias(p_in: self.parser_core.Parser, line: Int) -> PAliasRes {
+fn p_parse_alias(p_in: self.parser_core.Parser, desc: Str, line: Int) -> PAliasRes {
     var p = self.parser_core.p_bump(p_in);
     let nr = self.parser_core.p_expect_name(p, "alias name");
     p = self.parser_core.p_skip_type_params(nr.p);
@@ -164,7 +164,7 @@ fn p_parse_alias(p_in: self.parser_core.Parser, line: Int) -> PAliasRes {
         where_expr = wr.expr;
     }
     p = self.parser_core.p_eat(p, .Semi);
-    return PAliasRes { p: p, al: self.ast.BmAliasDecl { name: nr.val, target: tr.ty, has_where: has_where, where_expr: where_expr, line: line } };
+    return PAliasRes { p: p, al: self.ast.BmAliasDecl { name: nr.val, target: tr.ty, has_where: has_where, where_expr: where_expr, desc: desc, line: line } };
 }
 
 @intent("Check whether parenthesized identifier after requires/ensures is a clause label rather than an expression")
@@ -223,9 +223,11 @@ pub fn p_parse_fn(p_in: self.parser_core.Parser, mod_name: Str, is_pub: Bool, at
     }
     let br = self.parser_expr.p_parse_block(p);
     let end_line = self.parser_core.p_peek_at(br.p, 0 - 1).line;
+    let doc = if attrs.intent != "" { attrs.intent } else { attrs.desc };
     let decl = self.ast.BmFnDecl {
         name: nr.val, type_params: tpr.items, module_name: mod_name, is_pub: is_pub, allow_untested: attrs.allow_untested,
         requires_clauses: reqs, ensures_clauses: enss, is_verified: attrs.is_verified, is_spec: attrs.is_spec,
+        intent: doc, budget: attrs.budget,
         params: params, ret_ty: ret_ty, body: br.stmts,
         start_line: start_line, end_line: end_line,
     };
@@ -298,19 +300,20 @@ fn p_parse_mock_arms(p_in: self.parser_core.Parser) -> PMocksRes {
     return PMocksRes { p: self.parser_core.p_expect(p, .RBrace, "`}`"), mocks: mocks };
 }
 
-@intent("Parse a built-in test declaration with @live_ai and optional with mock block")
-fn p_parse_test(p_in: self.parser_core.Parser, mod_name: Str, pre_live_ai: Bool, line: Int) -> PTestRes {
+@intent("Parse a built-in test declaration with @live_ai, @budget, and optional with mock block")
+fn p_parse_test(p_in: self.parser_core.Parser, mod_name: Str, pre_ar: self.parser_core.PAttrInfo, line: Int) -> PTestRes {
     var p = self.parser_core.p_bump(p_in);
     let t = self.parser_core.p_peek(p);
     let name = t.lexeme;
     p = self.parser_core.p_expect(p, .StrLit, "test name");
     let post_ar = self.parser_core.p_parse_attrs(p);
     p = post_ar.p;
-    let is_live = pre_live_ai || post_ar.is_live_ai;
+    let is_live = pre_ar.is_live_ai || post_ar.is_live_ai;
+    let eff_budget = if post_ar.budget.has_budget { post_ar.budget } else { pre_ar.budget };
     let mr = p_parse_mock_arms(p);
     let br = self.parser_expr.p_parse_block(mr.p);
     let td = self.ast.BmTestDecl {
-        name: name, module_name: mod_name, is_live_ai: is_live,
+        name: name, module_name: mod_name, is_live_ai: is_live, budget: eff_budget,
         mocks: mr.mocks, body: br.stmts, line: line,
     };
     return PTestRes { p: br.p, td: td };
@@ -349,6 +352,7 @@ fn p_parse_source_mode(src: Str, file_label: Str, allow_import: Bool) -> ParseMo
         let is_pub = self.parser_core.p_at(p, .KwPub);
         p = self.parser_core.p_eat(p, .KwPub);
         let t = self.parser_core.p_peek(p);
+        let type_doc = if ar.desc != "" { ar.desc } else { ar.intent };
         if t.kind == .KwImport {
             if !allow_import {
                 p = self.parser_core.p_fail_code(p, "E_IMPORT_BANNED", "Bitmunk has no 'import' statements; reference sibling modules via 'self.<mod>.<item>' and dependencies via '<dep>.<mod>.<item>' (or run 'bitmunk rewrite <path>')");
@@ -357,23 +361,23 @@ fn p_parse_source_mode(src: Str, file_label: Str, allow_import: Bool) -> ParseMo
                 p = self.parser_core.p_eat(ip.p, .Semi); m.imports.push(ip.val);
             }
         } else if t.kind == .KwStruct {
-            let sr = p_parse_struct(p, ar.desc, t.line);
+            let sr = p_parse_struct(p, type_doc, t.line);
             p = sr.p; m.structs.push(sr.st);
             if is_pub { m.pub_decls.push("struct:" + sr.st.name); }
             var pfi = 1; while pfi < sr.pub_fields.len() { m.pub_decls.push(sr.pub_fields[pfi]); pfi = pfi + 1; }
         } else if t.kind == .KwEnum {
-            let er = p_parse_enum(p, ar.desc, t.line);
+            let er = p_parse_enum(p, type_doc, t.line);
             p = er.p; m.enums.push(er.en);
             if is_pub { m.pub_decls.push("enum:" + er.en.name); }
         } else if t.kind == .KwType {
-            let alr = p_parse_alias(p, t.line);
+            let alr = p_parse_alias(p, type_doc, t.line);
             p = alr.p; m.aliases.push(alr.al);
             if is_pub { m.pub_decls.push("alias:" + alr.al.name); }
         } else if t.kind == .KwFn {
             let fr = p_parse_fn(p, m.name, is_pub, ar, t.line);
             p = fr.p; m.fns.push(fr.fd);
         } else if t.kind == .KwTest {
-            let tr = p_parse_test(p, m.name, ar.is_live_ai, t.line);
+            let tr = p_parse_test(p, m.name, ar, t.line);
             p = tr.p; m.tests.push(tr.td);
         } else if t.kind == .Eof {
             break;

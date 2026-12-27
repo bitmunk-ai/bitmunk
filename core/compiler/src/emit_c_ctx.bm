@@ -71,45 +71,6 @@ pub fn ec_bind_var(ce_in: CEmit, name: Str, cname: Str, ty: self.ast.BmType) -> 
     };
 }
 
-@intent("Push a pre-emitted deferred C11 block onto the lexical scope stack")
-pub fn ec_push_defer(ce_in: CEmit, defer_c: Str) -> CEmit {
-    return ec_bind_var(ce_in, "__defer__", defer_c, .TyUnit);
-}
-
-@intent("Push a loop boundary marker onto the scope stack for break/continue defer unwinding")
-pub fn ec_push_loop_mark(ce_in: CEmit) -> CEmit {
-    return ec_bind_var(ce_in, "__loop__", "", .TyUnit);
-}
-
-@intent("Return true if any deferred block is active in the current function scope")
-pub fn ec_has_defers(ce: CEmit) -> Bool {
-    var i = ce.var_names.len() - 1;
-    while i >= 1 {
-        if ce.var_names[i] == "__defer__" { return true; }
-        i = i - 1;
-    }
-    return false;
-}
-
-@intent("Emit all deferred C11 blocks at index >= min_idx in reverse LIFO order")
-pub fn ec_emit_defers_down_to(ce: CEmit, min_idx: Int) {
-    var i = ce.var_names.len() - 1;
-    while i >= min_idx && i >= 1 {
-        if ce.var_names[i] == "__defer__" { ce.sb.push(ce.var_cnames[i]); }
-        i = i - 1;
-    }
-}
-
-@intent("Emit deferred C11 blocks in LIFO order down to the innermost active loop boundary")
-pub fn ec_emit_defers_to_loop(ce: CEmit) {
-    var i = ce.var_names.len() - 1;
-    while i >= 1 {
-        if ce.var_names[i] == "__loop__" { return; }
-        if ce.var_names[i] == "__defer__" { ce.sb.push(ce.var_cnames[i]); }
-        i = i - 1;
-    }
-}
-
 @intent("Register a field type for an anonymous par result struct inside CEmit")
 pub fn ec_bind_par_field(ce_in: CEmit, sname: Str, fname: Str, fty: self.ast.BmType) -> CEmit {
     return ec_bind_var(ce_in, "__parf::" + sname + "::" + fname, "", fty);
@@ -464,13 +425,7 @@ test "emit_c_ctx manages temps scopes defers par fields yield markers and dot en
     let t = ec_fresh_tmp(ce, "x");
     assert_eq(t.name, "__bm_x_1");
     let ce2 = ec_bind_var(t.ce, "a", "_a", .TyNamed("Str"));
-    let ce3 = ec_push_defer(ce2, "    d1();\n");
-    let ce4 = ec_push_loop_mark(ce3);
-    let ce5 = ec_push_defer(ce4, "    d2();\n");
-    assert(ec_has_defers(ce5), "defers active");
-    ec_emit_defers_to_loop(ce5);
-    ec_emit_defers_down_to(ce5, 1);
-    let ce6 = ec_bind_par_field(ce5, "__bm_par_1", "route", .TyNamed("Bool"));
+    let ce6 = ec_bind_par_field(ce2, "__bm_par_1", "route", .TyNamed("Bool"));
     let cy = ec_bind_var(ce6, "__yield__", "b0", .TyUnit);
     assert(ec_find_yield_idx(cy) >= 1, "yield idx found");
     let cy2 = ec_set_var_ty(cy, ec_find_yield_idx(cy), .TyNamed("Int"));
@@ -489,6 +444,5 @@ test "emit_c_ctx manages temps scopes defers par fields yield markers and dot en
     let ev = ec_emit_env_get(ce7, "bm_str_lit(\"BITMUNK_HOME\")");
     let hs = ec_emit_http_serve(ev.ce, "bm_str_lit(\"127.0.0.1\")", "8080", .EIdent("handle_req"));
     let scode = hs.ce.sb.finish();
-    assert(scode.contains("d2();\n    d1();"), "LIFO defer unwind");
     assert(scode.contains("bm_http_serve("), "http serve emitted");
 }

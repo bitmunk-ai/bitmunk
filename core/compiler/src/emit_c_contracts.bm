@@ -247,8 +247,8 @@ test "emit_c_contracts formats check ids detects refined types and emits validat
     assert_eq(ec_hole_msg("todo"), "reached unsolved hole ?todo");
     assert_eq(ec_hole_msg(""), "reached unsolved hole ?");
     var m = self.ast.ast_empty_module("demo", "demo.bm");
-    m.aliases.push(self.ast.BmAliasDecl { name: "Plain", target: .TyNamed("Int"), has_where: false, where_expr: .ENone, line: 1 });
-    m.aliases.push(self.ast.BmAliasDecl { name: "PosInt", target: .TyNamed("Int"), has_where: true, where_expr: .EBinary(.Gt, .EIdent("self"), .ELitInt(0)), line: 2 });
+    m.aliases.push(self.ast.BmAliasDecl { name: "Plain", target: .TyNamed("Int"), has_where: false, where_expr: .ENone, desc: "", line: 1 });
+    m.aliases.push(self.ast.BmAliasDecl { name: "PosInt", target: .TyNamed("Int"), has_where: true, where_expr: .EBinary(.Gt, .EIdent("self"), .ELitInt(0)), desc: "", line: 2 });
     var fs_plain: List<self.ast.BmField> = [self.ast.ast_seed_field()];
     fs_plain.push(self.ast.BmField { name: "n", ty: .TyNamed("Int"), desc: "" });
     m.structs.push(self.ast.BmStructDecl { name: "PlainRec", type_params: [""], fields: fs_plain, has_where: false, where_expr: .ENone, desc: "", line: 3 });

@@ -427,7 +427,7 @@ fn p_parse_stmt(p_in: self.parser_core.Parser) -> PStmtRes {
     }
     if k == .KwBreak { return PStmtRes { p: self.parser_core.p_eat(self.parser_core.p_bump(p_in), .Semi), stmt: .SBreak }; }
     if k == .KwContinue { return PStmtRes { p: self.parser_core.p_eat(self.parser_core.p_bump(p_in), .Semi), stmt: .SContinue }; }
-    if k == .KwDefer { let br = p_parse_block(self.parser_core.p_bump(p_in)); return PStmtRes { p: br.p, stmt: .SDefer(br.stmts) }; }
+    if k == .KwDefer || k == .KwErrdefer { let br = p_parse_block(self.parser_core.p_bump(p_in)); return PStmtRes { p: br.p, stmt: .SDefer(k == .KwErrdefer, br.stmts) }; }
     let er = p_parse_expr(p_in);
     if self.parser_core.p_at(er.p, .Eq) { let vr = p_parse_expr(self.parser_core.p_bump(er.p)); return PStmtRes { p: self.parser_core.p_eat(vr.p, .Semi), stmt: .SAssign(er.expr, vr.expr) }; }
     let has_semi = self.parser_core.p_at(er.p, .Semi);

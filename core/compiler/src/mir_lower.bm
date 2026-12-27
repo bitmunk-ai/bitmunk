@@ -394,7 +394,7 @@ fn ml_lower_stmts(ctx_in: MlCtx, ss: List<self.ast.BmStmt>, bump_line: Bool) -> 
                 if c1.cur_open { c1 = ml_emit_drops(c1, sv); }
                 yield ml_pop_binds(c1, sv);
             },
-            .SDefer(b) => ml_lower_stmts(ctx, b, false),
+            .SDefer(_, b) => ml_lower_stmts(ctx, b, false),
             .SBreak => match ctx.loop_exit > 0 { true => ml_set_term(ctx, .MTGoto(ctx.loop_exit)), false => ctx },
             .SContinue => match ctx.loop_hdr > 0 { true => ml_set_term(ctx, .MTGoto(ctx.loop_hdr)), false => ctx },
             .SExpr(ex, _) => ml_lower_expr(ctx, ex),
@@ -447,7 +447,7 @@ pub fn mir_lower_module(m: self.ast.BmModule, all_mods: List<self.ast.BmModule>)
 
 test "mir_lower emits deterministic check ids, invariants, where checks, and world tags" {
     var m = self.ast.ast_empty_module("demo", "demo.bm");
-    m.aliases.push(self.ast.BmAliasDecl { name: "PosInt", target: .TyNamed("Int"), has_where: true, where_expr: .EBinary(.Gt, .EIdent("self"), .ELitInt(0)), line: 1 });
+    m.aliases.push(self.ast.BmAliasDecl { name: "PosInt", target: .TyNamed("Int"), has_where: true, where_expr: .EBinary(.Gt, .EIdent("self"), .ELitInt(0)), desc: "", line: 1 });
     var f = self.ast.ast_seed_fn(); f.name = "work"; f.module_name = "demo"; f.is_verified = true; f.start_line = 2;
     f.params.push(self.ast.BmParam { name: "xs", ty: .TyList(.TyNamed("Int")) });
     f.params.push(self.ast.BmParam { name: "n", ty: .TyNamed("Int") });

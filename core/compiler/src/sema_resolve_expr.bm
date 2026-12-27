@@ -322,7 +322,7 @@ pub fn sr_rewrite_stmts(ctx_in: self.sema_resolve_ty.SrCtx, ss: List<self.ast.Bm
                 let rb = sr_rewrite_stmts(c2, b); ctx = rb.ctx; ctx.local_binds = s2;
                 yield self.ast.BmStmt.SFor(vn, rit.expr, rb.stmts);
             },
-            .SDefer(b) => { let rb = sr_rewrite_stmts(ctx, b); ctx = rb.ctx; yield self.ast.BmStmt.SDefer(rb.stmts); },
+            .SDefer(ie, b) => { let rb = sr_rewrite_stmts(ctx, b); ctx = rb.ctx; yield self.ast.BmStmt.SDefer(ie, rb.stmts); },
             .SExpr(ex, semi) => { let re = sr_rewrite_expr(ctx, ex); ctx = re.ctx; yield self.ast.BmStmt.SExpr(re.expr, semi); },
             .SBreak => self.ast.BmStmt.SBreak, .SContinue => self.ast.BmStmt.SContinue,
         };

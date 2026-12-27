@@ -1,0 +1,158 @@
+module bitmunk.emit_c_defer uses {}
+
+
+@intent("Push a pre-emitted defer or errdefer C11 block onto the lexical scope stack")
+pub fn ecd_push_defer(ce_in: self.emit_c_ctx.CEmit, is_err: Bool, defer_c: Str) -> self.emit_c_ctx.CEmit {
+    let tag = if is_err { "__errdefer__" } else { "__defer__" };
+    return self.emit_c_ctx.ec_bind_var(ce_in, tag, defer_c, .TyUnit);
+}
+
+@intent("Push a loop boundary marker onto the scope stack for break/continue defer unwinding")
+pub fn ecd_push_loop_mark(ce_in: self.emit_c_ctx.CEmit) -> self.emit_c_ctx.CEmit {
+    return self.emit_c_ctx.ec_bind_var(ce_in, "__loop__", "", .TyUnit);
+}
+
+@intent("Return true if any defer or errdefer block is active in the current function scope")
+pub fn ecd_has_defers(ce: self.emit_c_ctx.CEmit) -> Bool {
+    var i = ce.var_names.len() - 1;
+    while i >= 1 {
+        let nm = ce.var_names[i];
+        if nm == "__defer__" || nm == "__errdefer__" { return true; }
+        i = i - 1;
+    }
+    return false;
+}
+
+@intent("Return true if any errdefer block is active in the current function scope")
+pub fn ecd_has_err_defers(ce: self.emit_c_ctx.CEmit) -> Bool {
+    var i = ce.var_names.len() - 1;
+    while i >= 1 {
+        if ce.var_names[i] == "__errdefer__" { return true; }
+        i = i - 1;
+    }
+    return false;
+}
+
+@intent("Emit all normal defer blocks at index >= min_idx in reverse LIFO order")
+pub fn ecd_emit_defers_down_to(ce: self.emit_c_ctx.CEmit, min_idx: Int) {
+    var i = ce.var_names.len() - 1;
+    while i >= min_idx && i >= 1 {
+        if ce.var_names[i] == "__defer__" { ce.sb.push(ce.var_cnames[i]); }
+        i = i - 1;
+    }
+}
+
+@intent("Emit both errdefer and defer blocks at index >= min_idx in interleaved LIFO order")
+pub fn ecd_emit_err_defers_down_to(ce: self.emit_c_ctx.CEmit, min_idx: Int) {
+    var i = ce.var_names.len() - 1;
+    while i >= min_idx && i >= 1 {
+        let nm = ce.var_names[i];
+        if nm == "__defer__" || nm == "__errdefer__" { ce.sb.push(ce.var_cnames[i]); }
+        i = i - 1;
+    }
+}
+
+@intent("Emit normal defer blocks in LIFO order down to the innermost active loop boundary")
+pub fn ecd_emit_defers_to_loop(ce: self.emit_c_ctx.CEmit) {
+    var i = ce.var_names.len() - 1;
+    while i >= 1 {
+        let nm = ce.var_names[i];
+        if nm == "__loop__" { return; }
+        if nm == "__defer__" { ce.sb.push(ce.var_cnames[i]); }
+        i = i - 1;
+    }
+}
+
+fn ecd_is_static_ok(e: self.ast.BmExpr) -> Bool {
+    return match e {
+        .ECall(nm, _) => nm == "Ok" || nm == ".Ok" || nm == "Some" || nm == ".Some",
+        _ => false,
+    };
+}
+
+fn ecd_is_static_err(e: self.ast.BmExpr) -> Bool {
+    return match e {
+        .ECall(nm, _) => nm == "Err" || nm == ".Err",
+        .EIdent(nm) => nm == "None",
+        .EPath(en, vn) => vn == "None" && (en == "" || en == "Option"),
+        _ => false,
+    };
+}
+
+@intent("Emit return value unwinding defer and conditional errdefer in exact interleaved LIFO order")
+pub fn ecd_emit_return_with_defers(rv: self.emit_c_ctx.EVal, val_expr: self.ast.BmExpr) -> self.emit_c_ctx.CEmit {
+    if !ecd_has_defers(rv.ce) {
+        rv.ce.sb.push("    return " + rv.code + ";\n");
+        return rv.ce;
+    }
+    let tr = self.emit_c_ctx.ec_fresh_tmp(rv.ce, "ret");
+    let cret = self.emit_c_types.ec_peel_alias(tr.ce.tab, tr.ce.cur_ret);
+    tr.ce.sb.push("    " + self.emit_c_types.ec_c_type_st(tr.ce.tab, tr.ce.cur_ret) + " " + tr.name + " = " + rv.code + ";\n");
+    if !ecd_has_err_defers(tr.ce) || ecd_is_static_ok(val_expr) {
+        ecd_emit_defers_down_to(tr.ce, 1);
+    } else if ecd_is_static_err(val_expr) {
+        ecd_emit_err_defers_down_to(tr.ce, 1);
+    } else {
+        let chk = match cret { .TyResult(_, _) => "!" + tr.name + ".is_ok", .TyOption(_) => "!" + tr.name + ".is_some", _ => "" };
+        if chk == "" { ecd_emit_defers_down_to(tr.ce, 1); }
+        else {
+            var i = tr.ce.var_names.len() - 1;
+            while i >= 1 {
+                let nm = tr.ce.var_names[i];
+                if nm == "__defer__" { tr.ce.sb.push(tr.ce.var_cnames[i]); }
+                else if nm == "__errdefer__" { tr.ce.sb.push("    if (" + chk + ") {\n" + tr.ce.var_cnames[i] + "    }\n"); }
+                i = i - 1;
+            }
+        }
+    }
+    tr.ce.sb.push("    return " + tr.name + ";\n");
+    return tr.ce;
+}
+
+@intent("Emit ? error/option propagation with interleaved LIFO defer and errdefer unwinding")
+pub fn ecd_try_val(iv: self.emit_c_ctx.EVal) -> self.emit_c_ctx.EVal {
+    let tr = self.emit_c_ctx.ec_fresh_tmp(iv.ce, "try");
+    let ce = tr.ce;
+    let ity = self.emit_c_types.ec_peel_alias(ce.tab, iv.ty);
+    ce.sb.push("    " + self.emit_c_types.ec_c_type_st(ce.tab, ity) + " " + tr.name + " = " + iv.code + ";\n");
+    let cret = self.emit_c_types.ec_peel_alias(ce.tab, ce.cur_ret);
+    return match ity {
+        .TyOption(ok_ty) => {
+            ce.sb.push("    if (!" + tr.name + ".is_some) {\n");
+            ecd_emit_err_defers_down_to(ce, 1);
+            match cret { .TyOption(ro) => ce.sb.push("        return __bm_none_" + self.emit_c_stdlib_ext.ec_opt_key(ce.tab, ro) + "();\n"), _ => ce.sb.push("        bm_assert(false, \"unwrapped None with ?\", __FILE__, __LINE__);\n") }
+            ce.sb.push("    }\n");
+            yield self.emit_c_ctx.EVal { ce: ce, code: tr.name + ".value", ty: ok_ty };
+        },
+        .TyResult(ok_ty, _) => {
+            ce.sb.push("    if (!" + tr.name + ".is_ok) {\n");
+            ecd_emit_err_defers_down_to(ce, 1);
+            match cret { .TyResult(ro, re) => ce.sb.push("        return __bm_err_" + self.emit_c_stdlib_ext.ec_res_key(ce.tab, ro, re) + "(" + tr.name + ".data.err);\n"), _ => ce.sb.push("        bm_assert(false, \"unwrapped Err with ?\", __FILE__, __LINE__);\n") }
+            ce.sb.push("    }\n");
+            yield self.emit_c_ctx.EVal { ce: ce, code: tr.name + ".data.ok", ty: ok_ty };
+        },
+        _ => self.emit_c_ctx.EVal { ce: ce, code: tr.name, ty: ity },
+    };
+}
+
+test "emit_c_defer unwinds defer and errdefer in exact interleaved LIFO order" {
+    let tab = self.emit_c_types.ec_build_symtab([self.ast.ast_empty_module("", "")]);
+    let sb = StrBuf.new();
+    let ce0 = self.emit_c_ctx.CEmit {
+        sb: sb, hoist_sb: StrBuf.new(), tab: tab, tmp_id: 0, fn_id: 1,
+        var_names: [""], var_cnames: [""], var_types: [.TyUnit],
+        cur_ret: .TyResult(.TyNamed("Int"), .TyNamed("Str")), cur_file: "t.bm", in_test: false,
+    };
+    let ce1 = ecd_push_defer(ce0, false, "    d1();\n");
+    let ce2 = ecd_push_defer(ce1, true, "    e2();\n");
+    let ce3 = ecd_push_defer(ce2, false, "    d3();\n");
+    assert(ecd_has_defers(ce3) && ecd_has_err_defers(ce3), "defer and errdefer tracked");
+    let tv = ecd_try_val(self.emit_c_ctx.EVal { ce: ce3, code: "r0", ty: .TyResult(.TyNamed("Int"), .TyNamed("Str")) });
+    let ok_ce = ecd_emit_return_with_defers(self.emit_c_ctx.EVal { ce: tv.ce, code: "ok_v", ty: tv.ce.cur_ret }, .ECall("Ok", [.ENone, .ELitInt(1)]));
+    let er_ce = ecd_emit_return_with_defers(self.emit_c_ctx.EVal { ce: ok_ce, code: "err_v", ty: ok_ce.cur_ret }, .ECall("Err", [.ENone, .ELitStr("boom")]));
+    let _dy = ecd_emit_return_with_defers(self.emit_c_ctx.EVal { ce: er_ce, code: "dyn_v", ty: er_ce.cur_ret }, .EIdent("res"));
+    let out = sb.finish();
+    assert(out.contains("d3();\n    e2();\n    d1();"), "interleaved LIFO order on ? and Err");
+    assert(out.contains("d3();\n    d1();"), "normal defer only on Ok");
+    assert(out.contains("if (!__bm_ret_4.is_ok) {\n    e2();\n    }"), "dynamic Result guards errdefer on !is_ok");
+}

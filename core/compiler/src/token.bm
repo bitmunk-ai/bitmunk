@@ -27,6 +27,7 @@ pub enum TokKind {
     @desc("break keyword") KwBreak,
     @desc("continue keyword") KwContinue,
     @desc("defer keyword") KwDefer,
+    @desc("errdefer keyword") KwErrdefer,
     @desc("par keyword") KwPar,
     @desc("par_map keyword") KwParMap,
     @desc("race keyword") KwRace,
@@ -119,6 +120,7 @@ pub fn tok_keyword(s: Str) -> TokKind {
         "break" => .KwBreak,
         "continue" => .KwContinue,
         "defer" => .KwDefer,
+        "errdefer" => .KwErrdefer,
         "par" => .KwPar,
         "par_map" => .KwParMap,
         "race" => .KwRace,
@@ -173,6 +175,7 @@ pub fn tok_kind_name(kind: TokKind) -> Str {
         .KwBreak => "break",
         .KwContinue => "continue",
         .KwDefer => "defer",
+        .KwErrdefer => "errdefer",
         .KwPar => "par",
         .KwParMap => "par_map",
         .KwRace => "race",
@@ -244,6 +247,7 @@ test "keyword lookup covers core keywords and identifiers" {
     assert(tok_keyword("par_map") == .KwParMap, "par_map keyword");
     assert(tok_keyword("race") == .KwRace, "race keyword");
     assert(tok_keyword("timeout") == .KwTimeout, "timeout keyword");
+    assert(tok_keyword("errdefer") == .KwErrdefer, "errdefer keyword");
     assert(tok_keyword("limit") == .Ident, "limit is contextual identifier");
     assert(tok_keyword("decide") == .KwDecide, "decide keyword");
     assert(tok_keyword("answer") == .KwAnswer, "answer keyword");
@@ -254,6 +258,7 @@ test "keyword lookup covers core keywords and identifiers" {
     assert_eq(tok_kind_name(.KwParMap), "par_map");
     assert_eq(tok_kind_name(.KwRace), "race");
     assert_eq(tok_kind_name(.KwTimeout), "timeout");
+    assert_eq(tok_kind_name(.KwErrdefer), "errdefer");
     assert_eq(tok_kind_name(.TaggedStr), "TaggedStr");
     let t = tok_make(.Arrow, "->", 0, 1, 5);
     assert(tok_is(t, .Arrow), "tok_is arrow");

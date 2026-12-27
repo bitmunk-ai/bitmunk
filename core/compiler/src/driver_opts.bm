@@ -35,6 +35,9 @@ pub struct BuildOpts {
     pub allow_holes: Bool,
     pub no_cache: Bool,
     pub dry_run: Bool,
+    pub show_sig: Bool,
+    pub show_docs: Bool,
+    pub show_callers: Bool,
     pub step_limit: Int,
     pub cli_err: Str,
     pub run_args: List<Str>,
@@ -61,7 +64,7 @@ pub struct LoadRes {
 
 @intent("Check whether a CLI token is a recognized compiler command name")
 fn drv_is_cmd(tok: Str) -> Bool {
-    return tok == "build" || tok == "check" || tok == "test" || tok == "run" || tok == "verify" || tok == "report" || tok == "deadcode" || tok == "map" || tok == "rewrite" || tok == "version" || tok == "--version" || tok == "-V" || tok == "help" || tok == "--help" || tok == "-h";
+    return tok == "build" || tok == "check" || tok == "test" || tok == "run" || tok == "verify" || tok == "report" || tok == "deadcode" || tok == "map" || tok == "rewrite" || tok == "show" || tok == "guide" || tok == "version" || tok == "--version" || tok == "-V" || tok == "help" || tok == "--help" || tok == "-h";
 }
 
 @intent("Parse a strictly positive decimal integer, returning -1 on invalid input")
@@ -87,7 +90,8 @@ fn drv_default_opts(exe_path: Str) -> BuildOpts {
         docker: false, tag: "", oci_layout: "", load: false, push: false, insecure: false,
         port: "", user: "", allow_proc: false, ai_profile: "", no_liveness: false,
         allow_untested: false, skip_tests: false, live_ai: false, unlocked: false,
-        reset: false, only_prefix: "", allow_holes: false, no_cache: false, dry_run: false, step_limit: 0,
+        reset: false, only_prefix: "", allow_holes: false, no_cache: false, dry_run: false,
+        show_sig: false, show_docs: false, show_callers: false, step_limit: 0,
         cli_err: "", run_args: [""],
     };
 }
@@ -139,6 +143,9 @@ pub fn drv_parse_args(args: List<Str>) -> BuildOpts {
         else if a == "--allow-holes" { o.allow_holes = true; i = i + 1; }
         else if a == "--no-cache" { o.no_cache = true; i = i + 1; }
         else if a == "--dry-run" { o.dry_run = true; i = i + 1; }
+        else if a == "--sig" { o.show_sig = true; i = i + 1; }
+        else if a == "--docs" { o.show_docs = true; i = i + 1; }
+        else if a == "--callers" { o.show_callers = true; i = i + 1; }
         else if a == "--skip-tests" { o.skip_tests = true; i = i + 1; }
         else if a == "--live-ai" { o.live_ai = true; i = i + 1; }
         else if a == "--unlocked" { o.unlocked = true; i = i + 1; }
@@ -289,6 +296,10 @@ test "driver_opts parses bitmunk flags and resolves toolchain paths" {
     assert(drv_find_lib(home, "libbitmunk_rt.a", true).contains("musl"), "musl lib resolved");
     let rw = drv_parse_args(["bin/bitmunk", "rewrite", ".", "--dry-run", "--json"]);
     assert(rw.cmd == "rewrite" && rw.dry_run && rw.json, "rewrite flags parsed");
+    let sh = drv_parse_args(["bin/bitmunk", "show", "self.driver.drv_main", "--sig", "--docs", "--callers", "--json"]);
+    assert(sh.cmd == "show" && sh.input_path == "self.driver.drv_main" && sh.show_sig && sh.show_docs && sh.show_callers && sh.json, "show flags parsed");
+    let gd = drv_parse_args(["bin/bitmunk", "guide", "modules", "--json"]);
+    assert(gd.cmd == "guide" && gd.input_path == "modules" && gd.json, "guide flags parsed");
     assert_eq(drv_parse_args(["bin/bitmunk", "report", ".", "--emit-cert=/tmp/a.bmcert"]).emit_cert_path, "/tmp/a.bmcert");
     assert_eq(drv_parse_args(["bin/bitmunk", "build", "--help"]).cmd, "help");
     assert(drv_parse_args(["bin/bitmunk", "build", "--bogus"]).cli_err.contains("unknown option"), "unknown flag rejected");

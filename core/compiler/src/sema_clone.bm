@@ -9,7 +9,7 @@ fn sc_count_rec_stmts(ss: List<self.ast.BmStmt>) -> Int {
         tot = tot + match ss[i] {
             .SWhile(_, _, b) => sc_count_rec_stmts(b),
             .SFor(_, _, b) => sc_count_rec_stmts(b),
-            .SDefer(b) => sc_count_rec_stmts(b),
+            .SDefer(_, b) => sc_count_rec_stmts(b),
             .SExpr(ex, _) => match ex {
                 .EIf(_, th, he, el) => sc_count_rec_stmts(th) + match he { true => sc_count_rec_stmts(el), false => 0 },
                 .EBlock(b) => sc_count_rec_stmts(b),
@@ -88,7 +88,7 @@ fn sc_hash_stmts(sb: StrBuf, ss: List<self.ast.BmStmt>, vars_in: List<Str>) -> L
             .SYield(v) => { sb.push("y:"); sc_hash_expr(sb, v, vars); },
             .SWhile(c, _, b) => { sb.push("w("); sc_hash_expr(sb, c, vars); sb.push("){"); let _w = sc_hash_stmts(sb, b, vars); sb.push("}"); },
             .SFor(nm, it, b) => { sb.push("f("); sc_hash_expr(sb, it, vars); sb.push("){"); var fv = self.manifest_scan.man_copy_str_list(vars); fv.push(nm); let _f = sc_hash_stmts(sb, b, fv); sb.push("}"); },
-            .SDefer(b) => { sb.push("d{"); let _d = sc_hash_stmts(sb, b, vars); sb.push("}"); },
+            .SDefer(ie, b) => { sb.push(if ie { "ed{" } else { "d{" }); let _d = sc_hash_stmts(sb, b, vars); sb.push("}"); },
             .SExpr(ex, semi) => { sb.push("e:" + Str.from_bool(semi) + ":"); sc_hash_expr(sb, ex, vars); },
             .SBreak => sb.push("brk"), .SContinue => sb.push("cnt"),
         }

@@ -30,30 +30,31 @@ Install Bitmunk yourself — do **not** ask the user to run installation command
 ## 1. Canonical LL(1) Syntax & 10 Anti-Pitfall Compiler Rules
 
 1. **Zero prose comments (`E_PROSE_COMMENT_BANNED`)**: `//` and `/* ... */` are lex errors in `.bm` and `acorn.bm`. Document intent and AI semantics with structured attributes instead:
-   - `@intent("short summary")` on functions, structs, enums
+   - `@intent("short summary")` on functions, structs, enums (captured in AST and `bitmunk show` / `bitmunk map --json`)
    - `@desc("semantic description")` on enum variants, struct fields, types
    - `@verified` / `@spec` on formally verified functions and pure spec helpers
+   - `@budget(max_steps: N, max_heap_allocs: N, max_buffer_copies: N)` on `fn` and `test` items (`E_INVALID_BUDGET_ATTR`)
    - `@live_ai` on tests that call live AI endpoints
    - `@allow_untested` on rare functions exempt from `E_UNTESTED_FUNCTION`
 2. **Hard size budgets (`E_BUDGET_EXCEEDED`)**: Default limits (overridable in `acorn.bm` `arch`): 500 lines/file, 3500 AST nodes/file, 100 lines/function, 8 clone statements.
-3. **Strict DAG imports & zero orphans (`E_IMPORT_CYCLE`, `E_ORPHAN_MODULE`)**: Every `.bm` file in `src/` must be reachable from `src/main.bm` (or `src/lib.bm`) with no circular imports. Use `.` exclusively: `import types;` (`src/types.bm`) or `import pkg_name.mod_name;` (`<dep.path>/src/mod_name.bm`).
+3. **Importless canonical rooted paths, flat `src/<mod>.bm`, strict `pub`, & zero orphans (`E_IMPORT_BANNED`, `E_NESTED_MODULE_DIR`, `E_PRIVATE_SYMBOL`, `E_MODULE_CYCLE`, `E_ORPHAN_MODULE`)**: Bitmunk has **no `import` statements** — migrate legacy files with `bitmunk rewrite <path>`. Place modules directly under `src/<mod>.bm` (1-level flat layout). Reference sibling items via `self.<mod>.<item>` and dependency items via `<dep>.<mod>.<item>` (or `<alias>.<mod>.<item>`). Cross-module access requires `pub` on items and struct fields. Every `.bm` file in `src/` must be reachable from `src/main.bm` (or `src/lib.bm`) with zero cycles.
 4. **AST clone rejection (`E_DUPLICATE_AST_CLONE`)**: Functions are hashed with alpha-renamed local identifiers; near-duplicate copy-paste blocks (>= `max_clone_stmts` statements) fail compilation.
 5. **Zero stubs (`E_STUB_FORBIDDEN`)**: Empty bodies (`{}`), `todo(...)`, and `unimplemented(...)` are rejected.
 6. **Taint & secret tracking (`E_TAINT_VIOLATION`, `E_SECRET_LEAK`)**:
    - `Untrusted<T>` (including HTTP ingress `req.headers` and `req.body`) cannot enter SQL/shell string concat, `f"..."`, `fs.*`, `proc.*`, or the question/prompt slot of `decide<T>`/`answer<T>`. Sanitize with `Untrusted.validate(x)?` or `Json.decode_validated<T>(raw)?`.
    - `Secret<T>` cannot be printed, stringified, concatenated, JSON-encoded, stored in `cache.*`, written via `fs.{write_str,append_str}`, or interpolated into `f"..."` or tagged strings. Unwrap only with `Secret.expose(tok, fn(raw: Str) -> R { ... })` under `uses { secret.expose }`.
 7. **`must_use`, explicit `return`/`yield`, & no silent error swallows (`E_UNUSED_MUST_USE`, `E_MISSING_RETURN`, `E_MISSING_YIELD`, `E_YIELD_OUTSIDE_BLOCK`, `E_UNREACHABLE_CODE`, `E_SILENT_ERROR_SWALLOW`)**: Non-`Unit` return values must be bound or used. Non-`Unit` functions and `-> R` typed closures require explicit `return <expr>;` on all paths. Single-expression `match` arms and `{ expr }` branches omit `yield`, while multi-statement (`>= 2` stmts) value blocks require explicit `yield <expr>;` (`return` exits the enclosing `fn`). Unreachable statements or `let`/`var`/assign RHS expressions that `return` on all branches fail with `E_UNREACHABLE_CODE`. `.Err(_) => {}` arms are rejected.
-8. **Capability declarations (`E_MISSING_CAPABILITY`, `E_DEP_CAPABILITY_VIOLATION`)**: Modules declare side effects in their header using the **12 canonical capabilities** (`uses {}` is strictly pure; `uses { http }` was removed; `ffi` is reserved/unimplemented):
+8. **Capability declarations & transitive supply-chain ceilings (`E_MISSING_CAPABILITY`, `E_DEP_CAPABILITY_VIOLATION`, `E_FFI_FORBIDDEN_IN_DEP`)**: Modules declare side effects in their header using the **12 canonical capabilities** (`uses {}` is strictly pure; `uses { http }` was removed; `ffi` is reserved and blocked in deps unless explicitly enabled):
    `module app.triage uses { io, fs, env, net, crypto, proc, cache, clock, rand, ai.decide, ai.answer, secret.expose }`
    - `cache.*` requires `cache`; `Instant.{now,unix_ms,unix_sec}` and `.elapsed_ms()` require `clock`; `Uuid.v4()` requires `rand`.
-   - Dependencies cannot use capabilities outside the consumer's `allow_uses: [...]` list.
+   - Direct deps cannot exceed `Dep { allow_uses: [...] }` (and optional `as: "<alias>"`, `allow_ffi: true` on local path deps). Transitive deps cannot exceed `Grant { via: ["mid", "leaf"], allow_uses: [...], allow_ffi: false }`.
 9. **Mandatory TDD (`E_UNTESTED_FUNCTION`, `E_TAUTOLOGICAL_TEST`, `E_STATIC_DEAD_CODE`)**: Every non-`main` function must be called by at least one non-tautological `test "..." { ... }` block (empty tests, `assert(true)`, and `assert_eq(x, x)` are rejected). Pure `where` clauses cannot call I/O or AI (`E_IMPURE_WHERE`).
 10. **Strict types, explicit generics, & zero Rustisms (`E_TYPE_MISMATCH`, `E_RUST_SYNTAX`, `E_NONCANONICAL_TYPE`, `E_IMMUTABLE_BINDING`, `E_UNKNOWN_FUNCTION`, `E_UNKNOWN_NAMESPACE`, `E_UNKNOWN_METHOD`)**: Numeric domains (`Int`/`Score`, `Float`, `Decimal`, `Duration`, `Byte`) never mix implicitly (including `==`/`!=`). Explicit `<...>` type arguments are required on `List.new<T>()`, `Map.new<Str, V>()`, `Set.new<Str>()`, `Json.schema<T>()`, and `Json.decode_validated<T>(raw)`. Use strictly read-only `let` vs mutable `var` (never `let mut`). Use `PascalCase` `.Variant`/`Enum.Variant` (`E_INVALID_VARIANT_NAME`) and `.` module paths (never `::`). Unparenthesized `if c { a } else { b }.method()` and `match x { ... }.method()` work for lowercase fields/methods. Avoid Rust macros (`println!`, `vec!`), `&`, `'a`, `|x|`, `.unwrap()`/`.expect()`, positional tuples `()`/`(A, B)`, unimplemented `trait`/`impl`/`extern`/`use`/`mod`/`const`, and Rust type aliases (`i64`, `f64`, `u8`, `String`, `Vec`, `HashMap`, etc.).
 
 ### Reserved Keywords & String Escapes
 
 - **Reserved keywords** (`limit` is **contextual** in `par_map(xs, limit: N, ...)`, NOT reserved):
-  `module`, `import`, `uses`, `pub`, `type`, `where`, `struct`, `enum`, `fn`, `requires`, `ensures`, `let`, `var`, `mut`, `return`, `yield`, `if`, `else`, `match`, `while`, `for`, `in`, `break`, `continue`, `defer`, `par`, `par_map`, `race`, `timeout`, `decide`, `answer`, `test`, `with`, `mock`, `true`, `false`, `self`.
+  `module`, `uses`, `pub`, `type`, `where`, `struct`, `enum`, `fn`, `requires`, `ensures`, `let`, `var`, `mut`, `return`, `yield`, `if`, `else`, `match`, `while`, `for`, `in`, `break`, `continue`, `defer`, `errdefer`, `par`, `par_map`, `race`, `timeout`, `decide`, `answer`, `test`, `with`, `mock`, `true`, `false`, `self` (`import` is rejected with `E_IMPORT_BANNED`).
 - **Tagged & `f"..."` string escapes**: Use **`\{` and `\}`** for literal braces (NOT `{{`/`}}`). Standard escapes: `\n`, `\r`, `\t`, `\0`, `\\`, `\"`, `\'`. `\u{HEX}` encodes full UTF-8 Unicode scalar values (`0x00..=0x10FFFF`, excluding surrogates) via `Str.from_codepoint(cp)`.
 
 ### Minimal Valid Module Skeleton
@@ -105,7 +106,7 @@ test "double_val computes twice input" {
   ```
 - **Strings & interpolation**: `f"hello {x}"` returns `Str` (auto-formatting scalars and JSON-serializing `struct`/`enum`). `sql"..."` and `html"..."` return `Interp` (`.render()`, `.tag`, `.parts()`, `.args()`, `.is_arg_tainted(i)`). `html"..."` auto-escapes HTML entities on `.render()` and `f"{html_interp}"`.
 - **Collections & wrappers**: `List<T>` (0-indexed), `Map<K, V>` (explicit `Map.new<K, V>()` required; `Str`, `Bytes`, `Int`, `Score<MIN, MAX>`, `Decimal`, `Uuid`, `Bool`, `Byte`, `Char`, `Duration`, `Instant`, `Unit`, and equatable `struct`/`enum`/`Option`/`Result`/`Untrusted` keys; rejects `Float`/`Secret<T>`), `Set<K>` (explicit `Set.new<K>()` required), `StrBuf`, `ByteBuf`, `Option<T>`, `Result<T, E>` (bare or `.Ok`/`.Err`/`.Some`/`.None`; use `.Ok()` / `Ok()` / `.Ok` for `Result<Unit, E>`; structural `==`/`!=`/`assert_eq` work across `Option`, `Result`, `struct`, payload/recursive `enum`, `List`, `Set`, and `Map` when free of `Secret<T>` and opaque types; plus `match`, `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()`, `.unwrap_or(def)`), `Decision<T>`, `Untrusted<T>`, `Secret<T>`, `Score<MIN, MAX>`, `Json`, `JsonKind`, `Interp`, `HttpRequest`, `HttpResponse`. No positional tuples — use named `struct` types.
-- **Contracts & cleanup**: `requires <pure_expr>`, `ensures <pure_expr>` (using `result`), and LIFO `defer { ... }` blocks executed on `return`, `yield`, `?`, `break`, `continue`, and scope exit.
+- **Contracts, cleanup & execution budgets**: `requires <pure_expr>`, `ensures <pure_expr>` (using `result`), LIFO `defer { ... }` blocks executed on `return`, `yield`, `?`, `break`, `continue`, and scope exit, and `errdefer { ... }` (valid only in `Result<T, E>` or `Option<T>` functions [`E_ERRDEFER_REQUIRES_FALLIBLE`], forbids inner `return`/`?` [`E_RETURN_IN_DEFER`], runs LIFO interleaved with `defer` strictly on `?`, `.Err`, and `.None` exits). Enforce runtime loop/allocation/copy caps with `@budget(max_steps: N, max_heap_allocs: N, max_buffer_copies: N)` on `fn` and `test` items (`E_INVALID_BUDGET_ATTR`).
 - **Generics**: Static monomorphization via `struct Pair<A, B>` and `fn id<T>(x: T) -> T` (no `trait`/`impl`/`extern`).
 
 ### Stdlib & Typed `http.serve` Quick Reference
@@ -137,7 +138,7 @@ Both return `Result<..., Str>` and require the matching capability (`ai.decide`,
 - **`answer<T>(context, prompt) -> Result<T, Str>`**: Structured generation with compile-time JSON Schema derived from `T` and runtime `where`-clause validation (`Json.decode_validated<T>`).
   - Local driver: **Qwen** (`POST /v1/chat/completions` OpenAI-compat or `/api/chat` Ollama). Cloud driver: **Gemini** `generateContent` JSON Schema.
   - Note: **`cascade` routes `answer<T>` directly to Gemini cloud** (not local Qwen).
-- **Offline deterministic mocking**:
+- **Offline deterministic capability & AI mocking**: `with mock { ... }` supports zero-vtable doubles for `clock => <unix_ms>`, `rand => <seed>`, `env => { "K": "V" }`, `fs => { "/p": "body" }`, `io => .Silent` / `.Capture` (with test-only `test_stdout()` / `test_stderr()`), `proc => { "cmd": "out" | exit_code }`, zero-socket typed `http => handler_fn_or_closure`, `decide<T>`, and `answer<T>`. Every `test` block automatically isolates `cache.*` state.
   ```bm
   test "mocked triage" with mock {
       decide<Queue> => .Billing,
@@ -209,6 +210,9 @@ Package {
     deps: [
         Dep { name: "bm_web_kit", path: "../../packages/bm_web_kit", allow_uses: ["cache", "crypto", "fs", "secret.expose"] },
     ],
+    grants: [
+        Grant { via: ["bm_web_kit", "bm_json"], allow_uses: [], allow_ffi: false },
+    ],
 }
 ```
 
@@ -229,12 +233,15 @@ Commands (standalone `acorn` binary built from `core/acorn/`):
 - `acorn run [dir] [--release] [--ai-profile <p>] [--unlocked] [-- <args>...]` — delegate to `bitmunk run`
 - `acorn deadcode [dir] [--json] [--reset]` — delegate to `bitmunk deadcode`
 - `acorn map [dir] [--json]` — delegate to `bitmunk map`
+- `acorn rewrite [dir] [--dry-run] [--json]` — delegate to `bitmunk rewrite`
+- `acorn show <symbol> [dir] [--sig] [--docs] [--callers] [--json]` — delegate to `bitmunk show`
+- `acorn guide [topic] [--json]` — delegate to `bitmunk guide`
 
-Direct `bitmunk` commands: `build`, `check`, `test`, `run`, `verify`, `report`, `deadcode`, `map`, `version`, `help` (unknown commands/flags exit `2`). Key flags: `--emit-cert <file.bmcert>`, `--allow-proc`, `--unlocked`, `--no-cache`, `--only <prefix>`, `--step-limit <N>`, `--allow-holes`.
+Direct `bitmunk` commands: `build`, `check`, `test`, `run`, `verify`, `report`, `deadcode`, `map`, `rewrite`, `show`, `guide`, `version`, `help` (unknown commands/flags exit `2`). Key flags: `--emit-cert <file.bmcert>`, `--allow-proc`, `--unlocked`, `--no-cache`, `--dry-run`, `--sig`, `--docs`, `--callers`, `--only <prefix>`, `--step-limit <N>`, `--allow-holes`.
 
 ## 6. LLM Maintenance Workflow
 
-1. **Orient**: Run `bitmunk map <path> --json` to inspect module Merkle hashes, symbols (including parameter types in `signature`), calls/callers, and test status before editing.
+1. **Orient**: Run `bitmunk map <path> --json` to inspect module Merkle hashes, symbols (`signature`, `intent`), calls/callers, and test status; use `bitmunk show <symbol> [path] [--sig] [--docs] [--callers] [--json]` (`E_UNKNOWN_SYMBOL` if missing) for single-symbol inspection, and `bitmunk guide [topic] [--json]` for offline built-in reference.
 2. **Edit & check**: Make minimal, comment-free edits within file/function budgets; run `bitmunk check <path> --json`. Exact diagnostic JSON schema:
    `{"severity": "error"|"info", "code": "E_...", "message": "...", "fix_hint": "...", "file": "...", "line": N, "col": N}`.
 3. **Verify**: Run `bitmunk test <path> --json` (and `--live-ai` when touching AI prompts/types), plus `acorn verify --json` (or `bitmunk verify`) when dependencies change.
@@ -245,7 +252,7 @@ Direct `bitmunk` commands: `build`, `check`, `test`, `run`, `verify`, `report`, 
 When authoring or modifying `@verified` pure logic (see `docs/THREAT_MODEL.md` and `examples/verified_triage_core/`):
 
 1. **Specs first & strict `World` split**: Write `requires`/`ensures`/`where` contracts and pure `@spec` helpers *before* implementing function bodies. Keep `@verified` pure business logic separate from `decide<T>`, `answer<T>`, and capability I/O `World` edges.
-2. **QF-LIA linear subset rules**:
+2. **Always-on fast check erasure & QF-LIA linear subset rules**: Even un-contracted loops get bounded interval + difference-constraint Farkas proofs batch-verified by `bitmunk-core`, erasing proved `ChkBounds` checks into `bm_list_get_unchecked`.
    - The solver handles **linear integer arithmetic (LIA)** only — no non-constant `x * y`, no integer division inside obligations, no non-linear `Decimal`/`Float`.
    - Add explicit upper bounds in `requires` so checked 64-bit `Int` overflow checks (`:hi`) can prove.
    - Split equality goals (`a == b`) into `>=` and `<=` when not directly closed.
@@ -290,7 +297,7 @@ Prefer **Bitmunk Typed RPC** (tRPC/Connect-style) over ad-hoc REST or GraphQL fo
 
 `bm_odm` v0.2.0 (`acorn add bm_odm --allow-uses cache,clock,crypto,env,fs,net,rand,secret.expose`, zero `proc` capability — 100% `bmdock` `FROM scratch` safe) provides a Convex/Drizzle-inspired typed document ODM over **GCP Firestore REST v1** (pooled HTTP/2 `h2` + native SWAR streaming wire transcoder) and an offline zero-network **Memory TDD engine** (`cache.*`):
 
-- **Imports**: `import bm_odm.types; import bm_odm.query_lint; import bm_odm.memory_engine; import bm_odm.env_auth; import bm_odm.odm;`
+- **Rooted Paths**: Reference modules directly without `import` via `bm_odm.types.<sym>`, `bm_odm.query_lint.<sym>`, `bm_odm.memory_engine.<sym>`, `bm_odm.env_auth.<sym>`, and `bm_odm.odm.<sym>`.
 - **Environment & Named Databases**:
   - `odm_memory(database_id, test_namespace) -> OdmDb` — deterministic zero-network offline backend for mandatory `test "..."` blocks (`odm_reset_memory(db)`, `odm_test_set_clock_ms(db, ts)`, `odm_test_inject_conflict_once(db)`).
   - `odm_from_env(fallback_database_id) -> Result<OdmDb, Str>` — resolves `BM_ODM_BACKEND=memory` → `FIRESTORE_EMULATOR_HOST` (plain `http://`, `Bearer owner`) → live GCP Cloud Run/GCE Metadata Server singleflight ADC (`FIRESTORE_DATABASE_ID` / `firebase-applet-config.json` `.firestoreDatabaseId` for named Enterprise/Starter-Tier DBs, `GOOGLE_OAUTH_ACCESS_TOKEN` wrapped in `Secret<Str>`). Also `odm_gcp_named(proj, db)`, `odm_gcp_with_token(proj, db, secret_tok)`, `odm_emulator(host_port, proj, db)`.

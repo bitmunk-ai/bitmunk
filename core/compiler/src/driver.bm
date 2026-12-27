@@ -5,8 +5,8 @@ module bitmunk.driver uses { env, fs, proc, io }
 pub fn drv_usage() -> Int {
     println("bitmunk 0.4.1 (self-hosted)");
     println("usage: bitmunk <command> [path] [options]");
-    println("commands: build, check, test, run, verify, report, deadcode, map, rewrite, version, help");
-    println("options: -o/--output <out>, --release, --static, --docker, -t/--tag <img:tag>, --oci-layout <dir>, --port <p>, --user <u:g>, --load, --push, --insecure, --allow-proc, --ai-profile <p>, --emit-c/--emit-llvm/--emit-asm/--emit-cert <p>, --only <prefix>, --step-limit <N>, --allow-holes, --no-cache, --dry-run, --no-liveness, --allow-untested, --skip-tests, --live-ai, --unlocked, --reset, --json");
+    println("commands: build, check, test, run, verify, report, deadcode, map, rewrite, show, guide, version, help");
+    println("options: -o/--output <out>, --release, --static, --docker, -t/--tag <img:tag>, --oci-layout <dir>, --port <p>, --user <u:g>, --load, --push, --insecure, --allow-proc, --ai-profile <p>, --emit-c/--emit-llvm/--emit-asm/--emit-cert <p>, --only <prefix>, --step-limit <N>, --allow-holes, --no-cache, --dry-run, --sig, --docs, --callers, --no-liveness, --allow-untested, --skip-tests, --live-ai, --unlocked, --reset, --json");
     return 0;
 }
 
@@ -19,10 +19,12 @@ pub fn drv_main(args: List<Str>) -> Int {
         println("bitmunk 0.4.1 (self-hosted)");
         return 0;
     }
+    if opts.cmd == "guide" { return self.driver_guide.drv_guide(opts); }
     if opts.cmd == "verify" { return self.driver_verify.drv_cmd_verify(opts.input_path, opts.json); }
     if opts.cmd == "deadcode" { return self.driver_build.drv_deadcode(opts); }
     if opts.cmd == "map" { return self.driver_build.drv_map(opts); }
     if opts.cmd == "rewrite" { return self.driver_rewrite.drv_rewrite(opts); }
+    if opts.cmd == "show" { return self.driver_show.drv_show(opts); }
     if !self.driver_verify.drv_maybe_verify_deps(opts) { return 1; }
     if opts.cmd == "report" { return self.driver_build.drv_report(opts); }
     if opts.cmd == "check" { return self.driver_build.drv_check(opts); }

@@ -133,7 +133,7 @@ fn vcg_canon_stmt(sb: StrBuf, s: self.ast.BmStmt) {
         .SFor(nm, it, b) => { sb.push("for(" + nm + " in "); vcg_canon_expr(sb, it); sb.push("{"); vcg_canon_stmts(sb, b); sb.push("})"); },
         .SBreak => { sb.push("brk"); },
         .SContinue => { sb.push("cnt"); },
-        .SDefer(b) => { sb.push("def{"); vcg_canon_stmts(sb, b); sb.push("}"); },
+        .SDefer(ie, b) => { sb.push(if ie { "edef{" } else { "def{" }); vcg_canon_stmts(sb, b); sb.push("}"); },
         .SExpr(e, hs) => { sb.push("ex("); vcg_canon_expr(sb, e); if hs { sb.push(";"); } sb.push(")"); },
     }
 }

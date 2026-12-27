@@ -93,7 +93,18 @@ fn ec_emit_contract_clauses(ce_in: self.emit_c_ctx.CEmit, fd: self.ast.BmFnDecl,
     return ce;
 }
 
-@intent("Emit a single function definition body enforcing params, requires, and ensures contracts")
+@intent("Format a bm_budget_enter C11 statement for a function or test declaration")
+fn ec_budget_enter_stmt(label: Str, file: Str, line: Int, b: self.ast.BmBudget) -> Str {
+    return "    bm_budget_enter(" + self.emit_c_types.ec_c_str(label) + ", " + self.emit_c_types.ec_c_str(file) + ", " + Str.from_int(line) + ", " + Str.from_int(b.max_steps) + "LL, " + Str.from_int(b.max_heap_allocs) + "LL, " + Str.from_int(b.max_buffer_copies) + "LL);\n";
+}
+
+@intent("Check whether a statement list ends directly with a return statement")
+fn ec_ends_with_return(stmts: List<self.ast.BmStmt>) -> Bool {
+    if stmts.len() <= 1 { return false; }
+    return match stmts[stmts.len() - 1] { .SReturn(_, _) => true, _ => false };
+}
+
+@intent("Emit a single function definition body enforcing params, requires, ensures, and @budget contracts")
 fn ec_emit_fn_def(sb: StrBuf, hoist_sb: StrBuf, tab: self.emit_c_types.SymTab, fd: self.ast.BmFnDecl, fn_idx: Int, total_sites: Int, proved_checks: List<Str>) {
     let rct = self.emit_c_types.ec_c_type_st(tab, fd.ret_ty);
     let mname = self.emit_c_types.ec_mangle(fd.name);
@@ -124,20 +135,29 @@ fn ec_emit_fn_def(sb: StrBuf, hoist_sb: StrBuf, tab: self.emit_c_types.SymTab, f
     ec_emit_cov(sb, fn_idx, total_sites);
     self.emit_c_contracts.ec_emit_param_val_checks(ce, fd);
     ce = ec_emit_contract_clauses(ce, fd, fd.requires_clauses, true, proved_checks);
+    if fd.budget.has_budget {
+        sb.push(ec_budget_enter_stmt(fd.module_name + "::" + fd.name, fd.module_name, fd.start_line, fd.budget));
+    }
     if need_ens {
         sb.push("    " + rct + " __bm_res = __bm_body_" + mname + "(" + ec_fn_arg_list(fd) + ");\n");
+        if fd.budget.has_budget { sb.push("    __bm_budget_exit_chk();\n"); }
         let ece = self.emit_c_ctx.ec_bind_var(ce, "result", "__bm_res", fd.ret_ty);
         let _ = ec_emit_contract_clauses(ece, fd, fd.ensures_clauses, false, proved_checks);
         sb.push("    return __bm_res;\n");
     } else {
+        if fd.budget.has_budget { ce = self.emit_c_defer.ecd_push_defer(ce, false, "    __bm_budget_exit_chk();\n"); }
         let _ = self.emit_c_expr.ec_emit_fn_body(ce, fd.body, fd.start_line);
-        if self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(tab, fd.ret_ty)) { sb.push("    return BM_UNIT;\n"); }
+        if self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(tab, fd.ret_ty)) {
+            if fd.budget.has_budget && !ec_ends_with_return(fd.body) { sb.push("    __bm_budget_exit_chk();\n"); }
+            sb.push("    return BM_UNIT;\n");
+        }
     }
     sb.push("}\n\n");
 }
 
 @intent("Emit test runner main() with @live_ai skipping, cache scope isolation, mock teardown, and JSON/human reporting")
 fn ec_emit_test_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, liveness_path: Str, total_sites: Int, live_ai: Bool, json_test: Bool) {
+    let has_budget = self.emit_c_types.ec_tab_has_budget(tab);
     sb.push("int main(void) {\n");
     if liveness_path != "" {
         sb.push("    bm_liveness_init(" + self.emit_c_types.ec_c_str(liveness_path) + ", __bm_cov_sites, __bm_cov_counters, " + Str.from_int(total_sites) + "ULL, 1);\n");
@@ -159,6 +179,7 @@ fn ec_emit_test_main(sb: StrBuf, tab: self.emit_c_types.SymTab, uses_ai: Bool, l
             sb.push("    bm_cache_test_scope_begin();\n");
             sb.push("    if (setjmp(__bm_test_jmp) == 0) { __bm_test_" + Str.from_int(ti) + "(); }\n");
             self.emit_c_mocks.ecm_emit_test_teardown(sb, td.mocks, uses_ai);
+            if has_budget { sb.push("    bm_budget_reset();\n"); }
             sb.push("    if (__bm_test_failed) { failed++; ");
             if json_test { sb.push("fputs(\"  {\\\"name\\\":\", stdout); __bm_print_json_escaped(" + tc + "); fputs(\",\\\"status\\\":\\\"failed\\\",\\\"error\\\":\", stdout); __bm_print_json_escaped(__bm_test_fail_msg); fputs(\"}\", stdout);"); }
             else { sb.push("fprintf(stderr, \"FAIL %s: %s\\n\", " + tc + ", __bm_test_fail_msg);"); }
@@ -234,6 +255,7 @@ pub fn emit_program_c_full_proved(mods: List<self.ast.BmModule>, uses_ai: Bool, 
     let sb = StrBuf.new();
     if liveness_path == "" { sb.push("#define BM_NO_LIVENESS 1\n"); }
     self.emit_c_types.ec_emit_preamble(sb, uses_ai, is_test);
+    if self.emit_c_types.ec_tab_has_budget(tab) { self.emit_c_types.ec_emit_budget_helpers(sb, is_test); }
     sb.push(self.emit_c_wrappers.ec_emit_wrappers_split(mods, tab, true));
     self.emit_c_types.ec_emit_structs_and_enums(sb, tab);
     self.builtins.bi_emit_c_builtins(sb);
@@ -264,7 +286,12 @@ pub fn emit_program_c_full_proved(mods: List<self.ast.BmModule>, uses_ai: Bool, 
                     cur_ret: .TyUnit, cur_file: td.module_name, in_test: true,
                 };
                 if td.mocks.len() > 1 { tce = self.emit_c_mocks.ecm_emit_test_mocks(tce, td.mocks, uses_ai); }
+                if td.budget.has_budget {
+                    body_sb.push(ec_budget_enter_stmt(td.name, td.module_name, td.line, td.budget));
+                    tce = self.emit_c_defer.ecd_push_defer(tce, false, "    __bm_budget_exit_chk();\n");
+                }
                 let _ = self.emit_c_expr.ec_emit_block(tce, td.body, false);
+                if td.budget.has_budget && !ec_ends_with_return(td.body) { body_sb.push("    __bm_budget_exit_chk();\n"); }
                 body_sb.push("}\n\n");
             }
             ti = ti + 1;
@@ -404,4 +431,20 @@ test "emit_program_c_full_proved erases proved while invariants and where checks
     assert(!cp.contains("iw::run#inv:" + Str.from_int(sl + 2) + ":0"), "proved inv 0 erased");
     assert(cp.contains("iw::run#inv:" + Str.from_int(sl + 2) + ":1"), "unproved inv 1 retained");
     assert(!cp.contains("__bm_validate_Pos(&("), "proved Pos where erased");
+}
+
+test "emit_program_c_full emits @budget guards only when @budget is present" {
+    let plain = self.parser_items.parse_source("module pl uses {}\npub fn loop_it(n: Int) -> Int { var i = 0; while i < n { i = i + 1; } return i; }", "pl.bm");
+    assert(plain.ok, "plain parses");
+    let c_plain = emit_program_c_full([self.ast.ast_empty_module("", ""), plain.mod_val], false, false, "none", "", [""], false, false);
+    assert(!c_plain.contains("bm_budget_"), "no budget symbols when unused");
+    let bsrc = "module bg uses {}\nfn helper(n: Int) -> Int { var i = 0; while i < n { i = i + 1; } return i; }\n@budget(max_steps: 5, max_heap_allocs: 2, max_buffer_copies: 1) pub fn guarded(n: Int) -> Int { return helper(n); }\n@budget(max_steps: 10) test \"t\" { assert_eq(guarded(3), 3); }";
+    let bpr = self.parser_items.parse_source(bsrc, "bg.bm");
+    assert(bpr.ok, "budget parses");
+    let c_bg = emit_program_c_full([self.ast.ast_empty_module("", ""), bpr.mod_val], false, true, "none", "", [""], false, false);
+    assert(c_bg.contains("__bm_budget_step_chk();"), "step check emitted inside helper loop");
+    assert(c_bg.contains("bm_budget_enter(\"bg::guarded\""), "fn budget enter emitted");
+    assert(c_bg.contains("__bm_budget_exit_chk();"), "budget exit emitted");
+    assert(c_bg.contains("bm_budget_reset();"), "test teardown resets budget");
+    assert(c_bg.contains("5LL, 2LL, 1LL"), "exact limits emitted");
 }

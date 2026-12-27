@@ -270,7 +270,7 @@ fn eq_scan_stmts(reg_in: EqReg, tab: self.emit_c_types.SymTab, ss: List<self.ast
             .SYield(v) => eq_scan_expr(reg, tab, v),
             .SWhile(c, _, b) => eq_scan_stmts(eq_scan_expr(reg, tab, c), tab, b),
             .SFor(_, it, b) => eq_scan_stmts(eq_scan_expr(reg, tab, it), tab, b),
-            .SDefer(b) => eq_scan_stmts(reg, tab, b),
+            .SDefer(_, b) => eq_scan_stmts(reg, tab, b),
             .SExpr(ex, _) => eq_scan_expr(reg, tab, ex),
             _ => reg,
         };

@@ -25,7 +25,7 @@ fn rw_locals_stmts(ss: List<self.ast.BmStmt>, acc_in: List<Str>) -> List<Str> {
             .SYield(v) => { acc = rw_locals_expr(v, acc); },
             .SWhile(c, _, b) => { acc = rw_locals_expr(c, acc); acc = rw_locals_stmts(b, acc); },
             .SFor(nm, it, b) => { if nm != "" && nm != "_" { acc.push(nm); } acc = rw_locals_expr(it, acc); acc = rw_locals_stmts(b, acc); },
-            .SDefer(b) => { acc = rw_locals_stmts(b, acc); },
+            .SDefer(_, b) => { acc = rw_locals_stmts(b, acc); },
             .SExpr(e, _) => { acc = rw_locals_expr(e, acc); },
             _ => {},
         }

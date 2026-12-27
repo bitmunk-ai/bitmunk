@@ -270,7 +270,7 @@ fn mono_rewrite_stmts(st_in: MonoState, ss: List<self.ast.BmStmt>) -> MonoStmtsR
             .SYield(v) => { let rv = mono_rewrite_expr(st, v); st = rv.st; yield .SYield(rv.expr); },
             .SWhile(c, invs, b) => { let rc = mono_rewrite_expr(st, c); let ri = mono_rewrite_exprs(rc.st, invs); let rb = mono_rewrite_stmts(ri.st, b); st = rb.st; yield .SWhile(rc.expr, ri.exprs, rb.stmts); },
             .SFor(nm, it, b) => { let ri = mono_rewrite_expr(st, it); let rb = mono_rewrite_stmts(ri.st, b); st = rb.st; yield .SFor(nm, ri.expr, rb.stmts); },
-            .SDefer(b) => { let rb = mono_rewrite_stmts(st, b); st = rb.st; yield .SDefer(rb.stmts); },
+            .SDefer(ie, b) => { let rb = mono_rewrite_stmts(st, b); st = rb.st; yield .SDefer(ie, rb.stmts); },
             .SExpr(ex, semi) => { let re = mono_rewrite_expr(st, ex); st = re.st; yield .SExpr(re.expr, semi); },
             _ => ss[i],
         };
@@ -286,7 +286,7 @@ fn mono_rewrite_mod(st_in: MonoState, m: self.ast.BmModule) -> MonoModRes {
     while ai < m.aliases.len() {
         let al = m.aliases[ai]; let rt = mono_resolve_ty(st, al.target); st = rt.st;
         var nw = al.where_expr; if al.has_where { let rw = mono_rewrite_expr(st, al.where_expr); st = rw.st; nw = rw.expr; }
-        nals.push(self.ast.BmAliasDecl { name: al.name, target: rt.ty, has_where: al.has_where, where_expr: nw, line: al.line }); ai = ai + 1;
+        nals.push(self.ast.BmAliasDecl { name: al.name, target: rt.ty, has_where: al.has_where, where_expr: nw, desc: al.desc, line: al.line }); ai = ai + 1;
     }
     var nsts: List<self.ast.BmStructDecl> = [self.ast.ast_seed_struct()]; var si = 1;
     while si < m.structs.len() {
@@ -327,6 +327,7 @@ fn mono_rewrite_mod(st_in: MonoState, m: self.ast.BmModule) -> MonoModRes {
             nfns.push(self.ast.BmFnDecl {
                 name: fd.name, type_params: fd.type_params, module_name: fd.module_name, is_pub: fd.is_pub, allow_untested: fd.allow_untested,
                 requires_clauses: nreqs, ensures_clauses: nenss, is_verified: fd.is_verified, is_spec: fd.is_spec,
+                intent: fd.intent, budget: fd.budget,
                 params: nps, ret_ty: rr.ty, body: rb.stmts, start_line: fd.start_line, end_line: fd.end_line,
             });
         }
@@ -341,7 +342,7 @@ fn mono_rewrite_mod(st_in: MonoState, m: self.ast.BmModule) -> MonoModRes {
             nmks.push(self.ast.BmMockArm { kind: mk.kind, ty: rmt.ty, expr: rme.expr, keys: rks.exprs, vals: rvs.exprs }); ki = ki + 1;
         }
         let rtb = mono_rewrite_stmts(st, td.body); st = rtb.st;
-        ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, is_live_ai: td.is_live_ai, mocks: nmks, body: rtb.stmts, line: td.line }); ti = ti + 1;
+        ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, is_live_ai: td.is_live_ai, budget: td.budget, mocks: nmks, body: rtb.stmts, line: td.line }); ti = ti + 1;
     }
     let nm = self.ast.BmModule { name: m.name, file: m.file, line_count: m.line_count, uses_caps: m.uses_caps, imports: m.imports, pub_decls: m.pub_decls, aliases: nals, structs: nsts, enums: nens, fns: nfns, tests: ntst };
     return MonoModRes { st: st, mod_val: nm };

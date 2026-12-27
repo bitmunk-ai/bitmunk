@@ -959,6 +959,9 @@ pub unsafe extern "C" fn bm_arc_alloc(
     size: usize,
     drop_fn: Option<unsafe extern "C" fn(*mut c_void)>,
 ) -> *mut c_void {
+    if size > 0 {
+        crate::budget_rt::budget_record_alloc();
+    }
     let total_size = ARC_HEADER_SIZE
         .checked_add(size)
         .expect("bm_arc_alloc size overflow");
@@ -1230,6 +1233,7 @@ pub extern "C" fn bm_str_concat(a: BmStr, b: BmStr) -> BmStr {
     if total == 0 {
         return BmStr::empty();
     }
+    crate::budget_rt::budget_record_copy();
     let arc = unsafe { bm_arc_alloc(total, None) };
     unsafe {
         if !ab.is_empty() {
@@ -2030,6 +2034,7 @@ impl Drop for BmByteBuf {
 
 #[no_mangle]
 pub extern "C" fn bm_bytebuf_new() -> *mut BmByteBuf {
+    crate::budget_rt::budget_record_alloc();
     let header_opt = arena_try_bump_bytes(std::mem::size_of::<BmByteBuf>());
     if let Some(hdr_raw) = header_opt {
         let data = arena_try_bump_bytes(BUF_INIT_CAP).unwrap_or_else(|| raw_buf_alloc(BUF_INIT_CAP));
@@ -2443,6 +2448,9 @@ fn raw_buf_reserve_flagged(
     if new_cap < needed {
         new_cap = needed;
     }
+    if cur_cap > 0 || cur_len > 0 {
+        crate::budget_rt::budget_record_copy();
+    }
     if *flags == BM_BUF_ARENA || *flags == BM_BUF_STACK_INLINE {
         if let Some(new_ptr) = arena_try_bump_bytes(new_cap) {
             if !(*data).is_null() && cur_len > 0 {
@@ -2519,6 +2527,7 @@ impl Drop for BmStrBuf {
 
 #[no_mangle]
 pub extern "C" fn bm_strbuf_with_cap(cap: u64) -> *mut BmStrBuf {
+    crate::budget_rt::budget_record_alloc();
     let init_cap = if cap == 0 { BUF_INIT_CAP } else { cap as usize };
     if let Some(hdr_raw) = arena_try_bump_bytes(std::mem::size_of::<BmStrBuf>()) {
         let data = arena_try_bump_bytes(init_cap).unwrap_or_else(|| raw_buf_alloc(init_cap));
@@ -2806,6 +2815,7 @@ impl BmList {
                 rc: AtomicUsize::new(1),
             });
         }
+        crate::budget_rt::budget_record_copy();
         let byte_len = len.checked_mul(sz).expect("BmList clone size overflow");
         let new_ptr = raw_buf_alloc(byte_len);
         unsafe {
@@ -2832,6 +2842,7 @@ impl BmList {
         let new_ptr = if self.data_ptr.is_null() || cur_cap == 0 {
             unsafe { alloc(new_layout) }
         } else {
+            crate::budget_rt::budget_record_copy();
             let old_bytes = cur_cap.checked_mul(sz).expect("BmList old byte cap overflow");
             let old_layout =
                 Layout::from_size_align(old_bytes, BUF_ALIGN).expect("invalid list layout");
@@ -2875,6 +2886,7 @@ unsafe fn bm_list_make_mut(list_ptr: *mut *mut BmList) -> *mut BmList {
 
 #[no_mangle]
 pub extern "C" fn bm_list_new(elem_size: usize) -> *mut BmList {
+    crate::budget_rt::budget_record_alloc();
     let ptr = Box::into_raw(Box::new(BmList {
         data_ptr: ptr::null_mut(),
         len: 0,
@@ -2887,6 +2899,7 @@ pub extern "C" fn bm_list_new(elem_size: usize) -> *mut BmList {
 }
 
 pub fn bm_list_from_bm_strs(items: &[BmStr]) -> *mut BmList {
+    crate::budget_rt::budget_record_alloc();
     let sz = std::mem::size_of::<BmStr>();
     let len = items.len();
     let data_ptr = if len == 0 {
@@ -3320,6 +3333,9 @@ pub struct BmMap {
 
 impl BmMap {
     fn clone_unique(&self) -> Box<Self> {
+        if !self.slots.is_empty() || self.storage.len() > 0 {
+            crate::budget_rt::budget_record_copy();
+        }
         Box::new(Self {
             val_size: self.val_size,
             slots: self.slots.clone(),
@@ -3387,6 +3403,9 @@ impl BmMap {
     }
 
     fn rehash(&mut self, new_cap: usize) {
+        if !self.slots.is_empty() {
+            crate::budget_rt::budget_record_copy();
+        }
         let mut new_slots = vec![(0u32, 0u32); new_cap];
         let mask = new_cap - 1;
         match &self.storage {
@@ -3512,6 +3531,7 @@ unsafe fn bm_map_make_mut(map_ptr: *mut *mut BmMap) -> *mut BmMap {
 
 #[no_mangle]
 pub extern "C" fn bm_map_new(val_size: usize) -> *mut BmMap {
+    crate::budget_rt::budget_record_alloc();
     let ptr = Box::into_raw(Box::new(BmMap {
         val_size,
         slots: Vec::new(),
@@ -3530,6 +3550,7 @@ pub unsafe extern "C" fn bm_map_new_typed(
     if key_ops.is_null() {
         return ptr::null_mut();
     }
+    crate::budget_rt::budget_record_alloc();
     let ops = unsafe { *key_ops };
     let ptr = Box::into_raw(Box::new(BmMap {
         val_size,
@@ -3876,6 +3897,9 @@ pub struct BmSet {
 
 impl BmSet {
     fn clone_unique(&self) -> Box<Self> {
+        if !self.slots.is_empty() || self.storage.len() > 0 {
+            crate::budget_rt::budget_record_copy();
+        }
         Box::new(Self {
             slots: self.slots.clone(),
             storage: self.storage.clone(),
@@ -3940,6 +3964,9 @@ impl BmSet {
     }
 
     fn rehash(&mut self, new_cap: usize) {
+        if !self.slots.is_empty() {
+            crate::budget_rt::budget_record_copy();
+        }
         let mut new_slots = vec![(0u32, 0u32); new_cap];
         let mask = new_cap - 1;
         match &self.storage {
@@ -4041,6 +4068,7 @@ impl BmSet {
 
 #[no_mangle]
 pub extern "C" fn bm_set_new() -> *mut BmSet {
+    crate::budget_rt::budget_record_alloc();
     let ptr = Box::into_raw(Box::new(BmSet {
         slots: Vec::new(),
         storage: SetStorage::Str(Vec::new()),
@@ -4055,6 +4083,7 @@ pub unsafe extern "C" fn bm_set_new_typed(key_ops: *const BmKeyOps) -> *mut BmSe
     if key_ops.is_null() {
         return ptr::null_mut();
     }
+    crate::budget_rt::budget_record_alloc();
     let ops = unsafe { *key_ops };
     let ptr = Box::into_raw(Box::new(BmSet {
         slots: Vec::new(),

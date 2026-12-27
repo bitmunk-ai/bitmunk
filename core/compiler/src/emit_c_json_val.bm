@@ -309,7 +309,7 @@ fn ec_val_scan_stmts(vs_in: ValScan, st: self.emit_c_types.SymTab, stmts: List<s
             .SYield(v) => { vs = ec_val_scan_expr(vs, st, v); },
             .SWhile(c, invs, b) => { vs = ec_val_scan_expr(vs, st, c); var ii = 1; while ii < invs.len() { vs = ec_val_scan_expr(vs, st, invs[ii]); ii = ii + 1; } vs = ec_val_scan_stmts(vs, st, b); },
             .SFor(_, it, b) => { vs = ec_val_scan_stmts(ec_val_scan_expr(vs, st, it), st, b); },
-            .SDefer(b) => { vs = ec_val_scan_stmts(vs, st, b); },
+            .SDefer(_, b) => { vs = ec_val_scan_stmts(vs, st, b); },
             .SExpr(ex, _) => { vs = ec_val_scan_expr(vs, st, ex); },
             _ => {},
         }
@@ -463,7 +463,7 @@ test "emit_c_json_val emits Score alias and struct where validators" {
     var cargs: List<self.ast.BmExpr> = [.ENone];
     cargs.push(.ELitStr("@"));
     let al_pred: self.ast.BmExpr = .EBinary(.And, .EMethod(.EIdent("self"), "contains", cargs), .EBinary(.LtEq, .EMethod(.EIdent("self"), "len", [.ENone]), .ELitInt(254)));
-    m.aliases.push(self.ast.BmAliasDecl { name: "ContactEmail", target: .TyNamed("Str"), has_where: true, where_expr: al_pred, line: 1 });
+    m.aliases.push(self.ast.BmAliasDecl { name: "ContactEmail", target: .TyNamed("Str"), has_where: true, where_expr: al_pred, desc: "", line: 1 });
     var sfs: List<self.ast.BmField> = [self.ast.ast_seed_field()];
     sfs.push(self.ast.BmField { name: "email", ty: .TyNamed("ContactEmail"), desc: "" });
     sfs.push(self.ast.BmField { name: "amount", ty: .TyNamed("Decimal"), desc: "" });
@@ -485,9 +485,9 @@ test "emit_c_json_val emits Score alias and struct where validators" {
     assert(out.contains("__bm_validate_ContactEmail(&_self->email, _err)"), "alias field sub-validator emitted");
     var m2 = self.ast.ast_empty_module("val_fail", "val_fail.bm");
     var sp = self.ast.ast_seed_fn(); sp.name = "is_ok"; sp.is_spec = true; sp.ret_ty = .TyNamed("Bool"); sp.params.push(self.ast.BmParam { name: "x", ty: .TyNamed("Int") }); m2.fns.push(sp);
-    m2.aliases.push(self.ast.BmAliasDecl { name: "BadM", target: .TyNamed("Str"), has_where: true, where_expr: .EMethod(.EIdent("self"), "bogus", [.ENone]), line: 1 });
-    m2.aliases.push(self.ast.BmAliasDecl { name: "BadE", target: .TyNamed("Int"), has_where: true, where_expr: .EHole("x"), line: 2 });
-    m2.aliases.push(self.ast.BmAliasDecl { name: "SpecT", target: .TyNamed("Int"), has_where: true, where_expr: .ECall("is_ok", [.ENone, .EIdent("self")]), line: 3 });
+    m2.aliases.push(self.ast.BmAliasDecl { name: "BadM", target: .TyNamed("Str"), has_where: true, where_expr: .EMethod(.EIdent("self"), "bogus", [.ENone]), desc: "", line: 1 });
+    m2.aliases.push(self.ast.BmAliasDecl { name: "BadE", target: .TyNamed("Int"), has_where: true, where_expr: .EHole("x"), desc: "", line: 2 });
+    m2.aliases.push(self.ast.BmAliasDecl { name: "SpecT", target: .TyNamed("Int"), has_where: true, where_expr: .ECall("is_ok", [.ENone, .EIdent("self")]), desc: "", line: 3 });
     var nfs: List<self.ast.BmField> = [self.ast.ast_seed_field()]; nfs.push(self.ast.BmField { name: "t", ty: .TyNamed("Ticket"), desc: "" });
     m2.structs.push(self.ast.BmStructDecl { name: "Outer", type_params: [""], fields: nfs, has_where: false, where_expr: .ENone, desc: "", line: 4 });
     mods.push(m2); let sb2 = StrBuf.new(); let _ = ec_val_emit_and_scan(sb2, mods, self.emit_c_types.ec_build_symtab(mods)); let out2 = sb2.finish();

@@ -179,7 +179,7 @@ fn sr_rewrite_type_decls(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModul
         let al = m.aliases[i]; ctx.cur_line = al.line;
         let rt = self.sema_resolve_ty.sr_rewrite_ty(ctx, al.target); ctx = rt.ctx; var nw = al.where_expr;
         if al.has_where { let rw = self.sema_resolve_expr.sr_rewrite_expr(ctx, al.where_expr); ctx = rw.ctx; nw = rw.expr; }
-        nals.push(self.ast.BmAliasDecl { name: self.ast.ast_qual_sym(pkg_id, stem, al.name), target: rt.ty, has_where: al.has_where, where_expr: nw, line: al.line });
+        nals.push(self.ast.BmAliasDecl { name: self.ast.ast_qual_sym(pkg_id, stem, al.name), target: rt.ty, has_where: al.has_where, where_expr: nw, desc: al.desc, line: al.line });
         i = i + 1;
     }
     var nsts: List<self.ast.BmStructDecl> = [self.ast.ast_seed_struct()]; i = 1;
@@ -252,6 +252,7 @@ fn sr_rewrite_fns(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModule) -> S
         nfns.push(self.ast.BmFnDecl {
             name: qfn, type_params: fd.type_params, module_name: fd.module_name, is_pub: fd.is_pub, allow_untested: fd.allow_untested,
             requires_clauses: nreqs, ensures_clauses: nenss, is_verified: fd.is_verified, is_spec: fd.is_spec,
+            intent: fd.intent, budget: fd.budget,
             params: nps, ret_ty: rr.ty, body: rb.stmts, start_line: fd.start_line, end_line: fd.end_line,
         });
         i = i + 1;
@@ -281,7 +282,7 @@ fn sr_rewrite_module(ctx_in: self.sema_resolve_ty.SrCtx, m: self.ast.BmModule) -
             ki = ki + 1;
         }
         let rtb = self.sema_resolve_expr.sr_rewrite_stmts(ctx, td.body); ctx = rtb.ctx;
-        ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, is_live_ai: td.is_live_ai, mocks: nmks, body: rtb.stmts, line: td.line });
+        ntst.push(self.ast.BmTestDecl { name: td.name, module_name: td.module_name, is_live_ai: td.is_live_ai, budget: td.budget, mocks: nmks, body: rtb.stmts, line: td.line });
         i = i + 1;
     }
     let out_m = self.ast.BmModule {

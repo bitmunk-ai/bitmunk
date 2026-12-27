@@ -203,7 +203,7 @@ pub fn mono_subst_stmts(ss: List<self.ast.BmStmt>, gstructs: List<self.ast.BmStr
             .SYield(v) => .SYield(mono_subst_expr(v, gstructs, tps, tvs, ret_ty)),
             .SWhile(c, invs, b) => .SWhile(mono_subst_expr(c, gstructs, tps, tvs, .TyUnit), mono_subst_exprs(invs, gstructs, tps, tvs), mono_subst_stmts(b, gstructs, tps, tvs, ret_ty)),
             .SFor(nm, it, b) => .SFor(nm, mono_subst_expr(it, gstructs, tps, tvs, .TyUnit), mono_subst_stmts(b, gstructs, tps, tvs, ret_ty)),
-            .SDefer(b) => .SDefer(mono_subst_stmts(b, gstructs, tps, tvs, ret_ty)),
+            .SDefer(ie, b) => .SDefer(ie, mono_subst_stmts(b, gstructs, tps, tvs, ret_ty)),
             .SExpr(ex, semi) => .SExpr(mono_subst_expr(ex, gstructs, tps, tvs, if semi { .TyUnit } else { ret_ty }), semi),
             _ => ss[i],
         };
@@ -263,6 +263,7 @@ pub fn mono_clone_fn(fd: self.ast.BmFnDecl, mname: Str, gstructs: List<self.ast.
         name: mname, type_params: [""], module_name: fd.module_name, is_pub: fd.is_pub,
         allow_untested: if is_first { fd.allow_untested } else { true },
         requires_clauses: reqs, ensures_clauses: enss, is_verified: fd.is_verified, is_spec: fd.is_spec,
+        intent: fd.intent, budget: fd.budget,
         params: ps, ret_ty: rty, body: body, start_line: fd.start_line,
         end_line: if is_first { fd.end_line } else { 0 },
     };

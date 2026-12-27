@@ -6,7 +6,7 @@ pub fn acorn_usage() -> Int {
     println("acorn 0.4.1 (standalone Bitmunk package manager)");
     println("usage: acorn <command> [options]");
     println("package commands: new, init, add, install, lock, verify, tree, search, templates, store");
-    println("compiler commands: check, test, build, run, deadcode, map, rewrite (delegates to bitmunk)");
+    println("compiler commands: check, test, build, run, deadcode, map, rewrite, show, guide (delegates to bitmunk)");
     println("options: -t/--template <id>, --lib, --path <dir>, --store, --version <v>, --allow-uses <cap>, --project <dir>, --json");
     return 0;
 }
@@ -95,7 +95,7 @@ pub fn acorn_main(args: List<Str>) -> Int {
     if cmd == "install" || cmd == "lock" || cmd == "tree" || cmd == "verify" || cmd == "search" || cmd == "templates" || cmd == "store" {
         return dispatch_simple(cmd, args);
     }
-    if cmd == "check" || cmd == "test" || cmd == "build" || cmd == "run" || cmd == "deadcode" || cmd == "map" || cmd == "rewrite" {
+    if cmd == "check" || cmd == "test" || cmd == "build" || cmd == "run" || cmd == "deadcode" || cmd == "map" || cmd == "rewrite" || cmd == "show" || cmd == "guide" {
         return self.commands.cmd_delegate_bitmunk(exe, collect_fwd_args(args));
     }
     if !cmd.starts_with("-") {

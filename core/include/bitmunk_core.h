@@ -957,6 +957,12 @@ void bm_mock_clock_clear(void);
 void bm_mock_rand_set(uint64_t seed);
 void bm_mock_rand_clear(void);
 
+bool bm_budget_is_active(void);
+void bm_budget_enter(const char* label, const char* file, int32_t line, int64_t max_steps, int64_t max_heap_allocs, int64_t max_buffer_copies);
+bool bm_budget_step(const char** out_msg, const char** out_file, int32_t* out_line);
+bool bm_budget_exit(const char** out_msg, const char** out_file, int32_t* out_line);
+void bm_budget_reset(void);
+
 /* ============================================================================
  * Firestore Streaming Wire Transcoder & Sort-Key Intrinsics (bm_fs_*)
  * ============================================================================ */

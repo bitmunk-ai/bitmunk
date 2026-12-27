@@ -184,7 +184,7 @@ fn sc_check_spec_stmts(ctx_in: ScCtx, ss: List<self.ast.BmStmt>) -> ScCtx {
             .SYield(v) => { ctx = sc_check_contract_expr(ctx, v, false); },
             .SWhile(c, invs, body) => { ctx = sc_check_spec_stmts(sc_check_contract_exprs(sc_check_contract_expr(sc_err(ctx, "E_IMPURE_CONTRACT", "loop `while` is forbidden in @spec/contract"), c, false), invs, false), body); },
             .SFor(_, it, body) => { ctx = sc_check_spec_stmts(sc_check_contract_expr(sc_err(ctx, "E_IMPURE_CONTRACT", "loop `for` is forbidden in @spec/contract"), it, false), body); },
-            .SDefer(body) => { ctx = sc_check_spec_stmts(sc_err(ctx, "E_IMPURE_CONTRACT", "`defer` is forbidden in @spec/contract"), body); },
+            .SDefer(_, body) => { ctx = sc_check_spec_stmts(sc_err(ctx, "E_IMPURE_CONTRACT", "`defer` is forbidden in @spec/contract"), body); },
             .SExpr(ex, _) => { ctx = sc_check_contract_expr(ctx, ex, false); },
             .SBreak => { ctx = sc_err(ctx, "E_IMPURE_CONTRACT", "`break` is forbidden in @spec/contract"); },
             .SContinue => { ctx = sc_err(ctx, "E_IMPURE_CONTRACT", "`continue` is forbidden in @spec/contract"); },
@@ -242,7 +242,7 @@ fn sc_calls_in_stmts(out_in: List<Str>, specs: List<Str>, ss: List<self.ast.BmSt
             .SYield(v) => { out = sc_calls_in_expr(out, specs, v); },
             .SWhile(c, invs, b) => { out = sc_calls_in_stmts(sc_calls_in_exprs(sc_calls_in_expr(out, specs, c), specs, invs), specs, b); },
             .SFor(_, it, b) => { out = sc_calls_in_stmts(sc_calls_in_expr(out, specs, it), specs, b); },
-            .SDefer(b) => { out = sc_calls_in_stmts(out, specs, b); },
+            .SDefer(_, b) => { out = sc_calls_in_stmts(out, specs, b); },
             .SExpr(ex, _) => { out = sc_calls_in_expr(out, specs, ex); },
             _ => {},
         }
@@ -358,7 +358,7 @@ fn sc_walk_body_stmts(ctx_in: ScCtx, ss: List<self.ast.BmStmt>, in_val_pos: Bool
             .SYield(v) => { ctx = sc_walk_body_expr(ctx, v); },
             .SWhile(c, invs, b) => { ctx = sc_walk_body_stmts(sc_check_contract_exprs(sc_walk_body_expr(ctx, c), invs, false), b, false); },
             .SFor(_, it, b) => { ctx = sc_walk_body_stmts(sc_walk_body_expr(ctx, it), b, false); },
-            .SDefer(b) => { ctx = sc_walk_body_stmts(ctx, b, false); },
+            .SDefer(_, b) => { ctx = sc_walk_body_stmts(ctx, b, false); },
             .SExpr(ex, semi) => {
                 let is_val_tail = in_val_pos && ss.len() == 2 && !semi;
                 if !is_val_tail && (semi || (!in_val_pos && !sc_is_ctrl_expr(ex))) && sc_expr_is_must_use(ctx, ex) {
@@ -413,10 +413,10 @@ fn sc_codes(iss: List<self.sema_types.SemaIssue>) -> Str {
 
 test "sema_contracts checks purity and unsupported expressions in where and contracts" {
     var m = self.ast.ast_empty_module("sc_pure", "sc_pure.bm");
-    m.aliases.push(self.ast.BmAliasDecl { name: "OkEmail", target: .TyNamed("Str"), has_where: true, where_expr: .EMethod(.EIdent("self"), "contains", [.ENone, .ELitStr("@")]), line: 1 });
-    m.aliases.push(self.ast.BmAliasDecl { name: "OkSpec", target: .TyNamed("Int"), has_where: true, where_expr: .ECall("is_pos", [.ENone, .EIdent("self")]), line: 2 });
-    m.aliases.push(self.ast.BmAliasDecl { name: "BadImp", target: .TyNamed("Str"), has_where: true, where_expr: .ECall("println", [.ENone, .EIdent("self")]), line: 3 });
-    m.aliases.push(self.ast.BmAliasDecl { name: "BadUnsup", target: .TyNamed("Int"), has_where: true, where_expr: .EIndex(.EIdent("xs"), .ELitInt(0)), line: 4 });
+    m.aliases.push(self.ast.BmAliasDecl { name: "OkEmail", target: .TyNamed("Str"), has_where: true, where_expr: .EMethod(.EIdent("self"), "contains", [.ENone, .ELitStr("@")]), desc: "", line: 1 });
+    m.aliases.push(self.ast.BmAliasDecl { name: "OkSpec", target: .TyNamed("Int"), has_where: true, where_expr: .ECall("is_pos", [.ENone, .EIdent("self")]), desc: "", line: 2 });
+    m.aliases.push(self.ast.BmAliasDecl { name: "BadImp", target: .TyNamed("Str"), has_where: true, where_expr: .ECall("println", [.ENone, .EIdent("self")]), desc: "", line: 3 });
+    m.aliases.push(self.ast.BmAliasDecl { name: "BadUnsup", target: .TyNamed("Int"), has_where: true, where_expr: .EIndex(.EIdent("xs"), .ELitInt(0)), desc: "", line: 4 });
     var sf = self.ast.ast_seed_fn(); sf.name = "is_pos"; sf.is_spec = true; sf.start_line = 5; sf.ret_ty = .TyNamed("Bool");
     sf.params.push(self.ast.BmParam { name: "x", ty: .TyNamed("Int") }); sf.body.push(.SReturn(true, .EBinary(.Gt, .EIdent("x"), .ELitInt(0)))); m.fns.push(sf);
     var gf = self.ast.ast_seed_fn(); gf.name = "good_fn"; gf.start_line = 10; gf.ret_ty = .TyNamed("Int"); gf.params.push(self.ast.BmParam { name: "x", ty: .TyNamed("Int") });

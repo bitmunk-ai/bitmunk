@@ -90,6 +90,7 @@ pub fn sema_check_modules(mods_in: List<self.ast.BmModule>, max_file_lines: Int,
         if tr.uses_ai { uses_ai = true; }
         diags = sema_append_issues(diags, tr.issues);
         diags = sema_append_issues(diags, self.sema_flow.sf_check_module_flow(m, mods));
+        diags = sema_append_issues(diags, self.sema_defer.sd_check_module_defers(m, mods));
         diags = sema_append_issues(diags, self.sema_contracts.sc_check_module_contracts(m, mods, false));
         diags = sema_append_issues(diags, self.typecheck.tc_check_module(m, mods));
         let _mir = self.mir_lower.mir_lower_module(m, mods);
@@ -123,6 +124,7 @@ pub fn sema_check_project_full(
         if tr.uses_ai { uses_ai = true; }
         diags = sema_append_issues(diags, tr.issues);
         diags = sema_append_issues(diags, self.sema_flow.sf_check_module_flow(all_mods[mi], all_mods));
+        diags = sema_append_issues(diags, self.sema_defer.sd_check_module_defers(all_mods[mi], all_mods));
         diags = sema_append_issues(diags, self.sema_contracts.sc_check_module_contracts(all_mods[mi], all_mods, allow_holes));
         diags = sema_append_issues(diags, self.typecheck.tc_check_module(all_mods[mi], all_mods));
         let _mir = self.mir_lower.mir_lower_module(all_mods[mi], all_mods);
@@ -235,6 +237,10 @@ pub fn sema_fix_hint(code: Str, msg: Str) -> Str {
         "E_FFI_FORBIDDEN_IN_DEP" => "Set 'allow_ffi: true' on the local path Dep (and matching Grant { via: [...] } for transitive deps) in acorn.bm, or remove 'uses { ffi }'; store/registry dependencies cannot use 'ffi'.",
         "E_LOCKFILE_MISMATCH" => "Run 'acorn lock' (or 'acorn install') to refresh acorn.lock.json after reviewing dependency changes.",
         "E_SCRATCH_PROC_FORBIDDEN" => "Remove the 'proc' capability for FROM scratch images, or pass '--allow-proc' if the binary exists in the target environment.",
+        "E_ERRDEFER_REQUIRES_FALLIBLE" => "Use 'errdefer' only inside a function or closure returning Result<T, E> or Option<T> (use 'defer' otherwise).",
+        "E_RETURN_IN_DEFER" => "Remove 'return', '?', or escaping 'break'/'continue'/'yield' from inside 'defer'/'errdefer' blocks.",
+        "E_INVALID_BUDGET_ATTR" => "Use '@budget(max_steps: N, max_heap_allocs: N, max_buffer_copies: N)' with non-negative integer literals.",
+        "E_UNKNOWN_SYMBOL" => "Check the symbol name via 'bitmunk map --json' or pass '<mod>.<sym>' / 'self.<mod>.<sym>'.",
         _ => "Run 'bitmunk check --json' after addressing the diagnostic.",
     };
 }

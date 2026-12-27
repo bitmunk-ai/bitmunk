@@ -113,7 +113,7 @@ fn wr_scan_stmts(reg_in: WrapReg, st: self.emit_c_types.SymTab, ss: List<self.as
             .SYield(v) => wr_scan_expr(reg, st, v),
             .SWhile(c, _, b) => wr_scan_stmts(wr_scan_expr(reg, st, c), st, b),
             .SFor(_, it, b) => wr_scan_stmts(wr_scan_expr(reg, st, it), st, b),
-            .SDefer(b) => wr_scan_stmts(reg, st, b),
+            .SDefer(_, b) => wr_scan_stmts(reg, st, b),
             .SExpr(ex, _) => wr_scan_expr(reg, st, ex),
             _ => reg,
         };

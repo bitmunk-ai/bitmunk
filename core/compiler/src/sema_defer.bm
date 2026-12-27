@@ -1,0 +1,176 @@
+module bitmunk.sema_defer uses {}
+
+
+@desc("Context for errdefer fallibility and defer control-flow validation")
+struct SdCtx {
+    file: Str,
+    line: Int,
+    aliases: List<self.ast.BmAliasDecl>,
+    fn_ret: self.ast.BmType,
+    in_defer: Bool,
+    loop_depth: Int,
+    val_depth: Int,
+    issues: List<self.sema_types.SemaIssue>,
+}
+
+fn sd_err(ctx_in: SdCtx, code: Str, msg: Str) -> SdCtx {
+    var ctx = ctx_in;
+    ctx.issues.push(self.sema_types.SemaIssue { code: code, msg: msg, file: ctx.file, line: ctx.line });
+    return ctx;
+}
+
+fn sd_is_fallible(aliases: List<self.ast.BmAliasDecl>, ty: self.ast.BmType) -> Bool {
+    return match self.sema_types.st_peel_alias(aliases, ty) {
+        .TyResult(_, _) => true,
+        .TyOption(_) => true,
+        _ => false,
+    };
+}
+
+fn sd_walk_expr(ctx_in: SdCtx, e: self.ast.BmExpr) -> SdCtx {
+    var ctx = ctx_in;
+    return match e {
+        .ETry(inner) => {
+            if ctx.in_defer { ctx = sd_err(ctx, "E_RETURN_IN_DEFER", "`?` propagation is forbidden inside `defer` or `errdefer` blocks"); }
+            yield sd_walk_expr(ctx, inner);
+        },
+        .EUnary(_, x) => sd_walk_expr(ctx, x),
+        .EBinary(_, l, r) => sd_walk_expr(sd_walk_expr(ctx, l), r),
+        .EField(o, _) => sd_walk_expr(ctx, o),
+        .EIndex(o, ix) => sd_walk_expr(sd_walk_expr(ctx, o), ix),
+        .ECall(_, args) => sd_walk_exprs(ctx, args),
+        .ECallGen(_, _, args) => sd_walk_exprs(ctx, args),
+        .EMethod(r, _, args) => sd_walk_exprs(sd_walk_expr(ctx, r), args),
+        .EMethodGen(r, _, _, args) => sd_walk_exprs(sd_walk_expr(ctx, r), args),
+        .EList(es) => sd_walk_exprs(ctx, es),
+        .EStructLit(_, flds) => { var i = 1; while i < flds.len() { ctx = sd_walk_expr(ctx, flds[i].value); i = i + 1; } yield ctx; },
+        .ETaggedStr(_, ps) => { var i = 1; while i < ps.len() { if ps[i].is_expr { ctx = sd_walk_expr(ctx, ps[i].expr); } i = i + 1; } yield ctx; },
+        .EIf(c, th, he, el) => {
+            ctx = sd_walk_expr(ctx, c);
+            let old_v = ctx.val_depth; ctx.val_depth = old_v + 1;
+            ctx = sd_walk_stmts(ctx, th);
+            if he { ctx = sd_walk_stmts(ctx, el); }
+            ctx.val_depth = old_v;
+            yield ctx;
+        },
+        .EMatch(sc, arms) => {
+            ctx = sd_walk_expr(ctx, sc);
+            var i = 1; while i < arms.len() { ctx = sd_walk_expr(ctx, arms[i].body); i = i + 1; }
+            yield ctx;
+        },
+        .EBlock(ss) => {
+            let old_v = ctx.val_depth; ctx.val_depth = old_v + 1;
+            ctx = sd_walk_stmts(ctx, ss);
+            ctx.val_depth = old_v;
+            yield ctx;
+        },
+        .EClosure(_, hr, rt, body) => {
+            let old_d = ctx.in_defer; let old_l = ctx.loop_depth; let old_v = ctx.val_depth; let old_r = ctx.fn_ret;
+            ctx.in_defer = false; ctx.loop_depth = 0; ctx.val_depth = 0;
+            if hr { ctx.fn_ret = rt; }
+            ctx = sd_walk_expr(ctx, body);
+            ctx.in_defer = old_d; ctx.loop_depth = old_l; ctx.val_depth = old_v; ctx.fn_ret = old_r;
+            yield ctx;
+        },
+        .EPar(flds, ht, to) => { var i = 1; while i < flds.len() { ctx = sd_walk_expr(ctx, flds[i].expr); i = i + 1; } if ht { ctx = sd_walk_expr(ctx, to); } yield ctx; },
+        .EParMap(ls, hl, lm, ht, to, mp) => { ctx = sd_walk_expr(ctx, ls); if hl { ctx = sd_walk_expr(ctx, lm); } if ht { ctx = sd_walk_expr(ctx, to); } yield sd_walk_expr(ctx, mp); },
+        .ERace(bs, ht, to) => { ctx = sd_walk_exprs(ctx, bs); if ht { ctx = sd_walk_expr(ctx, to); } yield ctx; },
+        .EDecide(_, c, q) => sd_walk_expr(sd_walk_expr(ctx, c), q),
+        .EAnswer(_, c, p) => sd_walk_expr(sd_walk_expr(ctx, c), p),
+        .EProbe(x) => sd_walk_expr(ctx, x),
+        _ => ctx,
+    };
+}
+
+fn sd_walk_exprs(ctx_in: SdCtx, es: List<self.ast.BmExpr>) -> SdCtx {
+    var ctx = ctx_in; var i = 1;
+    while i < es.len() { ctx = sd_walk_expr(ctx, es[i]); i = i + 1; }
+    return ctx;
+}
+
+fn sd_walk_stmts(ctx_in: SdCtx, ss: List<self.ast.BmStmt>) -> SdCtx {
+    var ctx = ctx_in; var i = 1;
+    while i < ss.len() {
+        match ss[i] {
+            .SLet(_, _, _, _, val) => { ctx = sd_walk_expr(ctx, val); },
+            .SAssign(lhs, rhs) => { ctx = sd_walk_expr(sd_walk_expr(ctx, lhs), rhs); },
+            .SReturn(hv, val) => {
+                if ctx.in_defer { ctx = sd_err(ctx, "E_RETURN_IN_DEFER", "`return` is forbidden inside `defer` or `errdefer` blocks"); }
+                if hv { ctx = sd_walk_expr(ctx, val); }
+            },
+            .SYield(val) => {
+                if ctx.in_defer && ctx.val_depth == 0 { ctx = sd_err(ctx, "E_RETURN_IN_DEFER", "`yield` cannot exit a `defer` or `errdefer` block"); }
+                ctx = sd_walk_expr(ctx, val);
+            },
+            .SBreak => { if ctx.in_defer && ctx.loop_depth == 0 { ctx = sd_err(ctx, "E_RETURN_IN_DEFER", "`break` cannot escape a `defer` or `errdefer` block"); } },
+            .SContinue => { if ctx.in_defer && ctx.loop_depth == 0 { ctx = sd_err(ctx, "E_RETURN_IN_DEFER", "`continue` cannot escape a `defer` or `errdefer` block"); } },
+            .SWhile(c, _, b) => {
+                ctx = sd_walk_expr(ctx, c);
+                let old_l = ctx.loop_depth; ctx.loop_depth = old_l + 1;
+                ctx = sd_walk_stmts(ctx, b);
+                ctx.loop_depth = old_l;
+            },
+            .SFor(_, it, b) => {
+                ctx = sd_walk_expr(ctx, it);
+                let old_l = ctx.loop_depth; ctx.loop_depth = old_l + 1;
+                ctx = sd_walk_stmts(ctx, b);
+                ctx.loop_depth = old_l;
+            },
+            .SDefer(is_err, body) => {
+                if is_err && !sd_is_fallible(ctx.aliases, ctx.fn_ret) {
+                    ctx = sd_err(ctx, "E_ERRDEFER_REQUIRES_FALLIBLE", "`errdefer` requires an enclosing function returning Result<T, E> or Option<T>");
+                }
+                let old_d = ctx.in_defer; let old_l = ctx.loop_depth; let old_v = ctx.val_depth;
+                ctx.in_defer = true; ctx.loop_depth = 0; ctx.val_depth = 0;
+                ctx = sd_walk_stmts(ctx, body);
+                ctx.in_defer = old_d; ctx.loop_depth = old_l; ctx.val_depth = old_v;
+            },
+            .SExpr(ex, _) => { ctx = sd_walk_expr(ctx, ex); },
+        }
+        i = i + 1;
+    }
+    return ctx;
+}
+
+@intent("Validate errdefer fallibility, forbidden jumps inside defer/errdefer, and @budget bounds")
+pub fn sd_check_module_defers(m: self.ast.BmModule, all_mods: List<self.ast.BmModule>) -> List<self.sema_types.SemaIssue> {
+    var aliases: List<self.ast.BmAliasDecl> = [self.ast.ast_seed_alias()];
+    var mi = 1;
+    while mi < all_mods.len() { var ai = 1; while ai < all_mods[mi].aliases.len() { aliases.push(all_mods[mi].aliases[ai]); ai = ai + 1; } mi = mi + 1; }
+    var ctx = SdCtx { file: m.file, line: 1, aliases: aliases, fn_ret: .TyUnit, in_defer: false, loop_depth: 0, val_depth: 0, issues: [self.sema_types.st_seed_issue()] };
+    var fi = 1;
+    while fi < m.fns.len() {
+        let f = m.fns[fi]; ctx.line = f.start_line; ctx.fn_ret = f.ret_ty; ctx.in_defer = false; ctx.loop_depth = 0; ctx.val_depth = 0;
+        ctx = sd_walk_stmts(ctx, f.body);
+        fi = fi + 1;
+    }
+    var ti = 1;
+    while ti < m.tests.len() {
+        let td = m.tests[ti]; ctx.line = td.line; ctx.fn_ret = .TyUnit; ctx.in_defer = false; ctx.loop_depth = 0; ctx.val_depth = 0;
+        ctx = sd_walk_stmts(ctx, td.body);
+        ti = ti + 1;
+    }
+    return ctx.issues;
+}
+
+test "sema_defer enforces errdefer fallibility and forbids return/try/break escaping defer" {
+    var m = self.ast.ast_empty_module("df", "df.bm");
+    var f_ok = self.ast.ast_seed_fn(); f_ok.name = "ok_fn"; f_ok.start_line = 2; f_ok.ret_ty = .TyResult(.TyNamed("Int"), .TyNamed("Str"));
+    f_ok.body.push(.SDefer(true, [.SBreak, .SWhile(.ELitBool(false), [.ENone], [.SBreak, .SBreak])]));
+    f_ok.body.push(.SDefer(false, [.SBreak, .SExpr(.EClosure([self.ast.ast_seed_param()], true, .TyNamed("Int"), .EBlock([.SBreak, .SReturn(true, .ELitInt(1))])), true)]));
+    f_ok.body.push(.SReturn(true, .ECall("Ok", [.ENone, .ELitInt(1)])));
+    m.fns.push(f_ok);
+    var f_bad = self.ast.ast_seed_fn(); f_bad.name = "bad_unit"; f_bad.start_line = 10; f_bad.ret_ty = .TyNamed("Int");
+    f_bad.body.push(.SDefer(true, [.SBreak, .SReturn(true, .ELitInt(0))]));
+    f_bad.body.push(.SDefer(false, [.SBreak, .SExpr(.ETry(.ECall("foo", [.ENone])), true)]));
+    f_bad.body.push(.SDefer(false, [.SBreak, .SBreak]));
+    f_bad.body.push(.SReturn(true, .ELitInt(1)));
+    m.fns.push(f_bad);
+    let iss = sd_check_module_defers(m, [self.ast.ast_empty_module("", ""), m]);
+    let sb = StrBuf.new(); var i = 1;
+    while i < iss.len() { sb.push(iss[i].code + "|"); i = i + 1; }
+    let codes = sb.finish();
+    assert(codes.contains("E_ERRDEFER_REQUIRES_FALLIBLE"), "non-fallible errdefer rejected");
+    assert(codes.contains("E_RETURN_IN_DEFER"), "return/try/break inside defer rejected");
+    assert_eq(iss.len(), 5);
+}

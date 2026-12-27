@@ -1,0 +1,358 @@
+module bitmunk.driver_show uses { fs, io }
+
+
+@desc("Resolved single-symbol inspection record for bitmunk show")
+struct DsInfo {
+    found: Bool,
+    query: Str,
+    qname: Str,
+    kind: Str,
+    mod_name: Str,
+    file: Str,
+    line: Int,
+    is_pub: Bool,
+    uses_caps: List<Str>,
+    sig: Str,
+    doc: Str,
+    is_verified: Bool,
+    is_spec: Bool,
+    budget: self.ast.BmBudget,
+    reqs: List<Str>,
+    enss: List<Str>,
+    where_s: Str,
+    calls: List<Str>,
+    callers: List<Str>,
+    tests: List<Str>,
+}
+
+@intent("Create an empty not-found DsInfo record")
+fn ds_empty(query: Str) -> DsInfo {
+    return DsInfo {
+        found: false, query: query, qname: "", kind: "", mod_name: "", file: "", line: 0,
+        is_pub: false, uses_caps: [""], sig: "", doc: "", is_verified: false, is_spec: false,
+        budget: self.ast.ast_seed_budget(), reqs: [""], enss: [""], where_s: "",
+        calls: [""], callers: [""], tests: [""],
+    };
+}
+
+@intent("Recursively strip _BM_ qualification prefixes from a BmType for display")
+fn ds_clean_type(ty: self.ast.BmType) -> self.ast.BmType {
+    return match ty {
+        .TyNamed(n) => .TyNamed(self.ast.ast_short_name(n)),
+        .TyList(a) => .TyList(ds_clean_type(a)),
+        .TyMap(k, v) => .TyMap(ds_clean_type(k), ds_clean_type(v)),
+        .TySet(a) => .TySet(ds_clean_type(a)),
+        .TyOption(a) => .TyOption(ds_clean_type(a)),
+        .TyResult(o, e) => .TyResult(ds_clean_type(o), ds_clean_type(e)),
+        .TyUntrusted(a) => .TyUntrusted(ds_clean_type(a)),
+        .TySecret(a) => .TySecret(ds_clean_type(a)),
+        .TyDecision(a) => .TyDecision(ds_clean_type(a)),
+        .TyFn(ps, r) => {
+            var out: List<self.ast.BmType> = [.TyUnit];
+            var i = 1;
+            while i < ps.len() { out.push(ds_clean_type(ps[i])); i = i + 1; }
+            yield .TyFn(out, ds_clean_type(r));
+        },
+        .TyApp(nm, args) => {
+            var out: List<self.ast.BmType> = [.TyUnit];
+            var i = 1;
+            while i < args.len() { out.push(ds_clean_type(args[i])); i = i + 1; }
+            yield .TyApp(self.ast.ast_short_name(nm), out);
+        },
+        _ => ty,
+    };
+}
+
+@intent("Format a BmExpr concisely for requires, ensures, and where display")
+fn ds_fmt_expr(e: self.ast.BmExpr) -> Str {
+    return match e {
+        .ELitInt(v) => Str.from_int(v),
+        .ELitFloat(s) => s,
+        .ELitDec(s) => s + "d",
+        .ELitDur(ns) => Str.from_int(ns) + "ns",
+        .ELitStr(s) => "\"" + self.manifest_scan.man_escape_str(s) + "\"",
+        .ELitChar(s) => "'" + s + "'",
+        .ELitBool(b) => Str.from_bool(b),
+        .EIdent(n) => self.ast.ast_short_name(n),
+        .EPath(en, vn) => if en == "" { "." + vn } else { self.ast.ast_short_name(en) + "." + vn },
+        .EUnary(op, x) => self.ast.ast_unop_sym(op) + ds_fmt_expr(x),
+        .EBinary(op, l, r) => ds_fmt_expr(l) + " " + self.ast.ast_binop_sym(op) + " " + ds_fmt_expr(r),
+        .EField(o, f) => ds_fmt_expr(o) + "." + f,
+        .EIndex(o, ix) => ds_fmt_expr(o) + "[" + ds_fmt_expr(ix) + "]",
+        .ECall(nm, args) => self.ast.ast_short_name(nm) + "(" + ds_fmt_args(args) + ")",
+        .ECallGen(nm, _, args) => self.ast.ast_short_name(nm) + "(" + ds_fmt_args(args) + ")",
+        .EMethod(o, meth, args) => ds_fmt_expr(o) + "." + meth + "(" + ds_fmt_args(args) + ")",
+        .ETry(x) => ds_fmt_expr(x) + "?",
+        _ => "...",
+    };
+}
+
+@intent("Format a 1-indexed expression argument list separated by commas")
+fn ds_fmt_args(args: List<self.ast.BmExpr>) -> Str {
+    let sb = StrBuf.new();
+    var i = 1;
+    while i < args.len() {
+        if i > 1 { sb.push(", "); }
+        sb.push(ds_fmt_expr(args[i]));
+        i = i + 1;
+    }
+    return sb.finish();
+}
+
+@intent("Extract the prefix before the first dot in a module name")
+fn ds_pkg_prefix(mod_name: Str) -> Str {
+    var i = 0;
+    while i < mod_name.len() {
+        if mod_name.slice(i, i + 1) == "." { return mod_name.slice(0, i); }
+        i = i + 1;
+    }
+    return "";
+}
+
+@intent("Extract base name before monomorphization __ suffix if present")
+fn ds_mono_base(short_nm: Str) -> Str {
+    var i = 0;
+    while i + 2 <= short_nm.len() {
+        if short_nm.slice(i, i + 2) == "__" { return short_nm.slice(0, i); }
+        i = i + 1;
+    }
+    return short_nm;
+}
+
+@intent("Match a user symbol query against raw, short, rooted, and :: qualified forms")
+fn ds_matches_sym(query: Str, raw_name: Str, mod_name: Str, file: Str, is_root: Bool) -> Bool {
+    if query == "" { return false; }
+    if query == raw_name { return true; }
+    let short_nm = self.ast.ast_short_name(raw_name);
+    if query == short_nm { return true; }
+    let base_nm = ds_mono_base(short_nm);
+    if base_nm != short_nm && query == base_nm { return true; }
+    let stem = self.ast.ast_mod_stem(mod_name, file);
+    if is_root && query == "self." + stem + "." + short_nm { return true; }
+    if query == stem + "." + short_nm || query == mod_name + "." + short_nm { return true; }
+    if query == mod_name + "::" + short_nm || query == stem + "::" + short_nm { return true; }
+    let pkg = ds_pkg_prefix(mod_name);
+    if !is_root && pkg != "" && query == pkg + "." + stem + "." + short_nm { return true; }
+    return false;
+}
+
+@intent("Check whether a struct, enum, or alias is listed in a module's pub_decls")
+fn ds_is_pub_decl(m: self.ast.BmModule, pfx: Str, raw_nm: Str, short_nm: Str) -> Bool {
+    return self.manifest_scan.man_str_list_has(m.pub_decls, pfx + ":" + short_nm) || self.manifest_scan.man_str_list_has(m.pub_decls, pfx + ":" + raw_nm);
+}
+
+@intent("Compute test names in root_mods that directly or transitively reach target_fn")
+fn ds_reaching_tests(cg: self.sema_arch.CallGraph, fn_names: List<Str>, root_mods: List<self.ast.BmModule>, target_fn: Str) -> List<Str> {
+    var rev: List<Str> = ["", target_fn];
+    var qi = 1;
+    while qi < rev.len() {
+        let cur = rev[qi];
+        var i = 1;
+        while i < cg.callers.len() {
+            if cg.callees[i] == cur && !self.manifest_scan.man_str_list_has(rev, cg.callers[i]) {
+                rev.push(cg.callers[i]);
+            }
+            i = i + 1;
+        }
+        qi = qi + 1;
+    }
+    var out: List<Str> = [""];
+    var mi = 1;
+    while mi < root_mods.len() {
+        var ti = 1;
+        while ti < root_mods[mi].tests.len() {
+            let td = root_mods[mi].tests[ti];
+            var ca = self.sema_arch.sa_calls_stmts(self.sema_arch.CallAcc { fn_names: fn_names, calls: [""] }, td.body);
+            var ki = 1;
+            while ki < td.mocks.len() {
+                if td.mocks[ki].kind != "io" { ca = self.sema_arch.sa_calls_expr(ca, td.mocks[ki].expr); }
+                ki = ki + 1;
+            }
+            var ci = 1;
+            var hit = false;
+            while ci < ca.calls.len() {
+                if self.manifest_scan.man_str_list_has(rev, ca.calls[ci]) { hit = true; }
+                ci = ci + 1;
+            }
+            if hit && !self.manifest_scan.man_str_list_has(out, td.name) { out.push(td.name); }
+            ti = ti + 1;
+        }
+        mi = mi + 1;
+    }
+    return self.manifest_scan.man_sort_dedup_strs(out);
+}
+
+@intent("Format a function declaration signature with cleaned Bitmunk types")
+fn ds_fmt_fn_sig(f: self.ast.BmFnDecl, short_nm: Str) -> Str {
+    let sb = StrBuf.new();
+    if f.is_pub { sb.push("pub "); }
+    sb.push("fn " + short_nm + "(");
+    var i = 1;
+    while i < f.params.len() {
+        if i > 1 { sb.push(", "); }
+        sb.push(f.params[i].name + ": " + self.parser_core.p_format_type(ds_clean_type(f.params[i].ty)));
+        i = i + 1;
+    }
+    sb.push(") -> " + self.parser_core.p_format_type(ds_clean_type(f.ret_ty)));
+    return sb.finish();
+}
+
+@intent("Build a DsInfo record for a matched function declaration")
+fn ds_info_fn(query: Str, m: self.ast.BmModule, f: self.ast.BmFnDecl, all_mods: List<self.ast.BmModule>, root_mods: List<self.ast.BmModule>) -> DsInfo {
+    let short_nm = self.ast.ast_short_name(f.name);
+    let fn_names = self.sema_arch.sa_all_fn_names(all_mods);
+    let cg = self.sema_arch.sa_build_graph(all_mods, fn_names);
+    var reqs: List<Str> = [""];
+    var i = 1;
+    while i < f.requires_clauses.len() { reqs.push(f.requires_clauses[i].label + ": " + ds_fmt_expr(f.requires_clauses[i].expr)); i = i + 1; }
+    var enss: List<Str> = [""];
+    i = 1;
+    while i < f.ensures_clauses.len() { enss.push(f.ensures_clauses[i].label + ": " + ds_fmt_expr(f.ensures_clauses[i].expr)); i = i + 1; }
+    return DsInfo {
+        found: true, query: query, qname: m.name + "::" + short_nm, kind: "fn",
+        mod_name: m.name, file: m.file, line: f.start_line, is_pub: f.is_pub, uses_caps: m.uses_caps,
+        sig: ds_fmt_fn_sig(f, short_nm), doc: f.intent, is_verified: f.is_verified, is_spec: f.is_spec,
+        budget: f.budget, reqs: reqs, enss: enss, where_s: "",
+        calls: self.manifest_scan.man_sort_dedup_strs(self.sema_arch.sa_short_list(self.sema_arch.sa_graph_list(cg, f.name, true))),
+        callers: self.manifest_scan.man_sort_dedup_strs(self.sema_arch.sa_short_list(self.sema_arch.sa_graph_list(cg, f.name, false))),
+        tests: ds_reaching_tests(cg, fn_names, root_mods, f.name),
+    };
+}
+
+@intent("Search a module subset for a symbol matching query across fns, structs, enums, and aliases")
+fn ds_find_in_mods(query: Str, search_mods: List<self.ast.BmModule>, all_mods: List<self.ast.BmModule>, root_mods: List<self.ast.BmModule>, is_root: Bool) -> DsInfo {
+    var mi = 1;
+    while mi < search_mods.len() {
+        let m = search_mods[mi];
+        var fi = 1;
+        while fi < m.fns.len() {
+            if ds_matches_sym(query, m.fns[fi].name, m.name, m.file, is_root) { return ds_info_fn(query, m, m.fns[fi], all_mods, root_mods); }
+            fi = fi + 1;
+        }
+        var si = 1;
+        while si < m.structs.len() {
+            let st = m.structs[si]; let sn = self.ast.ast_short_name(st.name);
+            if ds_matches_sym(query, st.name, m.name, m.file, is_root) {
+                let sb = StrBuf.new(); sb.push("struct " + sn + " { ");
+                var k = 1; while k < st.fields.len() { if k > 1 { sb.push(", "); } sb.push(st.fields[k].name + ": " + self.parser_core.p_format_type(ds_clean_type(st.fields[k].ty))); k = k + 1; }
+                sb.push(" }");
+                return DsInfo {
+                    found: true, query: query, qname: m.name + "::" + sn, kind: "struct", mod_name: m.name, file: m.file, line: st.line,
+                    is_pub: ds_is_pub_decl(m, "struct", st.name, sn), uses_caps: m.uses_caps, sig: sb.finish(), doc: st.desc,
+                    is_verified: false, is_spec: false, budget: self.ast.ast_seed_budget(), reqs: [""], enss: [""],
+                    where_s: if st.has_where { ds_fmt_expr(st.where_expr) } else { "" }, calls: [""], callers: [""], tests: [""],
+                };
+            }
+            si = si + 1;
+        }
+        var ei = 1;
+        while ei < m.enums.len() {
+            let en = m.enums[ei]; let en_s = self.ast.ast_short_name(en.name);
+            if ds_matches_sym(query, en.name, m.name, m.file, is_root) {
+                let sb = StrBuf.new(); sb.push("enum " + en_s + " { ");
+                var k = 1; while k < en.variants.len() { if k > 1 { sb.push(", "); } sb.push(en.variants[k].name); k = k + 1; }
+                sb.push(" }");
+                return DsInfo {
+                    found: true, query: query, qname: m.name + "::" + en_s, kind: "enum", mod_name: m.name, file: m.file, line: en.line,
+                    is_pub: ds_is_pub_decl(m, "enum", en.name, en_s), uses_caps: m.uses_caps, sig: sb.finish(), doc: en.desc,
+                    is_verified: false, is_spec: false, budget: self.ast.ast_seed_budget(), reqs: [""], enss: [""], where_s: "", calls: [""], callers: [""], tests: [""],
+                };
+            }
+            ei = ei + 1;
+        }
+        var ai = 1;
+        while ai < m.aliases.len() {
+            let al = m.aliases[ai]; let an = self.ast.ast_short_name(al.name);
+            if ds_matches_sym(query, al.name, m.name, m.file, is_root) {
+                return DsInfo {
+                    found: true, query: query, qname: m.name + "::" + an, kind: "type", mod_name: m.name, file: m.file, line: al.line,
+                    is_pub: ds_is_pub_decl(m, "alias", al.name, an), uses_caps: m.uses_caps,
+                    sig: "type " + an + " = " + self.parser_core.p_format_type(ds_clean_type(al.target)), doc: al.desc,
+                    is_verified: false, is_spec: false, budget: self.ast.ast_seed_budget(), reqs: [""], enss: [""],
+                    where_s: if al.has_where { ds_fmt_expr(al.where_expr) } else { "" }, calls: [""], callers: [""], tests: [""],
+                };
+            }
+            ai = ai + 1;
+        }
+        mi = mi + 1;
+    }
+    return ds_empty(query);
+}
+
+@intent("Serialize a resolved DsInfo record to deterministic single-line JSON")
+fn ds_to_json(d: DsInfo) -> Str {
+    let bjson = if !d.budget.has_budget { "null" } else {
+        "{\"max_steps\":" + Str.from_int(d.budget.max_steps) + ",\"max_heap_allocs\":" + Str.from_int(d.budget.max_heap_allocs) + ",\"max_buffer_copies\":" + Str.from_int(d.budget.max_buffer_copies) + "}"
+    };
+    let sb = StrBuf.new();
+    sb.push("{\"ok\":true,\"symbol\":\"" + self.manifest_scan.man_escape_str(d.query) + "\",\"qualified_name\":\"" + self.manifest_scan.man_escape_str(d.qname));
+    sb.push("\",\"kind\":\"" + d.kind + "\",\"module\":\"" + self.manifest_scan.man_escape_str(d.mod_name) + "\",\"file\":\"" + self.manifest_scan.man_escape_str(d.file));
+    sb.push("\",\"line\":" + Str.from_int(d.line) + ",\"is_pub\":" + Str.from_bool(d.is_pub) + ",\"uses_caps\":" + self.sema_arch.sa_json_str_arr(d.uses_caps));
+    sb.push(",\"signature\":\"" + self.manifest_scan.man_escape_str(d.sig) + "\",\"doc\":\"" + self.manifest_scan.man_escape_str(d.doc));
+    sb.push("\",\"is_verified\":" + Str.from_bool(d.is_verified) + ",\"is_spec\":" + Str.from_bool(d.is_spec) + ",\"budget\":" + bjson);
+    sb.push(",\"requires\":" + self.sema_arch.sa_json_str_arr(d.reqs) + ",\"ensures\":" + self.sema_arch.sa_json_str_arr(d.enss));
+    sb.push(",\"where\":\"" + self.manifest_scan.man_escape_str(d.where_s) + "\",\"calls\":" + self.sema_arch.sa_json_str_arr(d.calls));
+    sb.push(",\"callers\":" + self.sema_arch.sa_json_str_arr(d.callers) + ",\"tests\":" + self.sema_arch.sa_json_str_arr(d.tests) + "}");
+    return sb.finish();
+}
+
+@intent("Format a resolved DsInfo record as human-readable text respecting --sig/--docs/--callers")
+fn ds_to_text(d: DsInfo, show_sig: Bool, show_docs: Bool, show_callers: Bool) -> Str {
+    let all = !show_sig && !show_docs && !show_callers;
+    let sb = StrBuf.new();
+    if all || show_sig {
+        sb.push(d.qname + " (" + d.kind + ", " + d.file + ":" + Str.from_int(d.line) + ")\n");
+        sb.push("  " + d.sig + "\n");
+        if d.uses_caps.len() > 1 { sb.push("  uses: " + self.manifest_scan.man_join_strs(d.uses_caps, ", ") + "\n"); }
+        if d.budget.has_budget { sb.push("  @budget(max_steps: " + Str.from_int(d.budget.max_steps) + ", max_heap_allocs: " + Str.from_int(d.budget.max_heap_allocs) + ", max_buffer_copies: " + Str.from_int(d.budget.max_buffer_copies) + ")\n"); }
+        if d.where_s != "" { sb.push("  where: " + d.where_s + "\n"); }
+    }
+    if all || show_docs {
+        if d.doc != "" { sb.push("  doc: " + d.doc + "\n"); }
+        if d.reqs.len() > 1 { sb.push("  requires: " + self.manifest_scan.man_join_strs(d.reqs, "; ") + "\n"); }
+        if d.enss.len() > 1 { sb.push("  ensures: " + self.manifest_scan.man_join_strs(d.enss, "; ") + "\n"); }
+    }
+    if all || show_callers {
+        if d.calls.len() > 1 { sb.push("  calls: " + self.manifest_scan.man_join_strs(d.calls, ", ") + "\n"); }
+        if d.callers.len() > 1 { sb.push("  callers: " + self.manifest_scan.man_join_strs(d.callers, ", ") + "\n"); }
+        if d.tests.len() > 1 { sb.push("  tests: " + self.manifest_scan.man_join_strs(d.tests, ", ") + "\n"); }
+    }
+    return sb.finish();
+}
+
+@intent("Execute bitmunk show <symbol> [path] [--sig] [--docs] [--callers] [--json]")
+pub fn drv_show(opts: self.driver_opts.BuildOpts) -> Int {
+    if opts.input_path == "" || (opts.input_path == "." && opts.run_args.len() <= 1) {
+        self.driver_build.db_emit_err("E_CLI_ERROR", "usage: bitmunk show <symbol> [path]", ".", opts.json);
+        return 2;
+    }
+    let proj_path = if opts.run_args.len() > 1 { opts.run_args[1] } else { "." };
+    let loaded = self.driver_load.drv_load_project(proj_path);
+    if !loaded.ok { self.driver_build.db_print_diags(loaded.diags, opts.json); return 1; }
+    var info = ds_find_in_mods(opts.input_path, loaded.root_mods, loaded.all_mods, loaded.root_mods, true);
+    if !info.found { info = ds_find_in_mods(opts.input_path, loaded.dep_mods, loaded.all_mods, loaded.root_mods, false); }
+    if !info.found {
+        self.driver_build.db_emit_err("E_UNKNOWN_SYMBOL", "unknown symbol `" + opts.input_path + "`", proj_path, opts.json);
+        return 1;
+    }
+    if opts.json { println(ds_to_json(info)); } else { println(ds_to_text(info, opts.show_sig, opts.show_docs, opts.show_callers).trim()); }
+    return 0;
+}
+
+test "driver_show resolves fns structs enums aliases callers tests and reports missing symbols" {
+    let src = "module demo uses { io }\n@desc(\"Non-negative int\") pub type Pos = Int where self >= 0\n@desc(\"Pair box\") pub struct Box { x: Pos }\n@desc(\"State\") pub enum Mode { On, Off }\n@intent(\"Compute next\") @budget(max_steps: 5) pub fn inc(n: Pos) -> Pos requires (r1) n >= 0 ensures (e1) result > n { return n + 1; }\npub fn caller() -> Int { return inc(1); }\ntest \"t_inc\" { assert_eq(caller(), 2); }";
+    let pr = self.parser_items.parse_source(src, "src/demo.bm");
+    assert(pr.ok, "show sample parses");
+    var mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), pr.mod_val];
+    let info_fn = ds_find_in_mods("self.demo.inc", mods, mods, mods, true);
+    assert(info_fn.found && info_fn.kind == "fn" && info_fn.doc == "Compute next" && info_fn.budget.max_steps == 5, "fn metadata resolved");
+    let js = ds_to_json(info_fn);
+    assert(js.contains("\"callers\":[\"caller\"]") && js.contains("\"tests\":[\"t_inc\"]") && js.contains("\"max_steps\":5"), "json contains callers tests budget");
+    assert(ds_to_text(info_fn, true, false, false).contains("fn inc(n: Pos) -> Pos"), "sig text emitted");
+    assert(ds_find_in_mods("demo::Box", mods, mods, mods, true).kind == "struct", "struct resolved");
+    assert(ds_find_in_mods("Mode", mods, mods, mods, true).kind == "enum", "enum resolved");
+    assert(ds_find_in_mods("Pos", mods, mods, mods, true).kind == "type", "alias resolved");
+    assert(!ds_find_in_mods("missing_sym", mods, mods, mods, true).found, "unknown symbol returns not found");
+    assert_eq(drv_show(self.driver_opts.drv_parse_args(["bin/bitmunk", "show", "--json"])), 2);
+    assert_eq(drv_show(self.driver_opts.drv_parse_args(["bin/bitmunk", "show", "nope_sym", "/tmp/nonexistent_bm_show_dir", "--json"])), 1);
+}

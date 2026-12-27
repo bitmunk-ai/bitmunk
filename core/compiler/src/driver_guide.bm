@@ -1,0 +1,84 @@
+module bitmunk.driver_guide uses { env, fs, io }
+
+
+@intent("List all bitmunk guide topics in JSON or human text format")
+fn dg_list_topics(json: Bool) -> Int {
+    let ts = self.driver_guide_topics.dg_topics();
+    if json {
+        let sb = StrBuf.new();
+        sb.push("{\"ok\":true,\"topics\":[");
+        var i = 1;
+        while i < ts.len() {
+            if i > 1 { sb.push(","); }
+            sb.push("{\"name\":\"" + self.manifest_scan.man_escape_str(ts[i].name) + "\",\"summary\":\"" + self.manifest_scan.man_escape_str(ts[i].summary) + "\"}");
+            i = i + 1;
+        }
+        sb.push("]}");
+        println(sb.finish());
+    } else {
+        println("bitmunk guide topics:");
+        var i = 1;
+        while i < ts.len() {
+            println("  " + ts[i].name + " - " + ts[i].summary);
+            i = i + 1;
+        }
+    }
+    return 0;
+}
+
+@intent("Serve offline compiler-built-in documentation for bitmunk guide [topic] [--json]")
+pub fn drv_guide(opts: self.driver_opts.BuildOpts) -> Int {
+    let topic = opts.input_path;
+    if topic == "" || topic == "." { return dg_list_topics(opts.json); }
+    let ts = self.driver_guide_topics.dg_topics();
+    var i = 1;
+    while i < ts.len() {
+        if ts[i].name == topic {
+            if opts.json {
+                println("{\"ok\":true,\"topic\":\"" + self.manifest_scan.man_escape_str(ts[i].name) + "\",\"summary\":\"" + self.manifest_scan.man_escape_str(ts[i].summary) + "\",\"content\":\"" + self.manifest_scan.man_escape_str(ts[i].content) + "\"}");
+            } else {
+                println(ts[i].content);
+            }
+            return 0;
+        }
+        i = i + 1;
+    }
+    self.driver_build.db_emit_err("E_CLI_ERROR", "unknown guide topic `" + topic + "`", ".", opts.json);
+    return 2;
+}
+
+@intent("Check that every required token in items appears in both guide text and SKILL.md")
+fn dg_assert_tokens(guide_txt: Str, skill_txt: Str, items: List<Str>, label: Str) {
+    var i = 1;
+    while i < items.len() {
+        let tok = items[i];
+        assert(guide_txt.contains(tok), "guide missing " + label + ": " + tok);
+        assert(skill_txt.contains(tok), "SKILL.md missing " + label + ": " + tok);
+        i = i + 1;
+    }
+}
+
+test "driver_guide serves topics and enforces SKILL.md drift gate" {
+    assert_eq(drv_guide(self.driver_opts.drv_parse_args(["bin/bitmunk", "guide", "--json"])), 0);
+    assert_eq(drv_guide(self.driver_opts.drv_parse_args(["bin/bitmunk", "guide", "modules", "--json"])), 0);
+    assert_eq(drv_guide(self.driver_opts.drv_parse_args(["bin/bitmunk", "guide", "no_such_topic", "--json"])), 2);
+    let home = self.driver_opts.drv_find_home("bin/bitmunk");
+    let skill_path = home + "/skill/SKILL.md";
+    if fs.exists(home + "/core/compiler/acorn.bm") && fs.exists(skill_path) {
+        var skill_txt = "";
+        match fs.read_to_str(skill_path) { .Ok(s) => { skill_txt = s; }, .Err(e) => { assert(false, "read SKILL.md failed: " + e); }, }
+        let guide_txt = self.driver_guide_topics.dg_all_text();
+        let kws = ["", "module", "uses", "pub", "struct", "enum", "fn", "requires", "ensures", "let", "var", "return", "yield", "defer", "errdefer", "par", "par_map", "race", "timeout", "decide", "answer", "test", "with", "mock", "self"];
+        let caps = ["", "io", "fs", "env", "net", "crypto", "proc", "cache", "clock", "rand", "ai.decide", "ai.answer", "secret.expose"];
+        let cmds = ["", "build", "check", "test", "run", "verify", "report", "deadcode", "map", "rewrite", "show", "guide"];
+        let attrs = ["", "@intent", "@desc", "@verified", "@spec", "@budget", "@live_ai", "@allow_untested"];
+        let errs = ["", "E_PROSE_COMMENT_BANNED", "E_IMPORT_BANNED", "E_NESTED_MODULE_DIR", "E_PRIVATE_SYMBOL", "E_MODULE_CYCLE", "E_ORPHAN_MODULE", "E_FFI_FORBIDDEN_IN_DEP", "E_ERRDEFER_REQUIRES_FALLIBLE", "E_RETURN_IN_DEFER", "E_INVALID_BUDGET_ATTR", "E_UNKNOWN_SYMBOL", "E_VERIFICATION_FAILED"];
+        dg_assert_tokens(guide_txt, skill_txt, kws, "keyword");
+        dg_assert_tokens(guide_txt, skill_txt, caps, "capability");
+        dg_assert_tokens(guide_txt, skill_txt, cmds, "command");
+        dg_assert_tokens(guide_txt, skill_txt, attrs, "attribute");
+        dg_assert_tokens(guide_txt, skill_txt, errs, "error code");
+        assert(!skill_txt.contains("import bm_odm."), "stale bm_odm import removed from SKILL.md");
+        assert(!skill_txt.contains("import pkg_name.mod_name;"), "stale pkg import removed from SKILL.md");
+    }
+}

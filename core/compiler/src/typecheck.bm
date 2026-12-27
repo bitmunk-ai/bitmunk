@@ -336,7 +336,7 @@ fn tc_check_stmts(ctx_in: self.typecheck_expr.TcCtx, ss: List<self.ast.BmStmt>) 
                 let elem = match self.sema_types.st_peel_alias(c1.idx.aliases, self.typecheck_expr.tc_infer_expr(c1, it)) { .TyList(el) => el, _ => self.typecheck_expr.tc_unknown() };
                 c1.binds.push(self.typecheck_expr.TcBind { name: nm, ty: elem }); yield self.typecheck_expr.tc_pop_binds(tc_check_stmts(c1, b), sv);
             },
-            .SDefer(b) => { let sv = ctx.binds.len(); yield self.typecheck_expr.tc_pop_binds(tc_check_stmts(ctx, b), sv); },
+            .SDefer(_, b) => { let sv = ctx.binds.len(); yield self.typecheck_expr.tc_pop_binds(tc_check_stmts(ctx, b), sv); },
             .SExpr(ex, semi) => match semi {
                 true => match ex { .EMatch(sc, arms) => tc_check_match(ctx, sc, arms, false), _ => tc_check_expr(ctx, ex) },
                 false => tc_check_expr(ctx, ex),
@@ -460,7 +460,7 @@ test "typecheck detects arity, op, condition, return, equality, match, and key m
     assert(sig.contains("E_TAINT_VIOLATION") && sig.contains("E_SECRET_LEAK"), "wrapped field sinks caught");
     assert(sig.contains("expected `Str`, got `Untrusted_Str`") && sig.contains("expected `Str`, got `Int`"), "return mismatches caught");
     var gm = self.ast.ast_empty_module("sc", "sc.bm");
-    gm.aliases.push(self.ast.BmAliasDecl { name: "Whole", target: .TyNamed("Int"), has_where: false, where_expr: .ENone, line: 1 });
+    gm.aliases.push(self.ast.BmAliasDecl { name: "Whole", target: .TyNamed("Int"), has_where: false, where_expr: .ENone, desc: "", line: 1 });
     var gf = self.ast.ast_seed_fn(); gf.name = "score_ok"; gf.start_line = 2; gf.ret_ty = .TyNamed("Whole");
     gf.params.push(self.ast.BmParam { name: "s", ty: .TyScore(1, 5) });
     gf.body.push(.SExpr(.EBinary(.Eq, .ECall("Some", [.ENone, .ELitInt(1)]), .EIdent("None")), true));

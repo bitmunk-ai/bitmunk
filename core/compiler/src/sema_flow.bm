@@ -295,7 +295,7 @@ fn sf_check_ro_stmts(ctx_in: SfCtx, ol: Int, sh_in: List<Str>, ss: List<self.ast
             .SReturn(hv, v) => { if hv { ctx = sf_check_ro_captures(ctx, ol, sh, v); } }, .SYield(v) => { ctx = sf_check_ro_captures(ctx, ol, sh, v); },
             .SWhile(c, _, b) => { ctx = sf_check_ro_stmts(sf_check_ro_captures(ctx, ol, sh, c), ol, sh, b); },
             .SFor(vnm, it, b) => { ctx = sf_check_ro_captures(ctx, ol, sh, it); var s2 = sh; s2.push(vnm); ctx = sf_check_ro_stmts(ctx, ol, s2, b); },
-            .SDefer(b) => { ctx = sf_check_ro_stmts(ctx, ol, sh, b); }, .SExpr(ex, _) => { ctx = sf_check_ro_captures(ctx, ol, sh, ex); },
+            .SDefer(_, b) => { ctx = sf_check_ro_stmts(ctx, ol, sh, b); }, .SExpr(ex, _) => { ctx = sf_check_ro_captures(ctx, ol, sh, ex); },
             _ => {},
         }
         i = i + 1;
@@ -423,7 +423,7 @@ fn sf_walk_stmts(ctx_in: SfCtx, ss: List<self.ast.BmStmt>) -> SfCtx {
                 let fsaved = ctx.binds.len(); ctx.binds.push(SfBind { name: vnm, is_var: false, is_buf: sf_is_buf_ty(ctx.aliases, ety), ty: ety });
                 ctx = sf_pop_binds(sf_walk_stmts(ctx, b), fsaved);
             },
-            .SDefer(b) => { ctx = sf_walk_stmts(ctx, b); },
+            .SDefer(_, b) => { ctx = sf_walk_stmts(ctx, b); },
             .SExpr(ex, _) => { ctx = sf_walk_expr(ctx, ex, false, .TyUnit); if sf_expr_yields_or_exits(ex) { exited = true; } },
             .SBreak => { exited = true; }, .SContinue => { exited = true; },
         }

@@ -1,0 +1,106 @@
+module bitmunk.driver_guide_topics uses {}
+
+
+@desc("One built-in offline documentation topic for bitmunk guide")
+pub struct GuideTopic {
+    pub name: Str,
+    pub summary: Str,
+    pub content: Str,
+}
+
+@intent("Return all 14 canonical offline documentation topics for bitmunk guide")
+pub fn dg_topics() -> List<GuideTopic> {
+    var out: List<GuideTopic> = [GuideTopic { name: "", summary: "", content: "" }];
+    out.push(GuideTopic {
+        name: "manifesto",
+        summary: "Core LLM-first design principles and size/quality gates",
+        content: "# Bitmunk Manifesto\n\nBitmunk is optimized for unambiguous LLM authoring, static verification, and native-ELF speed.\n- Zero prose comments (E_PROSE_COMMENT_BANNED): use @intent and @desc attributes.\n- Importless canonical rooted paths: self.<mod>.<sym> and <dep>.<mod>.<sym>.\n- Hard budgets: 500 lines/file, 3500 AST nodes/file, 100 lines/fn, 8 clone statements.\n- Mandatory inline TDD (E_UNTESTED_FUNCTION), explicit generics, and strict capability ceilings.",
+    });
+    out.push(GuideTopic {
+        name: "modules",
+        summary: "Importless rooted paths, flat src/<mod>.bm layout, pub, and cycles",
+        content: "# Modules & Rooted Paths\n\nBitmunk has NO import statements (E_IMPORT_BANNED). Run `bitmunk rewrite <path>` to migrate legacy code.\n- Flat 1-level layout: src/<mod>.bm only (E_NESTED_MODULE_DIR rejects subdirectories).\n- Call sibling items via `self.<mod>.<sym>` and dependency items via `<dep>.<mod>.<sym>`.\n- Cross-module access requires `pub` on items and struct fields (E_PRIVATE_SYMBOL).\n- Derived dependency graph rejects cycles (E_MODULE_CYCLE) and unreachable files (E_ORPHAN_MODULE).",
+    });
+    out.push(GuideTopic {
+        name: "syntax",
+        summary: "Keywords, bindings, explicit return/yield, defer/errdefer, and escapes",
+        content: "# Syntax & Keywords\n\nKeywords: module, uses, pub, type, where, struct, enum, fn, requires, ensures, let, var, mut, return, yield, if, else, match, while, for, in, break, continue, defer, errdefer, par, par_map, race, timeout, decide, answer, test, with, mock, true, false, self.\n- `let` is strictly read-only; use `var` for mutation.\n- Explicit `return` on non-Unit paths and `yield` in multi-statement value blocks.\n- `errdefer { ... }` requires Result<T, E> or Option<T> (E_ERRDEFER_REQUIRES_FALLIBLE) and forbids inner `return`/`?` (E_RETURN_IN_DEFER); unwinds LIFO interleaved with `defer` on `?`, `.Err`, and `.None`.\n- Escape literal braces in f-strings and tagged strings with `\\{` and `\\}`.",
+    });
+    out.push(GuideTopic {
+        name: "types",
+        summary: "Primitives, refinements, structs, enums, collections, and wrappers",
+        content: "# Types & Refinements\n\nPrimitives: Int, Float, Bool, Str, Bytes, Char, Byte, Unit, Decimal (19.99d), Uuid, Duration (5s), Instant.\n- Refinement types: `type Pos = Int where self > 0` and struct `where` invariants.\n- Explicit type arguments are required on `List.new<T>()`, `Map.new<K, V>()`, `Set.new<K>()`, `Json.schema<T>()`, and `Json.decode_validated<T>(raw)`.\n- Wrappers: `Option<T>`, `Result<T, E>`, `Untrusted<T>`, `Secret<T>`, `Score<MIN, MAX>`, `Decision<T>`, `Interp`.",
+    });
+    out.push(GuideTopic {
+        name: "capabilities",
+        summary: "The 12 canonical capabilities, Grant ceilings, and allow_ffi",
+        content: "# Capabilities & Supply-Chain Security\n\n12 canonical capabilities in `module <name> uses { ... }`:\nio, fs, env, net, crypto, proc, cache, clock, rand, ai.decide, ai.answer, secret.expose\n- Reserved: `ffi` (blocked in deps unless local path Dep sets `allow_ffi: true`, or transitive Grant sets `allow_ffi: true`; else E_FFI_FORBIDDEN_IN_DEP).\n- Transitive supply-chain ceilings in acorn.bm: `Grant { via: [\"mid\", \"leaf\"], allow_uses: [\"fs\"], allow_ffi: false }`.\n- Dependency aliasing: `Dep { name: \"kit\", as: \"kit_v2\", path: \"...\", allow_uses: [...] }`.",
+    });
+    out.push(GuideTopic {
+        name: "mocks",
+        summary: "Zero-vtable capability test doubles in test with mock { ... }",
+        content: "# Capability Test Doubles (`with mock`)\n\nSyntax: `test \"name\" with mock { ... } { ... }`\n- `clock => <unix_ms>` (deterministic Instant + instant sleep advance)\n- `rand => <seed>` (reproducible Uuid.v4())\n- `env => { \"KEY\": \"val\" }` and `fs => { \"/path\": \"content\" }`\n- `io => .Silent` or `.Capture` (inspect via `test_stdout()` / `test_stderr()`)\n- `proc => { \"cmd\": \"stdout\" | exit_code }`\n- `http => handler_fn_or_closure` (zero-socket typed HttpRequest/HttpResponse loopback)\n- `decide<T> => ...` and `answer<T> => \"...\"` for offline AI tests\n- `cache.*` is automatically isolated per test block.",
+    });
+    out.push(GuideTopic {
+        name: "verification",
+        summary: "@verified/@spec, QF-LIA proofs, fast check erasure, and .bmcert",
+        content: "# Formal Verification & Check Erasure\n\n- `@verified` functions and pure `@spec` helpers use QF-LIA contracts (`requires`, `ensures`, `while ... invariant`).\n- Always-on fast interval + difference-constraint check erasure certifies safe loop bounds and emits `bm_list_get_unchecked` when proved by `bitmunk-core`.\n- Run `bitmunk report <path> --no-cache --emit-cert audit.bmcert --json` and `bitmunk-core check audit.bmcert --json`.\n- Never weaken `ensures`, strengthen `requires`, or drop `@verified` to pass checks.",
+    });
+    out.push(GuideTopic {
+        name: "testing",
+        summary: "Mandatory inline TDD, @budget limits, and @live_ai skipping",
+        content: "# Testing & @budget Limits\n\n- Every non-main fn must be reached by a non-tautological inline `test \"...\" { ... }` block (exempt only with `@allow_untested`).\n- `@budget(max_steps: N, max_heap_allocs: N, max_buffer_copies: N)` enforces runtime step, heap alloc, and CoW/buffer copy limits on `fn` and `test` items (E_INVALID_BUDGET_ATTR on bad keys/values).\n- Tag live model tests with `@live_ai` (run via `bitmunk test --live-ai`).",
+    });
+    out.push(GuideTopic {
+        name: "concurrency",
+        summary: "Colorless M:N structured concurrency with par, par_map, and race",
+        content: "# Structured Concurrency\n\nNo async/await function coloring. All constructs are bounded:\n- `par { a: expr1, b: expr2 } timeout(10s)`\n- `par_map(items, limit: 4, timeout: 5s, fn(x: Int) -> Int { return x * 2; })`\n- `race { expr1, expr2 } timeout(500ms)`",
+    });
+    out.push(GuideTopic {
+        name: "ai",
+        summary: "First-party decide<T> and answer<T> primitives and AI profiles",
+        content: "# First-Party AI Primitives\n\n- `decide<T>(ctx, question) -> Result<Decision<T>, Str>` (uses { ai.decide }): Bool, payload-less enum (>= 2 variants with @desc), or Score<MIN, MAX>.\n- `answer<T>(ctx, prompt) -> Result<T, Str>` (uses { ai.answer }): compile-time JSON Schema + runtime where validation.\n- Programs with `uses_ai == false` omit libbitmunk_ai.a completely.\n- Profiles via `--ai-profile` or `BITMUNK_AI_PROFILE`: cascade, local, cloud, laya, gemini-decision-2, qwen, gemini.",
+    });
+    out.push(GuideTopic {
+        name: "rpc",
+        summary: "Bitmunk Typed RPC, Json.schema<T>(), and Secret<T> hygiene",
+        content: "# Typed RPC & Secret Hygiene\n\n- Prefer `POST /rpc/<proc>` with `Json.decode_validated<Req>(req.body)`, `GET /rpc/schema.json`, and `GET /rpc/client.js` from `bm_web_kit.rpc`.\n- Type API keys, bearer tokens, session cookies, and signing keys as `Secret<Str>` and unwrap only inside `Secret.expose` (`uses { secret.expose }`).\n- `http.serve(host, port, handler)` accepts a named fn or read-only `let`-captured `fn(req: HttpRequest) -> HttpResponse` closure.",
+    });
+    out.push(GuideTopic {
+        name: "acorn",
+        summary: "Acorn manifests, lockfiles, Grant ceilings, and CLI commands",
+        content: "# Acorn Package Manager\n\n`acorn.bm` uses `allow_uses`, optional `as` aliases, `allow_ffi`, and `grants: [Grant { via: [...], allow_uses: [...], allow_ffi: false }]`.\n- Package commands: new, init, add, install, lock, verify, tree, search, templates, store.\n- Delegated compiler commands: build, check, test, run, deadcode, map, rewrite, show, guide.\n- Direct `bitmunk` commands: build, check, test, run, verify, report, deadcode, map, rewrite, show, guide, version, help.",
+    });
+    out.push(GuideTopic {
+        name: "bmdock",
+        summary: "Daemonless FROM scratch static musl OCI container compilation",
+        content: "# Container Packaging (`bmdock`)\n\nBuild minimal static musl OCI images with zero OS base layer:\n- `bitmunk build <path> --release --static --docker -t <registry>/<repo>/<image>:<tag>`\n- `bmdock` rejects dynamic glibc binaries (PT_INTERP) and requires `--allow-proc` when `proc` capability is used.",
+    });
+    out.push(GuideTopic {
+        name: "errors",
+        summary: "Key compiler diagnostic codes and recommended fixes",
+        content: "# Common Diagnostic Codes\n\n- E_PROSE_COMMENT_BANNED: replace comments with @intent/@desc\n- E_IMPORT_BANNED: remove import, use self.<mod>.<sym> / <dep>.<mod>.<sym> or `bitmunk rewrite`\n- E_NESTED_MODULE_DIR: flatten src/<mod>.bm to 1 level\n- E_PRIVATE_SYMBOL: mark cross-module item/field `pub`\n- E_MODULE_CYCLE / E_ORPHAN_MODULE: break cycles or remove/wire unreachable module\n- E_DEP_CAPABILITY_VIOLATION / E_FFI_FORBIDDEN_IN_DEP: tighten dep or add Grant/allow_ffi\n- E_ERRDEFER_REQUIRES_FALLIBLE / E_RETURN_IN_DEFER: errdefer needs Result/Option and no inner return/?\n- E_INVALID_BUDGET_ATTR: valid keys are max_steps, max_heap_allocs, max_buffer_copies with Int >= 0\n- E_UNKNOWN_SYMBOL: check name passed to `bitmunk show`\n- E_VERIFICATION_FAILED: fix bug or precondition (never weaken ensures)",
+    });
+    return out;
+}
+
+@intent("Concatenate all guide topic contents for drift-gate validation")
+pub fn dg_all_text() -> Str {
+    let ts = dg_topics();
+    let sb = StrBuf.new();
+    var i = 1;
+    while i < ts.len() {
+        sb.push(ts[i].name + "\n" + ts[i].summary + "\n" + ts[i].content + "\n\n");
+        i = i + 1;
+    }
+    return sb.finish();
+}
+
+test "dg_topics exposes all 14 non-empty reference topics" {
+    let ts = dg_topics();
+    assert_eq(ts.len(), 15);
+    assert_eq(ts[1].name, "manifesto");
+    assert_eq(ts[14].name, "errors");
+    let all = dg_all_text();
+    assert(all.contains("errdefer") && all.contains("@budget") && all.contains("E_IMPORT_BANNED"), "key guidance present");
+}

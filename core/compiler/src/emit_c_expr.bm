@@ -221,14 +221,9 @@ fn ec_emit_stmt(ce_in: self.emit_c_ctx.CEmit, st: self.ast.BmStmt) -> self.emit_
         },
         .SAssign(lhs, rhs) => { let lty = self.emit_c_hoist.ec_lvalue_ty(ce_in, lhs); let lv = self.emit_c_hoist.ec_hoist_lvalue(ce_in, lhs); let rv = ec_expr_exp(ce_in, rhs, lty); rv.ce.sb.push("    " + lv + " = " + self.emit_c_eq.ec_cow_retain(rv.ce.tab, lty, rhs, rv.code) + ";\n"); self.emit_c_contracts.ec_emit_assign_val_checks(rv.ce, lhs, lv, lty); yield rv.ce; },
         .SReturn(has_v, val) => {
-            if !has_v { self.emit_c_ctx.ec_emit_defers_down_to(ce_in, 1); ce_in.sb.push("    return BM_UNIT;\n"); return ce_in; }
+            if !has_v { self.emit_c_defer.ecd_emit_defers_down_to(ce_in, 1); ce_in.sb.push("    return BM_UNIT;\n"); return ce_in; }
             let rv = ec_expr_exp(ce_in, val, ce_in.cur_ret);
-            if self.emit_c_ctx.ec_has_defers(rv.ce) {
-                let tr = self.emit_c_ctx.ec_fresh_tmp(rv.ce, "ret");
-                tr.ce.sb.push("    " + self.emit_c_types.ec_c_type_st(tr.ce.tab, tr.ce.cur_ret) + " " + tr.name + " = " + rv.code + ";\n");
-                self.emit_c_ctx.ec_emit_defers_down_to(tr.ce, 1); tr.ce.sb.push("    return " + tr.name + ";\n"); return tr.ce;
-            }
-            rv.ce.sb.push("    return " + rv.code + ";\n"); yield rv.ce;
+            yield self.emit_c_defer.ecd_emit_return_with_defers(rv, val);
         },
         .SYield(val) => {
             let yix = self.emit_c_ctx.ec_find_yield_idx(ce_in);
@@ -238,7 +233,7 @@ fn ec_emit_stmt(ce_in: self.emit_c_ctx.CEmit, st: self.ast.BmStmt) -> self.emit_
             var yce = yv.ce;
             if self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(yce.tab, yce.var_types[yix])) && !self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(yce.tab, yv.ty)) { yce = self.emit_c_ctx.ec_set_var_ty(yce, yix, yv.ty); }
             if yv.code != "" && yv.code != "BM_UNIT" && !self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(yce.tab, yce.var_types[yix])) { yce.sb.push("    " + bname + " = " + yv.code + ";\n"); }
-            self.emit_c_ctx.ec_emit_defers_down_to(yce, yix + 1);
+            self.emit_c_defer.ecd_emit_defers_down_to(yce, yix + 1);
             yce.sb.push("    goto __bm_yend_" + bname + ";\n");
             yield yce;
         },
@@ -246,6 +241,7 @@ fn ec_emit_stmt(ce_in: self.emit_c_ctx.CEmit, st: self.ast.BmStmt) -> self.emit_
             let csb = StrBuf.new(); let cv = ec_expr(self.emit_c_ctx.ec_with_sb(ce_in, csb), cond);
             let ce0 = self.emit_c_ctx.ec_with_sb(cv.ce, ce_in.sb); let saved = ce0.var_names.len();
             ce0.sb.push("    while (1) {\n");
+            if self.emit_c_types.ec_tab_has_budget(ce0.tab) { ce0.sb.push("    if (bm_budget_is_active()) __bm_budget_step_chk();\n"); }
             let cei = ec_emit_while_invs(ce0, invs);
             cei.sb.push(csb.finish() + "    if (!(" + cv.code + ")) break;\n");
             let ce1 = ec_emit_block(self.emit_c_hoist.ec_enter_loop_json_scope(cei, body), body, false).ce;
@@ -256,14 +252,16 @@ fn ec_emit_stmt(ce_in: self.emit_c_ctx.CEmit, st: self.ast.BmStmt) -> self.emit_
             let iv = ec_expr(ce_in, iter_e); let ltmp = self.emit_c_ctx.ec_fresh_tmp(iv.ce, "flst");
             let ety: self.ast.BmType = match self.emit_c_types.ec_peel_alias(ltmp.ce.tab, iv.ty) { .TyList(t) => t, _ => .TyNamed("Int") };
             let saved = ltmp.ce.var_names.len();
-            ltmp.ce.sb.push("    BmList* " + ltmp.name + " = " + iv.code + ";\n    for (uint64_t " + ltmp.name + "_i = 0; " + ltmp.name + "_i < bm_list_len(" + ltmp.name + "); " + ltmp.name + "_i++) {\n    " + self.emit_c_types.ec_c_type_st(ltmp.ce.tab, ety) + " " + ltmp.name + "_v = " + self.emit_c_types.ec_zero_val_st(ltmp.ce.tab, ety) + "; bm_list_get(" + ltmp.name + ", " + ltmp.name + "_i, &" + ltmp.name + "_v);\n");
+            ltmp.ce.sb.push("    BmList* " + ltmp.name + " = " + iv.code + ";\n    for (uint64_t " + ltmp.name + "_i = 0; " + ltmp.name + "_i < bm_list_len(" + ltmp.name + "); " + ltmp.name + "_i++) {\n");
+            if self.emit_c_types.ec_tab_has_budget(ltmp.ce.tab) { ltmp.ce.sb.push("    if (bm_budget_is_active()) __bm_budget_step_chk();\n"); }
+            ltmp.ce.sb.push("    " + self.emit_c_types.ec_c_type_st(ltmp.ce.tab, ety) + " " + ltmp.name + "_v = " + self.emit_c_types.ec_zero_val_st(ltmp.ce.tab, ety) + "; bm_list_get(" + ltmp.name + ", " + ltmp.name + "_i, &" + ltmp.name + "_v);\n");
             let ce2 = ec_emit_block(self.emit_c_hoist.ec_enter_loop_json_scope(self.emit_c_ctx.ec_bind_var(ltmp.ce, vname, ltmp.name + "_v", ety), body), body, false).ce;
             self.emit_c_hoist.ec_exit_loop_json_scope(ce2, body);
             ce2.sb.push("    }\n"); yield self.emit_c_ctx.ec_restore_scope(ce2, saved);
         },
-        .SBreak => { self.emit_c_ctx.ec_emit_defers_to_loop(ce_in); ce_in.sb.push("    break;\n"); yield ce_in; },
-        .SContinue => { self.emit_c_ctx.ec_emit_defers_to_loop(ce_in); ce_in.sb.push("    continue;\n"); yield ce_in; },
-        .SDefer(body) => { let dsb = StrBuf.new(); let dce = ec_emit_block(self.emit_c_ctx.ec_with_sb(ce_in, dsb), body, false).ce; yield self.emit_c_ctx.ec_push_defer(self.emit_c_ctx.ec_with_sb(dce, ce_in.sb), dsb.finish()); },
+        .SBreak => { self.emit_c_defer.ecd_emit_defers_to_loop(ce_in); ce_in.sb.push("    break;\n"); yield ce_in; },
+        .SContinue => { self.emit_c_defer.ecd_emit_defers_to_loop(ce_in); ce_in.sb.push("    continue;\n"); yield ce_in; },
+        .SDefer(is_err, body) => { let dsb = StrBuf.new(); let dce = ec_emit_block(self.emit_c_ctx.ec_with_sb(ce_in, dsb), body, false).ce; yield self.emit_c_defer.ecd_push_defer(self.emit_c_ctx.ec_with_sb(dce, ce_in.sb), is_err, dsb.finish()); },
         .SExpr(ex, _) => match ex {
             .EIf(c, ts, he, es) => ec_emit_if_expr(ce_in, c, ts, he, es, false, .TyUnit).ce,
             _ => { let ev = ec_expr(ce_in, ex); if ev.code != "" && ev.code != "BM_UNIT" { ev.ce.sb.push("    (void)(" + ev.code + ");\n"); } yield ev.ce; },
@@ -294,14 +292,14 @@ pub fn ec_emit_block_exp(ce_in: self.emit_c_ctx.CEmit, stmts: List<self.ast.BmSt
                 let ev = ec_expr_exp(ce, ex, exp_ty);
                 if self.emit_c_ctx.ec_is_unit(self.emit_c_types.ec_peel_alias(ev.ce.tab, ev.ty)) {
                     if ev.code != "" && ev.code != "BM_UNIT" { ev.ce.sb.push("    (void)(" + ev.code + ");\n"); }
-                    self.emit_c_ctx.ec_emit_defers_down_to(ev.ce, saved); return self.emit_c_ctx.EVal { ce: self.emit_c_ctx.ec_restore_scope(ev.ce, saved), code: "BM_UNIT", ty: .TyUnit };
+                    self.emit_c_defer.ecd_emit_defers_down_to(ev.ce, saved); return self.emit_c_ctx.EVal { ce: self.emit_c_ctx.ec_restore_scope(ev.ce, saved), code: "BM_UNIT", ty: .TyUnit };
                 }
-                if self.emit_c_ctx.ec_has_defers(ev.ce) && ev.code != "" && ev.code != "BM_UNIT" {
+                if self.emit_c_defer.ecd_has_defers(ev.ce) && ev.code != "" && ev.code != "BM_UNIT" {
                     let tr = self.emit_c_ctx.ec_fresh_tmp(ev.ce, "bval");
                     tr.ce.sb.push("    " + self.emit_c_types.ec_c_type_st(tr.ce.tab, ev.ty) + " " + tr.name + " = " + ev.code + ";\n");
-                    self.emit_c_ctx.ec_emit_defers_down_to(tr.ce, saved); return self.emit_c_ctx.EVal { ce: self.emit_c_ctx.ec_restore_scope(tr.ce, saved), code: tr.name, ty: ev.ty };
+                    self.emit_c_defer.ecd_emit_defers_down_to(tr.ce, saved); return self.emit_c_ctx.EVal { ce: self.emit_c_ctx.ec_restore_scope(tr.ce, saved), code: tr.name, ty: ev.ty };
                 }
-                self.emit_c_ctx.ec_emit_defers_down_to(ev.ce, saved); return self.emit_c_ctx.EVal { ce: self.emit_c_ctx.ec_restore_scope(ev.ce, saved), code: ev.code, ty: ev.ty };
+                self.emit_c_defer.ecd_emit_defers_down_to(ev.ce, saved); return self.emit_c_ctx.EVal { ce: self.emit_c_ctx.ec_restore_scope(ev.ce, saved), code: ev.code, ty: ev.ty };
             },
             _ => {},
         }
@@ -309,7 +307,7 @@ pub fn ec_emit_block_exp(ce_in: self.emit_c_ctx.CEmit, stmts: List<self.ast.BmSt
     var i = 1;
     while i < n { ce = ec_emit_stmt(ce, stmts[i]); i = i + 1; }
     let ended_jump = match n > 1 { true => match stmts[n - 1] { .SReturn(_, _) => true, .SYield(_) => true, .SBreak => true, .SContinue => true, _ => false }, false => false };
-    if !ended_jump { self.emit_c_ctx.ec_emit_defers_down_to(ce, saved); }
+    if !ended_jump { self.emit_c_defer.ecd_emit_defers_down_to(ce, saved); }
     return self.emit_c_ctx.EVal { ce: self.emit_c_ctx.ec_restore_scope(ce, saved), code: if want_val { "BM_UNIT" } else { "" }, ty: .TyUnit };
 }
 
@@ -320,7 +318,7 @@ pub fn ec_emit_fn_body(ce_in: self.emit_c_ctx.CEmit, stmts: List<self.ast.BmStmt
     let saved = ce_in.var_names.len(); var ce = self.emit_c_contracts.ec_set_line_str(ce_in, Str.from_int(if stmts.len() > 1 { start_line + 1 } else { start_line })); var i = 1;
     while i < stmts.len() { if i > 1 { ce = self.emit_c_contracts.ec_set_line_str(ce, Str.from_int(start_line + i)); } ce = ec_emit_stmt(ce, stmts[i]); i = i + 1; }
     let ended = match stmts.len() > 1 { true => match stmts[stmts.len() - 1] { .SReturn(_, _) => true, .SYield(_) => true, .SBreak => true, .SContinue => true, _ => false }, false => false };
-    if !ended { self.emit_c_ctx.ec_emit_defers_down_to(ce, saved); } return self.emit_c_ctx.ec_restore_scope(ce, saved);
+    if !ended { self.emit_c_defer.ecd_emit_defers_down_to(ce, saved); } return self.emit_c_ctx.ec_restore_scope(ce, saved);
 }
 
 @intent("Emit an f-string as BmStr or tagged interpolated string as BmInterp")
@@ -392,7 +390,7 @@ pub fn ec_expr_exp(ce_in: self.emit_c_ctx.CEmit, e: self.ast.BmExpr, exp_ty: sel
             let ov = ec_expr(ce_in, obj);
             yield self.emit_c_access.eca_emit_index(ov, ec_expr(ov.ce, ix));
         },
-        .ETry(inner) => self.emit_c_hoist.ec_hoist_try_val(ec_expr(ce_in, inner)),
+        .ETry(inner) => self.emit_c_defer.ecd_try_val(ec_expr(ce_in, inner)),
         .EStructLit(sname, flds) => ec_emit_struct_lit(ce_in, sname, flds),
         .EList(es) => ec_emit_list_lit_typed(ce_in, es, false, .TyUnit),
         .ETaggedStr(tag, parts) => ec_emit_tagged_expr(ce_in, tag, parts),
@@ -426,7 +424,7 @@ test "emit_c_expr emits if-expr yield-block f-str dot-variant ok-unit typed list
     assert(iv.code.contains("__bm_ifres_"), "if expression produces temp");
     let dv = ec_expr_exp(iv.ce, .EPath("", "Red"), .TyNamed("Color"));
     assert_eq(dv.code, "__bm_mk_Color_Red()");
-    let yblk = ec_expr(dv.ce, .EBlock([.SBreak, .SDefer([.SBreak, .SExpr(.ECall("unit_fn", [.ENone]), true)]), .SYield(.ELitInt(42))]));
+    let yblk = ec_expr(dv.ce, .EBlock([.SBreak, .SDefer(false, [.SBreak, .SExpr(.ECall("unit_fn", [.ENone]), true)]), .SYield(.ELitInt(42))]));
     assert(yblk.code.contains("__bm_bres_"), "yield block allocates result temp");
     let ures = ec_expr_exp(yblk.ce, .ECall("Ok", [.ENone]), .TyResult(.TyUnit, .TyNamed("Str")));
     assert_eq(ures.code, "__bm_ok_Result_Unit_Str(BM_UNIT)");
@@ -437,7 +435,7 @@ test "emit_c_expr emits if-expr yield-block f-str dot-variant ok-unit typed list
     let fv = ec_expr(mv.ce, .ETaggedStr("f", [self.ast.ast_seed_tagged_part(), self.ast.BmTaggedPart { is_expr: false, text: "n=", expr: .ENone }, self.ast.BmTaggedPart { is_expr: true, text: "", expr: .ELitInt(5) }]));
     assert(self.ast.ast_type_key(fv.ty) == "Str", "f-string returns Str");
     let ce_lst = ec_emit_stmt(fv.ce, .SLet(true, "hdrs", true, .TyList(.TyNamed("Str")), .EList([.ENone])));
-    let ce_def = ec_emit_stmt(ce_lst, .SDefer([.SBreak, .SExpr(.ECall("println", [.ENone, .ELitStr("bye")]), true)]));
+    let ce_def = ec_emit_stmt(ce_lst, .SDefer(false, [.SBreak, .SExpr(.ECall("println", [.ENone, .ELitStr("bye")]), true)]));
     let ce_ret = ec_emit_stmt(ce_def, .SReturn(true, .ECall("Ok", [.ENone, .ELitInt(7)])));
     let out = ce_ret.sb.finish();
     assert(out.contains("goto __bm_yend_"), "yield jumps to block end after defer");

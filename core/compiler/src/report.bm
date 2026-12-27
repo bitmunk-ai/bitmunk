@@ -182,7 +182,7 @@ fn rpt_stmts_has_inv(ss: List<self.ast.BmStmt>) -> Bool {
         let hit = match ss[i] {
             .SWhile(_, invs, b) => invs.len() > 1 || rpt_stmts_has_inv(b),
             .SFor(_, _, b) => rpt_stmts_has_inv(b),
-            .SDefer(b) => rpt_stmts_has_inv(b),
+            .SDefer(_, b) => rpt_stmts_has_inv(b),
             .SExpr(e, _) => match e { .EIf(_, ts, he, es) => rpt_stmts_has_inv(ts) || (he && rpt_stmts_has_inv(es)), .EBlock(b) => rpt_stmts_has_inv(b), _ => false },
             _ => false,
         };

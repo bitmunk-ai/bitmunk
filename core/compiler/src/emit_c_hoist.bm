@@ -23,7 +23,7 @@ pub fn ec_hoist_capture_env(ce_in: self.emit_c_ctx.CEmit, pfx: Str) -> EnvCapRes
     var i = ce.var_names.len() - 1;
     while i >= 1 {
         let nm = ce.var_names[i];
-        if nm != "" && nm != "__defer__" && nm != "__loop__" && nm != "__yield__" && !nm.starts_with("__parf::") && !self.emit_c_types.ec_str_list_has(cap_names, nm) {
+        if nm != "" && nm != "__defer__" && nm != "__errdefer__" && nm != "__loop__" && nm != "__yield__" && !nm.starts_with("__parf::") && !self.emit_c_types.ec_str_list_has(cap_names, nm) {
             cap_names.push(nm); cap_cnames.push(ce.var_cnames[i]); cap_tys.push(ce.var_types[i]);
         }
         i = i - 1;
@@ -257,32 +257,6 @@ pub fn ec_hoist_call_vals(ce_in: self.emit_c_ctx.CEmit, name: Str, evals: List<s
     return self.emit_c_ctx.EVal { ce: ce, code: "__bm_fn_" + self.emit_c_types.ec_mangle(name) + "(" + csb.finish() + ")", ty: self.emit_c_ctx.ec_lookup_fn_ret(ce.tab, name) };
 }
 
-@intent("Emit ? error/option propagation with LIFO defer unwinding on a pre-evaluated expression")
-pub fn ec_hoist_try_val(iv: self.emit_c_ctx.EVal) -> self.emit_c_ctx.EVal {
-    let tr = self.emit_c_ctx.ec_fresh_tmp(iv.ce, "try");
-    let ce = tr.ce;
-    let ity = self.emit_c_types.ec_peel_alias(ce.tab, iv.ty);
-    ce.sb.push("    " + self.emit_c_types.ec_c_type_st(ce.tab, ity) + " " + tr.name + " = " + iv.code + ";\n");
-    let cret = self.emit_c_types.ec_peel_alias(ce.tab, ce.cur_ret);
-    return match ity {
-        .TyOption(ok_ty) => {
-            ce.sb.push("    if (!" + tr.name + ".is_some) {\n");
-            self.emit_c_ctx.ec_emit_defers_down_to(ce, 1);
-            match cret { .TyOption(ro) => ce.sb.push("        return __bm_none_" + self.emit_c_stdlib_ext.ec_opt_key(ce.tab, ro) + "();\n"), _ => ce.sb.push("        bm_assert(false, \"unwrapped None with ?\", __FILE__, __LINE__);\n") }
-            ce.sb.push("    }\n");
-            yield self.emit_c_ctx.EVal { ce: ce, code: tr.name + ".value", ty: ok_ty };
-        },
-        .TyResult(ok_ty, _) => {
-            ce.sb.push("    if (!" + tr.name + ".is_ok) {\n");
-            self.emit_c_ctx.ec_emit_defers_down_to(ce, 1);
-            match cret { .TyResult(ro, re) => ce.sb.push("        return __bm_err_" + self.emit_c_stdlib_ext.ec_res_key(ce.tab, ro, re) + "(" + tr.name + ".data.err);\n"), _ => ce.sb.push("        bm_assert(false, \"unwrapped Err with ?\", __FILE__, __LINE__);\n") }
-            ce.sb.push("    }\n");
-            yield self.emit_c_ctx.EVal { ce: ce, code: tr.name + ".data.ok", ty: ok_ty };
-        },
-        _ => self.emit_c_ctx.EVal { ce: ce, code: tr.name, ty: ity },
-    };
-}
-
 @intent("Emit a C11 lvalue expression for assignment targets")
 pub fn ec_hoist_lvalue(ce: self.emit_c_ctx.CEmit, target: self.ast.BmExpr) -> Str {
     return match target {
@@ -423,7 +397,7 @@ pub fn ec_stmts_may_alloc_json(tab: self.emit_c_types.SymTab, ss: List<self.ast.
             .SYield(v) => ec_expr_may_alloc_json(tab, v, d),
             .SWhile(c, invs, b) => ec_expr_may_alloc_json(tab, c, d) || ec_exprs_may_alloc_json(tab, invs, d) || ec_stmts_may_alloc_json(tab, b, d),
             .SFor(_, it, b) => ec_expr_may_alloc_json(tab, it, d) || ec_stmts_may_alloc_json(tab, b, d),
-            .SDefer(b) => ec_stmts_may_alloc_json(tab, b, d),
+            .SDefer(_, b) => ec_stmts_may_alloc_json(tab, b, d),
             .SExpr(ex, _) => ec_expr_may_alloc_json(tab, ex, d),
             _ => false,
         };
@@ -435,25 +409,25 @@ pub fn ec_stmts_may_alloc_json(tab: self.emit_c_types.SymTab, ss: List<self.ast.
 
 @intent("Push loop boundary mark and optional per-iteration BmJson scope defer when statically sound")
 pub fn ec_enter_loop_json_scope(ce_in: self.emit_c_ctx.CEmit, body: List<self.ast.BmStmt>) -> self.emit_c_ctx.CEmit {
-    let ce0 = self.emit_c_ctx.ec_push_loop_mark(ce_in);
+    let ce0 = self.emit_c_defer.ecd_push_loop_mark(ce_in);
     if self.emit_c_ctx.ec_find_var(ce_in, "__yield__") >= 1 || ec_type_has_json(ce_in.tab, ce_in.cur_ret, 0) { return ce0; }
     var i = 1;
     while i < ce_in.var_names.len() {
         let nm = ce_in.var_names[i];
-        if nm != "" && nm != "__defer__" && nm != "__loop__" && !nm.starts_with("__parf::") && ec_type_has_json(ce_in.tab, ce_in.var_types[i], 0) { return ce0; }
+        if nm != "" && nm != "__defer__" && nm != "__errdefer__" && nm != "__loop__" && !nm.starts_with("__parf::") && ec_type_has_json(ce_in.tab, ce_in.var_types[i], 0) { return ce0; }
         i = i + 1;
     }
     if !ec_stmts_may_alloc_json(ce_in.tab, body, 0) { return ce0; }
     let jmk = self.emit_c_ctx.ec_fresh_tmp(ce0, "jmk");
     jmk.ce.sb.push("    uint64_t " + jmk.name + " = bm_json_scope_mark();\n");
-    return self.emit_c_ctx.ec_push_defer(jmk.ce, "    bm_json_scope_release(" + jmk.name + ");\n");
+    return self.emit_c_defer.ecd_push_defer(jmk.ce, false, "    bm_json_scope_release(" + jmk.name + ");\n");
 }
 
 @intent("Emit per-iteration BmJson scope defer unless loop body ends with an unconditional jump")
 pub fn ec_exit_loop_json_scope(ce: self.emit_c_ctx.CEmit, body: List<self.ast.BmStmt>) {
     let n = body.len();
     let ended_jump = match n > 1 { true => match body[n - 1] { .SReturn(_, _) => true, .SYield(_) => true, .SBreak => true, .SContinue => true, _ => false }, false => false };
-    if !ended_jump { self.emit_c_ctx.ec_emit_defers_to_loop(ce); }
+    if !ended_jump { self.emit_c_defer.ecd_emit_defers_to_loop(ce); }
 }
 
 test "emit_c_hoist emits env structs closures par par_map race f-strings json scopes and try" {
@@ -473,7 +447,7 @@ test "emit_c_hoist emits env structs closures par par_map race f-strings json sc
     let okv = ec_hoist_call_vals(flds.ce, "Ok", evs, .TyUnit);
     var aevs: List<self.emit_c_ctx.EVal> = [self.emit_c_stdlib_ext.ec_seed_eval(okv.ce)]; aevs.push(self.emit_c_ctx.EVal { ce: okv.ce, code: "true", ty: .TyNamed("Bool") }); aevs.push(self.emit_c_ctx.EVal { ce: okv.ce, code: "bm_str_lit(\"bad\")", ty: .TyNamed("Str") });
     let _av = ec_hoist_call_vals(okv.ce, "assert", aevs, .TyUnit);
-    let tryv = ec_hoist_try_val(okv);
+    let tryv = self.emit_c_defer.ecd_try_val(okv);
     var binds: List<Str> = [""]; binds.push("v");
     let bce0 = ec_hoist_match_binds(tryv.ce, self.ast.BmPat { kind: "builtin_var", name: "Ok", var_name: "Ok", binds: binds }, "s", .TyResult(.TyNamed("Int"), .TyNamed("Str")));
     let bce = ec_hoist_match_binds(bce0, self.ast.BmPat { kind: "ident", name: "c", var_name: "", binds: [""] }, "s2", .TyNamed("Str"));

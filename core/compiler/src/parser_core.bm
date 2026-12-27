@@ -41,10 +41,12 @@ pub struct PTypeListRes {
 pub struct PAttrInfo {
     pub p: Parser,
     pub desc: Str,
+    pub intent: Str,
     pub is_live_ai: Bool,
     pub allow_untested: Bool,
     pub is_verified: Bool,
     pub is_spec: Bool,
+    pub budget: self.ast.BmBudget,
 }
 
 @desc("Parser paired with a parsed expression")
@@ -141,30 +143,54 @@ pub fn p_expect_name(p: Parser, label: Str) -> PStrRes {
     return PStrRes { p: p_fail(p, "expected " + label + ", found " + self.token.tok_kind_name(t.kind)), val: "" };
 }
 
+struct PBudgetRes { p: Parser, budget: self.ast.BmBudget }
+
+fn p_parse_budget_attr(p_in: Parser) -> PBudgetRes {
+    var p = p_expect(p_in, .LParen, "`(`");
+    var b = self.ast.BmBudget { has_budget: true, max_steps: -1, max_heap_allocs: -1, max_buffer_copies: -1 };
+    var count = 0;
+    while p.ok && !p_at(p, .RParen) && !p_at(p, .Eof) {
+        let kr = p_expect_name(p, "budget limit key");
+        p = p_expect(kr.p, .Colon, "`:`");
+        if p.ok && p_at(p, .Minus) { p = p_fail_code(p, "E_INVALID_BUDGET_ATTR", "@budget limit '" + kr.val + "' must be a non-negative integer"); break; }
+        let vt = p_peek(p);
+        if p.ok && vt.kind != .IntLit { p = p_fail_code(p, "E_INVALID_BUDGET_ATTR", "@budget limit '" + kr.val + "' expects a non-negative integer literal"); break; }
+        p = p_bump(p);
+        if kr.val == "max_steps" { b.max_steps = vt.int_val; }
+        else if kr.val == "max_heap_allocs" { b.max_heap_allocs = vt.int_val; }
+        else if kr.val == "max_buffer_copies" { b.max_buffer_copies = vt.int_val; }
+        else { p = p_fail_code(p, "E_INVALID_BUDGET_ATTR", "unknown @budget key '" + kr.val + "'; expected max_steps, max_heap_allocs, or max_buffer_copies"); break; }
+        count = count + 1;
+        if p_at(p, .Comma) { p = p_bump(p); } else { break; }
+    }
+    if p.ok && count == 0 { p = p_fail_code(p, "E_INVALID_BUDGET_ATTR", "@budget(...) requires at least one limit (max_steps, max_heap_allocs, or max_buffer_copies)"); }
+    p = p_expect(p, .RParen, "`)`");
+    return PBudgetRes { p: p, budget: b };
+}
+
 @intent("Parse zero or more @attr or @attr(...) annotations and extract metadata flags")
 pub fn p_parse_attrs(p_in: Parser) -> PAttrInfo {
     var p = p_in;
-    var desc = "";
-    var is_live_ai = false;
-    var allow_untested = false;
-    var is_verified = false;
-    var is_spec = false;
+    var desc = ""; var intent = "";
+    var is_live_ai = false; var allow_untested = false; var is_verified = false; var is_spec = false;
+    var budget = self.ast.ast_seed_budget();
     while p.ok && p_at(p, .At) {
         p = p_bump(p);
-        let nr = p_expect_name(p, "attribute name");
-        p = nr.p;
+        let nr = p_expect_name(p, "attribute name"); p = nr.p;
         if nr.val == "live_ai" { is_live_ai = true; }
         if nr.val == "allow_untested" { allow_untested = true; }
         if nr.val == "verified" { is_verified = true; }
         if nr.val == "spec" { is_spec = true; }
-        if p_at(p, .LParen) {
-            p = p_bump(p);
-            var depth = 1;
-            var first_arg = true;
+        if nr.val == "budget" {
+            if !p_at(p, .LParen) { p = p_fail_code(p, "E_INVALID_BUDGET_ATTR", "@budget requires parenthesized limits, e.g. @budget(max_steps: 1000)"); }
+            else { let br = p_parse_budget_attr(p); p = br.p; budget = br.budget; }
+        } else if p_at(p, .LParen) {
+            p = p_bump(p); var depth = 1; var first_arg = true;
             while p.ok && depth > 0 && !p_at(p, .Eof) {
                 let t = p_peek(p);
-                if first_arg && nr.val == "desc" && t.kind == .StrLit {
-                    desc = t.lexeme;
+                if first_arg && t.kind == .StrLit {
+                    if nr.val == "desc" { desc = t.lexeme; }
+                    if nr.val == "intent" { intent = t.lexeme; }
                 }
                 first_arg = false;
                 if t.kind == .LParen { depth = depth + 1; } else if t.kind == .RParen { depth = depth - 1; }
@@ -172,7 +198,7 @@ pub fn p_parse_attrs(p_in: Parser) -> PAttrInfo {
             }
         }
     }
-    return PAttrInfo { p: p, desc: desc, is_live_ai: is_live_ai, allow_untested: allow_untested, is_verified: is_verified, is_spec: is_spec };
+    return PAttrInfo { p: p, desc: desc, intent: intent, is_live_ai: is_live_ai, allow_untested: allow_untested, is_verified: is_verified, is_spec: is_spec, budget: budget };
 }
 
 @intent("Skip zero or more @attr or @attr(...) annotations and return last @desc string")
@@ -408,10 +434,19 @@ test "parser_core parses generic types wrappers fn types and rejects Rust syntax
     let lex = self.lexer.lex_source("@intent(\"demo\") @desc(\"hi\") @live_ai @allow_untested @verified @spec Result<List<Str>, Int>");
     assert(lex.ok, "lex ok");
     let ar = p_parse_attrs(p_new(lex.tokens));
+    assert_eq(ar.intent, "demo");
     assert_eq(ar.desc, "hi");
     assert(ar.is_live_ai, "live_ai attr parsed");
     assert(ar.allow_untested, "allow_untested attr parsed");
     assert(ar.is_verified && ar.is_spec, "verified and spec attrs parsed");
+    let bar = p_parse_attrs(p_new(self.lexer.lex_source("@budget(max_steps: 10, max_heap_allocs: 4, max_buffer_copies: 2) fn").tokens));
+    assert(bar.p.ok && bar.budget.has_budget && bar.budget.max_steps == 10 && bar.budget.max_heap_allocs == 4 && bar.budget.max_buffer_copies == 2, "budget attr parsed");
+    let bbad = p_parse_attrs(p_new(self.lexer.lex_source("@budget(max_steps: -1) fn").tokens));
+    assert_eq(bbad.p.err_code, "E_INVALID_BUDGET_ATTR");
+    let bbad2 = p_parse_attrs(p_new(self.lexer.lex_source("@budget(foo: 1) fn").tokens));
+    assert_eq(bbad2.p.err_code, "E_INVALID_BUDGET_ATTR");
+    let bbad3 = p_parse_attrs(p_new(self.lexer.lex_source("@budget() fn").tokens));
+    assert_eq(bbad3.p.err_code, "E_INVALID_BUDGET_ATTR");
     let ar2 = p_skip_attrs(p_new(self.lexer.lex_source("@desc(\"x\") Str").tokens));
     assert_eq(ar2.val, "x");
     assert(p_peek_at(ar.p, 0).kind == .Ident, "type starts with ident");
