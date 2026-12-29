@@ -4,9 +4,9 @@ Bitmunk is a **self-hosting** compiled language whose offline compiler (`bin/bit
 
 The **standalone Acorn package manager** (`bin/acorn`) lives in [`core/acorn/`](../core/acorn/), compiled by `bin/bitmunk` after Stage 2—keeping `bin/bitmunk` 100% offline (zero `net` capability) while allowing `core/acorn/` to provide content-addressable storage (`~/.acorn/store/v1/`), platform binding templates, and external `acorn-<cmd>` plugin dispatch.
 
-The **standalone proof certificate checker** (`bin/bitmunk-core`) lives in [`core/verifier/`](../core/verifier/), written in pure Bitmunk with zero external dependencies and dual-compiled by `core/stage0/` and `bin/bitmunk`.
+The **standalone proof certificate checker** (`bin/bitmunk-core`) lives in [`core/verifier/`](../core/verifier/), written in pure Bitmunk with zero external dependencies and dual-compiled by the bootstrap seed compiler and `bin/bitmunk`.
 
-A **checked-in self-emitted strict C11 bootstrap snapshot** (`core/stage0/bitmunk_stage0.c`, compiled to `bin/bitmunk-stage0`) lives separately in [`core/stage0/`](../core/stage0/) solely to compile `core/compiler/` into `bitmunk-stage1` on a fresh checkout; all language, semantic, codegen, and Acorn features live exclusively in `core/compiler/`, `core/acorn/`, `core/verifier/`, and `core/runtime/`.
+The default bootstrap resolves its seed compiler from the latest published GitHub Release (bounded by [`COMPATIBILITY`](../COMPATIBILITY): `MIN_BOOTSTRAP_VERSION` and `MIN_RUNTIME_ABI_VERSION`), avoiding any build of `core/stage0/`. A **checked-in self-emitted strict C11 bootstrap snapshot** (`core/stage0/bitmunk_stage0.c`, compiled to `bin/bitmunk-stage0`) remains in [`core/stage0/`](../core/stage0/) solely as an opt-in cold-genesis fallback (`make bootstrap-stage0`) and offline last resort; all language, semantic, codegen, and Acorn features live exclusively in `core/compiler/`, `core/acorn/`, `core/verifier/`, and `core/runtime/`.
 
 ---
 
@@ -24,14 +24,23 @@ A **checked-in self-emitted strict C11 bootstrap snapshot** (`core/stage0/bitmun
 | **Offline Driver** | `driver_opts.bm`, `driver_build.bm`, `driver.bm`, `main.bm` | Offline `bin/bitmunk` CLI (strict exit code `2` on unknown commands/flags), monorepo `core/` discovery, selective `libbitmunk_core.a` vs `libbitmunk_rt.a` linking (`db_needs_full_rt`), multi-package DFS loader with store resolution, default lockfile/capability verification (`--unlocked`), `clang -O2/-O3` & `musl-gcc -static`, `--emit-c`/`--emit-llvm`/`--emit-asm`/`--emit-cert`, mandatory inline TDD gate, `tools/bmdock` `--docker` integration (`--allow-proc`), `run`, `deadcode`, `map`, `report`, and `verify`. |
 | **Standalone Verifier** | `core/verifier/src/{main,wire,expr,expr_ops,arith,linear,cong,check}.bm` | Pure-Bitmunk `.bmcert` v1 certificate checker (`bin/bitmunk-core`) with base-10^9 `BigInt` Farkas arithmetic verification and congruence closure. |
 
-### Reproducing the Fixed-Point Bootstrap
+### Reproducing the Fixed-Point Bootstrap & N-1 Compatibility
 
-The recommended entrypoint runs [`scripts/bootstrap.sh`](../scripts/bootstrap.sh) via `make bootstrap`:
+The default bootstrap runs [`scripts/bootstrap.sh`](../scripts/bootstrap.sh) via `make bootstrap`. It reads [`COMPATIBILITY`](../COMPATIBILITY) (`MIN_BOOTSTRAP_VERSION`, `MIN_RUNTIME_ABI_VERSION`), automatically resolves and updates the seed compiler to the latest published GitHub Release (falling back to local `>= MIN_BOOTSTRAP_VERSION` binaries when offline, and to `core/stage0/` only if none exist), and verifies a byte-identical fixed point (`seed -> 1 -> 2 == 3`) without compiling `core/stage0/`:
 
 ```bash
-# Build core/runtime/, compile core/stage0/bitmunk_stage0.c, bootstrap Stage 0 -> 1 -> 2 == 3,
+# Default: auto-update seed to latest GitHub Release, build runtime, bootstrap seed -> 1 -> 2 == 3,
 # run Stage-2 self-tests, install bin/bitmunk, and build standalone bin/acorn and bin/bitmunk-core
-make
+make bootstrap
+
+# Zero-Cargo fast bootstrap reusing prebuilt libbitmunk_{core,rt,ai}.a
+make bootstrap-fast
+
+# CI compatibility gate: compile HEAD using exact v${MIN_BOOTSTRAP_VERSION} (zero stage0)
+make verify-compat
+
+# Opt-in cold-genesis fallback compiling core/stage0/bitmunk_stage0.c
+make bootstrap-stage0
 
 # After initial bootstrap, rebuild bin/bitmunk, bin/acorn, and bin/bitmunk-core using Bitmunk itself
 make selfhost
@@ -40,20 +49,20 @@ make selfhost
 make promote-stage0
 ```
 
-Or step by step:
+Or step by step (with `BITMUNK_SEED` pointing at any `bitmunk >= MIN_BOOTSTRAP_VERSION`):
 
 ```bash
-# Build runtime archives and compile checked-in Stage-0 C11 snapshot
-make runtime stage0
+# Build runtime archives (or copy prebuilt archives from ~/.bitmunk/lib/)
+make runtime
 
-# Stage 0 -> Stage 1
-BITMUNK_HOME="$PWD" ./bin/bitmunk-stage0 build core/compiler --skip-tests -o target/bootstrap/bitmunk-stage1
+# Seed -> Stage 1
+BITMUNK_HOME="$PWD" BITMUNK_NO_AUTO_UPDATE=1 "${BITMUNK_SEED:-./bin/bitmunk}" build core/compiler --skip-tests -o target/bootstrap/bitmunk-stage1
 
 # Stage 1 -> Stage 2
-BITMUNK_HOME="$PWD" ./target/bootstrap/bitmunk-stage1 build core/compiler --skip-tests -o target/bootstrap/bitmunk-stage2 --emit-c target/bootstrap/stage2.c
+BITMUNK_HOME="$PWD" BITMUNK_NO_AUTO_UPDATE=1 ./target/bootstrap/bitmunk-stage1 build core/compiler --skip-tests -o target/bootstrap/bitmunk-stage2 --emit-c target/bootstrap/stage2.c
 
 # Stage 2 -> Stage 3
-BITMUNK_HOME="$PWD" ./target/bootstrap/bitmunk-stage2 build core/compiler --skip-tests -o target/bootstrap/bitmunk-stage3 --emit-c target/bootstrap/stage3.c
+BITMUNK_HOME="$PWD" BITMUNK_NO_AUTO_UPDATE=1 ./target/bootstrap/bitmunk-stage2 build core/compiler --skip-tests -o target/bootstrap/bitmunk-stage3 --emit-c target/bootstrap/stage3.c
 
 # Byte-identical fixed-point verification (exit 0)
 diff -u target/bootstrap/stage2.c target/bootstrap/stage3.c
@@ -61,6 +70,8 @@ diff -u target/bootstrap/stage2.c target/bootstrap/stage3.c
 # Confirm zero AI/http/par/reqwest/tokio symbols linked into bitmunk-stage2 (outputs 0)
 nm target/bootstrap/bitmunk-stage2 | grep -Ec 'bm_ai_|bm_http_|bm_par_run|bm_race_run|reqwest|tokio'
 ```
+
+The installer [`scripts/install.sh`](../scripts/install.sh) is idempotent: it checks `${INSTALL_DIR}/bin/bitmunk --version` against the target release before downloading (supporting `--check`, `--force`, and `--quiet`), atomically swaps `bin`, `lib`, and `include` via a staging directory to avoid Linux `ETXTBSY`, and records the check timestamp in `${ACORN_HOME:-$HOME/.acorn}/toolchain_update_check.txt`.
 
 ---
 
@@ -88,9 +99,16 @@ The native runtime workspace lives in [`core/runtime/`](../core/runtime/):
 
 ---
 
-## 3. Self-Emitted C11 Stage-0 Bootstrap Snapshot (`core/stage0/`)
+## 3. Compatibility Contract (`COMPATIBILITY`) & Opt-In Stage-0 Fallback (`core/stage0/`)
+
+[`COMPATIBILITY`](../COMPATIBILITY) is a shell-sourceable contract that enforces the **N-1 Bootstrap Rule**:
+
+- `MIN_BOOTSTRAP_VERSION` — Oldest published GitHub Release whose prebuilt `bin/bitmunk` can compile current `core/compiler/`, `core/acorn/`, `core/verifier/`, and `tools/bmdock/` without `core/stage0/`. Never use newly introduced language syntax or compiler features inside those packages until a release supporting them is published **and** `MIN_BOOTSTRAP_VERSION` is bumped to that version.
+- `MIN_RUNTIME_ABI_VERSION` — Oldest published release whose prebuilt `libbitmunk_{core,rt,ai}.a` archives satisfy current `core/include/bitmunk_*.h`.
+- `make verify-compat` validates both in CI by compiling `HEAD` with `v${MIN_BOOTSTRAP_VERSION}` and prebuilt runtime archives.
 
 [`core/stage0/`](../core/stage0/) holds a single checked-in, self-emitted strict C11 bootstrap snapshot (`core/stage0/bitmunk_stage0.c`) compiled directly via `clang`/`gcc -std=c11 -O2` against `lib/libbitmunk_core.a` to produce `bin/bitmunk-stage0`.
 
+- Normal builds and `make test` do **not** compile `core/stage0/`. It is kept solely as an opt-in cold-genesis fallback (`make bootstrap-stage0` / `make test-stage0`) and offline last resort when no local `bitmunk >= MIN_BOOTSTRAP_VERSION` binary exists.
 - Prior to `v0.4.0`, `core/stage0/` contained a frozen minimal Rust genesis seed compiler (preserved in git history up to tag `v0.3.0`).
-- **Development rule**: Never hand-edit `core/stage0/bitmunk_stage0.c` or add features to `core/stage0/`. Implement every new feature once in `core/compiler/`, `core/acorn/`, and `core/runtime/`, then promote a fresh verified snapshot with `make promote-stage0`. See [`core/stage0/README.md`](../core/stage0/README.md) for details.
+- **Development rule**: Never hand-edit `core/stage0/bitmunk_stage0.c` or add features to `core/stage0/`. Implement every new feature once in `core/compiler/`, `core/acorn/`, and `core/runtime/`, then promote a fresh verified snapshot with `make promote-stage0` when refreshing the fallback snapshot. See [`core/stage0/README.md`](../core/stage0/README.md) for details.

@@ -17,10 +17,13 @@ Inside `bitmunk-ai/bitmunk`:
   - `core/verifier/` — Standalone pure-Bitmunk `.bmcert` v1 proof certificate checker (`bin/bitmunk-core`).
   - `core/runtime/` — Modular static Rust runtime archives (`libbitmunk_core.a`, `libbitmunk_rt.a`, `libbitmunk_ai.a`).
   - `core/include/` — Modular C11 ABI headers (`bitmunk_{core,os,crypto,net,ai}.h`).
-  - `core/stage0/` — Checked-in self-emitted strict C11 bootstrap snapshot (`core/stage0/bitmunk_stage0.c`, compiled to `bin/bitmunk-stage0` and promoted via `make promote-stage0`). **Never edit `bitmunk_stage0.c` by hand or add features to `core/stage0/`.**
+  - `core/stage0/` — Opt-in cold-genesis self-emitted strict C11 bootstrap snapshot (`core/stage0/bitmunk_stage0.c`, compiled only via `make bootstrap-stage0` and promoted via `make promote-stage0`). **Never edit `bitmunk_stage0.c` by hand or add features to `core/stage0/`.**
+- **`COMPATIBILITY`** — Shell-sourceable N-1 bootstrap contract (`MIN_BOOTSTRAP_VERSION`, `MIN_RUNTIME_ABI_VERSION`). **N-1 rule:** never use newly introduced language syntax/features inside `core/compiler/`, `core/acorn/`, `core/verifier/`, or `tools/bmdock/` until a release supporting them is published on GitHub Releases AND `MIN_BOOTSTRAP_VERSION` is bumped to that version.
 - **`tools/`** — Standalone tools: `bmdock` (daemonless `FROM scratch` static musl OCI container compiler).
 - **`examples/`** — Core toolchain examples: `ai_triage_engine` and `verified_triage_core`.
 - **`skill/SKILL.md`** — Canonical Bitmunk language reference, anti-pitfall rules, stdlib summary, and agent onboarding guide.
+
+> **Mandatory prebuilt-only rule for downstream work:** When working on websites, apps, packages, or scripts (even when `bitmunk-ai/bitmunk` is mounted in the workspace), **NEVER** run `make bootstrap` or build `bitmunk-ai/bitmunk` from source. Always install/update via `curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh` and use `$HOME/.bitmunk/bin` (which auto-updates every 15 minutes via `acorn upgrade` / `bitmunk upgrade`).
 
 ## 2. Mandatory Rule: Version Bump & Changelog Update on Every Major Change
 
@@ -39,26 +42,30 @@ Update all synchronized toolchain version surfaces together:
 - **CLI `--version` / usage banners**:
   - `core/compiler/src/driver.bm` (`bitmunk <X.Y.Z> (self-hosted)` in `drv_usage` and `drv_main`)
   - `core/acorn/src/main.bm` (`acorn <X.Y.Z> (standalone Bitmunk package manager)` in `acorn_usage` and `acorn_main`)
+  - `core/acorn/src/upgrade.bm` (`current_toolchain_version()`) and `core/compiler/src/auto_update.bm`
   - `core/acorn/src/store.bm` (`bmdock` entry in `builtin_catalog()`)
   - `core/verifier/src/main.bm` (`bitmunk-core <X.Y.Z>` in usage and `version` command)
   - `tools/bmdock/src/main.bm` (`bmdock <X.Y.Z>`)
 - **Docs & installer examples**:
-  - Update pinned version examples in `README.md`, `skill/SKILL.md`, `docs/stdlib-reference.md`, `docs/language-reference.md`, `scripts/install.sh`, and `.github/workflows/release.yml`.
+  - Update pinned version examples in `README.md`, `skill/SKILL.md`, `docs/stdlib-reference.md`, `docs/language-reference.md`, `docs/acorn-package-manager.md`, `scripts/install.sh`, and `.github/workflows/release.yml`.
 
 Leave `core/runtime/Cargo.toml` at its internal `0.1.0` crate version unless explicitly versioning the Rust runtime crates.
 
-### Updating `CHANGELOG.md`
+### Updating `CHANGELOG.md` & Automatic GitHub Releases
 
 - Add or update the top dated release heading `## [X.Y.Z] - YYYY-MM-DD` (using the current date) right below the header preamble.
 - Group notable entries under `### Added`, `### Changed`, `### Fixed`, `### Removed`, or `### Security`.
-- `.github/workflows/release.yml` extracts the `## [X.Y.Z]` section directly from `CHANGELOG.md` into GitHub Release notes, so the heading version MUST match `core/compiler/acorn.bm` (`X.Y.Z` without a leading `v`).
+- Pushing to `main` with a bumped `core/compiler/acorn.bm` version and a non-empty `## [X.Y.Z]` section in `CHANGELOG.md` **automatically compiles and publishes** the GitHub Release (marked `--latest` when neither draft nor prerelease) via `.github/workflows/release.yml` — **no manual `git tag` is required**. (Pushing `v*` tags and `workflow_dispatch` remain supported.) The heading version MUST match `core/compiler/acorn.bm` (`X.Y.Z` without a leading `v`).
 
-## 3. Build, Self-Host & Verification Workflow
+## 3. Build, Self-Host & Verification Workflow *(Contributors Editing `bitmunk-ai/bitmunk` Only)*
 
-- `make bootstrap` — Full Stage `0 -> 1 -> 2 == 3` byte-identical fixed-point bootstrap (rebuilds `bin/bitmunk-stage0` only when stale or `FORCE_STAGE0_REBUILD=1`), zero-AI/HTTP/tokio symbol hygiene checks, inline tests, and standalone `bin/acorn` + `bin/bitmunk-core` builds.
+- `make bootstrap` — Zero-`stage0` default bootstrap: auto-updates a prebuilt seed to `releases/latest` (per `COMPATIBILITY`), builds `core/runtime/`, proves `Seed -> 1 -> 2 == 3`, checks zero AI/HTTP/tokio symbol hygiene, runs inline tests, and builds standalone `bin/acorn` + `bin/bitmunk-core`.
+- `make bootstrap-fast` — Fast bootstrap using prebuilt runtime archives (zero Rust/Cargo).
+- `make verify-compat` — Proves `v${MIN_BOOTSTRAP_VERSION}` from `COMPATIBILITY` compiles `HEAD` (run automatically on every PR/push in CI).
+- `make bootstrap-stage0` — Opt-in cold-genesis fallback compiling `core/stage0/bitmunk_stage0.c`.
 - `make selfhost` — Zero-Rust rebuild of `bin/bitmunk`, `bin/acorn`, and `bin/bitmunk-core` using Bitmunk itself.
 - `make runtime-musl tools` — Build Linux static musl runtime archives (`lib/musl/*.a`) and standalone `bin/bmdock`.
-- `make test` — Run all core, tool, and example test suites.
+- `make test` — Run all core, tool, and example test suites (excludes `test-stage0`; run `make test-stage0` explicitly if needed).
 
 Fast inner-loop commands:
 

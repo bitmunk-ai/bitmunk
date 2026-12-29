@@ -1,0 +1,435 @@
+module acorn.upgrade uses { env, io, fs, proc, crypto, clock }
+
+
+@desc("Parsed flags for acorn upgrade and self-update subcommands")
+pub struct UpgradeOpts {
+    pub check_only: Bool,
+    pub req_version: Str,
+    pub explicit_dir: Str,
+    pub repo: Str,
+    pub force: Bool,
+    pub is_auto: Bool,
+    pub quiet: Bool,
+    pub json: Bool,
+    pub err: Str,
+}
+
+@intent("Return the compiled Bitmunk toolchain SemVer string")
+pub fn current_toolchain_version() -> Str {
+    return "0.6.2";
+}
+
+@intent("Parse leading ASCII decimal digits into an integer capped at 9 digits")
+fn parse_uint_prefix(raw: Str) -> Int {
+    let digits = "0123456789"; var acc = 0; var i = 0;
+    let lim = if raw.len() < 9 { raw.len() } else { 9 };
+    while i < lim {
+        let ch = raw.slice(i, i + 1); var d = 0;
+        while d < 10 && digits.slice(d, d + 1) != ch { d = d + 1; }
+        if d >= 10 { break; }
+        acc = acc * 10 + d; i = i + 1;
+    }
+    return acc;
+}
+
+@intent("Split a SemVer string into a 3-element major minor patch integer list")
+fn split_ver_triple(raw: Str) -> List<Int> {
+    var s = raw.trim();
+    if s.starts_with("v") || s.starts_with("V") { s = s.slice(1, s.len()); }
+    var stop = s.len(); var i = 0;
+    while i < s.len() {
+        let ch = s.slice(i, i + 1);
+        if ch == "-" || ch == "+" { stop = i; break; }
+        i = i + 1;
+    }
+    let core = s.slice(0, stop);
+    var out: List<Int> = []; var start = 0; var k = 0;
+    while k <= core.len() && out.len() < 3 {
+        let at_end = k == core.len();
+        if at_end || core.slice(k, k + 1) == "." {
+            out.push(parse_uint_prefix(core.slice(start, k)));
+            start = k + 1;
+        }
+        k = k + 1;
+    }
+    while out.len() < 3 { out.push(0); }
+    return out;
+}
+
+@intent("Compare two SemVer strings returning -1 when a < b, 0 when equal, or 1 when a > b")
+pub fn semver_cmp(a: Str, b: Str) -> Int {
+    let va = split_ver_triple(a); let vb = split_ver_triple(b); var i = 0;
+    while i < 3 {
+        if va[i] < vb[i] { return -1; }
+        if va[i] > vb[i] { return 1; }
+        i = i + 1;
+    }
+    return 0;
+}
+
+@intent("Read a trimmed environment variable or empty string when unset")
+fn env_str(key: Str) -> Str { return env.get(key).unwrap_or("").trim(); }
+
+@intent("Normalize a version tag to include a leading v")
+fn norm_tag(raw: Str) -> Str {
+    let t = raw.trim();
+    if t == "" { return ""; }
+    if t.starts_with("v") { return t; }
+    if t.starts_with("V") { return "v" + t.slice(1, t.len()); }
+    return "v" + t;
+}
+
+@intent("Return true if s is exactly 64 hexadecimal characters")
+fn is_hex64(s: Str) -> Bool {
+    if s.len() != 64 { return false; }
+    let hex = "0123456789abcdefABCDEF"; var i = 0;
+    while i < 64 {
+        if !hex.contains(s.slice(i, i + 1)) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+@intent("Return true when automatic updates are suppressed by command or environment flags")
+fn skip_auto_update(cmd: Str) -> Bool {
+    if cmd == "version" || cmd == "--version" || cmd == "-V" || cmd == "help" || cmd == "--help" || cmd == "-h" || cmd == "upgrade" || cmd == "self-update" { return true; }
+    return env_str("ACORN_OFFLINE") == "1" || env_str("BITMUNK_NO_AUTO_UPDATE") == "1" || env_str("BITMUNK_AUTO_UPDATE") == "0" || env_str("BITMUNK_REEXECED_UPGRADE") == "1";
+}
+
+@intent("Resolve the path to the shared toolchain update check timestamp file")
+pub fn update_stamp_path() -> Str {
+    let ah = env_str("ACORN_HOME");
+    if ah != "" { return self.scan.path_strip_slash(ah) + "/toolchain_update_check.txt"; }
+    let h = env_str("HOME");
+    return (if h != "" { self.scan.path_strip_slash(h) } else { "/tmp" }) + "/.acorn/toolchain_update_check.txt";
+}
+
+@intent("Persist the latest update check unix timestamp to the stamp file")
+fn write_stamp(stamp_path: Str, now_sec: Int) {
+    let _d = fs.mkdir_all(self.scan.path_dirname(stamp_path));
+    let _w = fs.write_str(stamp_path, Str.from_int(now_sec) + "\n");
+}
+
+@intent("Return true if the recorded check timestamp is within ttl_sec seconds of now_sec")
+pub fn is_ttl_fresh(stamp_path: Str, now_sec: Int, ttl_sec: Int) -> Bool {
+    if ttl_sec <= 0 || !fs.exists(stamp_path) { return false; }
+    var raw = "";
+    match fs.read_to_str(stamp_path) { .Ok(s) => { raw = s.trim(); }, .Err(_) => { return false; } }
+    match raw.parse_int() {
+        .Some(last_sec) => { return last_sec >= 0 && last_sec <= now_sec && (now_sec - last_sec) < ttl_sec; },
+        .None => { return false; },
+    }
+}
+
+@intent("Resolve the safe toolchain install prefix, returning empty string for local dev checkouts")
+pub fn resolve_install_prefix(exe_path: Str, explicit_dir: Str) -> Str {
+    if explicit_dir != "" { return self.scan.path_strip_slash(explicit_dir); }
+    var cand = exe_path.trim();
+    if cand != "" && !cand.contains("/") {
+        match proc.run("which", [cand]) { .Ok(found) => { if found.trim() != "" { cand = found.trim(); } }, .Err(e) => { let _d = e.len(); } }
+    }
+    var canon = "";
+    if cand != "" {
+        match fs.canonicalize(cand) { .Ok(c) => { canon = c.trim(); }, .Err(_) => { if cand.contains("/") { canon = cand; } } }
+    }
+    if canon == "" || !canon.contains("/") {
+        let h = env_str("HOME");
+        if h != "" {
+            let hc = self.scan.path_strip_slash(h) + "/.bitmunk/bin/acorn";
+            if fs.exists(hc) {
+                match fs.canonicalize(hc) { .Ok(c) => { canon = c.trim(); }, .Err(_) => { canon = hc; } }
+            }
+        }
+    }
+    if canon == "" || !canon.contains("/") { return ""; }
+    let prefix = self.scan.path_strip_slash(self.scan.path_dirname(self.scan.path_dirname(canon)));
+    if prefix == "" || prefix == "." || fs.exists(prefix + "/core/compiler/acorn.bm") { return ""; }
+    let bm_home = env_str("BITMUNK_HOME");
+    if bm_home != "" {
+        let bmh = self.scan.path_strip_slash(bm_home);
+        if fs.exists(bmh + "/core/compiler/acorn.bm") && prefix == bmh { return ""; }
+    }
+    if !fs.exists(prefix + "/include/bitmunk_core.h") { return ""; }
+    return prefix;
+}
+
+@intent("Map uname OS and architecture values to the Bitmunk release target triple")
+pub fn detect_host_target() -> Result<Str, Str> {
+    let os_s = proc.run("uname", ["-s"])?.trim();
+    let arch_s = proc.run("uname", ["-m"])?.trim();
+    if os_s == "Linux" {
+        if arch_s == "x86_64" || arch_s == "amd64" { return .Ok("x86_64-unknown-linux-gnu"); }
+        if arch_s == "aarch64" || arch_s == "arm64" { return .Ok("aarch64-unknown-linux-gnu"); }
+    }
+    if os_s == "Darwin" {
+        if arch_s == "arm64" || arch_s == "aarch64" { return .Ok("aarch64-apple-darwin"); }
+        if arch_s == "x86_64" { return .Ok("x86_64-apple-darwin"); }
+    }
+    return .Err("unsupported host platform: " + os_s + " " + arch_s);
+}
+
+@intent("Resolve the latest GitHub Release tag for repo within timeout_sec seconds")
+pub fn fetch_latest_tag(repo: Str, timeout_sec: Int) -> Result<Str, Str> {
+    if repo == "" || !repo.contains("/") || repo.contains("..") || repo.starts_with("/") {
+        return .Err("invalid repository `" + repo + "`");
+    }
+    let url = "https://github.com/" + repo + "/releases/latest";
+    let eff = proc.run("curl", ["-fsSLI", "--max-time", Str.from_int(timeout_sec), "-o", "/dev/null", "-w", "%{url_effective}", url])?;
+    let clean = self.scan.path_strip_slash(eff.trim());
+    var slash = clean.len() - 1;
+    while slash >= 0 && clean.slice(slash, slash + 1) != "/" { slash = slash - 1; }
+    if slash < 0 { return .Err("could not parse release redirect URL"); }
+    let tag = clean.slice(slash + 1, clean.len()).trim();
+    if tag.len() < 2 || !tag.starts_with("v") || tag == "latest" || tag == "releases" || !"0123456789".contains(tag.slice(1, 2)) {
+        return .Err("invalid latest release tag `" + tag + "`");
+    }
+    return .Ok(tag);
+}
+
+@intent("Extract the expected lowercase 64-hex SHA-256 digest for filename from SHA256SUMS.txt")
+pub fn expected_sha256_for_file(sums_text: Str, filename: Str) -> Str {
+    let n = sums_text.len(); var start = 0; var i = 0;
+    while i <= n {
+        let at_end = i == n;
+        if at_end || sums_text.slice(i, i + 1) == "\n" {
+            let line = sums_text.slice(start, i).trim();
+            if line.len() > 65 {
+                let digest = line.slice(0, 64);
+                var rest = line.slice(64, line.len()).trim();
+                if rest.starts_with("*") { rest = rest.slice(1, rest.len()); }
+                if rest.starts_with("./") { rest = rest.slice(2, rest.len()); }
+                if is_hex64(digest) && rest == filename { return digest.to_lower(); }
+            }
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    return "";
+}
+
+@intent("Stage and atomically replace bin, lib, and include under prefix to avoid ETXTBSY")
+fn swap_subdirs_atomic(prefix: Str, pkg_root: Str, now_sec: Int) -> Result<Unit, Str> {
+    let subs: List<Str> = ["bin", "lib", "include"];
+    fs.mkdir_all(prefix)?;
+    let stage = prefix + "/.upgrade_stage_" + Str.from_int(now_sec);
+    let _pre = proc.run("rm", ["-rf", stage]);
+    defer { let _rm = proc.run("rm", ["-rf", stage]); }
+    fs.mkdir_all(stage)?;
+    var i = 0;
+    while i < subs.len() {
+        let sub = subs[i]; let src = pkg_root + "/" + sub;
+        if !fs.is_dir(src) { return .Err("archive missing directory `" + sub + "`"); }
+        let _cp = proc.run("cp", ["-PR", src, stage + "/" + sub])?;
+        i = i + 1;
+    }
+    let bins: List<Str> = ["bitmunk", "acorn", "bitmunk-core", "bitmunk-stage0", "bmdock"];
+    var bi = 0;
+    while bi < bins.len() {
+        let bp = stage + "/bin/" + bins[bi];
+        if fs.exists(bp) { let _c = proc.run("chmod", ["0755", bp]); }
+        bi = bi + 1;
+    }
+    var k = 0;
+    while k < subs.len() {
+        let sub = subs[k]; let dst = prefix + "/" + sub; let prev = prefix + "/" + sub + ".prev";
+        let _rp = proc.run("rm", ["-rf", prev]);
+        let had_dst = fs.exists(dst);
+        if had_dst { let _mv1 = proc.run("mv", [dst, prev])?; }
+        match proc.run("mv", [stage + "/" + sub, dst]) {
+            .Ok(_) => {},
+            .Err(e) => {
+                if had_dst { let _rb = proc.run("mv", [prev, dst]); }
+                return .Err("failed to replace `" + dst + "`: " + e);
+            },
+        }
+        let _rmp = proc.run("rm", ["-rf", prev]);
+        k = k + 1;
+    }
+    return .Ok();
+}
+
+@intent("Download, SHA-256 verify, extract, and atomically install a Bitmunk release archive")
+pub fn perform_upgrade(prefix: Str, repo: Str, tag: Str, target: Str, quiet: Bool) -> Result<Str, Str> {
+    let now_sec = Instant.unix_sec();
+    let archive_name = "bitmunk-" + tag + "-" + target + ".tar.gz";
+    let base_url = "https://github.com/" + repo + "/releases/download/" + tag;
+    let tmp = "/tmp/bitmunk_upg_" + Str.from_int(now_sec);
+    let _pre = proc.run("rm", ["-rf", tmp]);
+    defer { let _rm = proc.run("rm", ["-rf", tmp]); }
+    fs.mkdir_all(tmp)?;
+    let archive_path = tmp + "/" + archive_name;
+    let sums_path = tmp + "/SHA256SUMS.txt";
+    let _dl_a = proc.run("curl", ["-fsSL", base_url + "/" + archive_name, "-o", archive_path])?;
+    let _dl_s = proc.run("curl", ["-fsSL", base_url + "/SHA256SUMS.txt", "-o", sums_path])?;
+    let expected = expected_sha256_for_file(fs.read_to_str(sums_path)?, archive_name);
+    if expected == "" { return .Err("missing SHA-256 checksum entry for `" + archive_name + "`"); }
+    let actual = crypto.sha256_hex(fs.read_bytes(archive_path)?);
+    if actual != expected { return .Err("SHA-256 mismatch for `" + archive_name + "`: expected " + expected + ", got " + actual); }
+    let ext = tmp + "/ext"; fs.mkdir_all(ext)?;
+    let _tar = proc.run("tar", ["-xzf", archive_path, "-C", ext])?;
+    let nested = ext + "/bitmunk-" + tag + "-" + target;
+    swap_subdirs_atomic(prefix, if fs.is_dir(nested + "/bin") { nested } else { ext }, now_sec)?;
+    write_stamp(update_stamp_path(), Instant.unix_sec());
+    if !quiet { println("Installed Bitmunk " + tag + " to " + prefix); }
+    return .Ok(tag);
+}
+
+@intent("Emit a JSON status summary for acorn upgrade")
+fn emit_upgrade_json(cur: Str, latest: Str, updated: Bool, up_to_date: Bool, prefix: Str) {
+    println("{\"ok\":true,\"current\":\"" + self.scan.man_escape_str(cur) + "\",\"latest\":\"" + self.scan.man_escape_str(latest) + "\",\"updated\":" + Str.from_bool(updated) + ",\"up_to_date\":" + Str.from_bool(up_to_date) + ",\"prefix\":\"" + self.scan.man_escape_str(prefix) + "\"}");
+}
+
+@intent("Parse CLI flags for acorn upgrade and self-update")
+fn parse_upgrade_args(args: List<Str>) -> UpgradeOpts {
+    let env_repo = env_str("BITMUNK_REPO");
+    var o = UpgradeOpts {
+        check_only: false, req_version: "", explicit_dir: "",
+        repo: if env_repo != "" { env_repo } else { "bitmunk-ai/bitmunk" },
+        force: false, is_auto: false, quiet: false, json: false, err: "",
+    };
+    var i = 2; let n = args.len();
+    while i < n {
+        let a = args[i];
+        if a == "--check" { o.check_only = true; i = i + 1; }
+        else if a == "--force" { o.force = true; i = i + 1; }
+        else if a == "--auto" { o.is_auto = true; i = i + 1; }
+        else if a == "--quiet" { o.quiet = true; i = i + 1; }
+        else if a == "--json" { o.json = true; i = i + 1; }
+        else if a == "--version" && i + 1 < n { o.req_version = args[i + 1]; i = i + 2; }
+        else if a.starts_with("--version=") { o.req_version = a.slice(10, a.len()); i = i + 1; }
+        else if (a == "--dir" || a == "--prefix") && i + 1 < n { o.explicit_dir = args[i + 1]; i = i + 2; }
+        else if a.starts_with("--dir=") { o.explicit_dir = a.slice(6, a.len()); i = i + 1; }
+        else if a == "--repo" && i + 1 < n { o.repo = args[i + 1]; i = i + 2; }
+        else if a.starts_with("--repo=") { o.repo = a.slice(7, a.len()); i = i + 1; }
+        else { o.err = "unknown option for upgrade: " + a; return o; }
+    }
+    return o;
+}
+
+@intent("Execute acorn upgrade or self-update subcommand")
+pub fn cmd_upgrade(exe_path: Str, args: List<Str>) -> Int {
+    let o = parse_upgrade_args(args);
+    if o.err != "" { self.templates.ac_emit_err("E_INVALID_ARGS", o.err, ".", o.json); return 1; }
+    let cur = current_toolchain_version();
+    let prefix = resolve_install_prefix(exe_path, o.explicit_dir);
+    if prefix == "" {
+        if o.is_auto { return 0; }
+        self.templates.ac_emit_err("E_UPGRADE_PREFIX", "refusing to overwrite local checkout or unresolved install prefix; pass --dir <path>", ".", o.json);
+        return 1;
+    }
+    var target_tag = norm_tag(o.req_version);
+    if target_tag == "" {
+        match fetch_latest_tag(o.repo, if o.is_auto { 2 } else { 10 }) {
+            .Ok(t) => { target_tag = t; },
+            .Err(e) => { if o.is_auto { return 0; } self.templates.ac_emit_err("E_UPGRADE_FETCH", e, ".", o.json); return 1; },
+        }
+    }
+    let cmp = semver_cmp(target_tag, cur);
+    if o.check_only || !(o.force || o.req_version != "" || cmp > 0) {
+        let up_to_date = if o.check_only && o.req_version != "" { cmp == 0 } else { cmp <= 0 };
+        write_stamp(update_stamp_path(), Instant.unix_sec());
+        if o.json { emit_upgrade_json(cur, target_tag, false, up_to_date, prefix); }
+        else if !o.quiet { println(if up_to_date { "Bitmunk v" + cur + " is already up to date (" + prefix + ")" } else { "Update available: v" + cur + " -> " + target_tag + " (" + prefix + ")" }); }
+        return if o.check_only && !up_to_date { 10 } else { 0 };
+    }
+    var target = "";
+    match detect_host_target() {
+        .Ok(t) => { target = t; },
+        .Err(e) => { if o.is_auto { return 0; } self.templates.ac_emit_err("E_UPGRADE_TARGET", e, ".", o.json); return 1; },
+    }
+    if o.is_auto { eprintln("[acorn] Auto-updating Bitmunk toolchain v" + cur + " -> " + target_tag + "..."); }
+    match perform_upgrade(prefix, o.repo, target_tag, target, o.quiet || o.json || o.is_auto) {
+        .Ok(inst) => { if o.json { emit_upgrade_json(cur, inst, true, false, prefix); } return 0; },
+        .Err(e) => { if o.is_auto { return 0; } self.templates.ac_emit_err("E_UPGRADE_FAILED", e, ".", o.json); return 1; },
+    }
+}
+
+@intent("Check for a newer Bitmunk release on TTL expiry, upgrade atomically, and re-exec")
+pub fn maybe_auto_upgrade_and_reexec(args: List<Str>) -> Int {
+    if args.len() <= 1 || skip_auto_update(args[1]) { return -1; }
+    let prefix = resolve_install_prefix(args[0], "");
+    if prefix == "" { return -1; }
+    let now_sec = Instant.unix_sec(); let stamp = update_stamp_path();
+    let ttl_raw = env_str("BITMUNK_UPDATE_CHECK_TTL_SEC");
+    let ttl_sec = if ttl_raw != "" { ttl_raw.parse_int().unwrap_or(900) } else { 900 };
+    if is_ttl_fresh(stamp, now_sec, ttl_sec) { return -1; }
+    write_stamp(stamp, now_sec);
+    let env_repo = env_str("BITMUNK_REPO");
+    let repo = if env_repo != "" { env_repo } else { "bitmunk-ai/bitmunk" };
+    var latest_tag = "";
+    match fetch_latest_tag(repo, 2) { .Ok(t) => { latest_tag = t; }, .Err(_) => { return -1; } }
+    if semver_cmp(latest_tag, current_toolchain_version()) <= 0 { return -1; }
+    var target = "";
+    match detect_host_target() { .Ok(t) => { target = t; }, .Err(_) => { return -1; } }
+    eprintln("[acorn] Auto-updating Bitmunk toolchain v" + current_toolchain_version() + " -> " + latest_tag + "...");
+    match perform_upgrade(prefix, repo, latest_tag, target, true) { .Ok(_) => {}, .Err(_) => { return -1; } }
+    var exec_args: List<Str> = ["BITMUNK_REEXECED_UPGRADE=1", prefix + "/bin/acorn"];
+    var i = 1;
+    while i < args.len() { exec_args.push(args[i]); i = i + 1; }
+    match proc.exec_inherit("env", exec_args) { .Ok(rc) => { return rc; }, .Err(_) => { return -1; } }
+}
+
+test "semver checksum and guard helpers handle edge cases" with mock { env => { "HOME": "/mockhome" } } {
+    assert_eq(current_toolchain_version(), "0.6.2");
+    assert_eq(semver_cmp("v0.6.2", "0.6.2"), 0);
+    assert_eq(semver_cmp("v0.6.3", "0.6.2"), 1);
+    assert_eq(semver_cmp("0.6.1", "v0.6.2"), -1);
+    assert_eq(semver_cmp("v1.0.0-beta.1", "1.0.0"), 0);
+    assert_eq(semver_cmp("0.7", "0.6.9"), 1);
+    assert_eq(norm_tag("0.6.2"), "v0.6.2");
+    assert_eq(norm_tag("V0.6.2"), "v0.6.2");
+    let dig = crypto.sha256_hex("fake-archive");
+    let sums = dig.to_upper() + "  bitmunk-v9.9.9-x86_64-unknown-linux-gnu.tar.gz\n" + dig + " *other.tar.gz\n";
+    assert_eq(expected_sha256_for_file(sums, "bitmunk-v9.9.9-x86_64-unknown-linux-gnu.tar.gz"), dig);
+    assert_eq(expected_sha256_for_file(sums, "other.tar.gz"), dig);
+    assert_eq(expected_sha256_for_file(sums, "missing.tar.gz"), "");
+    assert_eq(expected_sha256_for_file("nothex  a.tar.gz\n", "a.tar.gz"), "");
+    assert(skip_auto_update("upgrade") && skip_auto_update("self-update") && !skip_auto_update("build"));
+    assert_eq(parse_uint_prefix("42abc"), 42);
+    assert_eq(split_ver_triple("v2.3.4-rc1")[1], 3);
+}
+
+test "upgrade verifies prefix guards ttl checksums atomic swap and reexec" with mock {
+    clock => 1700000000000,
+    env => { "HOME": "/mockhome", "ACORN_HOME": "/mockacorn", "BITMUNK_HOME": "/dev/bm", "BITMUNK_UPDATE_CHECK_TTL_SEC": "600" },
+    fs => {
+        "/opt/bm/bin/acorn": "old_ac", "/opt/bm/lib/libbitmunk_core.a": "old_lib", "/opt/bm/include/bitmunk_core.h": "old_hdr",
+        "/dev/bm/bin/acorn": "dev_ac", "/dev/bm/core/compiler/acorn.bm": "pkg", "/dev/bm/include/bitmunk_core.h": "hdr",
+        "/mockacorn/fresh.txt": "1699999500\n", "/mockacorn/stale.txt": "1699999000\n", "/mockacorn/bad.txt": "oops\n",
+        "/tmp/bitmunk_upg_1700000000/bitmunk-v9.9.9-x86_64-unknown-linux-gnu.tar.gz": "fake-archive",
+        "/tmp/bitmunk_upg_1700000000/SHA256SUMS.txt": "0000000000000000000000000000000000000000000000000000000000000000  bitmunk-v9.9.9-x86_64-unknown-linux-gnu.tar.gz\n",
+        "/tmp/bitmunk_upg_1700000000/ext/bin/bitmunk": "bm", "/tmp/bitmunk_upg_1700000000/ext/bin/acorn": "ac",
+        "/tmp/bitmunk_upg_1700000000/ext/lib/libbitmunk_core.a": "lib", "/tmp/bitmunk_upg_1700000000/ext/include/bitmunk_core.h": "hdr",
+    },
+    proc => {
+        "which acorn": "/opt/bm/bin/acorn\n", "uname -s": "Linux\n", "uname -m": "x86_64\n",
+        "curl -fsSLI --max-time 2 -o /dev/null -w %{url_effective} https://github.com/bitmunk-ai/bitmunk/releases/latest": "https://github.com/bitmunk-ai/bitmunk/releases/tag/v9.9.9\n",
+        "curl -fsSLI --max-time 10 -o /dev/null -w %{url_effective} https://github.com/bitmunk-ai/bitmunk/releases/latest": "https://github.com/bitmunk-ai/bitmunk/releases/latest\n",
+        "curl": "", "tar": "", "chmod": "", "cp": "", "mv": "", "rm": "",
+        "env BITMUNK_REEXECED_UPGRADE=1 /opt/bm/bin/acorn lock .": 5,
+    },
+    io => .Capture,
+} {
+    assert_eq(resolve_install_prefix("", "/custom/dir///"), "/custom/dir");
+    assert_eq(resolve_install_prefix("acorn", ""), "/opt/bm");
+    assert_eq(resolve_install_prefix("/dev/bm/bin/acorn", ""), "");
+    assert_eq(update_stamp_path(), "/mockacorn/toolchain_update_check.txt");
+    assert(is_ttl_fresh("/mockacorn/fresh.txt", 1700000000, 600) && !is_ttl_fresh("/mockacorn/stale.txt", 1700000000, 600) && !is_ttl_fresh("/mockacorn/bad.txt", 1700000000, 600) && !is_ttl_fresh("/mockacorn/fresh.txt", 1700000000, 0));
+    assert_eq(detect_host_target().unwrap_or(""), "x86_64-unknown-linux-gnu");
+    assert_eq(fetch_latest_tag("bitmunk-ai/bitmunk", 2).unwrap_or(""), "v9.9.9");
+    assert(fetch_latest_tag("bitmunk-ai/bitmunk", 10).is_err() && fetch_latest_tag("../bad", 2).is_err());
+    assert(perform_upgrade("/opt/bm", "bitmunk-ai/bitmunk", "v0.6.3", "x86_64-unknown-linux-gnu", true).is_err());
+    assert(perform_upgrade("/opt/bm", "bitmunk-ai/bitmunk", "v9.9.9", "x86_64-unknown-linux-gnu", true).is_err());
+    let real_sha = crypto.sha256_hex("fake-archive");
+    let _ = fs.write_str("/tmp/bitmunk_upg_1700000000/SHA256SUMS.txt", real_sha + "  bitmunk-v9.9.9-x86_64-unknown-linux-gnu.tar.gz\n");
+    assert_eq(cmd_upgrade("/opt/bm/bin/acorn", ["acorn", "upgrade", "--version", "v9.9.9", "--check", "--json"]), 10);
+    assert(test_stdout().contains("\"latest\":\"v9.9.9\""));
+    assert_eq(cmd_upgrade("/opt/bm/bin/acorn", ["acorn", "upgrade", "--version", "v0.6.2", "--check", "--json"]), 0);
+    assert_eq(cmd_upgrade("/opt/bm/bin/acorn", ["acorn", "upgrade", "--bad-flag"]), 1);
+    assert_eq(maybe_auto_upgrade_and_reexec(["/opt/bm/bin/acorn", "--version"]), -1);
+    assert_eq(maybe_auto_upgrade_and_reexec(["/opt/bm/bin/acorn", "lock", "."]), -1);
+    let _ = fs.write_str("/mockacorn/toolchain_update_check.txt", "1699990000\n");
+    assert_eq(maybe_auto_upgrade_and_reexec(["/opt/bm/bin/acorn", "lock", "."]), 5);
+    assert_eq(fs.read_to_str("/mockacorn/toolchain_update_check.txt").unwrap_or("").trim(), "1700000000");
+    assert(perform_upgrade("/opt/bm", "bitmunk-ai/bitmunk", "v9.9.9", "x86_64-unknown-linux-gnu", false).is_ok());
+}

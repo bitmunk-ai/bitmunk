@@ -3,9 +3,9 @@ module acorn.main uses { env, io, fs, proc, crypto }
 
 @intent("Print Acorn standalone package manager usage summary")
 pub fn acorn_usage() -> Int {
-    println("acorn 0.6.1 (standalone Bitmunk package manager)");
+    println("acorn 0.6.2 (standalone Bitmunk package manager)");
     println("usage: acorn <command> [options]");
-    println("package commands: new, init, add, install, lock, verify, tree, search, publish, templates, store");
+    println("package commands: new, init, add, install, lock, verify, tree, search, publish, upgrade, templates, store");
     println("compiler commands: check, test, build, run, deadcode, map, rewrite, show, guide, mutate (delegates to bitmunk)");
     println("options: -t/--template <id>, --lib, --path <dir>, --git <url>, --tag <ref>, --subdir <dir>, --store, --version <v>, --allow-uses <cap>, --project <dir>, --dry-run, --json");
     return 0;
@@ -110,9 +110,10 @@ pub fn acorn_main(args: List<Str>) -> Int {
     let exe = args[0]; let cmd = args[1];
     if cmd == "help" || cmd == "--help" || cmd == "-h" { return acorn_usage(); }
     if cmd == "version" || cmd == "--version" || cmd == "-V" {
-        println("acorn 0.6.1 (standalone Bitmunk package manager)");
+        println("acorn 0.6.2 (standalone Bitmunk package manager)");
         return 0;
     }
+    if cmd == "upgrade" || cmd == "self-update" { return self.upgrade.cmd_upgrade(exe, args); }
     if cmd == "new" { return dispatch_scaffold(args, false); }
     if cmd == "init" { return dispatch_scaffold(args, true); }
     if cmd == "add" { return dispatch_add(args); }
@@ -133,7 +134,10 @@ pub fn acorn_main(args: List<Str>) -> Int {
 
 @intent("Entrypoint for standalone acorn native binary")
 pub fn main() -> Int {
-    return acorn_main(env.args());
+    let args = env.args();
+    let urc = self.upgrade.maybe_auto_upgrade_and_reexec(args);
+    if urc >= 0 { return urc; }
+    return acorn_main(args);
 }
 
 test "acorn_main dispatches version help templates search publish store and errors" {

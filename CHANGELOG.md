@@ -5,6 +5,27 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2] - 2026-12-29
+
+### Added
+- **Automatic GitHub Releases on `main` Version Bumps (`.github/workflows/release.yml`)**:
+  - Added `push` triggers on `main` alongside `v*` tags with per-ref concurrency control, `COMPATIBILITY` and `CHANGELOG.md` validation, idempotent skip when `v<version>` is already published, and automatic `--latest` flagging on standard releases.
+  - Added Intel macOS (`x86_64-apple-darwin`) cross-compilation, Mach-O verification, and bundle smoke tests for `bin/bmdock` alongside `bitmunk`, `acorn`, and `bitmunk-core`.
+- **Built-In Automatic Toolchain Self-Updates (`acorn upgrade` / `bitmunk upgrade`)**:
+  - Added `core/acorn/src/upgrade.bm` and `core/compiler/src/auto_update.bm` supporting `upgrade` / `self-update` (`--check`, `--version`, `--dir`, `--repo`, `--force`, `--auto`, `--quiet`, `--json`) with fail-closed SHA-256 verification and Linux-safe atomic directory swaps.
+  - Enabled a 15-minute TTL (`BITMUNK_UPDATE_CHECK_TTL_SEC`, default `900`) automatic self-update check to `releases/latest` on installed prebuilt toolchains, with a monorepo dev-build guard and `BITMUNK_NO_AUTO_UPDATE=1` / `ACORN_OFFLINE=1` opt-outs.
+  - Enhanced `scripts/install.sh` with `--check`, `--force`, `--quiet`, fast up-to-date skipping (writing `~/.acorn/toolchain_update_check.txt`), and atomic staged swaps to avoid `ETXTBSY`.
+- **N-1 Binary-Compatible Bootstrap (`COMPATIBILITY`)**:
+  - Added `COMPATIBILITY` defining `MIN_BOOTSTRAP_VERSION=0.5.0` and `MIN_RUNTIME_ABI_VERSION=0.5.0` so default builds, CI, and releases compile `HEAD` with a published prebuilt seed instead of compiling `core/stage0/bitmunk_stage0.c`.
+  - Added `make bootstrap-fast`, `make verify-compat`, and opt-in `make bootstrap-stage0` (`--from-stage0`) targets in `Makefile`.
+
+### Changed
+- **Zero-`stage0` Default Bootstrap, CI & Releases**:
+  - Switched `scripts/bootstrap.sh`, `.github/workflows/ci.yml`, and `.github/workflows/release.yml` to verify and bootstrap from `v${MIN_BOOTSTRAP_VERSION}` (or auto-updated latest release seed), removed `stage0` caching and `make test-stage0` from CI and `test-core`, and kept `core/stage0/` as an opt-in cold-genesis fallback.
+- **Version Sync & Agent Setup Guidance**:
+  - Bumped core toolchain (`bitmunk`, `acorn`, `bitmunk-core`), `bmdock`, core examples, docs, `skill/SKILL.md`, and installer references to `0.6.2`.
+  - Updated `skill/SKILL.md` and `AGENTS.md` to mandate prebuilt `install.sh` installation/updates for downstream apps, websites, and packages instead of building `bitmunk-ai/bitmunk` from source.
+
 ## [0.6.1] - 2026-12-27
 
 ### Added

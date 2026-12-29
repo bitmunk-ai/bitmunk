@@ -12,6 +12,8 @@ jobs:
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    env:
+      BITMUNK_NO_AUTO_UPDATE: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -37,20 +39,11 @@ jobs:
           workspaces: |
             core/runtime -> target
 
-      - name: Cache Stage-0 compiler binary
-        uses: actions/cache@v4
-        with:
-          path: bin/bitmunk-stage0
-          key: ${{ runner.os }}-stage0-${{ hashFiles('core/stage0/bitmunk_stage0.c', 'core/include/**', 'core/runtime/**') }}
-
       - name: Test modular runtime workspace
         run: cargo test --manifest-path core/runtime/Cargo.toml -- --test-threads=1
 
-      - name: Bootstrap self-hosted Bitmunk compiler & Acorn CLI (Stage 0 -> 1 -> 2 == 3)
-        run: make
-
-      - name: Verify C11 Stage-0 bootstrap compiler
-        run: make test-stage0
+      - name: Bootstrap self-hosted Bitmunk compiler & Acorn CLI (min-compat seed -> 1 -> 2 == 3)
+        run: BITMUNK_VERIFY_MIN_COMPAT=1 make bootstrap
 
       - name: Rebuild self-hosted Bitmunk & Acorn without Cargo
         run: make selfhost

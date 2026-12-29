@@ -4,6 +4,8 @@ module bitmunk.main uses { env, io, fs, proc }
 @intent("Offline self-hosted Bitmunk compiler entrypoint")
 pub fn main() -> Int {
     let args: List<Str> = env.args();
+    let urc = self.auto_update.bm_maybe_auto_upgrade(args);
+    if urc >= 0 { return urc; }
     if args.len() <= 1 {
         return self.driver.drv_usage();
     }

@@ -79,7 +79,7 @@ Built-in catalog entries (`acorn search`):
 | `bm_json` | `0.1.1` | `data` | `[]` | `bundled` | Pure Bitmunk JSON encoding, escaping, and decoding helpers. |
 | `bm_web_kit` | `0.6.0` | `web` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Typed RPC (`rpc`), `Secret<Str>` auth (`auth`), durable WAL storage (`store`), UI components (`components`), SQL/HTML escaping, and crypto helpers. |
 | `bm_web_game` | `0.1.0` | `game` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Arcade game kit built on `bm_web_kit`: deterministic PRNG, `@verified` grid/anti-cheat math, signed run tickets, ranked leaderboards, and Canvas HUD/D-pad UI. |
-| `bmdock` | `0.6.1` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
+| `bmdock` | `0.6.2` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
 | `bm_odm` | `0.2.0` | `database` | `["cache", "clock", "crypto", "env", "fs", "net", "rand", "secret.expose"]` | `bundled` | Typed document ODM with GCP Firestore REST v1, named DBs, Metadata ADC, exact `Decimal` sort keys, `defer` transactions, offline Memory TDD engine, and multi-DB-ready core. |
 | `macos_ui` | `0.1.0` | `macos` | `["io"]` | `planned-binding` | Native macOS AppKit/SwiftUI bindings. |
 | `android_sdk` | `0.1.0` | `android` | `["io", "fs", "net"]` | `planned-binding` | Android NDK/Jetpack activity, intent, and UI bindings. |
@@ -133,6 +133,7 @@ Run `acorn templates` to list built-in starters, and `acorn new <dir> --template
 | `acorn run [path] [--release] [--ai-profile <p>] [--unlocked] [-- <args>...]` | Delegate to `bitmunk run`. |
 | `acorn deadcode [path] [--json] [--reset]` | Delegate to `bitmunk deadcode`. |
 | `acorn map [path] [--json]` | Delegate to `bitmunk map`. |
+| `acorn upgrade [--check] [--version <tag>] [--dir <path>] [--repo <owner/repo>] [--force] [--auto] [--quiet] [--json]` | Check or atomically self-update the installed prebuilt Bitmunk toolchain (`bitmunk`, `acorn`, `bitmunk-core`, `bmdock`, libs, headers) to `releases/latest` (alias: `self-update`). Installed prebuilt binaries also auto-check every 15 minutes (`BITMUNK_UPDATE_CHECK_TTL_SEC=900`, opt out with `BITMUNK_NO_AUTO_UPDATE=1` or `ACORN_OFFLINE=1`; guarded against overwriting local monorepo checkouts). |
 
 ---
 

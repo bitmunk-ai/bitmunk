@@ -1,4 +1,4 @@
-.PHONY: all core bootstrap selfhost runtime runtime-musl stage0 promote-stage0 acorn verifier tools test test-core test-selfhost test-acorn test-verifier test-tools test-examples test-runtime test-stage0 clean
+.PHONY: all core bootstrap bootstrap-fast verify-compat bootstrap-stage0 selfhost runtime runtime-musl stage0 promote-stage0 acorn verifier tools test test-core test-selfhost test-acorn test-verifier test-tools test-examples test-runtime test-stage0 clean
 
 ROOT := $(CURDIR)
 BOOTSTRAP_DIR := $(ROOT)/target/bootstrap
@@ -20,6 +20,15 @@ core: bootstrap
 
 bootstrap:
 	@./scripts/bootstrap.sh
+
+bootstrap-fast:
+	@./scripts/bootstrap.sh --prebuilt-runtime
+
+verify-compat:
+	@BITMUNK_VERIFY_MIN_COMPAT=1 ./scripts/bootstrap.sh --prebuilt-runtime
+
+bootstrap-stage0:
+	@./scripts/bootstrap.sh --from-stage0
 
 selfhost:
 	@mkdir -p $(BOOTSTRAP_DIR) $(ROOT)/bin
@@ -90,7 +99,7 @@ tools:
 
 test: test-core test-tools test-examples
 
-test-core: test-runtime test-stage0 test-selfhost test-acorn test-verifier
+test-core: test-runtime test-selfhost test-acorn test-verifier
 
 test-selfhost:
 	BITMUNK_HOME="$(ROOT)" $(ROOT)/bin/bitmunk check "$(COMPILER_DIR)" --json

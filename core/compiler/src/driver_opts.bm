@@ -69,7 +69,7 @@ pub struct LoadRes {
 
 @intent("Check whether a CLI token is a recognized compiler command name")
 fn drv_is_cmd(tok: Str) -> Bool {
-    return tok == "build" || tok == "check" || tok == "test" || tok == "run" || tok == "verify" || tok == "report" || tok == "deadcode" || tok == "map" || tok == "rewrite" || tok == "show" || tok == "guide" || tok == "mutate" || tok == "version" || tok == "--version" || tok == "-V" || tok == "help" || tok == "--help" || tok == "-h";
+    return tok == "build" || tok == "check" || tok == "test" || tok == "run" || tok == "verify" || tok == "report" || tok == "deadcode" || tok == "map" || tok == "rewrite" || tok == "show" || tok == "guide" || tok == "mutate" || tok == "upgrade" || tok == "self-update" || tok == "version" || tok == "--version" || tok == "-V" || tok == "help" || tok == "--help" || tok == "-h";
 }
 
 @intent("Parse a non-negative decimal integer within 0..max_v, returning -1 on invalid input")

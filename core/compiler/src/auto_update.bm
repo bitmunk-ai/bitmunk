@@ -1,0 +1,188 @@
+module bitmunk.auto_update uses { env, io, fs, proc, clock }
+
+
+@intent("Return true for compiler commands that skip automatic toolchain update checks")
+fn au_skip_cmd(cmd: Str) -> Bool {
+    return cmd == "version" || cmd == "--version" || cmd == "-V" || cmd == "help" || cmd == "--help" || cmd == "-h" || cmd == "upgrade" || cmd == "self-update";
+}
+
+@intent("Return true when automatic updates are disabled via environment variables")
+fn au_disabled() -> Bool {
+    let off = env.get("ACORN_OFFLINE").unwrap_or("").trim();
+    let no_upd = env.get("BITMUNK_NO_AUTO_UPDATE").unwrap_or("").trim();
+    let auto_v = env.get("BITMUNK_AUTO_UPDATE").unwrap_or("").trim();
+    let reexec = env.get("BITMUNK_REEXECED_UPGRADE").unwrap_or("").trim();
+    return off == "1" || no_upd == "1" || auto_v == "0" || reexec == "1";
+}
+
+@intent("Resolve the shared toolchain update check timestamp path")
+fn au_stamp_path() -> Str {
+    let ah = env.get("ACORN_HOME").unwrap_or("").trim();
+    if ah != "" {
+        return self.driver_opts.drv_strip_slash(ah) + "/toolchain_update_check.txt";
+    }
+    let h = env.get("HOME").unwrap_or("").trim();
+    let base = if h != "" { self.driver_opts.drv_strip_slash(h) } else { "/tmp" };
+    return base + "/.acorn/toolchain_update_check.txt";
+}
+
+@intent("Resolve update check TTL seconds defaulting to 900")
+fn au_ttl_sec() -> Int {
+    let raw = env.get("BITMUNK_UPDATE_CHECK_TTL_SEC").unwrap_or("").trim();
+    if raw == "" { return 900; }
+    return match raw.parse_int() {
+        .Some(v) => v,
+        .None => 900,
+    };
+}
+
+@intent("Return true if the recorded update stamp is within ttl_sec seconds of now_sec")
+fn au_is_fresh(stamp_path: Str, now_sec: Int, ttl_sec: Int) -> Bool {
+    if ttl_sec <= 0 || !fs.exists(stamp_path) { return false; }
+    return match fs.read_to_str(stamp_path) {
+        .Ok(raw) => match raw.trim().parse_int() {
+            .Some(ts) => ts >= 0 && ts <= now_sec && (now_sec - ts) < ttl_sec,
+            .None => false,
+        },
+        .Err(_) => false,
+    };
+}
+
+@intent("Write current unix timestamp to the shared update stamp file")
+fn au_write_stamp(stamp_path: Str, now_sec: Int) {
+    let _d = fs.mkdir_all(self.driver_opts.drv_dirname(stamp_path));
+    let _w = fs.write_str(stamp_path, Str.from_int(now_sec) + "\n");
+}
+
+@intent("Resolve the installed toolchain prefix while guarding local monorepo checkouts")
+fn au_resolve_prefix(exe_path: Str) -> Str {
+    var cand = exe_path.trim();
+    if cand != "" && !cand.contains("/") {
+        match proc.run("which", [cand]) {
+            .Ok(found) => {
+                let wf = found.trim();
+                if wf != "" { cand = wf; }
+            },
+            .Err(e) => { let _d = e.len(); },
+        }
+    }
+    var canon = self.driver_opts.drv_resolve_canon(cand);
+    if canon == "" && cand.contains("/") { canon = cand; }
+    if canon == "" || !canon.contains("/") {
+        let h = env.get("HOME").unwrap_or("").trim();
+        if h != "" {
+            let hc = self.driver_opts.drv_strip_slash(h) + "/.bitmunk/bin/bitmunk";
+            if fs.exists(hc) {
+                let c2 = self.driver_opts.drv_resolve_canon(hc);
+                canon = if c2 != "" { c2 } else { hc };
+            }
+        }
+    }
+    if canon == "" || !canon.contains("/") { return ""; }
+    let bin_dir = self.driver_opts.drv_dirname(canon);
+    let prefix = self.driver_opts.drv_strip_slash(self.driver_opts.drv_dirname(bin_dir));
+    if prefix == "" || prefix == "." { return ""; }
+    if fs.exists(prefix + "/core/compiler/acorn.bm") { return ""; }
+    let bm_home = env.get("BITMUNK_HOME").unwrap_or("").trim();
+    if bm_home != "" {
+        let bmh = self.driver_opts.drv_strip_slash(bm_home);
+        if fs.exists(bmh + "/core/compiler/acorn.bm") && prefix == bmh { return ""; }
+    }
+    if !fs.exists(prefix + "/include/bitmunk_core.h") || !fs.exists(prefix + "/bin/acorn") {
+        return "";
+    }
+    return prefix;
+}
+
+@intent("Delegate bitmunk upgrade or self-update to sibling acorn binary")
+pub fn drv_cmd_upgrade(args: List<Str>) -> Int {
+    let exe = if args.len() > 0 { args[0] } else { "bitmunk" };
+    let canon = self.driver_opts.drv_resolve_canon(exe);
+    let base_exe = if canon != "" { canon } else { exe };
+    let sib = self.driver_opts.drv_strip_slash(self.driver_opts.drv_dirname(base_exe)) + "/acorn";
+    let acorn_bin = if base_exe.contains("/") && fs.exists(sib) { sib } else { "acorn" };
+    var fwd: List<Str> = ["upgrade"];
+    var i = 2;
+    while i < args.len() {
+        fwd.push(args[i]);
+        i = i + 1;
+    }
+    return match proc.exec_inherit(acorn_bin, fwd) {
+        .Ok(rc) => rc,
+        .Err(e) => {
+            eprintln("error[E_UPGRADE_FAILED]: failed to run `" + acorn_bin + "`: " + e);
+            yield 1;
+        },
+    };
+}
+
+@intent("Trigger bounded acorn auto-update on TTL expiry and re-exec if bitmunk binary changed")
+pub fn bm_maybe_auto_upgrade(args: List<Str>) -> Int {
+    if args.len() <= 1 || au_skip_cmd(args[1]) || au_disabled() { return -1; }
+    let prefix = au_resolve_prefix(args[0]);
+    if prefix == "" { return -1; }
+    let now_sec = Instant.unix_sec();
+    let ttl_sec = au_ttl_sec();
+    let stamp = au_stamp_path();
+    if au_is_fresh(stamp, now_sec, ttl_sec) { return -1; }
+    au_write_stamp(stamp, now_sec);
+    let _upd = proc.run(prefix + "/bin/acorn", ["upgrade", "--auto", "--quiet"]);
+    let bm_bin = prefix + "/bin/bitmunk";
+    var new_ver = "";
+    match proc.run("env", ["BITMUNK_NO_AUTO_UPDATE=1", bm_bin, "--version"]) {
+        .Ok(s) => { new_ver = s.trim(); },
+        .Err(_) => { return -1; },
+    }
+    if !new_ver.starts_with("bitmunk ") || new_ver == "bitmunk 0.6.2 (self-hosted)" {
+        return -1;
+    }
+    var exec_args: List<Str> = ["BITMUNK_REEXECED_UPGRADE=1", bm_bin];
+    var i = 1;
+    while i < args.len() {
+        exec_args.push(args[i]);
+        i = i + 1;
+    }
+    match proc.exec_inherit("env", exec_args) {
+        .Ok(rc) => { return rc; },
+        .Err(_) => { return -1; },
+    }
+}
+
+test "auto_update guards monorepo respects ttl delegates upgrade and reexecs" with mock {
+    clock => 1700000000000,
+    env => { "HOME": "/mockhome", "ACORN_HOME": "/mockacorn", "BITMUNK_HOME": "/dev/bm", "BITMUNK_UPDATE_CHECK_TTL_SEC": "900" },
+    fs => {
+        "/opt/bm/bin/bitmunk": "bm",
+        "/opt/bm/bin/acorn": "ac",
+        "/opt/bm/include/bitmunk_core.h": "hdr",
+        "/dev/bm/bin/bitmunk": "bm",
+        "/dev/bm/bin/acorn": "ac",
+        "/dev/bm/core/compiler/acorn.bm": "pkg",
+        "/dev/bm/include/bitmunk_core.h": "hdr",
+        "/mockacorn/toolchain_update_check.txt": "1699999500\n",
+    },
+    proc => {
+        "which bitmunk": "/opt/bm/bin/bitmunk\n",
+        "/opt/bm/bin/acorn upgrade --auto --quiet": "",
+        "/opt/bm/bin/acorn upgrade --check": 10,
+        "env BITMUNK_NO_AUTO_UPDATE=1 /opt/bm/bin/bitmunk --version": "bitmunk 0.6.3 (self-hosted)\n",
+        "env BITMUNK_REEXECED_UPGRADE=1 /opt/bm/bin/bitmunk check .": 7,
+    },
+} {
+    assert(au_skip_cmd("--version") && au_skip_cmd("upgrade") && au_skip_cmd("self-update") && !au_skip_cmd("check"));
+    assert(!au_disabled());
+    assert_eq(au_stamp_path(), "/mockacorn/toolchain_update_check.txt");
+    assert_eq(au_ttl_sec(), 900);
+    assert(au_is_fresh("/mockacorn/toolchain_update_check.txt", 1700000000, 900));
+    assert(!au_is_fresh("/mockacorn/missing.txt", 1700000000, 900));
+    assert_eq(au_resolve_prefix("/opt/bm/bin/bitmunk"), "/opt/bm");
+    assert_eq(au_resolve_prefix("bitmunk"), "/opt/bm");
+    assert_eq(au_resolve_prefix("/dev/bm/bin/bitmunk"), "");
+    assert_eq(drv_cmd_upgrade(["/opt/bm/bin/bitmunk", "upgrade", "--check"]), 10);
+    assert_eq(bm_maybe_auto_upgrade(["/opt/bm/bin/bitmunk", "--version"]), -1);
+    assert_eq(bm_maybe_auto_upgrade(["/opt/bm/bin/bitmunk", "check", "."]), -1);
+    au_write_stamp("/mockacorn/toolchain_update_check.txt", 1699990000);
+    assert(!au_is_fresh("/mockacorn/toolchain_update_check.txt", 1700000000, 900));
+    assert_eq(bm_maybe_auto_upgrade(["/opt/bm/bin/bitmunk", "check", "."]), 7);
+    assert_eq(fs.read_to_str("/mockacorn/toolchain_update_check.txt").unwrap_or("").trim(), "1700000000");
+}

@@ -1,0 +1,25 @@
+# Bitmunk Bootstrap & Runtime ABI Compatibility Contract
+#
+# This file is shell-sourceable (KEY=VALUE) and read by scripts/bootstrap.sh
+# and CI workflows to enforce the N-1 Bootstrap Rule.
+#
+# N-1 Bootstrap Rule:
+#   Never use newly introduced language syntax, stdlib APIs, or compiler
+#   features inside core/compiler/, core/acorn/, core/verifier/, or
+#   tools/bmdock/ until a Bitmunk release supporting those features has been
+#   published on GitHub Releases AND MIN_BOOTSTRAP_VERSION below is bumped
+#   to that published version.
+#
+#   CI verifies every PR and push by compiling HEAD using the prebuilt
+#   release v${MIN_BOOTSTRAP_VERSION} (via `make verify-compat`), without
+#   touching core/stage0/.
+
+# Oldest published Bitmunk GitHub Release whose prebuilt `bin/bitmunk` can
+# compile current core/compiler/, core/acorn/, core/verifier/, and
+# tools/bmdock/ without core/stage0/.
+MIN_BOOTSTRAP_VERSION=0.5.0
+
+# Oldest published Bitmunk GitHub Release whose prebuilt static archives
+# (`libbitmunk_core.a`, `libbitmunk_rt.a`, `libbitmunk_ai.a`) satisfy the
+# current C11 ABI headers in core/include/bitmunk_*.h.
+MIN_RUNTIME_ABI_VERSION=0.5.0

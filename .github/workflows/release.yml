@@ -2,12 +2,14 @@ name: Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.6.1). Defaults to v<core/compiler/acorn.bm version>."
+        description: "Release tag (e.g. v0.6.2). Defaults to v<core/compiler/acorn.bm version>."
         required: false
         type: string
       draft:
@@ -21,6 +23,10 @@ on:
         default: false
         type: boolean
 
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -30,25 +36,77 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
+      min_bootstrap_version: ${{ steps.meta.outputs.min_bootstrap_version }}
+      should_release: ${{ steps.meta.outputs.should_release }}
     steps:
       - uses: actions/checkout@v7
       - id: meta
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [[ "${{ github.event_name }}" == "push" ]]; then
+          set -euo pipefail
+          VER="$(awk -F'"' '/version:/ { print $2; exit }' core/compiler/acorn.bm)"
+          if [[ -z "${VER}" ]]; then
+            echo "::error::Failed to read version from core/compiler/acorn.bm"
+            exit 1
+          fi
+          source ./COMPATIBILITY
+          if [[ -z "${MIN_BOOTSTRAP_VERSION:-}" ]]; then
+            echo "::error::MIN_BOOTSTRAP_VERSION is missing from COMPATIBILITY"
+            exit 1
+          fi
+
+          if [[ "${{ github.event_name }}" == "push" && "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
-          elif [[ -n "${{ inputs.tag }}" ]]; then
-            TAG="${{ inputs.tag }}"
+            if [[ "${TAG#v}" != "${VER}" ]]; then
+              echo "::error::Tag ${TAG} does not match core/compiler/acorn.bm version ${VER}"
+              exit 1
+            fi
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if [[ -n "${{ inputs.tag }}" ]]; then
+              TAG="${{ inputs.tag }}"
+            else
+              TAG="v${VER}"
+            fi
           else
-            VER="$(awk -F'"' '/version:/ { print $2; exit }' core/compiler/acorn.bm)"
             TAG="v${VER}"
           fi
+
+          RELEASE_VER="${TAG#v}"
+          if [[ ! -f CHANGELOG.md ]]; then
+            echo "::error::CHANGELOG.md is missing"
+            exit 1
+          fi
+          SECTION_BODY="$(awk -v hdr="## [${RELEASE_VER}]" '
+            index($0, hdr) == 1 && (length($0) == length(hdr) || substr($0, length(hdr) + 1, 1) ~ /[[:space:]]/) { found=1; next }
+            found && index($0, "## [") == 1 { exit }
+            found { print }
+          ' CHANGELOG.md | tr -d '[:space:]')"
+          if [[ -z "${SECTION_BODY}" ]]; then
+            echo "::error::CHANGELOG.md has no non-empty ## [${RELEASE_VER}] section"
+            exit 1
+          fi
+
+          SHOULD_RELEASE="true"
+          if [[ "${{ github.event_name }}" == "push" && "${GITHUB_REF}" == "refs/heads/main" ]]; then
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              SHOULD_RELEASE="false"
+              echo "Release ${TAG} already published; skipping."
+            fi
+          fi
+
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Resolved release tag: ${TAG}"
+          echo "min_bootstrap_version=${MIN_BOOTSTRAP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG} (min_bootstrap_version=${MIN_BOOTSTRAP_VERSION}, should_release=${SHOULD_RELEASE})"
 
   build:
     name: Build (${{ matrix.target }})
     needs: prepare
+    if: needs.prepare.outputs.should_release == 'true'
+    env:
+      BITMUNK_NO_AUTO_UPDATE: "1"
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -133,16 +191,11 @@ jobs:
           cp "core/runtime/target/${{ matrix.target }}/release/libbitmunk_core.a" lib/libbitmunk_core.a
           cp "core/runtime/target/${{ matrix.target }}/release/libbitmunk_rt.a" lib/libbitmunk_rt.a
           cp "core/runtime/target/${{ matrix.target }}/release/libbitmunk_ai.a" lib/libbitmunk_ai.a
-          STAGE0="target/bootstrap/bitmunk-stage0"
-          clang -std=c11 -O2 \
-            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
-            -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality \
-            -Wno-return-type \
-            -I core/include core/stage0/bitmunk_stage0.c \
-            lib/libbitmunk_core.a -lpthread -ldl -lm \
-            -o "$STAGE0"
+          SEED_DIR="${RUNNER_TEMP}/bitmunk-seed"
+          sh scripts/install.sh --version "v${{ needs.prepare.outputs.min_bootstrap_version }}" --dir "$SEED_DIR"
+          SEED_BM="${SEED_DIR}/bin/bitmunk"
 
-          BITMUNK_HOME="$PWD" "$STAGE0" build "$PWD/core/compiler" --skip-tests \
+          BITMUNK_HOME="$PWD" "$SEED_BM" build "$PWD/core/compiler" --skip-tests \
             -o target/bootstrap/bitmunk-stage1
           BITMUNK_HOME="$PWD" target/bootstrap/bitmunk-stage1 build "$PWD/core/compiler" --skip-tests \
             -o target/bootstrap/bitmunk-stage2 \
@@ -160,8 +213,10 @@ jobs:
           BITMUNK_HOME="$PWD" bin/bitmunk build "$PWD/core/acorn" --release \
             -o dist_stage/bin/acorn \
             --emit-c target/bootstrap/acorn.c
+          cp dist_stage/bin/acorn bin/acorn
           ACORN_BAD_SYMS="$(nm dist_stage/bin/acorn | grep -Ec 'bm_ai_|bm_http_|bm_par_run|bm_race_run|reqwest|tokio' || true)"
           test "$ACORN_BAD_SYMS" = "0"
+          BITMUNK_HOME="$PWD" bin/bitmunk test "$PWD/core/acorn"
           BITMUNK_HOME="$PWD" bin/bitmunk build "$PWD/core/verifier" --release \
             -o dist_stage/bin/bitmunk-core \
             --emit-c target/bootstrap/bitmunk-core.c
@@ -170,16 +225,21 @@ jobs:
           test "$VERIFIER_BAD_SYMS" = "0"
           BITMUNK_HOME="$PWD" bin/bitmunk test "$PWD/core/verifier"
           BITMUNK_HOME="$PWD" bin/bitmunk build "$PWD/tools/bmdock" --release \
-            -o dist_stage/bin/bmdock
+            -o dist_stage/bin/bmdock \
+            --emit-c target/bootstrap/bmdock.c
           cp dist_stage/bin/bmdock bin/bmdock
+          BITMUNK_HOME="$PWD" bin/bitmunk test "$PWD/tools/bmdock"
 
-      - name: Build self-hosted Bitmunk compiler & standalone Acorn CLI (cross-compile C11)
+      - name: Build self-hosted Bitmunk compiler, Acorn, Verifier & bmdock (cross-compile C11)
         if: "!matrix.native_test && runner.os == 'macOS'"
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
           set -euo pipefail
-          make
+          BITMUNK_VERIFY_MIN_COMPAT=1 ./scripts/bootstrap.sh
+          BITMUNK_HOME="$PWD" bin/bitmunk build "$PWD/tools/bmdock" --release --skip-tests \
+            -o target/bootstrap/bmdock-arm64 \
+            --emit-c target/bootstrap/bmdock.c
           mkdir -p dist_stage/bin
           clang -std=c11 -O2 -arch x86_64 -mmacosx-version-min=11.0 \
             -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type \
@@ -199,6 +259,12 @@ jobs:
             "core/runtime/target/${{ matrix.target }}/release/libbitmunk_core.a" \
             -lpthread -ldl -lm \
             -o dist_stage/bin/bitmunk-core
+          clang -std=c11 -O3 -arch x86_64 -mmacosx-version-min=11.0 \
+            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type \
+            -I core/include target/bootstrap/bmdock.c \
+            "core/runtime/target/${{ matrix.target }}/release/libbitmunk_rt.a" \
+            -lpthread -ldl -lm \
+            -o dist_stage/bin/bmdock
 
       - name: Package release tarball
         run: |
@@ -225,11 +291,13 @@ jobs:
           test ! -L "${BUNDLE}/bin/acorn"
           "${BUNDLE}/bin/acorn" --version | grep -q "^acorn "
           "${BUNDLE}/bin/bitmunk-core" --version | grep -q "^bitmunk-core "
+          "${BUNDLE}/bin/bmdock" --version | grep -q "^bmdock "
 
           mkdir -p "${SMOKE_DIR}/usrbin"
           ln -s "${BUNDLE}/bin/bitmunk" "${SMOKE_DIR}/usrbin/bitmunk"
           ln -s "${BUNDLE}/bin/acorn" "${SMOKE_DIR}/usrbin/acorn"
           ln -s "${BUNDLE}/bin/bitmunk-core" "${SMOKE_DIR}/usrbin/bitmunk-core"
+          ln -s "${BUNDLE}/bin/bmdock" "${SMOKE_DIR}/usrbin/bmdock"
 
           cat > "${SMOKE_DIR}/main.bm" <<'EOF'
           module main uses { io }
@@ -278,6 +346,8 @@ jobs:
           test ! -L dist_stage/bin/acorn
           file dist_stage/bin/bitmunk-core
           lipo -info dist_stage/bin/bitmunk-core
+          file dist_stage/bin/bmdock
+          lipo -info dist_stage/bin/bmdock
 
       - name: Upload release archive artifact
         uses: actions/upload-artifact@v7
@@ -289,6 +359,7 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: [prepare, build]
+    if: needs.prepare.outputs.should_release == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -319,7 +390,7 @@ jobs:
           set -euo pipefail
           NOTES_FILE="$(mktemp)"
           cat > "$NOTES_FILE" <<EOF
-          ## Prebuilt Bitmunk Compiler, Acorn & Verifier Toolchain (${TAG})
+          ## Prebuilt Bitmunk Compiler, Acorn, Verifier & bmdock Toolchain (${TAG})
 
           Download a prebuilt archive below—**no Rust toolchain required** (only \`clang\` is needed to link compiled Bitmunk programs).
 
@@ -329,13 +400,13 @@ jobs:
           curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/install.sh | sh
           \`\`\`
 
-          Or extract any platform tarball and add its \`bin/\` directory to your \`PATH\`. Each archive includes \`bin/bitmunk\` (offline self-hosted Bitmunk compiler), \`bin/acorn\` (standalone Acorn package manager & plugin host), \`bin/bitmunk-core\` (standalone pure-Bitmunk proof certificate checker), \`lib/libbitmunk_core.a\`, \`lib/libbitmunk_rt.a\`, \`lib/libbitmunk_ai.a\`, and \`include/bitmunk_*.h\`.
+          Or extract any platform tarball and add its \`bin/\` directory to your \`PATH\`. Each archive includes \`bin/bitmunk\` (offline self-hosted Bitmunk compiler), \`bin/acorn\` (standalone Acorn package manager & plugin host), \`bin/bitmunk-core\` (standalone pure-Bitmunk proof certificate checker), \`bin/bmdock\` (standalone \`FROM scratch\` static musl OCI container builder), \`lib/libbitmunk_core.a\`, \`lib/libbitmunk_rt.a\`, \`lib/libbitmunk_ai.a\`, and \`include/bitmunk_*.h\`.
           EOF
           VER="${TAG#v}"
           if [[ -f CHANGELOG.md ]]; then
-            SECTION="$(awk -v ver="$VER" '
-              $0 ~ "^## \\[" ver "\\]" { found=1; print; next }
-              found && /^## \[/ { exit }
+            SECTION="$(awk -v hdr="## [${VER}]" '
+              index($0, hdr) == 1 && (length($0) == length(hdr) || substr($0, length(hdr) + 1, 1) ~ /[[:space:]]/) { found=1; print; next }
+              found && index($0, "## [") == 1 { exit }
               found { print }
             ' CHANGELOG.md)"
             if [[ -n "$SECTION" ]]; then
@@ -346,12 +417,17 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
+            IS_DRAFT="${{ inputs.draft }}"
+            IS_PRERELEASE="${{ inputs.prerelease }}"
             FLAGS=(--title "Bitmunk ${TAG}" --target "${GITHUB_SHA}" --notes-file "$NOTES_FILE" --generate-notes)
-            if [[ "${{ inputs.draft }}" == "true" ]]; then
+            if [[ "$IS_DRAFT" == "true" ]]; then
               FLAGS+=(--draft)
             fi
-            if [[ "${{ inputs.prerelease }}" == "true" || "$TAG" == *-* ]]; then
+            if [[ "$IS_PRERELEASE" == "true" || "$TAG" == *-* ]]; then
               FLAGS+=(--prerelease)
+            fi
+            if [[ "$IS_DRAFT" != "true" && "$IS_PRERELEASE" != "true" && "$TAG" != *-* ]]; then
+              FLAGS+=(--latest)
             fi
             gh release create "$TAG" dist/* "${FLAGS[@]}"
           fi

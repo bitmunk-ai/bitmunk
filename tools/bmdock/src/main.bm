@@ -83,7 +83,7 @@ pub fn main() -> Int {
         return 0;
     }
     if args[1] == "--version" || args[1] == "-V" || args[1] == "version" {
-        println("bmdock 0.6.1");
+        println("bmdock 0.6.2");
         return 0;
     }
     var exit_code = 0;

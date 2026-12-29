@@ -9,23 +9,16 @@ Bitmunk is a statically typed, compiled, native-ELF language designed to be writ
 
 ## 0. Installing Bitmunk (Agent Self-Setup)
 
-Install Bitmunk yourself — do **not** ask the user to run installation commands (requires **`clang`** on `PATH` to link compiled binaries):
+Install or update Bitmunk yourself — do **not** ask the user to run installation commands (requires **`clang`** on `PATH` to link compiled binaries):
 
-1. Check if already installed:
+1. Install or update the prebuilt **`bitmunk`**, **`acorn`**, **`bitmunk-core`**, and **`bmdock`** binaries (plus `lib/musl/*.a` on Linux):
    ```sh
-   command -v bitmunk && bitmunk --version
-   ```
-2. If missing, install the prebuilt **`bitmunk`**, **`acorn`**, **`bitmunk-core`**, and **`bmdock`** binaries (plus `lib/musl/*.a` on Linux):
-   ```sh
-   curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
    export PATH="$HOME/.bitmunk/bin:$PATH"
+   curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
    ```
-   (Pin version or directory via `curl -fsSL ... | BITMUNK_VERSION=v0.6.1 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`.)
-3. Fallback (if prebuilt binaries are unavailable for the current platform or you need to build from source):
-   ```sh
-   git clone https://github.com/bitmunk-ai/bitmunk && cd bitmunk && make bootstrap && make runtime-musl tools
-   ```
-   (Produces `bin/bitmunk`, `bin/acorn`, `bin/bitmunk-core`, and `bin/bmdock`.)
+   `install.sh` installs when missing, atomically updates when older, and skips in ~0.2s if already on the latest release (flags: `--check`, `--force`, `--quiet`; pin version or directory via `BITMUNK_VERSION=v0.6.2 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`). Installed `acorn` and `bitmunk` binaries also auto-update to `releases/latest` every 15 minutes (`BITMUNK_UPDATE_CHECK_TTL_SEC`, default `900`), guarded against overwriting local monorepo checkouts (`BITMUNK_NO_AUTO_UPDATE=1` or `ACORN_OFFLINE=1` to opt out). Manual update: `acorn upgrade` or `bitmunk upgrade` (alias: `self-update`).
+2. **NEVER** run `make bootstrap` or build `bitmunk-ai/bitmunk` from source when working on websites, apps, packages, or scripts — even if `bitmunk-ai/bitmunk` is mounted in the workspace! Always use the prebuilt toolchain in `$HOME/.bitmunk/bin`.
+3. **Contributors actively editing `bitmunk-ai/bitmunk` only**: respect the N-1 bootstrap contract in `COMPATIBILITY` (`MIN_BOOTSTRAP_VERSION`, `MIN_RUNTIME_ABI_VERSION`). Run `make bootstrap-fast` (prebuilt runtime, zero Cargo) or `make verify-compat` (proves `v${MIN_BOOTSTRAP_VERSION}` compiles `HEAD`). `make bootstrap-stage0` is an opt-in cold-genesis fallback only.
 
 ## 1. Canonical LL(1) Syntax & 10 Anti-Pitfall Compiler Rules
 
@@ -199,7 +192,7 @@ Native manifest syntax (no prose comments allowed). Both `acorn.bm` and `acorn.l
 ```bm
 Package {
     name: "web_primitives_poc",
-    version: "0.6.1",
+    version: "0.6.2",
     ai_profile: "none",
     arch: Arch {
         max_file_lines: 500,
@@ -228,6 +221,7 @@ Commands (standalone `acorn` binary built from `core/acorn/`):
 - `acorn tree [dir] [--json]` — print dependency DAG and allowed capabilities
 - `acorn search [query] [--json]` — search the Acorn registry, local store, and built-in catalog
 - `acorn store [status|path] [--json]` — inspect the local content-addressable store
+- `acorn upgrade [--check] [--version <tag>] [--dir <path>] [--repo <owner/repo>] [--force] [--auto] [--quiet] [--json]` (alias `self-update`) — check/atomically update the installed prebuilt toolchain (`bitmunk`, `acorn`, `bitmunk-core`, `bmdock`, libs, headers) to `releases/latest`
 - `acorn check [dir] [--json] [--only <pfx>] [--allow-holes] [--no-cache] [--step-limit <N>] [--unlocked]` — delegate to `bitmunk check`
 - `acorn test [dir] [--live-ai] [--json] [--unlocked] [--seed <N>] [--seeds <A:B>] [--fuzz <N|Dur>] [--replay <bt1_...>]` — delegate to `bitmunk test`
 - `acorn build [dir] [--release] [--static] [--docker] [-t <ref>] [--allow-proc] [--unlocked] [--ai-profile=<p>] ...` — delegate to `bitmunk build`
@@ -239,7 +233,7 @@ Commands (standalone `acorn` binary built from `core/acorn/`):
 - `acorn guide [topic] [--json]` — delegate to `bitmunk guide`
 - `acorn mutate [dir] [--only <prefix>] [--min-score <0..100>] [--json]` — delegate to `bitmunk mutate`
 
-Direct `bitmunk` commands: `build`, `check`, `test`, `run`, `verify`, `report`, `deadcode`, `map`, `rewrite`, `show`, `guide`, `mutate`, `version`, `help` (unknown commands/flags exit `2`). Key flags: `--emit-cert <file.bmcert>`, `--allow-proc`, `--unlocked`, `--no-cache`, `--dry-run`, `--sig`, `--docs`, `--callers`, `--list [<sym>]`, `--only <prefix>`, `--seed <N>`, `--seeds <START:COUNT>`, `--fuzz <N|Duration>`, `--replay <bt1_hex>`, `--min-score <0..100>`, `--step-limit <N>`, `--allow-holes`.
+Direct `bitmunk` commands: `build`, `check`, `test`, `run`, `verify`, `report`, `deadcode`, `map`, `rewrite`, `show`, `guide`, `mutate`, `upgrade` (alias `self-update`), `version`, `help` (unknown commands/flags exit `2`). Key flags: `--emit-cert <file.bmcert>`, `--allow-proc`, `--unlocked`, `--no-cache`, `--dry-run`, `--sig`, `--docs`, `--callers`, `--list [<sym>]`, `--only <prefix>`, `--seed <N>`, `--seeds <START:COUNT>`, `--fuzz <N|Duration>`, `--replay <bt1_hex>`, `--min-score <0..100>`, `--step-limit <N>`, `--allow-holes`.
 
 ## 6. LLM Maintenance Workflow
 
