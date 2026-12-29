@@ -20,7 +20,7 @@ source "$COMPAT_FILE"
 : "${MIN_RUNTIME_ABI_VERSION:?MIN_RUNTIME_ABI_VERSION is not set in COMPATIBILITY}"
 
 PREBUILT_RUNTIME="${BITMUNK_PREBUILT_RUNTIME:-0}"
-USE_STAGE0="${BITMUNK_USE_STAGE0:-0}"
+BOOTSTRAP_C="${BITMUNK_BOOTSTRAP_C:-}"
 VERIFY_MIN_COMPAT="${BITMUNK_VERIFY_MIN_COMPAT:-0}"
 
 while [ "$#" -gt 0 ]; do
@@ -29,8 +29,16 @@ while [ "$#" -gt 0 ]; do
             PREBUILT_RUNTIME=1
             shift
             ;;
-        --from-stage0)
-            USE_STAGE0=1
+        --from-c)
+            if [ "$#" -lt 2 ]; then
+                echo "error: --from-c requires a path to a portable bitmunk-*-bootstrap.c file" >&2
+                exit 2
+            fi
+            BOOTSTRAP_C="$2"
+            shift 2
+            ;;
+        --from-c=*)
+            BOOTSTRAP_C="${1#--from-c=}"
             shift
             ;;
         --verify-min-compat)
@@ -43,7 +51,7 @@ Usage: scripts/bootstrap.sh [options]
 
 Options:
   --prebuilt-runtime   Reuse prebuilt libbitmunk_{core,rt,ai}.a (skip Cargo build)
-  --from-stage0        Bootstrap from checked-in core/stage0/bitmunk_stage0.c
+  --from-c <path.c>    Bootstrap from a portable C11 compiler source (bitmunk-*-bootstrap.c)
   --verify-min-compat  Bootstrap HEAD using exact v${MIN_BOOTSTRAP_VERSION} release
 EOF
             exit 0
@@ -55,9 +63,13 @@ EOF
     esac
 done
 
-if [ "$VERIFY_MIN_COMPAT" = "1" ] && [ "$USE_STAGE0" = "1" ]; then
-    echo "error: --verify-min-compat cannot be combined with --from-stage0" >&2
+if [ "$VERIFY_MIN_COMPAT" = "1" ] && [ -n "$BOOTSTRAP_C" ]; then
+    echo "error: --verify-min-compat cannot be combined with --from-c" >&2
     exit 2
+fi
+if [ -n "$BOOTSTRAP_C" ] && [ ! -f "$BOOTSTRAP_C" ]; then
+    echo "error: bootstrap C11 source not found: $BOOTSTRAP_C" >&2
+    exit 1
 fi
 
 extract_bin_version() {
@@ -141,7 +153,7 @@ SEED_DIR=""
 SEED_VER=""
 SEED_LABEL=""
 
-if [ "$USE_STAGE0" != "1" ]; then
+if [ -z "$BOOTSTRAP_C" ]; then
     echo "==> [1/5] Resolving bootstrap seed compiler (MIN_BOOTSTRAP_VERSION=${MIN_BOOTSTRAP_VERSION})"
     if [ "$VERIFY_MIN_COMPAT" = "1" ]; then
         MIN_TAG="v${MIN_BOOTSTRAP_VERSION}"
@@ -215,8 +227,10 @@ if [ "$USE_STAGE0" != "1" ]; then
                 fi
             done
             if [ -z "$SEED_BIN" ]; then
-                echo "    note: no offline bitmunk >= ${MIN_BOOTSTRAP_VERSION} found; falling back to core/stage0/bitmunk_stage0.c"
-                USE_STAGE0=1
+                echo "error: offline and no local bitmunk >= ${MIN_BOOTSTRAP_VERSION} found" >&2
+                echo "  Download bitmunk-vX.Y.Z-bootstrap.c from GitHub Releases and run:" >&2
+                echo "    ./scripts/bootstrap.sh --from-c /path/to/bitmunk-vX.Y.Z-bootstrap.c" >&2
+                exit 1
             fi
         fi
     fi
@@ -267,35 +281,19 @@ else
     done
 fi
 
-if [ "$USE_STAGE0" = "1" ]; then
-    STAGE0_BIN="$REPO_ROOT/bin/bitmunk-stage0"
-    STAGE0_SRC="$REPO_ROOT/core/stage0/bitmunk_stage0.c"
-    NEED_STAGE0=0
-    if [ "${FORCE_STAGE0_REBUILD:-0}" = "1" ] || [ ! -x "$STAGE0_BIN" ] || [ "$STAGE0_SRC" -nt "$STAGE0_BIN" ] || [ "$REPO_ROOT/lib/libbitmunk_core.a" -nt "$STAGE0_BIN" ]; then
-        NEED_STAGE0=1
-    else
-        for hdr in "$REPO_ROOT"/core/include/*.h; do
-            if [ "$hdr" -nt "$STAGE0_BIN" ]; then
-                NEED_STAGE0=1
-                break
-            fi
-        done
-    fi
-    if [ "$NEED_STAGE0" = "1" ]; then
-        echo "==> Building Stage-0 fallback compiler from checked-in C11 snapshot (core/stage0/bitmunk_stage0.c)"
-        "${CC:-clang}" -std=c11 -O2 \
-            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
-            -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type \
-            -I "$REPO_ROOT/core/include" \
-            "$STAGE0_SRC" \
-            "$REPO_ROOT/lib/libbitmunk_core.a" \
-            -lpthread -ldl -lm \
-            -o "$STAGE0_BIN"
-    else
-        echo "==> Stage-0 fallback compiler is up to date (bin/bitmunk-stage0); skipping rebuild"
-    fi
-    SEED_BIN="$STAGE0_BIN"
-    SEED_LABEL="core/stage0 fallback ($STAGE0_BIN)"
+if [ -n "$BOOTSTRAP_C" ]; then
+    C_SEED_BIN="$BOOTSTRAP_DIR/bitmunk-c-seed"
+    echo "==> Building seed compiler from portable C11 source ($BOOTSTRAP_C)"
+    "${CC:-clang}" -std=c11 -O2 \
+        -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
+        -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality -Wno-return-type \
+        -I "$REPO_ROOT/core/include" \
+        "$BOOTSTRAP_C" \
+        "$REPO_ROOT/lib/libbitmunk_core.a" \
+        -lpthread -ldl -lm \
+        -o "$C_SEED_BIN"
+    SEED_BIN="$C_SEED_BIN"
+    SEED_LABEL="portable C11 source ($BOOTSTRAP_C)"
 fi
 
 echo "==> [3/5] Bootstrapping self-hosted Bitmunk compiler (core/compiler/: seed -> 1 -> 2 == 3)"

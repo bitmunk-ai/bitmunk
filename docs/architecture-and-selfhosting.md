@@ -99,16 +99,16 @@ The native runtime workspace lives in [`core/runtime/`](../core/runtime/):
 
 ---
 
-## 3. Compatibility Contract (`COMPATIBILITY`) & Opt-In Stage-0 Fallback (`core/stage0/`)
+## 3. Compatibility Contract (`COMPATIBILITY`) & Portable C11 Bootstrap (`bitmunk-<tag>-bootstrap.c`)
 
 [`COMPATIBILITY`](../COMPATIBILITY) is a shell-sourceable contract that enforces the **N-1 Bootstrap Rule**:
 
-- `MIN_BOOTSTRAP_VERSION` — Oldest published GitHub Release whose prebuilt `bin/bitmunk` can compile current `core/compiler/`, `core/acorn/`, `core/verifier/`, and `tools/bmdock/` without `core/stage0/`. Never use newly introduced language syntax or compiler features inside those packages until a release supporting them is published **and** `MIN_BOOTSTRAP_VERSION` is bumped to that version.
+- `MIN_BOOTSTRAP_VERSION` — Oldest published GitHub Release whose prebuilt `bin/bitmunk` can compile current `core/compiler/`, `core/acorn/`, `core/verifier/`, and `tools/bmdock/`. Never use newly introduced language syntax or compiler features inside those packages until a release supporting them is published **and** `MIN_BOOTSTRAP_VERSION` is bumped to that version.
 - `MIN_RUNTIME_ABI_VERSION` — Oldest published release whose prebuilt `libbitmunk_{core,rt,ai}.a` archives satisfy current `core/include/bitmunk_*.h`.
 - `make verify-compat` validates both in CI by compiling `HEAD` with `v${MIN_BOOTSTRAP_VERSION}` and prebuilt runtime archives.
 
-[`core/stage0/`](../core/stage0/) holds a single checked-in, self-emitted strict C11 bootstrap snapshot (`core/stage0/bitmunk_stage0.c`) compiled directly via `clang`/`gcc -std=c11 -O2` against `lib/libbitmunk_core.a` to produce `bin/bitmunk-stage0`.
+For porting Bitmunk to new architectures or air-gapped source-only bootstrapping, every GitHub Release publishes a fresh, self-emitted strict C11 file (`bitmunk-<tag>-bootstrap.c`) verified in CI and listed in `SHA256SUMS.txt`:
 
-- Normal builds and `make test` do **not** compile `core/stage0/`. It is kept solely as an opt-in cold-genesis fallback (`make bootstrap-stage0` / `make test-stage0`) and offline last resort when no local `bitmunk >= MIN_BOOTSTRAP_VERSION` binary exists.
-- Prior to `v0.4.0`, `core/stage0/` contained a frozen minimal Rust genesis seed compiler (preserved in git history up to tag `v0.3.0`).
-- **Development rule**: Never hand-edit `core/stage0/bitmunk_stage0.c` or add features to `core/stage0/`. Implement every new feature once in `core/compiler/`, `core/acorn/`, and `core/runtime/`, then promote a fresh verified snapshot with `make promote-stage0` when refreshing the fallback snapshot. See [`core/stage0/README.md`](../core/stage0/README.md) for details.
+- Generate one locally on demand via `make emit-bootstrap-c` (`target/bootstrap/bitmunk-bootstrap.c`).
+- Bootstrap from a portable C11 file via `./scripts/bootstrap.sh --from-c /path/to/bitmunk-<tag>-bootstrap.c`.
+- Historical snapshots (`core/stage0/bitmunk_stage0.c` from `v0.4.0`–`v0.6.2` and the frozen Rust genesis seed up to `v0.3.0`) remain preserved in git tag history.

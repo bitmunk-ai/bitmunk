@@ -5,6 +5,20 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.3] - 2026-12-29
+
+### Added
+- **Portable C11 Bootstrap Release Asset (`bitmunk-<tag>-bootstrap.c`)**:
+  - Updated `.github/workflows/release.yml` to emit, compile-verify, SHA-256 checksum, and attach `bitmunk-<tag>-bootstrap.c` to every GitHub Release for porting Bitmunk to new architectures and air-gapped source-only bootstrapping.
+  - Added `./scripts/bootstrap.sh --from-c <path.c>` (`BITMUNK_BOOTSTRAP_C`) and `make emit-bootstrap-c` to bootstrap from or generate a fresh portable C11 compiler source on demand.
+
+### Removed
+- **Removed Checked-In `core/stage0/` Snapshot**:
+  - Deleted `core/stage0/bitmunk_stage0.c` (5.8 MB / 88k lines) and `core/stage0/README.md` from `HEAD` along with `make stage0`, `make promote-stage0`, `make bootstrap-stage0`, and `make test-stage0`, replacing the drifting checked-in C snapshot with per-release `bitmunk-<tag>-bootstrap.c` assets and the N-1 `COMPATIBILITY` bootstrap contract.
+
+### Changed
+- **Version Sync**: Bumped core toolchain (`bitmunk`, `acorn`, `bitmunk-core`), `bmdock`, core examples, docs, `skill/SKILL.md`, and installer references to `0.6.3`.
+
 ## [0.6.2] - 2026-12-29
 
 ### Added

@@ -116,7 +116,7 @@ To pin a specific release or custom directory:
 
 ```bash
 curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | \
-  BITMUNK_VERSION=v0.6.2 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh
+  BITMUNK_VERSION=v0.6.3 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh
 ```
 
 ### Manual Download
@@ -124,15 +124,14 @@ curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/instal
 Download the tarball for your platform from [Releases](https://github.com/bitmunk-ai/bitmunk/releases), verify against `SHA256SUMS.txt`, extract, and add its `bin/` directory to `PATH`:
 
 ```bash
-tar -xzf bitmunk-v0.6.2-x86_64-unknown-linux-gnu.tar.gz
-export PATH="$PWD/bitmunk-v0.6.2-x86_64-unknown-linux-gnu/bin:$PATH"
+tar -xzf bitmunk-v0.6.3-x86_64-unknown-linux-gnu.tar.gz
+export PATH="$PWD/bitmunk-v0.6.3-x86_64-unknown-linux-gnu/bin:$PATH"
 ```
 
 Each release archive is self-contained:
 - `bin/bitmunk` — Offline self-hosted Bitmunk compiler
 - `bin/acorn` — Standalone Acorn package manager & plugin host (`acorn <cmd>` dispatches to `acorn-<cmd>`)
 - `bin/bitmunk-core` — Standalone pure-Bitmunk proof certificate checker (`core/verifier/`)
-- `bin/bitmunk-stage0` — Checked-in C11 Stage-0 bootstrap snapshot (when packaged)
 - `bin/bmdock` — Standalone `FROM scratch` OCI container builder
 - `lib/libbitmunk_core.a` — Slim core + OS + crypto runtime (ARC, collections, JSON, Decimal, Uuid, gzip, fs/env/proc, liveness, SHA-256/HMAC/Argon2 — zero tokio/reqwest/HTTP/AI)
 - `lib/libbitmunk_rt.a` — Full native runtime (adds M:N scheduler + HTTP client/server)
@@ -140,16 +139,18 @@ Each release archive is self-contained:
 - `lib/musl/libbitmunk_*.a` — Static musl archives on Linux release tarballs (required for `--static`, `--docker`, and `bmdock build <dir>`)
 - `include/bitmunk_{core,os,crypto,net,ai}.h` — Modular C11 runtime ABI headers
 
+Each GitHub Release also attaches `bitmunk-<tag>-bootstrap.c`—a portable, self-emitted strict C11 compiler source for porting Bitmunk to new architectures or air-gapped source-only bootstrapping.
+
 ---
 
 ## Self-Hosted Compiler (`core/compiler/`), Standalone Acorn (`core/acorn/`) & Fixed-Point Bootstrap
 
 The offline Bitmunk compiler lives in [`core/compiler/`](core/compiler/) and the standalone Acorn package manager lives in [`core/acorn/`](core/acorn/) (modular `.bm` files, zero prose comments, every file `<= 500` lines, every function `<= 100` lines, `ai_profile: "none"` linking zero AI symbols).
 
-Contributors actively editing `bitmunk-ai/bitmunk` follow the N-1 bootstrap contract in [`COMPATIBILITY`](COMPATIBILITY) (`MIN_BOOTSTRAP_VERSION=0.5.0`, `MIN_RUNTIME_ABI_VERSION=0.5.0`) — default builds, CI, and releases compile `HEAD` using a published prebuilt seed instead of compiling `core/stage0/bitmunk_stage0.c`:
+Contributors actively editing `bitmunk-ai/bitmunk` follow the N-1 bootstrap contract in [`COMPATIBILITY`](COMPATIBILITY) (`MIN_BOOTSTRAP_VERSION=0.5.0`, `MIN_RUNTIME_ABI_VERSION=0.5.0`) — default builds, CI, and releases compile `HEAD` using a published prebuilt seed:
 
 ```bash
-# Default bootstrap: auto-updates prebuilt seed to latest release (no stage0!),
+# Default bootstrap: auto-updates prebuilt seed to latest release,
 # builds core/runtime/, proves Seed -> 1 -> 2 == 3, verifies symbol hygiene, runs inline tests,
 # and builds standalone bin/acorn and bin/bitmunk-core
 make bootstrap
@@ -166,11 +167,11 @@ make runtime-musl tools
 # After the initial bootstrap, rebuild bin/bitmunk, bin/acorn, and bin/bitmunk-core using Bitmunk itself (zero Rust/Cargo!)
 make selfhost
 
-# Opt-in cold-genesis fallback from core/stage0/bitmunk_stage0.c
-make bootstrap-stage0
+# Emit a portable C11 compiler source for porting to a new architecture
+make emit-bootstrap-c
 
-# Promote a new verified fixed-point C11 snapshot to core/stage0/bitmunk_stage0.c
-make promote-stage0
+# Bootstrap from a portable C11 release asset (bitmunk-<tag>-bootstrap.c)
+./scripts/bootstrap.sh --from-c /path/to/bitmunk-v0.6.3-bootstrap.c
 ```
 
 `make bootstrap` (alias: `make`) runs [`scripts/bootstrap.sh`](scripts/bootstrap.sh), which verifies:
@@ -183,13 +184,12 @@ make promote-stage0
 ## Prerequisites & Building
 
 - **Required**: **Clang / LLVM** (`clang`), `make`.
-- **Native runtime build**: **Rust** (`rustc`/`cargo`) to compile `core/runtime/` (`libbitmunk_core.a`, `libbitmunk_rt.a`, `libbitmunk_ai.a`), skipped when running `make bootstrap-fast`. Default bootstrapping uses a published prebuilt Bitmunk seed (`COMPATIBILITY`); `core/stage0/bitmunk_stage0.c` is an opt-in cold-genesis fallback (`make bootstrap-stage0`).
+- **Native runtime build**: **Rust** (`rustc`/`cargo`) to compile `core/runtime/` (`libbitmunk_core.a`, `libbitmunk_rt.a`, `libbitmunk_ai.a`), skipped when running `make bootstrap-fast`. Default bootstrapping uses a published prebuilt Bitmunk seed (`COMPATIBILITY`); new-architecture or air-gapped ports use `./scripts/bootstrap.sh --from-c bitmunk-<tag>-bootstrap.c`.
 
 Once bootstrapped, artifacts live in `bin/` and `lib/`:
 - `bin/bitmunk` — **Offline self-hosted Bitmunk compiler** (built from `core/compiler/`, zero `net` capability)
 - `bin/acorn` — **Standalone Acorn package manager & plugin host** (built from `core/acorn/` by `bin/bitmunk`)
 - `bin/bitmunk-core` — **Standalone pure-Bitmunk proof certificate checker** (built from `core/verifier/`, dual-built by seed and `bin/bitmunk`)
-- `bin/bitmunk-stage0` — Checked-in C11 Stage-0 bootstrap snapshot (opt-in cold-genesis fallback from `core/stage0/bitmunk_stage0.c`)
 - `bin/bmdock` — Standalone `FROM scratch` OCI container builder (built with `make tools`; validates static ELF linkage so dynamic glibc binaries are rejected)
 - `lib/libbitmunk_core.a` — Slim core + OS + crypto native runtime (zero tokio/reqwest/HTTP/AI)
 - `lib/libbitmunk_rt.a` — Full native runtime (adds `bm-net`: M:N scheduler + HTTP client/server)
@@ -251,7 +251,7 @@ Bitmunk is organized into focused repositories with independent SemVer releases�
 
 | Repository | Contents & Role | Releases / Live Endpoint |
 |---|---|---|
-| [`bitmunk-ai/bitmunk`](https://github.com/bitmunk-ai/bitmunk) | Core language, offline self-hosted compiler (`bitmunk`), standalone Acorn CLI (`acorn`), pure-Bitmunk `.bmcert` proof verifier (`bitmunk-core`), modular static runtimes, `bmdock` `FROM scratch` OCI container builder, and core language examples. | Toolchain SemVer (`v0.6.2`) |
+| [`bitmunk-ai/bitmunk`](https://github.com/bitmunk-ai/bitmunk) | Core language, offline self-hosted compiler (`bitmunk`), standalone Acorn CLI (`acorn`), pure-Bitmunk `.bmcert` proof verifier (`bitmunk-core`), modular static runtimes, `bmdock` `FROM scratch` OCI container builder, and core language examples. | Toolchain SemVer (`v0.6.3`) |
 | [`bitmunk-ai/acorns`](https://github.com/bitmunk-ai/acorns) | Official first-party Acorn packages and showcase examples. | Per-package tags (`<pkg>-vX.Y.Z`) |
 | [`bitmunk-ai/registry`](https://github.com/bitmunk-ai/registry) | Native Bitmunk service indexing GitHub/Git tags, capability ceilings, and SHA-256 Merkle digests. | [`https://acorns.bitmunk.ai`](https://acorns.bitmunk.ai) |
 | [`bitmunk-ai/website`](https://github.com/bitmunk-ai/website) | Native Bitmunk HTTP server and interactive compiler workbench. | [`https://bitmunk.ai`](https://bitmunk.ai) |
@@ -276,20 +276,19 @@ bitmunk/
 │   ├── acorn/                  # Standalone Acorn package manager, remote fetcher, store, templates & plugin host
 │   ├── verifier/               # Standalone pure-Bitmunk .bmcert v1 proof checker (bin/bitmunk-core)
 │   ├── include/                # Modular C11 ABI headers (bitmunk_{core,os,crypto,net,ai}.h)
-│   ├── runtime/                # Modular static runtime workspace
-│   │   ├── bm-core/            # ARC, strings, bytes, gzip, Decimal, Uuid, CoW collections, JSON
-│   │   ├── bm-os/              # io, fs, env, cli args, proc, liveness telemetry
-│   │   ├── bm-crypto/          # SHA-256, HMAC-SHA256, Argon2id
-│   │   ├── bm-net/             # Tokio M:N scheduler, BmChannel, HTTP client/server
-│   │   ├── core-static/        # Slim libbitmunk_core.a (bm-core + bm-os + bm-crypto; zero net/tokio/AI)
-│   │   ├── rt-static/          # Full libbitmunk_rt.a (bm-core + bm-os + bm-crypto + bm-net)
-│   │   └── ai/                 # Optional libbitmunk_ai.a (Laya, Gemini Decision 2, Cascade, Qwen, Gemini)
-│   └── stage0/                 # Opt-in cold-genesis C11 bootstrap snapshot (bitmunk_stage0.c)
+│   └── runtime/                # Modular static runtime workspace
+│       ├── bm-core/            # ARC, strings, bytes, gzip, Decimal, Uuid, CoW collections, JSON
+│       ├── bm-os/              # io, fs, env, cli args, proc, liveness telemetry
+│       ├── bm-crypto/          # SHA-256, HMAC-SHA256, Argon2id
+│       ├── bm-net/             # Tokio M:N scheduler, BmChannel, HTTP client/server
+│       ├── core-static/        # Slim libbitmunk_core.a (bm-core + bm-os + bm-crypto; zero net/tokio/AI)
+│       ├── rt-static/          # Full libbitmunk_rt.a (bm-core + bm-os + bm-crypto + bm-net)
+│       └── ai/                 # Optional libbitmunk_ai.a (Laya, Gemini Decision 2, Cascade, Qwen, Gemini)
 ├── tools/                      # Standalone Bitmunk tools
 │   └── bmdock/                 # Standalone FROM scratch Docker/OCI container builder (bin/bmdock)
 ├── examples/                   # ai_triage_engine, verified_triage_core
 ├── scripts/                    # bootstrap.sh, package-release.sh, install.sh
-├── Makefile                    # Entrypoints: bootstrap (default), bootstrap-fast, verify-compat, selfhost, bootstrap-stage0, promote-stage0, runtime-musl, tools, test
+├── Makefile                    # Entrypoints: bootstrap (default), bootstrap-fast, verify-compat, emit-bootstrap-c, selfhost, runtime-musl, tools, test
 ├── skill/SKILL.md              # Agent skill for writing and maintaining Bitmunk code
 └── docs/                       # Full language, stdlib, AI, Acorn, verification, and compiler documentation
 ```
@@ -307,5 +306,5 @@ bitmunk/
 - [**Anti-Pitfall Gates, TDD & Dead-Code Telemetry**](docs/anti-pitfall-gates.md) — Complete compiler diagnostic catalog, exact JSON schemas, `.bitmunk/liveness.json`, and `bitmunk map`.
 - [**Acorn Package Manager**](docs/acorn-package-manager.md) — `acorn.bm` manifest specification, `acorn.lock.json` Merkle verification, capability sandboxing, and CLI reference.
 - [**Verification Threat Model & TCB**](docs/THREAT_MODEL.md) — What `@verified` and `bitmunk-core` guarantee, LIA solver limits, `--emit-cert` audit workflow, and mutation testing.
-- [**Compiler Architecture & Self-Hosting**](docs/architecture-and-selfhosting.md) — Self-hosted `core/compiler/` (incl. MIR/VC modules), standalone `core/acorn/`, `core/verifier/`, modular C11 ABI & `core/runtime/`, `COMPATIBILITY` N-1 bootstrap (`Seed → 1 → 2 == 3`), and opt-in C11 `core/stage0/bitmunk_stage0.c` cold-genesis snapshot.
+- [**Compiler Architecture & Self-Hosting**](docs/architecture-and-selfhosting.md) — Self-hosted `core/compiler/` (incl. MIR/VC modules), standalone `core/acorn/`, `core/verifier/`, modular C11 ABI & `core/runtime/`, `COMPATIBILITY` N-1 bootstrap (`Seed → 1 → 2 == 3`), and per-release portable C11 `bitmunk-<tag>-bootstrap.c` assets.
 - [**LLM Agent Skill (`skill/SKILL.md`)**](skill/SKILL.md) — Compact prompt/skill reference designed for coding agents.

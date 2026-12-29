@@ -16,9 +16,9 @@ Install or update Bitmunk yourself — do **not** ask the user to run installati
    export PATH="$HOME/.bitmunk/bin:$PATH"
    curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
    ```
-   `install.sh` installs when missing, atomically updates when older, and skips in ~0.2s if already on the latest release (flags: `--check`, `--force`, `--quiet`; pin version or directory via `BITMUNK_VERSION=v0.6.2 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`). Installed `acorn` and `bitmunk` binaries also auto-update to `releases/latest` every 15 minutes (`BITMUNK_UPDATE_CHECK_TTL_SEC`, default `900`), guarded against overwriting local monorepo checkouts (`BITMUNK_NO_AUTO_UPDATE=1` or `ACORN_OFFLINE=1` to opt out). Manual update: `acorn upgrade` or `bitmunk upgrade` (alias: `self-update`).
+   `install.sh` installs when missing, atomically updates when older, and skips in ~0.2s if already on the latest release (flags: `--check`, `--force`, `--quiet`; pin version or directory via `BITMUNK_VERSION=v0.6.3 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`). Installed `acorn` and `bitmunk` binaries also auto-update to `releases/latest` every 15 minutes (`BITMUNK_UPDATE_CHECK_TTL_SEC`, default `900`), guarded against overwriting local monorepo checkouts (`BITMUNK_NO_AUTO_UPDATE=1` or `ACORN_OFFLINE=1` to opt out). Manual update: `acorn upgrade` or `bitmunk upgrade` (alias: `self-update`).
 2. **NEVER** run `make bootstrap` or build `bitmunk-ai/bitmunk` from source when working on websites, apps, packages, or scripts — even if `bitmunk-ai/bitmunk` is mounted in the workspace! Always use the prebuilt toolchain in `$HOME/.bitmunk/bin`.
-3. **Contributors actively editing `bitmunk-ai/bitmunk` only**: respect the N-1 bootstrap contract in `COMPATIBILITY` (`MIN_BOOTSTRAP_VERSION`, `MIN_RUNTIME_ABI_VERSION`). Run `make bootstrap-fast` (prebuilt runtime, zero Cargo) or `make verify-compat` (proves `v${MIN_BOOTSTRAP_VERSION}` compiles `HEAD`). `make bootstrap-stage0` is an opt-in cold-genesis fallback only.
+3. **Contributors actively editing `bitmunk-ai/bitmunk` only**: respect the N-1 bootstrap contract in `COMPATIBILITY` (`MIN_BOOTSTRAP_VERSION`, `MIN_RUNTIME_ABI_VERSION`). Run `make bootstrap-fast` (prebuilt runtime, zero Cargo) or `make verify-compat` (proves `v${MIN_BOOTSTRAP_VERSION}` compiles `HEAD`). For new-architecture or air-gapped ports, use `./scripts/bootstrap.sh --from-c bitmunk-<tag>-bootstrap.c` from GitHub Releases.
 
 ## 1. Canonical LL(1) Syntax & 10 Anti-Pitfall Compiler Rules
 
@@ -192,7 +192,7 @@ Native manifest syntax (no prose comments allowed). Both `acorn.bm` and `acorn.l
 ```bm
 Package {
     name: "web_primitives_poc",
-    version: "0.6.2",
+    version: "0.6.3",
     ai_profile: "none",
     arch: Arch {
         max_file_lines: 500,

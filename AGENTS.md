@@ -17,7 +17,6 @@ Inside `bitmunk-ai/bitmunk`:
   - `core/verifier/` — Standalone pure-Bitmunk `.bmcert` v1 proof certificate checker (`bin/bitmunk-core`).
   - `core/runtime/` — Modular static Rust runtime archives (`libbitmunk_core.a`, `libbitmunk_rt.a`, `libbitmunk_ai.a`).
   - `core/include/` — Modular C11 ABI headers (`bitmunk_{core,os,crypto,net,ai}.h`).
-  - `core/stage0/` — Opt-in cold-genesis self-emitted strict C11 bootstrap snapshot (`core/stage0/bitmunk_stage0.c`, compiled only via `make bootstrap-stage0` and promoted via `make promote-stage0`). **Never edit `bitmunk_stage0.c` by hand or add features to `core/stage0/`.**
 - **`COMPATIBILITY`** — Shell-sourceable N-1 bootstrap contract (`MIN_BOOTSTRAP_VERSION`, `MIN_RUNTIME_ABI_VERSION`). **N-1 rule:** never use newly introduced language syntax/features inside `core/compiler/`, `core/acorn/`, `core/verifier/`, or `tools/bmdock/` until a release supporting them is published on GitHub Releases AND `MIN_BOOTSTRAP_VERSION` is bumped to that version.
 - **`tools/`** — Standalone tools: `bmdock` (daemonless `FROM scratch` static musl OCI container compiler).
 - **`examples/`** — Core toolchain examples: `ai_triage_engine` and `verified_triage_core`.
@@ -55,17 +54,17 @@ Leave `core/runtime/Cargo.toml` at its internal `0.1.0` crate version unless exp
 
 - Add or update the top dated release heading `## [X.Y.Z] - YYYY-MM-DD` (using the current date) right below the header preamble.
 - Group notable entries under `### Added`, `### Changed`, `### Fixed`, `### Removed`, or `### Security`.
-- Pushing to `main` with a bumped `core/compiler/acorn.bm` version and a non-empty `## [X.Y.Z]` section in `CHANGELOG.md` **automatically compiles and publishes** the GitHub Release (marked `--latest` when neither draft nor prerelease) via `.github/workflows/release.yml` — **no manual `git tag` is required**. (Pushing `v*` tags and `workflow_dispatch` remain supported.) The heading version MUST match `core/compiler/acorn.bm` (`X.Y.Z` without a leading `v`).
+- Pushing to `main` with a bumped `core/compiler/acorn.bm` version and a non-empty `## [X.Y.Z]` section in `CHANGELOG.md` **automatically compiles and publishes** the GitHub Release (marked `--latest` when neither draft nor prerelease, including `bitmunk-v<X.Y.Z>-bootstrap.c`) via `.github/workflows/release.yml` — **no manual `git tag` is required**. (Pushing `v*` tags and `workflow_dispatch` remain supported.) The heading version MUST match `core/compiler/acorn.bm` (`X.Y.Z` without a leading `v`).
 
 ## 3. Build, Self-Host & Verification Workflow *(Contributors Editing `bitmunk-ai/bitmunk` Only)*
 
-- `make bootstrap` — Zero-`stage0` default bootstrap: auto-updates a prebuilt seed to `releases/latest` (per `COMPATIBILITY`), builds `core/runtime/`, proves `Seed -> 1 -> 2 == 3`, checks zero AI/HTTP/tokio symbol hygiene, runs inline tests, and builds standalone `bin/acorn` + `bin/bitmunk-core`.
+- `make bootstrap` — Default bootstrap: auto-updates a prebuilt seed to `releases/latest` (per `COMPATIBILITY`), builds `core/runtime/`, proves `Seed -> 1 -> 2 == 3`, checks zero AI/HTTP/tokio symbol hygiene, runs inline tests, and builds standalone `bin/acorn` + `bin/bitmunk-core`.
 - `make bootstrap-fast` — Fast bootstrap using prebuilt runtime archives (zero Rust/Cargo).
 - `make verify-compat` — Proves `v${MIN_BOOTSTRAP_VERSION}` from `COMPATIBILITY` compiles `HEAD` (run automatically on every PR/push in CI).
-- `make bootstrap-stage0` — Opt-in cold-genesis fallback compiling `core/stage0/bitmunk_stage0.c`.
+- `make emit-bootstrap-c` — Emit portable C11 compiler source (`target/bootstrap/bitmunk-bootstrap.c`); bootstrap from any release C11 asset via `./scripts/bootstrap.sh --from-c <path.c>`.
 - `make selfhost` — Zero-Rust rebuild of `bin/bitmunk`, `bin/acorn`, and `bin/bitmunk-core` using Bitmunk itself.
 - `make runtime-musl tools` — Build Linux static musl runtime archives (`lib/musl/*.a`) and standalone `bin/bmdock`.
-- `make test` — Run all core, tool, and example test suites (excludes `test-stage0`; run `make test-stage0` explicitly if needed).
+- `make test` — Run all core, tool, and example test suites.
 
 Fast inner-loop commands:
 

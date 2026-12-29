@@ -11,12 +11,13 @@
 #   to that published version.
 #
 #   CI verifies every PR and push by compiling HEAD using the prebuilt
-#   release v${MIN_BOOTSTRAP_VERSION} (via `make verify-compat`), without
-#   touching core/stage0/.
+#   release v${MIN_BOOTSTRAP_VERSION} (via `make verify-compat`). For
+#   new-architecture ports or air-gapped cold genesis, each GitHub Release
+#   also publishes a portable self-emitted C11 file (`bitmunk-vX.Y.Z-bootstrap.c`).
 
 # Oldest published Bitmunk GitHub Release whose prebuilt `bin/bitmunk` can
 # compile current core/compiler/, core/acorn/, core/verifier/, and
-# tools/bmdock/ without core/stage0/.
+# tools/bmdock/.
 MIN_BOOTSTRAP_VERSION=0.5.0
 
 # Oldest published Bitmunk GitHub Release whose prebuilt static archives

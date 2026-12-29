@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Package a standalone Bitmunk release tarball containing:
 #   bin/bitmunk (offline self-hosted compiler), bin/acorn (standalone package manager)
-#   optional bin/bitmunk-core (pure-Bitmunk proof checker), bin/bmdock, bin/bitmunk-stage0
+#   optional bin/bitmunk-core (pure-Bitmunk proof checker), bin/bmdock
 #   lib/libbitmunk_core.a, lib/libbitmunk_rt.a, lib/libbitmunk_ai.a (+ optional lib/musl/*)
 #   include/bitmunk_{core,os,crypto,net,ai}.h
 #   README.md, CHANGELOG.md
@@ -65,11 +65,6 @@ if [[ -f "${BIN_DIR}/bitmunk-core" ]]; then
   cp "${BIN_DIR}/bitmunk-core" "${PKG_DIR}/bin/bitmunk-core"
   chmod 0755 "${PKG_DIR}/bin/bitmunk-core"
   BINS_TO_STRIP+=("${PKG_DIR}/bin/bitmunk-core")
-fi
-if [[ -f "${BIN_DIR}/bitmunk-stage0" ]]; then
-  cp "${BIN_DIR}/bitmunk-stage0" "${PKG_DIR}/bin/bitmunk-stage0"
-  chmod 0755 "${PKG_DIR}/bin/bitmunk-stage0"
-  BINS_TO_STRIP+=("${PKG_DIR}/bin/bitmunk-stage0")
 fi
 if [[ -f "${BIN_DIR}/bmdock" ]]; then
   cp "${BIN_DIR}/bmdock" "${PKG_DIR}/bin/bmdock"

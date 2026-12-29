@@ -275,6 +275,25 @@ jobs:
             dist_stage/bin \
             "core/runtime/target/${{ matrix.target }}/release"
 
+      - name: Emit and verify portable C11 bootstrap compiler source
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          set -euo pipefail
+          BOOTSTRAP_C="dist/bitmunk-${{ needs.prepare.outputs.tag }}-bootstrap.c"
+          BITMUNK_HOME="$PWD" bin/bitmunk build "$PWD/core/compiler" \
+            --release --no-liveness --skip-tests \
+            -o target/bootstrap/bitmunk-bootstrap-check \
+            --emit-c "$BOOTSTRAP_C"
+          clang -std=c11 -O2 \
+            -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable \
+            -Wno-unused-label -Wno-unused-but-set-variable -Wno-parentheses-equality \
+            -Wno-return-type \
+            -I core/include "$BOOTSTRAP_C" \
+            lib/libbitmunk_core.a -lpthread -ldl -lm \
+            -o target/bootstrap/bitmunk-c-smoke
+          target/bootstrap/bitmunk-c-smoke --version | grep -q "self-hosted"
+          ls -lh "$BOOTSTRAP_C"
+
       - name: Smoke-test extracted release bundle
         if: matrix.native_test
         run: |
@@ -356,6 +375,14 @@ jobs:
           path: dist/bitmunk-*.tar.gz
           if-no-files-found: error
 
+      - name: Upload portable C11 bootstrap compiler source
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-bootstrap-c
+          path: dist/bitmunk-*-bootstrap.c
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release
     needs: [prepare, build]
@@ -378,7 +405,7 @@ jobs:
           cp scripts/install.sh dist/install.sh
           (
             cd dist
-            sha256sum bitmunk-*.tar.gz install.sh > SHA256SUMS.txt
+            sha256sum bitmunk-*.tar.gz bitmunk-*-bootstrap.c install.sh > SHA256SUMS.txt
           )
           cat dist/SHA256SUMS.txt
 
@@ -401,6 +428,10 @@ jobs:
           \`\`\`
 
           Or extract any platform tarball and add its \`bin/\` directory to your \`PATH\`. Each archive includes \`bin/bitmunk\` (offline self-hosted Bitmunk compiler), \`bin/acorn\` (standalone Acorn package manager & plugin host), \`bin/bitmunk-core\` (standalone pure-Bitmunk proof certificate checker), \`bin/bmdock\` (standalone \`FROM scratch\` static musl OCI container builder), \`lib/libbitmunk_core.a\`, \`lib/libbitmunk_rt.a\`, \`lib/libbitmunk_ai.a\`, and \`include/bitmunk_*.h\`.
+
+          ### Porting to New Architectures / Source-Only Bootstrap
+
+          For new architectures or air-gapped source-only builds, this release also publishes \`bitmunk-${TAG}-bootstrap.c\`—the portable, self-emitted strict C11 compiler source. Bootstrap from it via \`./scripts/bootstrap.sh --from-c bitmunk-${TAG}-bootstrap.c\`.
           EOF
           VER="${TAG#v}"
           if [[ -f CHANGELOG.md ]]; then
