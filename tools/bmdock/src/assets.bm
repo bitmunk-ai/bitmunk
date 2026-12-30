@@ -1,0 +1,228 @@
+module bmdock.assets uses { fs }
+
+@desc("Parsed --copy <src>:<dst> mapping for bundling static files or directories into a scratch image")
+pub struct CopySpec {
+    pub src: Str,
+    pub dst: Str,
+}
+
+@intent("Parse a --copy <src>:<dst> specification string")
+pub fn parse_copy_spec(raw: Str) -> Result<CopySpec, Str> {
+    let trimmed = raw.trim();
+    let sep = self.types.str_rfind(trimmed, ":");
+    if sep <= 0 || sep + 1 >= trimmed.len() {
+        return .Err("invalid --copy spec `" + raw + "`; expected <src>:<dst> (for example web:/web)");
+    }
+    let src = trimmed.slice(0, sep).trim();
+    let dst = trimmed.slice(sep + 1, trimmed.len()).trim();
+    if src == "" || dst == "" {
+        return .Err("invalid --copy spec `" + raw + "`; source and destination must be non-empty");
+    }
+    return .Ok(CopySpec { src: src, dst: dst });
+}
+
+@intent("Normalize and validate a container destination path against traversal and USTAR limits")
+pub fn normalize_container_dst(raw: Str) -> Result<Str, Str> {
+    var p = raw.trim();
+    while p.starts_with("/") { p = p.slice(1, p.len()); }
+    while p.ends_with("/") { p = p.slice(0, p.len() - 1); }
+    if p == "" {
+        return .Err("copy destination cannot be empty or root `/`");
+    }
+    if p.len() > 254 {
+        return .Err("copy destination exceeds 254-byte POSIX USTAR limit: " + p);
+    }
+    let segs = p.split("/");
+    let sb = StrBuf.new();
+    var first = true;
+    var i = 0;
+    while i < segs.len() {
+        let seg = segs[i];
+        if seg == ".." || seg == "." {
+            return .Err("copy destination cannot contain `.` or `..` segments: " + raw);
+        }
+        if seg != "" {
+            if !first { sb.push("/"); }
+            sb.push(seg);
+            first = false;
+        }
+        i = i + 1;
+    }
+    let out = sb.finish();
+    if out == "" {
+        return .Err("copy destination cannot be empty: " + raw);
+    }
+    return .Ok(out);
+}
+
+@intent("Sort a list of strings lexicographically for deterministic OCI layer hashes")
+fn sort_strs(items: List<Str>) -> List<Str> {
+    var out = items;
+    var i = 1;
+    while i < out.len() {
+        let key = out[i];
+        var j = i - 1;
+        while j >= 0 && out[j] > key {
+            out.set(j + 1, out[j]);
+            j = j - 1;
+        }
+        out.set(j + 1, key);
+        i = i + 1;
+    }
+    return out;
+}
+
+@intent("Check whether a layer entry list already contains a directory path")
+fn has_dir_entry(entries: List<self.types.LayerEntry>, dir_path: Str) -> Bool {
+    var i = 0;
+    while i < entries.len() {
+        if entries[i].is_dir && entries[i].path == dir_path {
+            return true;
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+@intent("Append any missing parent directory entries for a nested container file path")
+fn push_parent_dirs(entries_in: List<self.types.LayerEntry>, rel_path: Str) -> List<self.types.LayerEntry> {
+    var entries = entries_in;
+    let segs = rel_path.split("/");
+    var cur = "";
+    var i = 0;
+    while i + 1 < segs.len() {
+        cur = if cur == "" { segs[i] } else { cur + "/" + segs[i] };
+        if !has_dir_entry(entries, cur) {
+            entries.push(self.types.LayerEntry {
+                path: cur,
+                mode: "0000755",
+                is_dir: true,
+                data: Bytes.from_str(""),
+            });
+        }
+        i = i + 1;
+    }
+    return entries;
+}
+
+@intent("Recursively collect sorted directory and regular file entries for an OCI layer")
+fn walk_dir_entries(src_dir: Str, dst_dir: Str, out_in: List<self.types.LayerEntry>) -> Result<List<self.types.LayerEntry>, Str> {
+    var out = push_parent_dirs(out_in, dst_dir);
+    if !has_dir_entry(out, dst_dir) {
+        out.push(self.types.LayerEntry {
+            path: dst_dir,
+            mode: "0000755",
+            is_dir: true,
+            data: Bytes.from_str(""),
+        });
+    }
+    let raw_names = fs.read_dir(src_dir)?;
+    let names = sort_strs(raw_names);
+    var i = 0;
+    while i < names.len() {
+        let name = names[i];
+        if name != "." && name != ".." && name != ".git" && name != ".DS_Store" {
+            let child_src = src_dir + "/" + name;
+            let child_dst = dst_dir + "/" + name;
+            if child_dst.len() > 254 {
+                return .Err("copied asset path exceeds 254-byte POSIX USTAR limit: " + child_dst);
+            }
+            if fs.is_dir(child_src) {
+                out = walk_dir_entries(child_src, child_dst, out)?;
+            } else {
+                let data = fs.read_bytes(child_src)?;
+                out.push(self.types.LayerEntry {
+                    path: child_dst,
+                    mode: "0000644",
+                    is_dir: false,
+                    data: data,
+                });
+            }
+        }
+        i = i + 1;
+    }
+    return .Ok(out);
+}
+
+@intent("Resolve a copy source path against project_path first, falling back to CWD")
+fn resolve_copy_src(project_path: Str, src: Str) -> Str {
+    if src.starts_with("/") { return src; }
+    if project_path != "" && project_path != "." {
+        let cand = project_path + "/" + src;
+        if fs.exists(cand) { return cand; }
+    }
+    return src;
+}
+
+@intent("Collect all deterministic OCI layer entries specified by --copy <src>:<dst> flags")
+pub fn collect_copy_entries(project_path: Str, app_name: Str, specs: List<Str>) -> Result<List<self.types.LayerEntry>, Str> {
+    var out: List<self.types.LayerEntry> = [];
+    var i = 0;
+    while i < specs.len() {
+        let spec = parse_copy_spec(specs[i])?;
+        let dst = normalize_container_dst(spec.dst)?;
+        if dst == app_name {
+            return .Err("copy destination `/" + dst + "` collides with entrypoint `/" + app_name + "`");
+        }
+        let src = resolve_copy_src(project_path, spec.src);
+        if !fs.exists(src) {
+            return .Err("copy source does not exist: " + src);
+        }
+        if fs.is_dir(src) {
+            out = walk_dir_entries(src, dst, out)?;
+        } else {
+            out = push_parent_dirs(out, dst);
+            let data = fs.read_bytes(src)?;
+            out.push(self.types.LayerEntry {
+                path: dst,
+                mode: "0000644",
+                is_dir: false,
+                data: data,
+            });
+        }
+        i = i + 1;
+    }
+    return .Ok(out);
+}
+
+test "parse_copy_spec and normalize_container_dst validate paths and reject traversal" {
+    match parse_copy_spec("web:/web") {
+        .Ok(cs) => { assert_eq(cs.src, "web"); assert_eq(cs.dst, "/web"); },
+        .Err(e) => assert_eq(e, ""),
+    }
+    assert(parse_copy_spec("missing_colon").is_err());
+    assert(parse_copy_spec(":/web").is_err());
+    assert(parse_copy_spec("web:").is_err());
+    assert_eq(normalize_container_dst("/web/").unwrap_or(""), "web");
+    assert_eq(normalize_container_dst("assets//static").unwrap_or(""), "assets/static");
+    assert(normalize_container_dst("/").is_err());
+    assert(normalize_container_dst("../etc/passwd").is_err());
+    assert(normalize_container_dst("web/./x").is_err());
+}
+
+test "collect_copy_entries bundles single files and recursive directories deterministically" {
+    let root = "/tmp/bmdock_copy_unit";
+    assert(fs.mkdir_all(root + "/web/js").is_ok());
+    assert(fs.write_str(root + "/web/index.html", "<h1>hi</h1>").is_ok());
+    assert(fs.write_str(root + "/web/js/app.js", "console.log(1);").is_ok());
+    assert(fs.write_str(root + "/config.json", "{\"ok\":true}").is_ok());
+    let sorted = sort_strs(["z", "a", "m"]);
+    assert_eq(sorted[0], "a");
+    assert_eq(sorted[2], "z");
+    assert_eq(resolve_copy_src(root, "web"), root + "/web");
+    match collect_copy_entries(root, "demo", ["web:/web", "config.json:/etc/app/config.json"]) {
+        .Ok(entries) => {
+            assert(entries.len() == 7);
+            assert(entries[0].is_dir && entries[0].path == "web");
+            assert(!entries[1].is_dir && entries[1].path == "web/index.html");
+            assert(entries[2].is_dir && entries[2].path == "web/js");
+            assert(!entries[3].is_dir && entries[3].path == "web/js/app.js");
+            assert(entries[4].is_dir && entries[4].path == "etc");
+            assert(entries[5].is_dir && entries[5].path == "etc/app");
+            assert(!entries[6].is_dir && entries[6].path == "etc/app/config.json");
+        },
+        .Err(e) => assert_eq(e, ""),
+    }
+    assert(collect_copy_entries(root, "demo", ["config.json:/demo"]).is_err());
+    assert(collect_copy_entries(root, "demo", ["nonexistent:/x"]).is_err());
+}

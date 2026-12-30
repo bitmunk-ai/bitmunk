@@ -27,6 +27,15 @@ pub struct DockConfig {
     pub allow_proc: Bool,
     pub bitmunk_bin: Str,
     pub json_output: Bool,
+    pub copy_specs: List<Str>,
+}
+
+@desc("Single file or directory entry to embed into the scratch OCI layer")
+pub struct LayerEntry {
+    pub path: Str,
+    pub mode: Str,
+    pub is_dir: Bool,
+    pub data: Bytes,
 }
 
 @desc("Structured HTTP response returned by http.request")
@@ -173,6 +182,7 @@ pub fn parse_image_ref(raw: Str) -> Result<ImageRef, Str> {
 
 @intent("Return default DockConfig for CLI flag parsing")
 pub fn default_dock_config() -> DockConfig {
+    var empty_copies: List<Str> = [];
     return DockConfig {
         project_path: ".",
         binary_path: "",
@@ -191,6 +201,7 @@ pub fn default_dock_config() -> DockConfig {
         allow_proc: false,
         bitmunk_bin: "",
         json_output: false,
+        copy_specs: empty_copies,
     };
 }
 

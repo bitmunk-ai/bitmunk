@@ -38,10 +38,36 @@ fn push_fixed_str(buf: ByteBuf, text: Str, width: Int) -> Unit {
     }
 }
 
+@intent("Split a POSIX USTAR path into prefix (<=155 bytes) and name (<=100 bytes)")
+fn split_ustar_path(entry_path: Str) -> List<Str> {
+    if entry_path.len() <= 100 {
+        return ["", entry_path];
+    }
+    var split = -1;
+    var i = entry_path.len() - 1;
+    while i >= 1 {
+        if entry_path.slice(i, i + 1) == "/" {
+            let rem_len = entry_path.len() - (i + 1);
+            if i <= 155 && rem_len > 0 && rem_len <= 100 {
+                split = i;
+                break;
+            }
+        }
+        i = i - 1;
+    }
+    if split > 0 {
+        return [entry_path.slice(0, split), entry_path.slice(split + 1, entry_path.len())];
+    }
+    return ["", entry_path.slice(0, 100)];
+}
+
 @intent("Build an unsigned 512-byte POSIX USTAR header with spaces in checksum slot")
 fn build_raw_header(entry_path: Str, mode_octal: Str, size: Int, typeflag: Int) -> Bytes {
+    let parts = split_ustar_path(entry_path);
+    let prefix = parts[0];
+    let name = parts[1];
     let h = ByteBuf.new();
-    push_fixed_str(h, entry_path, 100);
+    push_fixed_str(h, name, 100);
     push_fixed_str(h, mode_octal, 7);
     h.push_byte(0);
     push_fixed_str(h, "0000000", 7);
@@ -63,7 +89,8 @@ fn build_raw_header(entry_path: Str, mode_octal: Str, size: Int, typeflag: Int) 
     h.push_byte(0);
     push_fixed_str(h, "0000000", 7);
     h.push_byte(0);
-    h.push_zeros(167);
+    push_fixed_str(h, prefix, 155);
+    h.push_zeros(12);
     return h.finish();
 }
 
@@ -82,24 +109,34 @@ pub fn tar_header_checksum(raw_hdr: Bytes) -> Int {
     return sum;
 }
 
-@intent("Append a deterministic regular file entry to a POSIX USTAR archive ByteBuf")
-pub fn tar_append_file(archive: ByteBuf, entry_path: Str, mode_octal: Str, data: Bytes) -> Unit {
-    let sz = data.len();
-    let raw_hdr = build_raw_header(entry_path, mode_octal, sz, 48);
+@intent("Write a checksummed 512-byte USTAR header into an archive ByteBuf")
+fn write_tar_header(archive: ByteBuf, raw_hdr: Bytes) -> Unit {
     let cksum = tar_header_checksum(raw_hdr);
     let cksum_oct = format_octal(cksum, 6);
-
     archive.push_bytes(raw_hdr.slice(0, 148));
     archive.push_str(cksum_oct);
     archive.push_byte(0);
     archive.push_byte(32);
     archive.push_bytes(raw_hdr.slice(156, 512));
+}
 
+@intent("Append a deterministic regular file entry to a POSIX USTAR archive ByteBuf")
+pub fn tar_append_file(archive: ByteBuf, entry_path: Str, mode_octal: Str, data: Bytes) -> Unit {
+    let sz = data.len();
+    let raw_hdr = build_raw_header(entry_path, mode_octal, sz, 48);
+    write_tar_header(archive, raw_hdr);
     archive.push_bytes(data);
     let rem = sz % 512;
     if rem > 0 {
         archive.push_zeros(512 - rem);
     }
+}
+
+@intent("Append a deterministic directory entry to a POSIX USTAR archive ByteBuf")
+pub fn tar_append_dir(archive: ByteBuf, entry_path: Str, mode_octal: Str) -> Unit {
+    let p = if entry_path.ends_with("/") { entry_path } else { entry_path + "/" };
+    let raw_hdr = build_raw_header(p, mode_octal, 0, 53);
+    write_tar_header(archive, raw_hdr);
 }
 
 @intent("Finalize a POSIX USTAR archive with two 512-byte zero trailer blocks")
@@ -115,17 +152,23 @@ test "format_octal pads standard modes and sizes accurately" {
     assert_eq(format_octal(512, 11), "00000001000");
 }
 
-test "tar_append_file and tar_finish produce valid 512-byte aligned USTAR blocks" {
+test "tar_append_file, tar_append_dir, USTAR prefix, and tar_finish produce valid 512-byte blocks" {
     let buf = ByteBuf.new();
+    tar_append_dir(buf, "web", "0000755");
     let payload = Bytes.from_str("hello bitmunk");
-    tar_append_file(buf, "hello", "0000755", payload);
+    tar_append_file(buf, "web/hello", "0000644", payload);
     let tar_bytes = tar_finish(buf);
-    assert_eq(tar_bytes.len(), 2048);
-    assert_eq(tar_bytes.slice(0, 5).to_str(), "hello");
-    assert_eq(tar_bytes.slice(100, 107).to_str(), "0000755");
-    assert_eq(tar_bytes.slice(257, 262).to_str(), "ustar");
-    assert_eq(tar_bytes.slice(512, 525).to_str(), "hello bitmunk");
-    let raw_hdr = build_raw_header("hello", "0000755", 13, 48);
+    assert_eq(tar_bytes.len(), 2560);
+    assert_eq(tar_bytes.slice(0, 4).to_str(), "web/");
+    assert_eq(tar_bytes.byte_at(156).unwrap_or(0), 53);
+    assert_eq(tar_bytes.slice(512, 521).to_str(), "web/hello");
+    assert_eq(tar_bytes.slice(612, 619).to_str(), "0000644");
+    assert_eq(tar_bytes.slice(769, 774).to_str(), "ustar");
+    assert_eq(tar_bytes.slice(1024, 1037).to_str(), "hello bitmunk");
+    let long_p = "assets/very/deeply/nested/static/directory/structure/for/testing/ustar/prefix/handling/across/boundaries/app.bundle.js";
+    let sp = split_ustar_path(long_p);
+    assert(sp[0].len() > 0 && sp[1] == "app.bundle.js");
+    let raw_hdr = build_raw_header(long_p, "0000644", 13, 48);
     assert_eq(raw_hdr.len(), 512);
     assert(tar_header_checksum(raw_hdr) > 0);
 }

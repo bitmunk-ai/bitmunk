@@ -10,6 +10,7 @@ fn tc_check_match(ctx_in: self.typecheck_expr.TcCtx, sc: self.ast.BmExpr, arms: 
     var i = 1;
     while i < arms.len() {
         let p = arms[i].pat;
+        ctx = self.typecheck_pat.tcp_check_pat(ctx, sc_ty, p);
         if p.kind == "wild" || p.kind == "ident" { has_wild = true; }
         else if p.kind == "bool" { covered.push(p.name); }
         else if p.kind == "builtin_var" { covered.push(p.var_name); }
@@ -288,7 +289,7 @@ fn tc_check_expr(ctx_in: self.typecheck_expr.TcCtx, e: self.ast.BmExpr) -> self.
         },
         .EMatch(sc, arms) => tc_check_match(ctx, sc, arms, true),
         .EBlock(ss) => { let sv = ctx.binds.len(); yield self.typecheck_expr.tc_pop_binds(tc_check_stmts(ctx, ss), sv); },
-        .EField(o, fnm) => tc_check_expr(self.typecheck_calls.tcc_check_field(ctx, o, fnm), o), .ETry(x) => tc_check_expr(ctx, x), .EProbe(x) => tc_check_expr(ctx, x),
+        .EField(o, fnm) => tc_check_expr(self.typecheck_calls.tcc_check_field(ctx, o, fnm), o), .ETry(x) => self.typecheck_pat.tcp_check_try(tc_check_expr(ctx, x), x), .EProbe(x) => tc_check_expr(ctx, x),
         .EIndex(o, ix) => tc_check_expr(tc_check_expr(ctx, o), ix),
         .EList(es) => { var i = 1; while i < es.len() { ctx = tc_check_expr(ctx, es[i]); i = i + 1; } yield ctx; },
         .EStructLit(_, flds) => { var i = 1; while i < flds.len() { ctx = tc_check_expr(ctx, flds[i].value); i = i + 1; } yield ctx; },

@@ -293,8 +293,9 @@ pub fn run_bmdock_build(cfg: self.types.DockConfig) -> Result<Str, Str> {
 
     let elf_bytes = fs.read_bytes(bin_path)?;
     validate_static_elf(elf_bytes, bin_path)?;
+    let extra_entries = self.assets.collect_copy_entries(cfg.project_path, app_name, cfg.copy_specs)?;
 
-    let bundle = self.oci.build_oci_bundle(app_name, elf_bytes, img_ref, cfg.user, cfg.exposed_port, prov);
+    let bundle = self.oci.build_oci_bundle_with_assets(app_name, elf_bytes, extra_entries, img_ref, cfg.user, cfg.exposed_port, prov);
     let out_tar = if cfg.out_tar != "" {
         cfg.out_tar
     } else {

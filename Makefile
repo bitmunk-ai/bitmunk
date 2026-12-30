@@ -58,6 +58,10 @@ runtime-musl:
 			cp "$(RUNTIME_DIR)/target/x86_64-unknown-linux-musl/release/$$f" "$(ROOT)/lib/musl/$$f"; \
 		fi; \
 	done
+	@uw="$$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/libunwind.a"; \
+	if [ -f "$$uw" ] && ! cmp -s "$$uw" "$(ROOT)/lib/musl/libunwind.a"; then \
+		cp "$$uw" "$(ROOT)/lib/musl/libunwind.a"; \
+	fi
 
 $(ROOT)/lib/libbitmunk_core.a:
 	@$(MAKE) runtime

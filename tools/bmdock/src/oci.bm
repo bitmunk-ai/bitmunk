@@ -97,10 +97,11 @@ pub fn build_docker_manifest_json(config_digest: Str, layer_digest: Str, image_f
     return sb.finish();
 }
 
-@intent("Assemble a deterministic scratch OCI bundle and dual Docker/OCI archive from binary bytes")
-pub fn build_oci_bundle(
+@intent("Assemble a deterministic scratch OCI bundle and dual Docker/OCI archive from binary bytes and optional extra assets")
+pub fn build_oci_bundle_with_assets(
     app_name: Str,
     binary_bytes: Bytes,
+    extra_entries: List<self.types.LayerEntry>,
     img_ref: self.types.ImageRef,
     user: Str,
     exposed_port: Str,
@@ -108,6 +109,16 @@ pub fn build_oci_bundle(
 ) -> self.types.OciBundle {
     let layer_buf = ByteBuf.new();
     self.tar.tar_append_file(layer_buf, app_name, "0000755", binary_bytes);
+    var ei = 0;
+    while ei < extra_entries.len() {
+        let ent = extra_entries[ei];
+        if ent.is_dir {
+            self.tar.tar_append_dir(layer_buf, ent.path, ent.mode);
+        } else {
+            self.tar.tar_append_file(layer_buf, ent.path, ent.mode, ent.data);
+        }
+        ei = ei + 1;
+    }
     let layer_tar = self.tar.tar_finish(layer_buf);
     let diff_id = crypto.sha256_hex(layer_tar);
 
@@ -155,6 +166,19 @@ pub fn build_oci_bundle(
     };
 }
 
+@intent("Assemble a deterministic scratch OCI bundle and dual Docker/OCI archive from binary bytes")
+pub fn build_oci_bundle(
+    app_name: Str,
+    binary_bytes: Bytes,
+    img_ref: self.types.ImageRef,
+    user: Str,
+    exposed_port: Str,
+    prov: self.types.Provenance,
+) -> self.types.OciBundle {
+    var empty: List<self.types.LayerEntry> = [];
+    return build_oci_bundle_with_assets(app_name, binary_bytes, empty, img_ref, user, exposed_port, prov);
+}
+
 @intent("Write an OCI Image Layout directory to disk from an OciBundle")
 pub fn write_oci_layout(dir: Str, bundle: self.types.OciBundle) -> Result<Unit, Str> {
     fs.mkdir_all(dir + "/blobs/sha256")?;
@@ -188,6 +212,12 @@ test "build_oci_bundle is deterministic and produces valid OCI metadata" {
             assert(b1.config_json.contains("\"dev.bitmunk.merkle-root\":\"abc123\""));
             assert(b1.manifest_json.contains("application/vnd.oci.image.layer.v1.tar+gzip"));
             assert(b1.docker_tar.len() > 2048);
+            let extras: List<self.types.LayerEntry> = [
+                self.types.LayerEntry { path: "web", mode: "0000755", is_dir: true, data: Bytes.from_str("") },
+                self.types.LayerEntry { path: "web/index.html", mode: "0000644", is_dir: false, data: Bytes.from_str("<p>ok</p>") },
+            ];
+            let b3 = build_oci_bundle_with_assets("demo", fake_elf, extras, ir, "65532:65532", "8080/tcp", prov);
+            assert(b3.layer_diff_id != b1.layer_diff_id);
             let layout_dir = "/tmp/bmdock_unit_oci_layout";
             let wr = write_oci_layout(layout_dir, b1);
             match wr {

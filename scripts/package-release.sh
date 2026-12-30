@@ -94,7 +94,7 @@ cp "${LIB_DIR}/libbitmunk_rt.a" "${PKG_DIR}/lib/libbitmunk_rt.a"
 cp "${LIB_DIR}/libbitmunk_ai.a" "${PKG_DIR}/lib/libbitmunk_ai.a"
 if [[ -d "${LIB_DIR}/musl" ]]; then
   mkdir -p "${PKG_DIR}/lib/musl"
-  for mlib in libbitmunk_core.a libbitmunk_rt.a libbitmunk_ai.a; do
+  for mlib in libbitmunk_core.a libbitmunk_rt.a libbitmunk_ai.a libunwind.a; do
     if [[ -f "${LIB_DIR}/musl/${mlib}" ]]; then
       cp "${LIB_DIR}/musl/${mlib}" "${PKG_DIR}/lib/musl/${mlib}"
     fi

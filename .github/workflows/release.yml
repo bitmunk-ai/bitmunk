@@ -179,6 +179,10 @@ jobs:
             cp "core/runtime/target/${MUSL_TARGET}/release/libbitmunk_core.a" "core/runtime/target/${{ matrix.target }}/release/musl/libbitmunk_core.a"
             cp "core/runtime/target/${MUSL_TARGET}/release/libbitmunk_rt.a" "core/runtime/target/${{ matrix.target }}/release/musl/libbitmunk_rt.a"
             cp "core/runtime/target/${MUSL_TARGET}/release/libbitmunk_ai.a" "core/runtime/target/${{ matrix.target }}/release/musl/libbitmunk_ai.a"
+            UW_PATH="$(rustc --print sysroot)/lib/rustlib/${MUSL_TARGET}/lib/self-contained/libunwind.a"
+            if [[ -f "$UW_PATH" ]]; then
+              cp "$UW_PATH" "core/runtime/target/${{ matrix.target }}/release/musl/libunwind.a"
+            fi
           fi
 
       - name: Build self-hosted Bitmunk compiler, Acorn, Verifier & bmdock (native fixed-point bootstrap)
@@ -430,7 +434,7 @@ jobs:
           curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/install.sh | sh
           \`\`\`
 
-          Or extract any platform tarball and add its \`bin/\` directory to your \`PATH\`. Each archive includes \`bin/bitmunk\` (offline self-hosted Bitmunk compiler), \`bin/acorn\` (standalone Acorn package manager & plugin host), \`bin/bitmunk-core\` (standalone pure-Bitmunk proof certificate checker), \`bin/bmdock\` (standalone \`FROM scratch\` static musl OCI container builder), \`lib/libbitmunk_core.a\`, \`lib/libbitmunk_rt.a\`, \`lib/libbitmunk_ai.a\`, and \`include/bitmunk_*.h\`.
+          Or extract any platform tarball and add its \`bin/\` directory to your \`PATH\`. Each archive includes \`bin/bitmunk\` (offline self-hosted Bitmunk compiler), \`bin/acorn\` (standalone Acorn package manager & plugin host), \`bin/bitmunk-core\` (standalone pure-Bitmunk proof certificate checker), \`bin/bmdock\` (standalone \`FROM scratch\` static musl OCI container builder), \`lib/libbitmunk_core.a\`, \`lib/libbitmunk_rt.a\`, \`lib/libbitmunk_ai.a\` (plus \`lib/musl/*\` including \`libunwind.a\` on Linux), and \`include/bitmunk_*.h\`.
 
           ### Porting to New Architectures / Source-Only Bootstrap
 

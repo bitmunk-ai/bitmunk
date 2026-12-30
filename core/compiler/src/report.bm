@@ -155,7 +155,7 @@ fn rpt_scan_stmts_holes(ss: List<self.ast.BmStmt>, file: Str, fn_name: Str, line
             .SAssign(_, e) => { ds = rpt_scan_expr_holes(e, file, fn_name, ln, ds); },
             .SReturn(hv, e) => { if hv { ds = rpt_scan_expr_holes(e, file, fn_name, ln, ds); } },
             .SYield(e) => { ds = rpt_scan_expr_holes(e, file, fn_name, ln, ds); },
-            .SExpr(e) => { ds = rpt_scan_expr_holes(e, file, fn_name, ln, ds); },
+            .SExpr(e, _) => { ds = rpt_scan_expr_holes(e, file, fn_name, ln, ds); },
             .SWhile(c, _, b) => { ds = rpt_scan_stmts_holes(b, file, fn_name, ln, rpt_scan_expr_holes(c, file, fn_name, ln, ds)); },
             .SFor(_, it, b) => { ds = rpt_scan_stmts_holes(b, file, fn_name, ln, rpt_scan_expr_holes(it, file, fn_name, ln, ds)); },
             _ => {},

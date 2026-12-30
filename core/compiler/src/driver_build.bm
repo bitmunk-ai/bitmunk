@@ -78,7 +78,7 @@ fn db_compile_c(c_path: Str, bin_path: Str, release: Bool, uses_ai: Bool, needs_
     }
     cargs.push(rt_lib);
     if static_musl {
-        let uw = self.build_cache.bc_find_musl_unwind_dir();
+        let uw = self.build_cache.bc_find_musl_unwind_dir(home);
         if uw != "" { cargs.push("-L" + uw); cargs.push("-lunwind"); }
         cargs.push("-lpthread"); cargs.push("-lm");
     } else {
@@ -183,6 +183,8 @@ fn db_run_bmdock(opts: self.driver_opts.BuildOpts, loaded: self.driver_opts.Load
     if opts.oci_layout != "" { bargs.push("--oci-layout"); bargs.push(opts.oci_layout); }
     if opts.port != "" { bargs.push("--port"); bargs.push(opts.port); }
     if opts.user != "" { bargs.push("--user"); bargs.push(opts.user); }
+    var ci = 1;
+    while ci < opts.copy_specs.len() { bargs.push("--copy"); bargs.push(opts.copy_specs[ci]); ci = ci + 1; }
     if opts.load { bargs.push("--load"); }
     if opts.push { bargs.push("--push"); }
     if opts.insecure { bargs.push("--insecure"); }

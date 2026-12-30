@@ -5,6 +5,25 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.6] - 2026-12-30
+
+### Added
+- **Static Asset Bundling in `bmdock` & `bitmunk build --docker` (`tools/bmdock/src/assets.bm`, `tar.bm`, `oci.bm`, `main.bm`, `core/compiler/src/driver_opts.bm`, `driver_build.bm`)**:
+  - Added repeatable `--copy <src>:<dst>` (and `--copy=<src>:<dst>`) flag on both `bmdock build` and `bitmunk build --docker` to package static files and recursive directories (e.g., `web:/web`) directly into `FROM scratch` OCI container layers with deterministic lexicographic ordering, `0755`/`0644` permissions, traversal protection, entrypoint collision checks, and POSIX USTAR prefix splitting for paths up to 254 bytes.
+- **Bundled Linux musl `libunwind.a` (`.github/workflows/release.yml`, `scripts/package-release.sh`, `Makefile`, `core/compiler/src/build_cache.bm`)**:
+  - Bundled LLVM's self-contained musl `libunwind.a` into `lib/musl/libunwind.a` inside Linux release tarballs and updated `bc_find_musl_unwind_dir(home)` to prefer `$BITMUNK_HOME/lib/musl/libunwind.a` before falling back to `rustc --print sysroot`, enabling `--static` and `bmdock` on GCC 13+ Linux systems with only `musl-tools` and `clang` (no Rust toolchain required).
+
+### Fixed
+- **Strict `match` Pattern, `?` Operator, and `.unwrap()`/`.expect()` Type Checking (`core/compiler/src/typecheck_pat.bm`, `typecheck.bm`, `typecheck_calls.bm`)**:
+  - Validated `match` arm patterns against resolved scrutinee types (`.Some`/`.None` require `Option<T>`, `.Ok`/`.Err` require `Result<T, E>`, `true`/`false`/int/str/char literals require matching scalar types, and `.Variant` requires a declared variant with matching binder arity), eliminating silent typecheck passes that previously failed during C compilation.
+  - Validated postfix `?` (`ETry`) operands require `Result<T, E>` or `Option<T>` and restricted `.unwrap()` / `.expect(...)` strictly to `Option<T>` and `Result<T, E>`.
+  - Added actionable hints when `Option` patterns, `?`, or `.unwrap*` are used on `Json` reminding callers that `Json.get_field`/`Json.at` return `Json` (not `Option<Json>`).
+
+### Changed
+- **Agent Guidance & Version Sync (`skill/SKILL.md`)**:
+  - Documented exact `Json` method return types (`.get_field(k) -> Json`, `.at(i) -> Json`, `.as_str() -> Option<Str>`, etc.), `bmdock --copy <src>:<dst>`, and bundled `lib/musl/libunwind.a` in `skill/SKILL.md`.
+  - Bumped core toolchain (`bitmunk`, `acorn`, `bitmunk-core`), `bmdock`, core examples, docs, `skill/SKILL.md`, and installer references to `0.6.6`.
+
 ## [0.6.5] - 2026-12-30
 
 ### Added

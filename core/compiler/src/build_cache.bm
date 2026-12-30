@@ -8,8 +8,12 @@ struct BcUnitRes {
     hit: Bool,
 }
 
-@intent("Locate rustc musl self-contained libunwind directory for static linking")
-pub fn bc_find_musl_unwind_dir() -> Str {
+@intent("Locate bundled or rustc musl self-contained libunwind directory for static linking")
+pub fn bc_find_musl_unwind_dir(home: Str) -> Str {
+    if home != "" {
+        let bundled = home + "/lib/musl";
+        if fs.exists(bundled + "/libunwind.a") { return bundled; }
+    }
     var args: List<Str> = ["--print", "sysroot"];
     var sysroot = "";
     match proc.run("rustc", args) { .Ok(s) => { sysroot = s.trim(); }, .Err(e) => { let _d = e.len(); }, }
@@ -251,7 +255,7 @@ pub fn bc_compile_modular(proj_dir: Str, build_dir: Str, mods: List<self.ast.BmM
     }
     largs.push(rt_lib);
     if static_musl {
-        let uw = bc_find_musl_unwind_dir();
+        let uw = bc_find_musl_unwind_dir(home);
         if uw != "" { largs.push("-L" + uw); largs.push("-lunwind"); }
         largs.push("-lpthread"); largs.push("-lm");
     } else { largs.push("-lpthread"); largs.push("-ldl"); largs.push("-lm"); }
@@ -275,8 +279,11 @@ test "build_cache emits modular decls/units/entry with shared extern globals and
     assert(ec.contains("jmp_buf __bm_test_jmp;") && ec.contains("cached_pass") && ec.contains("verdicts_v1"), "entry defines globals and verdict write");
     assert(bc_obj_cache_enabled(opts) && !bc_obj_cache_enabled(self.driver_opts.drv_parse_args(["bin/bitmunk", "build", "--no-cache"])), "cache flag respected");
     assert(!bc_needs_full_rt([""], false, "") && bc_needs_full_rt(["", "net"], false, ""), "rt classification");
-    let _uw = bc_find_musl_unwind_dir();
     let home = self.driver_opts.drv_find_home("bin/bitmunk");
+    let _uw = bc_find_musl_unwind_dir(home);
+    match fs.mkdir_all("/tmp/bm_bc_uw/lib/musl") { .Ok(_) => {}, .Err(e) => { assert(false, e); }, }
+    match fs.write_str("/tmp/bm_bc_uw/lib/musl/libunwind.a", "stub") { .Ok(_) => {}, .Err(e) => { assert(false, e); }, }
+    assert_eq(bc_find_musl_unwind_dir("/tmp/bm_bc_uw"), "/tmp/bm_bc_uw/lib/musl");
     let inc = self.driver_opts.drv_find_include_dir(home);
     assert_eq(bc_include_sha(inc).len(), 64);
     assert_eq(bc_verdict_env_salt(opts, home).len(), 64);

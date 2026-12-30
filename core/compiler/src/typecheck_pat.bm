@@ -1,0 +1,172 @@
+module bitmunk.typecheck_pat uses {}
+
+@intent("Return extra Json API guidance suffix when a type mismatch involves Json")
+fn tcp_json_hint(ty: self.ast.BmType) -> Str {
+    return match ty {
+        .TyNamed(n) => if n == "Json" { "; `Json.get_field`/`Json.at` return `Json` (not `Option<Json>`), use `.as_str()`/`.as_int()`/`.as_float()`/`.as_bool()` or `.kind()`" } else { "" },
+        _ => "",
+    };
+}
+
+@intent("Look up variant field count (-1 if absent) for a named enum")
+fn tcp_enum_variant_arity(idx: self.typecheck_expr.TcIndex, ename: Str, vname: Str) -> Int {
+    let ei = self.typecheck_expr.tc_find_enum_idx(idx, ename);
+    if ei == 0 { return 0 - 1; }
+    let vs = idx.enums[ei].variants;
+    var vi = 1;
+    while vi < vs.len() {
+        if vs[vi].name == vname { return vs[vi].fields.len() - 1; }
+        vi = vi + 1;
+    }
+    return 0 - 1;
+}
+
+@intent("Validate a single match arm pattern against a resolved scrutinee type")
+pub fn tcp_check_pat(ctx: self.typecheck_expr.TcCtx, sc_ty: self.ast.BmType, p: self.ast.BmPat) -> self.typecheck_expr.TcCtx {
+    if self.typecheck_expr.tc_is_unknown(ctx.idx, sc_ty) { return ctx; }
+    if p.kind == "wild" || p.kind == "ident" { return ctx; }
+    let sc_name = self.ast.ast_type_key(sc_ty);
+    let hint = tcp_json_hint(sc_ty);
+    let act_n = p.binds.len() - 1;
+    if p.kind == "bool" {
+        if !self.typecheck_expr.tc_is_bool(ctx.idx, sc_ty) {
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "boolean pattern `" + p.name + "` cannot match `" + sc_name + "`" + hint);
+        }
+        return ctx;
+    }
+    if p.kind == "int" {
+        if !self.typecheck_expr.tc_is_int_like(ctx.idx, sc_ty) && !self.typecheck_expr.tc_is_byte(ctx.idx, sc_ty) {
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "integer pattern `" + p.name + "` cannot match `" + sc_name + "`" + hint);
+        }
+        return ctx;
+    }
+    if p.kind == "str" {
+        if !self.typecheck_expr.tc_is_str(ctx.idx, sc_ty) {
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "string pattern cannot match `" + sc_name + "`" + hint);
+        }
+        return ctx;
+    }
+    if p.kind == "char" {
+        let is_ch = match sc_ty { .TyNamed(n) => n == "Char", _ => false };
+        if !is_ch {
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "char pattern cannot match `" + sc_name + "`" + hint);
+        }
+        return ctx;
+    }
+    if p.kind == "builtin_var" {
+        if p.var_name == "Some" || p.var_name == "None" {
+            let is_opt = match sc_ty { .TyOption(_) => true, _ => false };
+            if is_opt {
+                let exp_n = if p.var_name == "Some" { 1 } else { 0 };
+                if act_n != exp_n {
+                    return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "pattern `." + p.var_name + "` expects " + Str.from_int(exp_n) + " binding(s), got " + Str.from_int(act_n));
+                }
+                return ctx;
+            }
+            let en = match sc_ty { .TyNamed(n) => n, _ => "" };
+            let va = if en != "" { tcp_enum_variant_arity(ctx.idx, en, p.var_name) } else { 0 - 1 };
+            if va >= 0 {
+                if act_n != va {
+                    return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "variant `." + p.var_name + "` expects " + Str.from_int(va) + " binding(s), got " + Str.from_int(act_n));
+                }
+                return ctx;
+            }
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "pattern `." + p.var_name + "` requires `Option<T>`, got `" + sc_name + "`" + hint);
+        }
+        if p.var_name == "Ok" || p.var_name == "Err" {
+            let is_res = match sc_ty { .TyResult(_, _) => true, _ => false };
+            if is_res {
+                if act_n > 1 {
+                    return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "pattern `." + p.var_name + "` expects at most 1 binding, got " + Str.from_int(act_n));
+                }
+                return ctx;
+            }
+            let en = match sc_ty { .TyNamed(n) => n, _ => "" };
+            let va = if en != "" { tcp_enum_variant_arity(ctx.idx, en, p.var_name) } else { 0 - 1 };
+            if va >= 0 {
+                if act_n != va {
+                    return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "variant `." + p.var_name + "` expects " + Str.from_int(va) + " binding(s), got " + Str.from_int(act_n));
+                }
+                return ctx;
+            }
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "pattern `." + p.var_name + "` requires `Result<T, E>`, got `" + sc_name + "`" + hint);
+        }
+        return ctx;
+    }
+    if p.kind == "variant" {
+        let en = match sc_ty { .TyNamed(n) => n, .TyApp(n, _) => n, _ => "" };
+        if en == "" {
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "enum pattern `." + p.var_name + "` cannot match non-enum type `" + sc_name + "`" + hint);
+        }
+        let ei = self.typecheck_expr.tc_find_enum_idx(ctx.idx, en);
+        if ei == 0 {
+            let is_app = match sc_ty { .TyApp(_, _) => true, _ => false };
+            if is_app { return ctx; }
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "enum pattern `." + p.var_name + "` cannot match non-enum type `" + sc_name + "`" + hint);
+        }
+        let va = tcp_enum_variant_arity(ctx.idx, en, p.var_name);
+        if va < 0 {
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "unknown variant `." + p.var_name + "` for enum `" + sc_name + "`");
+        }
+        if act_n != va {
+            return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "variant `." + p.var_name + "` expects " + Str.from_int(va) + " binding(s), got " + Str.from_int(act_n));
+        }
+        return ctx;
+    }
+    return ctx;
+}
+
+@intent("Validate postfix ? try operator operand is Result<T, E> or Option<T>")
+pub fn tcp_check_try(ctx: self.typecheck_expr.TcCtx, x: self.ast.BmExpr) -> self.typecheck_expr.TcCtx {
+    let xt = self.sema_types.st_peel_alias(ctx.idx.aliases, self.typecheck_expr.tc_infer_expr(ctx, x));
+    if self.typecheck_expr.tc_is_unknown(ctx.idx, xt) { return ctx; }
+    let ok = match xt { .TyResult(_, _) => true, .TyOption(_) => true, _ => false };
+    if !ok {
+        return self.typecheck_expr.tc_err(ctx, "E_TYPE_MISMATCH", "operator `?` requires `Result<T, E>` or `Option<T>`, got `" + self.ast.ast_type_key(xt) + "`" + tcp_json_hint(xt));
+    }
+    return ctx;
+}
+
+test "typecheck_pat rejects mismatched Option/Result/enum/literal patterns and invalid ? operands" {
+    let src = "module m uses {}\nenum Color { Red, Rgb(Int, Int, Int) }\nfn bad(j: Json, c: Color, n: Int) -> Result<Int, Str> {\n    let a = match j.get_field(\"x\") { .Some(v) => 1, .None => 0 };\n    let b = match j.get_field(\"y\") { .Ok(v) => 1, .Err(_) => 0 };\n    let d = match j.get_field(\"z\") { .Red => 1, _ => 0 };\n    let e = match c { .Bogus => 1, .Rgb(r) => r, _ => 0 };\n    let f = match n { true => 1, \"hi\" => 2, 'a' => 3, _ => 4 };\n    let g = j.get_field(\"k\")?;\n    let h = match j.kind() { .Null => 0, _ => 1 };\n    return .Ok(a + b + d + e + f + h);\n}\n";
+    let pr = self.parser_items.parse_source(src, "m.bm");
+    assert(pr.ok, "fixture parses");
+    let mods: List<self.ast.BmModule> = [self.ast.ast_empty_module("", ""), pr.mod_val];
+    let idx = self.typecheck_expr.tc_build_index(mods);
+    let ctx0 = self.typecheck_expr.TcCtx {
+        idx: idx, mod_name: "m", file: "m.bm", line: 1,
+        ret_ty: .TyResult(.TyNamed("Int"), .TyNamed("Str")),
+        binds: [
+            self.typecheck_expr.tc_seed_bind(),
+            self.typecheck_expr.TcBind { name: "j", ty: .TyNamed("Json") },
+            self.typecheck_expr.TcBind { name: "c", ty: .TyNamed("Color") },
+            self.typecheck_expr.TcBind { name: "n", ty: .TyNamed("Int") },
+        ],
+        issues: [self.sema_types.st_seed_issue()],
+    };
+    var ctx = ctx0;
+    ctx = tcp_check_pat(ctx, .TyNamed("Json"), self.ast.BmPat { kind: "builtin_var", name: "", var_name: "Some", binds: ["", "v"] });
+    assert(ctx.issues.len() == 2 && ctx.issues[1].msg.contains("Option<T>") && ctx.issues[1].msg.contains("Json.get_field"));
+    ctx = tcp_check_pat(ctx, .TyNamed("Json"), self.ast.BmPat { kind: "builtin_var", name: "", var_name: "Ok", binds: ["", "v"] });
+    assert(ctx.issues.len() == 3 && ctx.issues[2].msg.contains("Result<T, E>"));
+    ctx = tcp_check_pat(ctx, .TyNamed("Json"), self.ast.BmPat { kind: "variant", name: "", var_name: "Red", binds: [""] });
+    assert(ctx.issues.len() == 4 && ctx.issues[3].msg.contains("non-enum"));
+    ctx = tcp_check_pat(ctx, .TyNamed("Color"), self.ast.BmPat { kind: "variant", name: "", var_name: "Bogus", binds: [""] });
+    assert(ctx.issues.len() == 5 && ctx.issues[4].msg.contains("unknown variant"));
+    ctx = tcp_check_pat(ctx, .TyNamed("Color"), self.ast.BmPat { kind: "variant", name: "", var_name: "Rgb", binds: ["", "r"] });
+    assert(ctx.issues.len() == 6 && ctx.issues[5].msg.contains("expects 3 binding(s), got 1"));
+    ctx = tcp_check_pat(ctx, .TyNamed("Int"), self.ast.BmPat { kind: "bool", name: "true", var_name: "", binds: [""] });
+    assert(ctx.issues.len() == 7 && ctx.issues[6].msg.contains("boolean pattern"));
+    ctx = tcp_check_pat(ctx, .TyNamed("Str"), self.ast.BmPat { kind: "int", name: "1", var_name: "", binds: [""] });
+    assert(ctx.issues.len() == 8 && ctx.issues[7].msg.contains("integer pattern"));
+    ctx = tcp_check_pat(ctx, .TyNamed("Int"), self.ast.BmPat { kind: "str", name: "hi", var_name: "", binds: [""] });
+    assert(ctx.issues.len() == 9 && ctx.issues[8].msg.contains("string pattern"));
+    ctx = tcp_check_pat(ctx, .TyNamed("Int"), self.ast.BmPat { kind: "char", name: "a", var_name: "", binds: [""] });
+    assert(ctx.issues.len() == 10 && ctx.issues[9].msg.contains("char pattern"));
+    ctx = tcp_check_pat(ctx, .TyNamed("JsonKind"), self.ast.BmPat { kind: "variant", name: "", var_name: "Null", binds: [""] });
+    assert_eq(ctx.issues.len(), 10);
+    ctx = tcp_check_try(ctx, .EMethod(.EIdent("j"), "get_field", [.ENone, .ELitStr("k")]));
+    assert(ctx.issues.len() == 11 && ctx.issues[10].msg.contains("operator `?`") && ctx.issues[10].msg.contains("Json.get_field"));
+    ctx = tcp_check_try(ctx, .EMethod(.EIdent("j"), "as_int", [.ENone]));
+    assert_eq(ctx.issues.len(), 11);
+}
