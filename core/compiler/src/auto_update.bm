@@ -133,7 +133,7 @@ pub fn bm_maybe_auto_upgrade(args: List<Str>) -> Int {
         .Ok(s) => { new_ver = s.trim(); },
         .Err(_) => { return -1; },
     }
-    if !new_ver.starts_with("bitmunk ") || new_ver == "bitmunk 0.6.3 (self-hosted)" {
+    if !new_ver.starts_with("bitmunk ") || new_ver == "bitmunk 0.6.4 (self-hosted)" {
         return -1;
     }
     var exec_args: List<Str> = ["BITMUNK_REEXECED_UPGRADE=1", bm_bin];
@@ -165,7 +165,7 @@ test "auto_update guards monorepo respects ttl delegates upgrade and reexecs" wi
         "which bitmunk": "/opt/bm/bin/bitmunk\n",
         "/opt/bm/bin/acorn upgrade --auto --quiet": "",
         "/opt/bm/bin/acorn upgrade --check": 10,
-        "env BITMUNK_NO_AUTO_UPDATE=1 /opt/bm/bin/bitmunk --version": "bitmunk 0.6.4 (self-hosted)\n",
+        "env BITMUNK_NO_AUTO_UPDATE=1 /opt/bm/bin/bitmunk --version": "bitmunk 0.6.5 (self-hosted)\n",
         "env BITMUNK_REEXECED_UPGRADE=1 /opt/bm/bin/bitmunk check .": 7,
     },
 } {

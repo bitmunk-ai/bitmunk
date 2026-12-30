@@ -253,25 +253,78 @@ pub fn remote_lookup_pkg_from(registry_url: Str, name: Str, version: Str) -> Res
     return .Ok(meta);
 }
 
-@intent("Look up package metadata from the configured Acorn registry")
-pub fn remote_lookup_pkg(name: Str, version: Str) -> Result<RemotePkgMeta, Str> {
-    return remote_lookup_pkg_from(remote_registry_url(), name, version);
+@intent("Return configured fallback index URL or default GitHub index when using the public registry")
+pub fn remote_fallback_index_url() -> Str {
+    match env.get("ACORN_REGISTRY_FALLBACK_URL") {
+        .Some(v) => { let t = v.trim(); return if t == "" || t == "none" || t == "0" || t == "off" { "" } else { t }; },
+        .None => {},
+    }
+    if env.get("ACORN_REGISTRY_URL").unwrap_or("").trim() != "" { return ""; }
+    return "https://raw.githubusercontent.com/bitmunk-ai/acorns/main/index.json";
 }
 
-@intent("Search the configured Acorn registry for packages matching query")
+@intent("Find a matching package record inside a static index JSON document")
+pub fn remote_find_in_index(raw: Str, name: Str, version: Str) -> RemotePkgMeta {
+    let pkgs = remote_parse_search_json(raw); var first_match = remote_empty_meta(name); var i = 0;
+    while i < pkgs.len() {
+        let p = pkgs[i];
+        if p.name == name {
+            if version != "" && p.version == version { return p; }
+            if !first_match.found { first_match = p; }
+        }
+        i = i + 1;
+    }
+    return if version != "" { remote_empty_meta(name) } else { first_match };
+}
+
+@intent("Look up package metadata from a static JSON index URL via curl")
+pub fn remote_lookup_pkg_fallback(index_url: Str, name: Str, version: Str) -> Result<RemotePkgMeta, Str> {
+    if index_url == "" { return .Err("fallback index disabled"); }
+    let body = proc.run("curl", ["-fsSL", "--connect-timeout", "5", "--max-time", "20", index_url])?;
+    let meta = remote_find_in_index(body, name, version);
+    if !meta.found { return .Err("E_REGISTRY_PARSE: package `" + name + "` not found in fallback index"); }
+    return .Ok(meta);
+}
+
+@intent("Look up package metadata from the configured Acorn registry with GitHub index fallback")
+pub fn remote_lookup_pkg(name: Str, version: Str) -> Result<RemotePkgMeta, Str> {
+    match remote_lookup_pkg_from(remote_registry_url(), name, version) {
+        .Ok(meta) => { return .Ok(meta); },
+        .Err(primary_err) => {
+            let fb = remote_fallback_index_url();
+            if fb != "" && name != "" && !name.contains("/") && !name.contains("..") {
+                match remote_lookup_pkg_fallback(fb, name, version) { .Ok(meta) => { return .Ok(meta); }, .Err(fe) => { let _d = fe.len(); } }
+            }
+            return .Err(primary_err);
+        },
+    }
+}
+
+@intent("Search the configured Acorn registry with GitHub index fallback")
 pub fn remote_search_registry(query: Str) -> Result<List<RemotePkgMeta>, Str> {
     if remote_is_offline() { return .Err("offline"); }
-    let q = encode_query(query.trim());
-    let url = remote_registry_url() + "/v1/packages" + (if q != "" { "?q=" + q } else { "" });
-    let body = proc.run("curl", ["-fsSL", "--connect-timeout", "3", "--max-time", "10", url])?;
-    return .Ok(remote_parse_search_json(body));
+    let q = query.trim(); let q_enc = encode_query(q);
+    let url = remote_registry_url() + "/v1/packages" + (if q_enc != "" { "?q=" + q_enc } else { "" });
+    match proc.run("curl", ["-fsSL", "--connect-timeout", "3", "--max-time", "10", url]) {
+        .Ok(body) => { return .Ok(remote_parse_search_json(body)); },
+        .Err(err) => {
+            let fb = remote_fallback_index_url(); if fb == "" { return .Err(err); }
+            let all = remote_parse_search_json(proc.run("curl", ["-fsSL", "--connect-timeout", "3", "--max-time", "10", fb])?);
+            if q == "" { return .Ok(all); }
+            let ql = q.to_lower(); var out: List<RemotePkgMeta> = []; var i = 0;
+            while i < all.len() {
+                let p = all[i];
+                if (p.name + " " + p.category + " " + p.summary).to_lower().contains(ql) { out.push(p); }
+                i = i + 1;
+            }
+            return .Ok(out);
+        },
+    }
 }
 
 @intent("Locate the extracted package root inside unz_dir honoring optional subdir")
 fn find_extracted_pkg_root(unz_dir: Str, subdir: Str) -> Result<Str, Str> {
-    if subdir != "" && fs.exists(unz_dir + "/" + subdir + "/acorn.bm") {
-        return .Ok(unz_dir + "/" + subdir);
-    }
+    if subdir != "" && fs.exists(unz_dir + "/" + subdir + "/acorn.bm") { return .Ok(unz_dir + "/" + subdir); }
     var single_dir = ""; var dir_count = 0; var file_count = 0;
     match fs.read_dir(unz_dir) {
         .Ok(entries) => {
@@ -280,8 +333,7 @@ fn find_extracted_pkg_root(unz_dir: Str, subdir: Str) -> Result<Str, Str> {
                 let e = entries[i];
                 if e != "." && e != ".." && e != "__MACOSX" {
                     let full = unz_dir + "/" + e;
-                    if fs.is_dir(full) { single_dir = full; dir_count = dir_count + 1; }
-                    else { file_count = file_count + 1; }
+                    if fs.is_dir(full) { single_dir = full; dir_count = dir_count + 1; } else { file_count = file_count + 1; }
                 }
                 i = i + 1;
             }
@@ -291,9 +343,7 @@ fn find_extracted_pkg_root(unz_dir: Str, subdir: Str) -> Result<Str, Str> {
     var root = unz_dir;
     if !fs.exists(unz_dir + "/acorn.bm") && dir_count == 1 && file_count == 0 { root = single_dir; }
     let pkg_root = if subdir != "" { root + "/" + subdir } else { root };
-    if !fs.exists(pkg_root + "/acorn.bm") {
-        return .Err("E_MANIFEST_ERROR: extracted archive is missing acorn.bm at `" + pkg_root + "`");
-    }
+    if !fs.exists(pkg_root + "/acorn.bm") { return .Err("E_MANIFEST_ERROR: extracted archive is missing acorn.bm at `" + pkg_root + "`"); }
     return .Ok(pkg_root);
 }
 
@@ -307,21 +357,15 @@ fn git_clone_shallow(repo_url: Str, git_ref: Str, dest_dir: Str) -> Result<Str, 
 
 @intent("Download and unpack a tarball or git URL into unz_dir")
 fn download_and_extract(base_url: Str, git_ref: Str, tmp_dir: Str, unz_dir: Str) -> Result<Unit, Str> {
-    let is_direct_git = base_url.starts_with("git://") || base_url.starts_with("ssh://") || base_url.ends_with(".git");
-    if is_direct_git {
-        let _c = git_clone_shallow(base_url, git_ref, unz_dir)?;
-        return .Ok();
+    if base_url.starts_with("git://") || base_url.starts_with("ssh://") || base_url.ends_with(".git") {
+        let _c = git_clone_shallow(base_url, git_ref, unz_dir)?; return .Ok();
     }
     let tar_path = tmp_dir + "/pkg.tar.gz";
     match proc.run("curl", ["-fsSL", "--connect-timeout", "10", "--max-time", "120", base_url, "-o", tar_path]) {
-        .Ok(_) => {
-            let _t = proc.run("tar", ["-xzf", tar_path, "-C", unz_dir])?;
-            return .Ok();
-        },
+        .Ok(_) => { let _t = proc.run("tar", ["-xzf", tar_path, "-C", unz_dir])?; return .Ok(); },
         .Err(curl_err) => {
             if !base_url.starts_with("file://") && !base_url.contains(".tar.gz") && !base_url.contains("/tar.gz/") {
-                let _c = git_clone_shallow(base_url, git_ref, unz_dir)?;
-                return .Ok();
+                let _c = git_clone_shallow(base_url, git_ref, unz_dir)?; return .Ok();
             }
             return .Err("E_FETCH_ERROR: failed to download `" + base_url + "`: " + curl_err);
         },
@@ -332,9 +376,7 @@ fn download_and_extract(base_url: Str, git_ref: Str, tmp_dir: Str, unz_dir: Str)
 pub fn remote_fetch_to_store(archive_or_git_url: Str, subdir_in: Str, git_ref: Str, expected_sha: Str) -> Result<RemoteStoredPkg, Str> {
     let split = remote_split_subdir(archive_or_git_url);
     let subdir = if subdir_in != "" { trim_rel_slashes(subdir_in) } else { split.subdir };
-    if !remote_is_safe_subdir(subdir) {
-        return .Err("E_INVALID_SUBDIR: unsafe package subdir `" + subdir + "`");
-    }
+    if !remote_is_safe_subdir(subdir) { return .Err("E_INVALID_SUBDIR: unsafe package subdir `" + subdir + "`"); }
     let base_url = remote_map_git_url(split.base, git_ref);
     let tmp_dir = proc.run("mktemp", ["-d", "/tmp/acorn_fetch_XXXXXX"])?.trim();
     defer { let _rm = proc.run("rm", ["-rf", tmp_dir]); }
@@ -375,26 +417,25 @@ pub fn remote_cmd_search(query: Str, json: Bool) -> Int {
     return self.store.cmd_search_with_remote(q, names, vers, cats, caps, shas, sums, json);
 }
 
-test "remote resolves registry JSON #subdir tarballs and Merkle checks offline" {
+test "remote resolves registry JSON fallback index #subdir tarballs and Merkle checks offline" {
     assert_eq(str_find("a#subdir=b", "#subdir="), 1);
-    assert(remote_registry_url() != "", "registry url non-empty");
+    assert(remote_registry_url() != "" && remote_fallback_index_url().contains("index.json"));
     let _off = remote_is_offline();
-    assert(remote_is_safe_subdir("packages/bm_odm"), "safe subdir");
-    assert(!remote_is_safe_subdir("../escape"), "reject dotdot");
-    assert(!remote_is_safe_subdir("/abs"), "reject abs");
-    let sp = remote_split_subdir("https://codeload.github.com/bitmunk-ai/acorns/tar.gz/refs/tags/v1#subdir=packages/bm_odm");
-    assert_eq(sp.subdir, "packages/bm_odm");
+    assert(remote_is_safe_subdir("packages/bm_odm") && !remote_is_safe_subdir("../escape") && !remote_is_safe_subdir("/abs"));
+    assert_eq(remote_split_subdir("https://codeload.github.com/bitmunk-ai/acorns/tar.gz/refs/tags/v1#subdir=packages/bm_odm").subdir, "packages/bm_odm");
     assert_eq(remote_map_git_url("https://github.com/bitmunk-ai/acorns.git", "bm_odm-v0.2.0"), "https://codeload.github.com/bitmunk-ai/acorns/tar.gz/bm_odm-v0.2.0");
     assert_eq(remote_map_git_url("https://github.com/bitmunk-ai/acorns", ""), "https://codeload.github.com/bitmunk-ai/acorns/tar.gz/HEAD");
     assert_eq(synthesize_tag_tarball("https://github.com/bitmunk-ai/acorns", "bm_odm-v0.2.0"), "https://codeload.github.com/bitmunk-ai/acorns/tar.gz/refs/tags/bm_odm-v0.2.0");
     assert_eq(encode_query("bm web"), "bm%20web");
     let meta_arr = remote_parse_pkg_json("{\"ok\":true,\"package\":{\"name\":\"bm_odm\",\"version\":\"0.2.0\",\"capabilities\":[\"cache\",\"crypto\"],\"repository\":\"https://github.com/bitmunk-ai/acorns\",\"git_ref\":\"bm_odm-v0.2.0\",\"subdir\":\"packages/bm_odm\",\"merkle_sha256\":\"abc123\"}}", "bm_odm");
-    assert(meta_arr.found && meta_arr.capabilities.len() == 3 && meta_arr.tarball_url.contains("codeload.github.com"), "parsed array caps and synthesized tarball");
-    let meta_csv = remote_parse_pkg_json("{\"name\":\"bm_x\",\"version\":\"0.1.0\",\"capabilities\":\"net, crypto\"}", "bm_x");
-    assert_eq(self.scan.man_join_strs(meta_csv.capabilities, ","), "crypto,net");
-    let s_list = remote_parse_search_json("{\"ok\":true,\"packages\":[{\"name\":\"bm_a\",\"version\":\"1.0.0\"},{\"name\":\"bm_b\",\"version\":\"2.0.0\"}]}");
-    assert_eq(s_list.len(), 2);
-    assert(remote_lookup_pkg("../bad", "").is_err(), "reject traversal name");
+    assert(meta_arr.found && meta_arr.capabilities.len() == 3 && meta_arr.tarball_url.contains("codeload.github.com"));
+    assert_eq(self.scan.man_join_strs(remote_parse_pkg_json("{\"name\":\"bm_x\",\"version\":\"0.1.0\",\"capabilities\":\"net, crypto\"}", "bm_x").capabilities, ","), "crypto,net");
+    let idx_raw = "{\"ok\":true,\"packages\":[{\"name\":\"bm_a\",\"version\":\"2.0.0\"},{\"name\":\"bm_a\",\"version\":\"1.0.0\"},{\"name\":\"bm_b\",\"version\":\"2.0.0\"}]}";
+    assert_eq(remote_parse_search_json(idx_raw).len(), 3);
+    assert_eq(remote_find_in_index(idx_raw, "bm_a", "").version, "2.0.0");
+    assert_eq(remote_find_in_index(idx_raw, "bm_a", "1.0.0").version, "1.0.0");
+    assert(!remote_find_in_index(idx_raw, "bm_a", "9.9.9").found);
+    assert(remote_lookup_pkg("../bad", "").is_err());
     assert_eq(remote_cmd_search("macos", true), 0);
     let tmp = proc.run("mktemp", ["-d", "/tmp/acorn_remote_unit_XXXXXX"]).unwrap_or("").trim();
     assert(tmp != "", "mktemp created");
@@ -406,28 +447,27 @@ test "remote resolves registry JSON #subdir tarballs and Merkle checks offline" 
     let tar_path = tmp + "/mock_sub.tar.gz";
     assert(proc.run("tar", ["-czf", tar_path, "-C", tmp, "repo-v1"]).is_ok(), "tarball built");
     let _ = fs.mkdir_all(tmp + "/v1/packages");
-    let reg_json = "{\"ok\":true,\"package\":{\"name\":\"mock_sub\",\"version\":\"0.3.0\",\"capabilities\":[\"crypto\"],\"tarball_url\":\"file://" + tar_path + "\",\"subdir\":\"packages/mock_sub\",\"merkle_sha256\":\"" + expected + "\"}}";
-    let _ = fs.write_str(tmp + "/v1/packages/mock_sub", reg_json);
+    let pkg_obj = "{\"name\":\"mock_sub\",\"version\":\"0.3.0\",\"capabilities\":[\"crypto\"],\"tarball_url\":\"file://" + tar_path + "\",\"subdir\":\"packages/mock_sub\",\"merkle_sha256\":\"" + expected + "\"}";
+    let _ = fs.write_str(tmp + "/v1/packages/mock_sub", "{\"ok\":true,\"package\":" + pkg_obj + "}");
+    let _ = fs.write_str(tmp + "/index.json", "{\"ok\":true,\"packages\":[" + pkg_obj + "]}");
     match remote_lookup_pkg_from("file://" + tmp, "mock_sub", "") {
-        .Ok(meta) => {
-            assert_eq(meta.version, "0.3.0");
-            assert_eq(meta.merkle_sha256, expected);
-        },
+        .Ok(meta) => { assert_eq(meta.version, "0.3.0"); assert_eq(meta.merkle_sha256, expected); },
         .Err(e) => { assert(false, "file registry lookup failed: " + e); },
     }
+    match remote_lookup_pkg_fallback("file://" + tmp + "/index.json", "mock_sub", "0.3.0") {
+        .Ok(meta) => { assert_eq(meta.merkle_sha256, expected); },
+        .Err(e) => { assert(false, "fallback index lookup failed: " + e); },
+    }
+    assert(remote_lookup_pkg_fallback("", "mock_sub", "").is_err());
     let url_frag = "file://" + tar_path + "#subdir=packages/mock_sub";
     match remote_fetch_to_store(url_frag, "", "", expected) {
-        .Ok(st) => {
-            assert_eq(st.sha, expected);
-            assert_eq(st.lock_source, url_frag);
-            assert(self.store.store_has(expected), "stored fetched pkg");
-        },
+        .Ok(st) => { assert_eq(st.sha, expected); assert_eq(st.lock_source, url_frag); assert(self.store.store_has(expected)); },
         .Err(e) => { assert(false, "remote_fetch_to_store failed: " + e); },
     }
     match remote_fetch_to_store(url_frag, "", "", "0000000000000000000000000000000000000000000000000000000000000000") {
         .Ok(_) => { assert(false, "expected merkle mismatch"); },
-        .Err(e) => { assert(e.contains("E_LOCKFILE_MISMATCH"), "mismatch error code"); },
+        .Err(e) => { assert(e.contains("E_LOCKFILE_MISMATCH")); },
     }
-    assert(remote_fetch_to_store("file://" + tar_path + "#subdir=../etc", "", "", "").is_err(), "reject traversal subdir");
+    assert(remote_fetch_to_store("file://" + tar_path + "#subdir=../etc", "", "", "").is_err());
     let _rm_all = proc.run("rm", ["-rf", tmp]);
 }

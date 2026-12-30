@@ -100,6 +100,24 @@ pub fn pub_scan_package(pkg_dir: Str) -> PkgStats {
     };
 }
 
+@intent("Format manifest dependencies as comma-separated name@version specifiers for publishing")
+fn pub_format_deps_csv(deps: List<self.manifest.AcornDep>) -> Str {
+    let sb = StrBuf.new();
+    var i = 1;
+    var first = true;
+    while i < deps.len() {
+        let d = deps[i];
+        if d.name != "" {
+            if !first { sb.push(","); }
+            sb.push(d.name);
+            if d.version != "" { sb.push("@" + d.version); }
+            first = false;
+        }
+        i = i + 1;
+    }
+    return sb.finish();
+}
+
 @intent("Build the JSON payload for POST /v1/packages from a local package directory")
 pub fn pub_build_payload(dir: Str, repo_url: Str, tag: Str, subdir: Str, summary_in: Str, category_in: Str, token: Str) -> Result<Str, Str> {
     let m = self.manifest.manifest_load(dir);
@@ -110,6 +128,7 @@ pub fn pub_build_payload(dir: Str, repo_url: Str, tag: Str, subdir: Str, summary
     let merkle = self.manifest.manifest_dir_merkle_sha256(dir);
     let stats = pub_scan_package(dir);
     let caps_csv = self.scan.man_join_strs(stats.capabilities, ",");
+    let deps_csv = pub_format_deps_csv(m.deps);
     let summary = if summary_in.trim() != "" { summary_in.trim() } else { "Bitmunk package " + m.name + " v" + m.version };
     let category = if category_in.trim() != "" { category_in.trim() } else { "core" };
     let ai_prof = if m.ai_profile == "" { "none" } else { m.ai_profile };
@@ -120,6 +139,7 @@ pub fn pub_build_payload(dir: Str, repo_url: Str, tag: Str, subdir: Str, summary
     sb.push(",\"summary\":\"" + self.scan.man_escape_str(summary) + "\"");
     sb.push(",\"category\":\"" + self.scan.man_escape_str(category) + "\"");
     sb.push(",\"capabilities\":\"" + self.scan.man_escape_str(caps_csv) + "\"");
+    sb.push(",\"deps\":\"" + self.scan.man_escape_str(deps_csv) + "\"");
     sb.push(",\"ai_profile\":\"" + self.scan.man_escape_str(ai_prof) + "\"");
     sb.push(",\"merkle_sha256\":\"" + self.scan.man_escape_str(merkle) + "\"");
     sb.push(",\"repository\":\"" + self.scan.man_escape_str(repo_url) + "\"");
@@ -192,12 +212,13 @@ test "publish scans capabilities counts and builds dry-run JSON payload offline"
     let tmp = proc.run("mktemp", ["-d", "/tmp/acorn_pub_unit_XXXXXX"]).unwrap_or("").trim();
     assert(tmp != "", "mktemp created");
     let _ = fs.mkdir_all(tmp + "/src");
-    let _ = fs.write_str(tmp + "/acorn.bm", "Package {\n    name: \"demo_pub\",\n    version: \"0.2.0\",\n    ai_profile: \"none\",\n    arch: Arch { max_file_lines: 500, max_fn_lines: 100 },\n    deps: [],\n}\n");
+    let _ = fs.write_str(tmp + "/acorn.bm", "Package {\n    name: \"demo_pub\",\n    version: \"0.2.0\",\n    ai_profile: \"none\",\n    arch: Arch { max_file_lines: 500, max_fn_lines: 100 },\n    deps: [\n        Dep { name: \"bm_web_kit\", version: \"0.6.0\", allow_uses: [\"crypto\"] },\n    ],\n}\n");
     let _ = fs.write_str(tmp + "/src/lib.bm", sample);
     match pub_build_payload(tmp, "https://github.com/bitmunk-ai/acorns", "demo_pub-v0.2.0", "packages/demo_pub", "Demo library", "data", "") {
         .Ok(p) => {
             assert(p.contains("\"name\":\"demo_pub\""), "name in payload");
             assert(p.contains("\"capabilities\":\"cache,crypto\""), "caps csv in payload");
+            assert(p.contains("\"deps\":\"bm_web_kit@0.6.0\""), "versioned deps csv in payload");
             assert(p.contains("codeload.github.com/bitmunk-ai/acorns/tar.gz/refs/tags/demo_pub-v0.2.0"), "synthesized tarball url");
             assert(p.contains("\"symbol_count\":2"), "symbol count");
             assert(p.contains("\"test_count\":1"), "test count");

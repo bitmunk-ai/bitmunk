@@ -204,7 +204,13 @@ pub fn scaffold_package(dir: Str, tpl_id: Str, is_lib_flag: Bool, is_init: Bool,
     return 0;
 }
 
-test "templates list lookup and scaffold all eleven quick-start templates" {
+test "templates list lookup and scaffold all eleven quick-start templates" with mock {
+    env => { "ACORN_PACKAGES_DIR": "/tmp/acorn_tpl_mock_pkgs", "ACORN_STORE_DIR": "/tmp/acorn_tpl_mock_store", "ACORN_OFFLINE": "1" },
+} {
+    let mp = "/tmp/acorn_tpl_mock_pkgs";
+    let _ = fs.mkdir_all(mp + "/bm_json/src"); let _ = fs.write_str(mp + "/bm_json/acorn.bm", "Package { name: \"bm_json\", version: \"0.1.1\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [] }\n");
+    let _ = fs.mkdir_all(mp + "/bm_web_kit/src"); let _ = fs.write_str(mp + "/bm_web_kit/acorn.bm", "Package { name: \"bm_web_kit\", version: \"0.6.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [] }\n");
+    let _ = fs.mkdir_all(mp + "/bm_web_game/src"); let _ = fs.write_str(mp + "/bm_web_game/acorn.bm", "Package { name: \"bm_web_game\", version: \"0.1.0\", ai_profile: \"none\", arch: Arch { max_file_lines: 500, max_fn_lines: 100 }, deps: [] }\n");
     assert_eq(list_templates().len(), 11);
     assert_eq(find_template("macos-ui").platform, "macos");
     assert_eq(find_template("tracker").platform, "web-app");
@@ -220,7 +226,7 @@ test "templates list lookup and scaffold all eleven quick-start templates" {
         assert_eq(scaffold_package(dir, t.id, false, true, true), 0);
         assert(fs.exists(dir + "/acorn.bm"), "manifest exists");
         assert(fs.exists(dir + "/acorn.lock.json"), "lockfile exists");
-        if self.templates_vibe.vibe_is_template(t.id) && self.store.store_find_bundled_pkg("bm_web_kit") != "" {
+        if self.templates_vibe.vibe_is_template(t.id) {
             let man = self.manifest.manifest_load(dir);
             assert(man.deps.len() >= 3, "vibe template pins bm_json and bm_web_kit");
         }
@@ -228,4 +234,12 @@ test "templates list lookup and scaffold all eleven quick-start templates" {
     }
     assert_eq(scaffold_package(root + "/bad", "unknown-tpl", false, true, true), 1);
     assert_eq(scaffold_package(root + "/cli", "cli", false, false, true), 1);
+}
+
+test "scaffold_package exits 1 for vibe template when offline and deps are missing" with mock {
+    env => { "ACORN_OFFLINE": "1", "ACORN_PACKAGES_DIR": "/tmp/acorn_missing_pkgs_xyz", "ACORN_STORE_DIR": "/tmp/acorn_missing_store_xyz", "BITMUNK_HOME": "/tmp/acorn_missing_home_xyz", "HOME": "/tmp/acorn_missing_home_xyz" },
+} {
+    let dir = "/tmp/acorn_tpl_offline_fail";
+    let _ = fs.remove_file(dir + "/acorn.bm");
+    assert_eq(scaffold_package(dir, "tracker", false, true, true), 1);
 }

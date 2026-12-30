@@ -400,12 +400,15 @@ jobs:
           pattern: release-*
           merge-multiple: true
 
-      - name: Copy installer script and generate SHA256SUMS.txt
+      - name: Copy installer script, emit VERSION, and generate SHA256SUMS.txt
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           cp scripts/install.sh dist/install.sh
+          printf '%s\n' "$TAG" > dist/VERSION
           (
             cd dist
-            sha256sum bitmunk-*.tar.gz bitmunk-*-bootstrap.c install.sh > SHA256SUMS.txt
+            sha256sum bitmunk-*.tar.gz bitmunk-*-bootstrap.c install.sh VERSION > SHA256SUMS.txt
           )
           cat dist/SHA256SUMS.txt
 

@@ -141,6 +141,22 @@ fn store_list_entries() -> List<Str> {
     return self.scan.man_sort_dedup_strs(out);
 }
 
+@intent("Find a valid cached package directory in the local store matching name and optional version")
+pub fn store_find_cached_pkg(dep_name: Str, version: Str) -> Str {
+    if dep_name == "" { return ""; }
+    let entries = store_list_entries();
+    var i = 1;
+    while i < entries.len() {
+        let sha = entries[i]; let dir = store_pkg_dir(sha);
+        let m = self.manifest.manifest_load(dir);
+        if m.found && m.name == dep_name && (version == "" || m.version == version) {
+            if self.manifest.manifest_dir_merkle_sha256(dir) == sha { return dir; }
+        }
+        i = i + 1;
+    }
+    return "";
+}
+
 @intent("Inspect local content-addressable Acorn store status or path")
 pub fn cmd_store(subcmd: Str, json: Bool) -> Int {
     let root = store_root();
@@ -181,7 +197,7 @@ pub fn builtin_catalog() -> List<CatalogEntry> {
     out.push(CatalogEntry { name: "bm_json", version: "0.1.1", category: "data", caps: "", status: "bundled", summary: "Pure Bitmunk JSON encoding, escaping, and decoding helpers." });
     out.push(CatalogEntry { name: "bm_web_kit", version: "0.6.0", category: "web", caps: "cache,crypto,fs,secret.expose", status: "bundled", summary: "Typed RPC (rpc), Secret<Str> auth (auth), durable WAL storage (store), and UI components (components)." });
     out.push(CatalogEntry { name: "bm_web_game", version: "0.1.0", category: "game", caps: "cache,crypto,fs,secret.expose", status: "bundled", summary: "Arcade game kit built on bm_web_kit: deterministic PRNG, @verified grid/anti-cheat math, signed run tickets, ranked leaderboards, and Canvas HUD/D-pad UI." });
-    out.push(CatalogEntry { name: "bmdock", version: "0.6.3", category: "container", caps: "io,fs,env,proc,crypto,net,secret.expose", status: "bundled", summary: "Scratch OCI/Docker image compiler and registry pusher written in Bitmunk." });
+    out.push(CatalogEntry { name: "bmdock", version: "0.6.4", category: "container", caps: "io,fs,env,proc,crypto,net,secret.expose", status: "bundled", summary: "Scratch OCI/Docker image compiler and registry pusher written in Bitmunk." });
     out.push(CatalogEntry { name: "bm_base64", version: "0.1.1", category: "data", caps: "", status: "bundled", summary: "Pure Bitmunk RFC 4648 standard/URL-safe Base64 and data-URI codec with @verified sextet bounds." });
     out.push(CatalogEntry { name: "bm_nb3", version: "0.1.1", category: "ai", caps: "net,env,secret.expose", status: "bundled", summary: "First-party Gemini API Nano Banana 3 client: cutouts, renders, SVG_LAYERING + sanitizer, multi-layer RGBA decomposition, and UPSCALE." });
     out.push(CatalogEntry { name: "bm_odm", version: "0.2.0", category: "database", caps: "cache,clock,crypto,env,fs,net,rand,secret.expose", status: "bundled", summary: "Typed document ODM with GCP Firestore REST v1, named DBs, Metadata ADC, exact Decimal sort keys, defer transactions, offline Memory TDD engine, and multi-DB-ready core." });
@@ -280,7 +296,7 @@ test "store imports verifies lists and searches content-addressable packages" {
     assert_eq(cat[2].category, "game");
     assert_eq(cat[2].caps, "cache,crypto,fs,secret.expose");
     assert_eq(cat[3].name, "bmdock");
-    assert_eq(cat[3].version, "0.6.3");
+    assert_eq(cat[3].version, "0.6.4");
     assert_eq(cat[4].name, "bm_base64");
     assert_eq(cat[5].name, "bm_nb3");
     assert_eq(cat[6].name, "bm_odm");
@@ -288,4 +304,7 @@ test "store imports verifies lists and searches content-addressable packages" {
     assert_eq(store_find_bundled_pkg(""), "");
     assert_eq(store_find_bundled_pkg("../escape"), "");
     assert_eq(store_find_bundled_pkg("no_such_bundled_pkg_xyz"), "");
+    assert(store_find_cached_pkg("sample_lib", "0.1.0") != "", "finds cached sample_lib");
+    assert_eq(store_find_cached_pkg("sample_lib", "9.9.9"), "");
+    assert_eq(store_find_cached_pkg("", ""), "");
 }

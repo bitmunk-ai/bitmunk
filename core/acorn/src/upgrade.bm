@@ -16,7 +16,7 @@ pub struct UpgradeOpts {
 
 @intent("Return the compiled Bitmunk toolchain SemVer string")
 pub fn current_toolchain_version() -> Str {
-    return "0.6.3";
+    return "0.6.4";
 }
 
 @intent("Parse leading ASCII decimal digits into an integer capped at 9 digits")
@@ -168,10 +168,23 @@ pub fn detect_host_target() -> Result<Str, Str> {
     return .Err("unsupported host platform: " + os_s + " " + arch_s);
 }
 
-@intent("Resolve the latest GitHub Release tag for repo within timeout_sec seconds")
+@intent("Return true if tag is a valid v-prefixed release tag like v0.6.4")
+fn is_valid_release_tag(tag: Str) -> Bool {
+    return tag.len() >= 2 && tag.starts_with("v") && tag != "latest" && tag != "releases" && "0123456789".contains(tag.slice(1, 2));
+}
+
+@intent("Resolve the latest GitHub Release tag for repo via VERSION asset or redirect fallback")
 pub fn fetch_latest_tag(repo: Str, timeout_sec: Int) -> Result<Str, Str> {
     if repo == "" || !repo.contains("/") || repo.contains("..") || repo.starts_with("/") {
         return .Err("invalid repository `" + repo + "`");
+    }
+    let ver_url = "https://github.com/" + repo + "/releases/latest/download/VERSION";
+    match proc.run("curl", ["-fsSL", "--max-time", Str.from_int(timeout_sec), ver_url]) {
+        .Ok(raw) => {
+            let vtag = raw.trim();
+            if is_valid_release_tag(vtag) { return .Ok(vtag); }
+        },
+        .Err(e) => { let _d = e.len(); },
     }
     let url = "https://github.com/" + repo + "/releases/latest";
     let eff = proc.run("curl", ["-fsSLI", "--max-time", Str.from_int(timeout_sec), "-o", "/dev/null", "-w", "%{url_effective}", url])?;
@@ -180,7 +193,7 @@ pub fn fetch_latest_tag(repo: Str, timeout_sec: Int) -> Result<Str, Str> {
     while slash >= 0 && clean.slice(slash, slash + 1) != "/" { slash = slash - 1; }
     if slash < 0 { return .Err("could not parse release redirect URL"); }
     let tag = clean.slice(slash + 1, clean.len()).trim();
-    if tag.len() < 2 || !tag.starts_with("v") || tag == "latest" || tag == "releases" || !"0123456789".contains(tag.slice(1, 2)) {
+    if !is_valid_release_tag(tag) {
         return .Err("invalid latest release tag `" + tag + "`");
     }
     return .Ok(tag);
@@ -370,14 +383,14 @@ pub fn maybe_auto_upgrade_and_reexec(args: List<Str>) -> Int {
 }
 
 test "semver checksum and guard helpers handle edge cases" with mock { env => { "HOME": "/mockhome" } } {
-    assert_eq(current_toolchain_version(), "0.6.3");
-    assert_eq(semver_cmp("v0.6.3", "0.6.3"), 0);
-    assert_eq(semver_cmp("v0.6.4", "0.6.3"), 1);
-    assert_eq(semver_cmp("0.6.2", "v0.6.3"), -1);
+    assert_eq(current_toolchain_version(), "0.6.4");
+    assert_eq(semver_cmp("v0.6.4", "0.6.4"), 0);
+    assert_eq(semver_cmp("v0.6.5", "0.6.4"), 1);
+    assert_eq(semver_cmp("0.6.3", "v0.6.4"), -1);
     assert_eq(semver_cmp("v1.0.0-beta.1", "1.0.0"), 0);
     assert_eq(semver_cmp("0.7", "0.6.9"), 1);
-    assert_eq(norm_tag("0.6.3"), "v0.6.3");
-    assert_eq(norm_tag("V0.6.3"), "v0.6.3");
+    assert_eq(norm_tag("0.6.4"), "v0.6.4");
+    assert_eq(norm_tag("V0.6.4"), "v0.6.4");
     let dig = crypto.sha256_hex("fake-archive");
     let sums = dig.to_upper() + "  bitmunk-v9.9.9-x86_64-unknown-linux-gnu.tar.gz\n" + dig + " *other.tar.gz\n";
     assert_eq(expected_sha256_for_file(sums, "bitmunk-v9.9.9-x86_64-unknown-linux-gnu.tar.gz"), dig);
@@ -403,6 +416,7 @@ test "upgrade verifies prefix guards ttl checksums atomic swap and reexec" with 
     },
     proc => {
         "which acorn": "/opt/bm/bin/acorn\n", "uname -s": "Linux\n", "uname -m": "x86_64\n",
+        "curl -fsSL --max-time 3 https://github.com/bitmunk-ai/bitmunk/releases/latest/download/VERSION": "v9.9.8\n",
         "curl -fsSLI --max-time 2 -o /dev/null -w %{url_effective} https://github.com/bitmunk-ai/bitmunk/releases/latest": "https://github.com/bitmunk-ai/bitmunk/releases/tag/v9.9.9\n",
         "curl -fsSLI --max-time 10 -o /dev/null -w %{url_effective} https://github.com/bitmunk-ai/bitmunk/releases/latest": "https://github.com/bitmunk-ai/bitmunk/releases/latest\n",
         "curl": "", "tar": "", "chmod": "", "cp": "", "mv": "", "rm": "",
@@ -416,15 +430,16 @@ test "upgrade verifies prefix guards ttl checksums atomic swap and reexec" with 
     assert_eq(update_stamp_path(), "/mockacorn/toolchain_update_check.txt");
     assert(is_ttl_fresh("/mockacorn/fresh.txt", 1700000000, 600) && !is_ttl_fresh("/mockacorn/stale.txt", 1700000000, 600) && !is_ttl_fresh("/mockacorn/bad.txt", 1700000000, 600) && !is_ttl_fresh("/mockacorn/fresh.txt", 1700000000, 0));
     assert_eq(detect_host_target().unwrap_or(""), "x86_64-unknown-linux-gnu");
+    assert_eq(fetch_latest_tag("bitmunk-ai/bitmunk", 3).unwrap_or(""), "v9.9.8");
     assert_eq(fetch_latest_tag("bitmunk-ai/bitmunk", 2).unwrap_or(""), "v9.9.9");
     assert(fetch_latest_tag("bitmunk-ai/bitmunk", 10).is_err() && fetch_latest_tag("../bad", 2).is_err());
-    assert(perform_upgrade("/opt/bm", "bitmunk-ai/bitmunk", "v0.6.4", "x86_64-unknown-linux-gnu", true).is_err());
+    assert(perform_upgrade("/opt/bm", "bitmunk-ai/bitmunk", "v0.6.5", "x86_64-unknown-linux-gnu", true).is_err());
     assert(perform_upgrade("/opt/bm", "bitmunk-ai/bitmunk", "v9.9.9", "x86_64-unknown-linux-gnu", true).is_err());
     let real_sha = crypto.sha256_hex("fake-archive");
     let _ = fs.write_str("/tmp/bitmunk_upg_1700000000/SHA256SUMS.txt", real_sha + "  bitmunk-v9.9.9-x86_64-unknown-linux-gnu.tar.gz\n");
     assert_eq(cmd_upgrade("/opt/bm/bin/acorn", ["acorn", "upgrade", "--version", "v9.9.9", "--check", "--json"]), 10);
     assert(test_stdout().contains("\"latest\":\"v9.9.9\""));
-    assert_eq(cmd_upgrade("/opt/bm/bin/acorn", ["acorn", "upgrade", "--version", "v0.6.3", "--check", "--json"]), 0);
+    assert_eq(cmd_upgrade("/opt/bm/bin/acorn", ["acorn", "upgrade", "--version", "v0.6.4", "--check", "--json"]), 0);
     assert_eq(cmd_upgrade("/opt/bm/bin/acorn", ["acorn", "upgrade", "--bad-flag"]), 1);
     assert_eq(maybe_auto_upgrade_and_reexec(["/opt/bm/bin/acorn", "--version"]), -1);
     assert_eq(maybe_auto_upgrade_and_reexec(["/opt/bm/bin/acorn", "lock", "."]), -1);

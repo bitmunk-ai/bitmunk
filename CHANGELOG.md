@@ -5,6 +5,29 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.4] - 2026-12-30
+
+### Added
+- **Static GitHub Package Index Fallback (`core/acorn/src/remote.bm`)**:
+  - Added automatic fallback to `https://raw.githubusercontent.com/bitmunk-ai/acorns/main/index.json` (configurable via `ACORN_REGISTRY_FALLBACK_URL`, disabled with `none`/`0`/`off` or when a custom `ACORN_REGISTRY_URL` is set) for `acorn add`, `acorn new`, and `acorn search` when `acorns.bitmunk.ai` is blocked by sandbox proxies or firewalls.
+- **Release `VERSION` Asset (`.github/workflows/release.yml`)**:
+  - Published a plain-text `VERSION` asset alongside `install.sh` and `SHA256SUMS.txt` on every GitHub Release so installers and `acorn upgrade` can resolve `releases/latest` without requiring HTML page redirects.
+- **Cached-Store Template Resolution (`core/acorn/src/store.bm`)**:
+  - Added `store_find_cached_pkg` so offline `acorn new` / `acorn init` can reuse verified packages already cached under `~/.acorn/store/v1/`.
+
+### Fixed
+- **Installer & Self-Updater 403 on Restricted GitHub Proxies (`scripts/install.sh`, `core/acorn/src/upgrade.bm`)**:
+  - Updated `scripts/install.sh` and `acorn upgrade` (`fetch_latest_tag`) to resolve `latest` via `releases/latest/download/VERSION` (and `SHA256SUMS.txt` in `install.sh`) before falling back to `HEAD /releases/latest`.
+- **Fail-Closed Vibe Template Scaffolding (`core/acorn/src/templates_vibe.bm`)**:
+  - Stopped `acorn new` / `acorn init` for vibe templates (`tracker`, `crm`, `saas`, `game`) from silently exiting `0` with `deps: []` when template dependencies cannot be fetched; it now exits `1` with an actionable `acorn add --git` fallback command.
+- **Versioned Dependencies in `acorn publish` (`core/acorn/src/publish.bm`)**:
+  - Emitted comma-separated `name@version` dependency specifiers (`"deps":"bm_web_kit@0.6.0"`) from `acorn.bm` in `POST /v1/packages` payloads so registry entries preserve pinned dependency versions.
+
+### Changed
+- **Agent Guidance & Version Sync (`skill/SKILL.md`)**:
+  - Documented the automatic GitHub index fallback, manual web-fetch + `acorn add --git` workflow when `acorns.bitmunk.ai` is blocked, `install.sh` `VERSION` resolution, and Linux `musl-tools` (`musl-gcc`) prerequisite for `--static` / `bmdock`.
+  - Bumped core toolchain (`bitmunk`, `acorn`, `bitmunk-core`), `bmdock`, core examples, docs, `skill/SKILL.md`, and installer references to `0.6.4`.
+
 ## [0.6.3] - 2026-12-29
 
 ### Added

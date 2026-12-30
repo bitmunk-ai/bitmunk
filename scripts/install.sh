@@ -8,7 +8,7 @@ set -eu
 #   curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
 #
 # Options (via environment variables or flags):
-#   BITMUNK_VERSION     Release tag to install (default: latest, e.g. v0.6.3)
+#   BITMUNK_VERSION     Release tag to install (default: latest, e.g. v0.6.4)
 #   BITMUNK_INSTALL_DIR Installation root (default: $HOME/.bitmunk)
 #   BITMUNK_REPO        GitHub repository (default: bitmunk-ai/bitmunk)
 #   --check             Check if an update is available (exit 0 up-to-date, 10 update available)
@@ -57,7 +57,7 @@ Usage:
   curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
 
 Options (via environment variables or flags):
-  BITMUNK_VERSION / --version <tag>   Release tag to install (default: latest, e.g. v0.6.3)
+  BITMUNK_VERSION / --version <tag>   Release tag to install (default: latest, e.g. v0.6.4)
   BITMUNK_INSTALL_DIR / --dir <path>  Installation root (default: $HOME/.bitmunk)
   BITMUNK_REPO / --repo <owner/repo>  GitHub repository (default: bitmunk-ai/bitmunk)
   --check                             Check for updates without downloading (exit 0 current, 10 update available)
@@ -105,11 +105,36 @@ installed_semver() {
 need_cmd curl
 need_cmd awk
 
+resolve_latest_version() {
+    CAND="$(curl -fsSL --max-time 10 "https://github.com/${REPO}/releases/latest/download/VERSION" 2>/dev/null | tr -d '[:space:]' || true)"
+    case "$CAND" in
+        v[0-9]*)
+            printf '%s' "$CAND"
+            return 0
+            ;;
+    esac
+    CAND="$(curl -fsSL --max-time 10 "https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt" 2>/dev/null | awk '{ name=$2; sub(/^\*/, "", name); if (match(name, /^bitmunk-v[0-9][^-]*/)) { print substr(name, 9, RLENGTH - 8); exit } }' || true)"
+    case "$CAND" in
+        v[0-9]*)
+            printf '%s' "$CAND"
+            return 0
+            ;;
+    esac
+    LATEST_URL="$(curl -fsSLI --max-time 10 -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest" 2>/dev/null || true)"
+    CAND="${LATEST_URL##*/}"
+    case "$CAND" in
+        v[0-9]*)
+            printf '%s' "$CAND"
+            return 0
+            ;;
+    esac
+    return 1
+}
+
 if [ "$VERSION" = "latest" ]; then
-    LATEST_URL="$(curl -fsSLI --max-time 10 -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest")"
-    VERSION="${LATEST_URL##*/}"
+    VERSION="$(resolve_latest_version || true)"
     if [ -z "$VERSION" ] || [ "$VERSION" = "releases" ] || [ "$VERSION" = "latest" ]; then
-        echo "error: could not resolve latest release tag for ${REPO}; specify BITMUNK_VERSION (e.g. v0.6.3)" >&2
+        echo "error: could not resolve latest release tag for ${REPO}; specify BITMUNK_VERSION (e.g. v0.6.4)" >&2
         exit 1
     fi
 fi
