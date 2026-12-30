@@ -1,12 +1,6 @@
 module bitmunk.emit_c_json_val uses {}
 
 
-@desc("Emitted C11 expression fragment and its Bitmunk type for pure where clauses")
-struct WVal {
-    code: Str,
-    ty: self.ast.BmType,
-}
-
 @desc("Combined single-pass scan of Score<lo, hi> ranges and decodable struct/enum names")
 struct ValScan {
     score_keys: List<Str>,
@@ -23,14 +17,6 @@ pub fn ec_val_name(name: Str) -> Str {
 @intent("Return the canonical C11 validator function name for a Score<lo, hi> range")
 pub fn ec_val_score_name(lo: Int, hi: Int) -> Str {
     return "__bm_validate_" + self.emit_c_types.ec_mangle(self.ast.ast_type_key(.TyScore(lo, hi)));
-}
-
-@intent("Check whether a BmType peels through aliases to a specific primitive name")
-fn ec_val_is_named(st: self.emit_c_types.SymTab, ty: self.ast.BmType, target: Str) -> Bool {
-    return match self.emit_c_types.ec_peel_alias(st, ty) {
-        .TyNamed(n) => n == target,
-        _ => false,
-    };
 }
 
 @intent("Look up a field type on a named struct in SymTab, or TyUnit if absent")
@@ -51,10 +37,10 @@ fn ec_val_find_field(st: self.emit_c_types.SymTab, sname: Str, fname: Str) -> se
 }
 
 @intent("Emit a binary operator C11 expression inside a pure where clause")
-fn ec_val_bin(st: self.emit_c_types.SymTab, op: self.ast.BmBinOp, l: WVal, r: WVal) -> WVal {
+fn ec_val_bin(st: self.emit_c_types.SymTab, op: self.ast.BmBinOp, l: self.emit_c_json_meth.WVal, r: self.emit_c_json_meth.WVal) -> self.emit_c_json_meth.WVal {
     let bt: self.ast.BmType = .TyNamed("Bool");
     let sym = self.ast.ast_binop_sym(op);
-    if ec_val_is_named(st, l.ty, "Str") || ec_val_is_named(st, r.ty, "Str") {
+    if self.emit_c_json_meth.ec_val_is_named(st, l.ty, "Str") || self.emit_c_json_meth.ec_val_is_named(st, r.ty, "Str") {
         let c = match op {
             .Add => "bm_str_concat(" + l.code + ", " + r.code + ")",
             .Eq => "bm_str_eq(" + l.code + ", " + r.code + ")",
@@ -62,9 +48,9 @@ fn ec_val_bin(st: self.emit_c_types.SymTab, op: self.ast.BmBinOp, l: WVal, r: WV
             _ => "(bm_panic(\"unsupported where operator\", __FILE__, __LINE__), false)",
         };
         let rt: self.ast.BmType = match op { .Add => .TyNamed("Str"), _ => bt };
-        return WVal { code: c, ty: rt };
+        return self.emit_c_json_meth.WVal { code: c, ty: rt };
     }
-    if ec_val_is_named(st, l.ty, "Decimal") || ec_val_is_named(st, r.ty, "Decimal") {
+    if self.emit_c_json_meth.ec_val_is_named(st, l.ty, "Decimal") || self.emit_c_json_meth.ec_val_is_named(st, r.ty, "Decimal") {
         let c = match op {
             .Add => "bm_dec_add(" + l.code + ", " + r.code + ")",
             .Sub => "bm_dec_sub(" + l.code + ", " + r.code + ")",
@@ -79,93 +65,52 @@ fn ec_val_bin(st: self.emit_c_types.SymTab, op: self.ast.BmBinOp, l: WVal, r: WV
             .Mul => .TyNamed("Decimal"), .Div => .TyNamed("Decimal"),
             _ => bt,
         };
-        return WVal { code: c, ty: rt };
+        return self.emit_c_json_meth.WVal { code: c, ty: rt };
     }
-    if ec_val_is_named(st, l.ty, "Uuid") || ec_val_is_named(st, r.ty, "Uuid") {
+    if self.emit_c_json_meth.ec_val_is_named(st, l.ty, "Uuid") || self.emit_c_json_meth.ec_val_is_named(st, r.ty, "Uuid") {
         let c = match op { .Eq => "bm_uuid_eq(" + l.code + ", " + r.code + ")", .Neq => "(!bm_uuid_eq(" + l.code + ", " + r.code + "))", _ => "(bm_panic(\"unsupported where operator\", __FILE__, __LINE__), false)" };
-        return WVal { code: c, ty: bt };
+        return self.emit_c_json_meth.WVal { code: c, ty: bt };
     }
-    if ec_val_is_named(st, l.ty, "Duration") || ec_val_is_named(st, r.ty, "Duration") {
-        return WVal { code: "((" + l.code + ").nanos " + sym + " (" + r.code + ").nanos)", ty: bt };
+    if self.emit_c_json_meth.ec_val_is_named(st, l.ty, "Duration") || self.emit_c_json_meth.ec_val_is_named(st, r.ty, "Duration") {
+        return self.emit_c_json_meth.WVal { code: "((" + l.code + ").nanos " + sym + " (" + r.code + ").nanos)", ty: bt };
     }
     let l_ename = match self.emit_c_types.ec_peel_alias(st, l.ty) { .TyNamed(n) => n, _ => "" };
     if l_ename != "" && self.emit_c_types.ec_is_enum_name(st, l_ename) {
         let c = match op { .Eq => "((" + l.code + ").tag == (" + r.code + ").tag)", .Neq => "((" + l.code + ").tag != (" + r.code + ").tag)", _ => "(bm_panic(\"unsupported where operator\", __FILE__, __LINE__), false)" };
-        return WVal { code: c, ty: bt };
+        return self.emit_c_json_meth.WVal { code: c, ty: bt };
     }
     let rt = match op { .Add => l.ty, .Sub => l.ty, .Mul => l.ty, .Div => l.ty, .Mod => l.ty, _ => bt };
-    return WVal { code: "((" + l.code + ") " + sym + " (" + r.code + "))", ty: rt };
-}
-
-@intent("Emit a pure method call inside a where clause such as len or contains")
-fn ec_val_meth(st: self.emit_c_types.SymTab, ov: WVal, meth: Str, args: List<self.ast.BmExpr>, self_c: Str, self_ty: self.ast.BmType, sname: Str) -> WVal {
-    var ac: List<Str> = [""];
-    var i = 1;
-    while i < args.len() {
-        let av = ec_val_expr(st, args[i], self_c, self_ty, sname);
-        ac.push(av.code);
-        i = i + 1;
-    }
-    let pty = self.emit_c_types.ec_peel_alias(st, ov.ty);
-    if ec_val_is_named(st, pty, "Str") {
-        if meth == "len" { return WVal { code: "((int64_t)bm_str_len(" + ov.code + "))", ty: .TyNamed("Int") }; }
-        if meth == "is_empty" { return WVal { code: "(bm_str_len(" + ov.code + ") == 0)", ty: .TyNamed("Bool") }; }
-        if meth == "contains" && ac.len() > 1 { return WVal { code: "bm_str_contains(" + ov.code + ", " + ac[1] + ")", ty: .TyNamed("Bool") }; }
-        if meth == "starts_with" && ac.len() > 1 { return WVal { code: "bm_str_starts_with(" + ov.code + ", " + ac[1] + ")", ty: .TyNamed("Bool") }; }
-        if meth == "ends_with" && ac.len() > 1 { return WVal { code: "bm_str_ends_with(" + ov.code + ", " + ac[1] + ")", ty: .TyNamed("Bool") }; }
-        if meth == "trim" { return WVal { code: "bm_str_trim(" + ov.code + ")", ty: .TyNamed("Str") }; }
-        if meth == "slice" && ac.len() > 2 { return WVal { code: "bm_str_slice(" + ov.code + ", (uint64_t)(" + ac[1] + "), (uint64_t)(" + ac[2] + "))", ty: .TyNamed("Str") }; }
-    }
-    match pty {
-        .TyList(_) => {
-            if meth == "len" { return WVal { code: "((int64_t)bm_list_len(" + ov.code + "))", ty: .TyNamed("Int") }; }
-            if meth == "is_empty" { return WVal { code: "(bm_list_len(" + ov.code + ") == 0)", ty: .TyNamed("Bool") }; }
-        },
-        .TyOption(_) => {
-            if meth == "is_some" { return WVal { code: "((" + ov.code + ").is_some)", ty: .TyNamed("Bool") }; }
-            if meth == "is_none" { return WVal { code: "(!((" + ov.code + ").is_some))", ty: .TyNamed("Bool") }; }
-        },
-        .TyNamed(n) => {
-            if n == "Bytes" && meth == "len" { return WVal { code: "((int64_t)bm_bytes_len(" + ov.code + "))", ty: .TyNamed("Int") }; }
-            if n == "Bytes" && meth == "is_empty" { return WVal { code: "(bm_bytes_len(" + ov.code + ") == 0)", ty: .TyNamed("Bool") }; }
-        },
-        .TyByteBuf => {
-            if meth == "len" { return WVal { code: "((int64_t)bm_bytebuf_len(" + ov.code + "))", ty: .TyNamed("Int") }; }
-            if meth == "is_empty" { return WVal { code: "(bm_bytebuf_len(" + ov.code + ") == 0)", ty: .TyNamed("Bool") }; }
-        },
-        _ => {},
-    }
-    return WVal { code: "(bm_panic(\"unsupported where method\", __FILE__, __LINE__), false)", ty: .TyNamed("Bool") };
+    return self.emit_c_json_meth.WVal { code: "((" + l.code + ") " + sym + " (" + r.code + "))", ty: rt };
 }
 
 @intent("Emit a C11 expression for a pure where-clause predicate")
-fn ec_val_expr(st: self.emit_c_types.SymTab, e: self.ast.BmExpr, self_c: Str, self_ty: self.ast.BmType, sname: Str) -> WVal {
+fn ec_val_expr(st: self.emit_c_types.SymTab, e: self.ast.BmExpr, self_c: Str, self_ty: self.ast.BmType, sname: Str) -> self.emit_c_json_meth.WVal {
     return match e {
-        .ELitInt(v) => WVal { code: "((int64_t)" + Str.from_int(v) + "LL)", ty: .TyNamed("Int") },
-        .ELitFloat(s) => WVal { code: s, ty: .TyNamed("Float") },
-        .ELitDec(s) => WVal { code: "__bm_dec_lit(" + self.emit_c_types.ec_c_str(s) + ")", ty: .TyNamed("Decimal") },
-        .ELitDur(ns) => WVal { code: "__bm_dur_ns(" + Str.from_int(ns) + "LL)", ty: .TyNamed("Duration") },
-        .ELitStr(s) => WVal { code: self.emit_c_types.ec_bm_str(s), ty: .TyNamed("Str") },
-        .ELitChar(s) => WVal { code: "((uint32_t)(unsigned char)" + self.emit_c_types.ec_c_str(s) + "[0])", ty: .TyNamed("Char") },
-        .ELitBool(b) => WVal { code: match b { true => "true", false => "false" }, ty: .TyNamed("Bool") },
+        .ELitInt(v) => self.emit_c_json_meth.WVal { code: "((int64_t)" + Str.from_int(v) + "LL)", ty: .TyNamed("Int") },
+        .ELitFloat(s) => self.emit_c_json_meth.WVal { code: s, ty: .TyNamed("Float") },
+        .ELitDec(s) => self.emit_c_json_meth.WVal { code: "__bm_dec_lit(" + self.emit_c_types.ec_c_str(s) + ")", ty: .TyNamed("Decimal") },
+        .ELitDur(ns) => self.emit_c_json_meth.WVal { code: "__bm_dur_ns(" + Str.from_int(ns) + "LL)", ty: .TyNamed("Duration") },
+        .ELitStr(s) => self.emit_c_json_meth.WVal { code: self.emit_c_types.ec_bm_str(s), ty: .TyNamed("Str") },
+        .ELitChar(s) => self.emit_c_json_meth.WVal { code: "((uint32_t)(unsigned char)" + self.emit_c_types.ec_c_str(s) + "[0])", ty: .TyNamed("Char") },
+        .ELitBool(b) => self.emit_c_json_meth.WVal { code: match b { true => "true", false => "false" }, ty: .TyNamed("Bool") },
         .EIdent(n) => {
-            if n == "self" || n == "value" { return WVal { code: self_c, ty: self_ty }; }
+            if n == "self" || n == "value" { return self.emit_c_json_meth.WVal { code: self_c, ty: self_ty }; }
             if sname != "" {
                 let fty = ec_val_find_field(st, sname, n);
                 let found = match fty { .TyUnit => false, _ => true };
-                if found { return WVal { code: "(" + self_c + ")." + self.emit_c_types.ec_mangle(n), ty: fty }; }
+                if found { return self.emit_c_json_meth.WVal { code: "(" + self_c + ")." + self.emit_c_types.ec_mangle(n), ty: fty }; }
             }
-            yield WVal { code: self.emit_c_types.ec_mangle(n), ty: .TyNamed("Int") };
+            yield self.emit_c_json_meth.WVal { code: self.emit_c_types.ec_mangle(n), ty: .TyNamed("Int") };
         },
-        .EPath(en, vn) => WVal { code: "__bm_mk_" + self.emit_c_types.ec_mangle(en) + "_" + self.emit_c_types.ec_mangle(vn) + "()", ty: .TyNamed(en) },
+        .EPath(en, vn) => self.emit_c_json_meth.WVal { code: "__bm_mk_" + self.emit_c_types.ec_mangle(en) + "_" + self.emit_c_types.ec_mangle(vn) + "()", ty: .TyNamed(en) },
         .EUnary(op, inner) => {
             let iv = ec_val_expr(st, inner, self_c, self_ty, sname);
             yield match op {
-                .Not => WVal { code: "(!(" + iv.code + "))", ty: .TyNamed("Bool") },
+                .Not => self.emit_c_json_meth.WVal { code: "(!(" + iv.code + "))", ty: .TyNamed("Bool") },
                 .Neg => {
-                    if ec_val_is_named(st, iv.ty, "Float") { return WVal { code: "(-(" + iv.code + "))", ty: iv.ty }; }
-                    if ec_val_is_named(st, iv.ty, "Decimal") { return WVal { code: "bm_dec_sub(__bm_dec_lit(\"0\"), " + iv.code + ")", ty: iv.ty }; }
-                    yield WVal { code: "bm_checked_neg_i64((int64_t)(" + iv.code + "), __FILE__, __LINE__)", ty: iv.ty };
+                    if self.emit_c_json_meth.ec_val_is_named(st, iv.ty, "Float") { return self.emit_c_json_meth.WVal { code: "(-(" + iv.code + "))", ty: iv.ty }; }
+                    if self.emit_c_json_meth.ec_val_is_named(st, iv.ty, "Decimal") { return self.emit_c_json_meth.WVal { code: "bm_dec_sub(__bm_dec_lit(\"0\"), " + iv.code + ")", ty: iv.ty }; }
+                    yield self.emit_c_json_meth.WVal { code: "bm_checked_neg_i64((int64_t)(" + iv.code + "), __FILE__, __LINE__)", ty: iv.ty };
                 },
             };
         },
@@ -174,9 +119,16 @@ fn ec_val_expr(st: self.emit_c_types.SymTab, e: self.ast.BmExpr, self_c: Str, se
             let ov = ec_val_expr(st, obj, self_c, self_ty, sname);
             let oname = match self.emit_c_types.ec_peel_alias(st, ov.ty) { .TyNamed(n) => n, _ => "" };
             let fty: self.ast.BmType = match oname != "" { true => ec_val_find_field(st, oname, f), false => .TyNamed("Int") };
-            yield WVal { code: "(" + ov.code + ")." + self.emit_c_types.ec_mangle(f), ty: fty };
+            yield self.emit_c_json_meth.WVal { code: "(" + ov.code + ")." + self.emit_c_types.ec_mangle(f), ty: fty };
         },
-        .EMethod(obj, meth, args) => ec_val_meth(st, ec_val_expr(st, obj, self_c, self_ty, sname), meth, args, self_c, self_ty, sname),
+        .EMethod(obj, meth, args) => {
+            var ac: List<Str> = [""];
+            var ai = 1;
+            while ai < args.len() { ac.push(ec_val_expr(st, args[ai], self_c, self_ty, sname).code); ai = ai + 1; }
+            let ns = match obj { .EIdent(n) => n, _ => "" };
+            if ns == "Str" || ns == "Bytes" { return self.emit_c_json_meth.ec_val_pure_static(ns, meth, ac); }
+            yield self.emit_c_json_meth.ec_val_pure_meth(st, ec_val_expr(st, obj, self_c, self_ty, sname), meth, ac);
+        },
         .ECall(fn_name, args) => {
             var fi = 1;
             while fi < st.fns.len() {
@@ -184,13 +136,13 @@ fn ec_val_expr(st: self.emit_c_types.SymTab, e: self.ast.BmExpr, self_c: Str, se
                 if fd.name == fn_name && fd.is_spec {
                     let csb = StrBuf.new(); var ai = 1;
                     while ai < args.len() { if ai > 1 { csb.push(", "); } csb.push(ec_val_expr(st, args[ai], self_c, self_ty, sname).code); ai = ai + 1; }
-                    return WVal { code: "__bm_fn_" + self.emit_c_types.ec_mangle(fn_name) + "(" + csb.finish() + ")", ty: fd.ret_ty };
+                    return self.emit_c_json_meth.WVal { code: "__bm_fn_" + self.emit_c_types.ec_mangle(fn_name) + "(" + csb.finish() + ")", ty: fd.ret_ty };
                 }
                 fi = fi + 1;
             }
-            yield WVal { code: "(bm_panic(\"unsupported where call\", __FILE__, __LINE__), false)", ty: .TyNamed("Bool") };
+            yield self.emit_c_json_meth.WVal { code: "(bm_panic(\"unsupported where call\", __FILE__, __LINE__), false)", ty: .TyNamed("Bool") };
         },
-        _ => WVal { code: "(bm_panic(\"unsupported where expression\", __FILE__, __LINE__), false)", ty: .TyNamed("Bool") },
+        _ => self.emit_c_json_meth.WVal { code: "(bm_panic(\"unsupported where expression\", __FILE__, __LINE__), false)", ty: .TyNamed("Bool") },
     };
 }
 
@@ -217,7 +169,7 @@ fn ec_val_scan_ty(vs_in: ValScan, st: self.emit_c_types.SymTab, ty: self.ast.BmT
             if !self.emit_c_types.ec_str_list_has(vs.score_keys, k) { vs.score_keys.push(k); vs.score_los.push(lo); vs.score_his.push(hi); }
         },
         .TyResult(o, e) => {
-            if ec_val_is_named(st, e, "Str") { vs = ec_val_add_dec(vs, st, o); }
+            if self.emit_c_json_meth.ec_val_is_named(st, e, "Str") { vs = ec_val_add_dec(vs, st, o); }
             vs = ec_val_scan_ty(ec_val_scan_ty(vs, st, o), st, e);
         },
         .TyList(a) => { vs = ec_val_scan_ty(vs, st, a); },
@@ -414,6 +366,7 @@ pub fn ec_val_emit_and_scan_mod(sb: StrBuf, mods: List<self.ast.BmModule>, st: s
         sb.push("    return true;\n}\n");
         i = i + 1;
     }
+    sb.push("static inline BmOption_Option_Int __bm_val_opt_i64(int64_t _v) { return _v >= 0 ? __bm_some_Option_Int(_v) : __bm_none_Option_Int(); }\n");
     ec_val_emit_fwd(sb, mods, st, is_static);
     var mi = 1;
     while mi < mods.len() {
@@ -480,7 +433,7 @@ test "emit_c_json_val emits Score alias and struct where validators" {
     assert_eq(ec_val_name("ContactEmail"), "__bm_validate_ContactEmail");
     assert_eq(ec_val_score_name(1, 5), "__bm_validate_Score_1_5");
     assert_eq(dec.len(), 1);
-    assert(out.contains("__bm_validate_Score_1_5"), "score validator emitted");
+    assert(out.contains("__bm_validate_Score_1_5") && out.contains("__bm_val_opt_i64("), "score validator & opt helper emitted");
     assert(out.contains("bm_str_contains((*_self)"), "alias contains emitted");
     assert(out.contains("bm_dec_cmp(((*_self)).amount"), "decimal cmp emitted");
     assert(out.contains("__bm_validate_ContactEmail(&_self->email, _err)"), "alias field sub-validator emitted");
@@ -489,10 +442,13 @@ test "emit_c_json_val emits Score alias and struct where validators" {
     m2.aliases.push(self.ast.BmAliasDecl { name: "BadM", target: .TyNamed("Str"), has_where: true, where_expr: .EMethod(.EIdent("self"), "bogus", [.ENone]), desc: "", line: 1 });
     m2.aliases.push(self.ast.BmAliasDecl { name: "BadE", target: .TyNamed("Int"), has_where: true, where_expr: .EHole("x"), desc: "", line: 2 });
     m2.aliases.push(self.ast.BmAliasDecl { name: "SpecT", target: .TyNamed("Int"), has_where: true, where_expr: .ECall("is_ok", [.ENone, .EIdent("self")]), desc: "", line: 3 });
+    m2.aliases.push(self.ast.BmAliasDecl { name: "StNum", target: .TyNamed("Int"), has_where: true, where_expr: .EBinary(.Gt, .EMethod(.EMethod(.EIdent("Str"), "from_int", [.ENone, .EIdent("self")]), "len", [.ENone]), .ELitInt(0)), desc: "", line: 4 });
+    m2.aliases.push(self.ast.BmAliasDecl { name: "StBy", target: .TyNamed("Str"), has_where: true, where_expr: .EBinary(.Gt, .EMethod(.EMethod(.EIdent("Bytes"), "from_str", [.ENone, .EIdent("self")]), "len", [.ENone]), .ELitInt(0)), desc: "", line: 5 });
     var nfs: List<self.ast.BmField> = [self.ast.ast_seed_field()]; nfs.push(self.ast.BmField { name: "t", ty: .TyNamed("Ticket"), desc: "" });
-    m2.structs.push(self.ast.BmStructDecl { name: "Outer", type_params: [""], fields: nfs, has_where: false, where_expr: .ENone, desc: "", line: 4 });
+    m2.structs.push(self.ast.BmStructDecl { name: "Outer", type_params: [""], fields: nfs, has_where: false, where_expr: .ENone, desc: "", line: 6 });
     mods.push(m2); let sb2 = StrBuf.new(); let _ = ec_val_emit_and_scan(sb2, mods, self.emit_c_types.ec_build_symtab(mods)); let out2 = sb2.finish();
     assert(out2.contains("unsupported where method") && out2.contains("unsupported where expression"), "fail-closed where checks");
     assert(out2.contains("static bool __bm_fn_is_ok(int64_t);") && out2.contains("__bm_fn_is_ok((*_self))"), "spec call emitted");
+    assert(out2.contains("bm_int_to_str((*_self))") && out2.contains("bm_bytes_from_str((*_self))"), "static Str/Bytes emitted");
     assert(out2.contains("__bm_validate_Ticket(&_self->t, _err)"), "nested struct sub-validator emitted");
 }

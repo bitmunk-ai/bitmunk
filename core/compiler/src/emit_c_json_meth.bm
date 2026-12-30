@@ -1,0 +1,186 @@
+module bitmunk.emit_c_json_meth uses {}
+
+
+@desc("Emitted C11 expression fragment and its Bitmunk type for pure where clauses")
+pub struct WVal {
+    pub code: Str,
+    pub ty: self.ast.BmType,
+}
+
+@intent("Check whether a BmType peels through aliases to a specific primitive name")
+pub fn ec_val_is_named(st: self.emit_c_types.SymTab, ty: self.ast.BmType, target: Str) -> Bool {
+    return match self.emit_c_types.ec_peel_alias(st, ty) {
+        .TyNamed(n) => n == target,
+        _ => false,
+    };
+}
+
+@intent("Return the fail-closed C11 panic expression for an unsupported where method")
+fn ec_val_unsupported() -> WVal {
+    return WVal { code: "(bm_panic(\"unsupported where method\", __FILE__, __LINE__), false)", ty: .TyNamed("Bool") };
+}
+
+@intent("Emit a pure static Str or Bytes constructor/conversion inside a where clause")
+pub fn ec_val_pure_static(ns: Str, meth: Str, ac: List<Str>) -> WVal {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    let bytes_ty: self.ast.BmType = .TyNamed("Bytes");
+    if ns == "Str" && ac.len() > 1 {
+        if meth == "from_int" { return WVal { code: "bm_int_to_str(" + ac[1] + ")", ty: str_ty }; }
+        if meth == "from_bool" { return WVal { code: "bm_bool_to_str(" + ac[1] + ")", ty: str_ty }; }
+        if meth == "from_float" { return WVal { code: "bm_float_to_str(" + ac[1] + ")", ty: str_ty }; }
+        if meth == "from_decimal" { return WVal { code: "bm_dec_to_str(" + ac[1] + ")", ty: str_ty }; }
+        if meth == "from_uuid" { return WVal { code: "bm_uuid_to_str(" + ac[1] + ")", ty: str_ty }; }
+    }
+    if ns == "Bytes" {
+        if meth == "from_str" && ac.len() > 1 { return WVal { code: "bm_bytes_from_str(" + ac[1] + ")", ty: bytes_ty }; }
+        if meth == "concat" && ac.len() > 2 { return WVal { code: "bm_bytes_concat(" + ac[1] + ", " + ac[2] + ")", ty: bytes_ty }; }
+        if meth == "gzip" && ac.len() > 1 { return WVal { code: "bm_bytes_gzip(" + ac[1] + ")", ty: bytes_ty }; }
+    }
+    return ec_val_unsupported();
+}
+
+@intent("Emit a pure Str instance method call inside a where clause")
+fn ec_val_str_meth(oc: Str, meth: Str, ac: List<Str>) -> WVal {
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    let int_ty: self.ast.BmType = .TyNamed("Int");
+    let bool_ty: self.ast.BmType = .TyNamed("Bool");
+    if meth == "len" { return WVal { code: "((int64_t)bm_str_len(" + oc + "))", ty: int_ty }; }
+    if meth == "is_empty" { return WVal { code: "(bm_str_len(" + oc + ") == 0)", ty: bool_ty }; }
+    if meth == "contains" && ac.len() > 1 { return WVal { code: "bm_str_contains(" + oc + ", " + ac[1] + ")", ty: bool_ty }; }
+    if meth == "starts_with" && ac.len() > 1 { return WVal { code: "bm_str_starts_with(" + oc + ", " + ac[1] + ")", ty: bool_ty }; }
+    if meth == "ends_with" && ac.len() > 1 { return WVal { code: "bm_str_ends_with(" + oc + ", " + ac[1] + ")", ty: bool_ty }; }
+    if meth == "trim" { return WVal { code: "bm_str_trim(" + oc + ")", ty: str_ty }; }
+    if meth == "slice" && ac.len() > 2 { return WVal { code: "bm_str_slice(" + oc + ", (uint64_t)(" + ac[1] + "), (uint64_t)(" + ac[2] + "))", ty: str_ty }; }
+    if meth == "to_lower" { return WVal { code: "bm_str_to_lower(" + oc + ")", ty: str_ty }; }
+    if meth == "to_upper" { return WVal { code: "bm_str_to_upper(" + oc + ")", ty: str_ty }; }
+    if meth == "replace" && ac.len() > 2 { return WVal { code: "bm_str_replace(" + oc + ", " + ac[1] + ", " + ac[2] + ")", ty: str_ty }; }
+    if meth == "char_at" && ac.len() > 1 { return WVal { code: "bm_str_char_at(" + oc + ", (uint64_t)(" + ac[1] + "))", ty: .TyNamed("Char") }; }
+    if meth == "byte_at" && ac.len() > 1 { return WVal { code: "__bm_val_opt_i64(bm_str_byte_at(" + oc + ", (uint64_t)(" + ac[1] + ")))", ty: .TyOption(int_ty) }; }
+    if meth == "find_byte" && ac.len() > 2 { return WVal { code: "__bm_val_opt_i64(bm_str_find_byte(" + oc + ", (int64_t)(" + ac[1] + "), (uint64_t)(" + ac[2] + ")))", ty: .TyOption(int_ty) }; }
+    if meth == "hash" { return WVal { code: "bm_str_hash(" + oc + ")", ty: int_ty }; }
+    if meth == "html_escape" { return WVal { code: "bm_str_html_escape(" + oc + ")", ty: str_ty }; }
+    if meth == "json_escape" { return WVal { code: "bm_str_json_escape(" + oc + ")", ty: str_ty }; }
+    if meth == "json_quote" { return WVal { code: "bm_str_json_quote(" + oc + ")", ty: str_ty }; }
+    return ec_val_unsupported();
+}
+
+@intent("Emit a pure Bytes instance method call inside a where clause")
+fn ec_val_bytes_meth(oc: Str, meth: Str, ac: List<Str>) -> WVal {
+    let int_ty: self.ast.BmType = .TyNamed("Int");
+    if meth == "len" { return WVal { code: "((int64_t)bm_bytes_len(" + oc + "))", ty: int_ty }; }
+    if meth == "is_empty" { return WVal { code: "(bm_bytes_len(" + oc + ") == 0)", ty: .TyNamed("Bool") }; }
+    if meth == "slice" && ac.len() > 2 { return WVal { code: "bm_bytes_slice(" + oc + ", (uint64_t)(" + ac[1] + "), (uint64_t)(" + ac[2] + "))", ty: .TyNamed("Bytes") }; }
+    if meth == "byte_at" && ac.len() > 1 { return WVal { code: "__bm_val_opt_i64(bm_bytes_byte_at(" + oc + ", (uint64_t)(" + ac[1] + ")))", ty: .TyOption(int_ty) }; }
+    if meth == "find_byte" && ac.len() > 2 { return WVal { code: "__bm_val_opt_i64(bm_bytes_find_byte(" + oc + ", (int64_t)(" + ac[1] + "), (uint64_t)(" + ac[2] + ")))", ty: .TyOption(int_ty) }; }
+    if meth == "to_str" { return WVal { code: "bm_bytes_to_str(" + oc + ")", ty: .TyNamed("Str") }; }
+    return ec_val_unsupported();
+}
+
+@intent("Emit a pure instance method call inside a where clause matching sema_contracts inline allowlist")
+pub fn ec_val_pure_meth(st: self.emit_c_types.SymTab, ov: WVal, meth: Str, ac: List<Str>) -> WVal {
+    let oc = ov.code;
+    let int_ty: self.ast.BmType = .TyNamed("Int");
+    let bool_ty: self.ast.BmType = .TyNamed("Bool");
+    let str_ty: self.ast.BmType = .TyNamed("Str");
+    let pty = self.emit_c_types.ec_peel_alias(st, ov.ty);
+    match pty {
+        .TyNamed(n) => {
+            if n == "Str" { return ec_val_str_meth(oc, meth, ac); }
+            if n == "Bytes" { return ec_val_bytes_meth(oc, meth, ac); }
+            if n == "Decimal" && meth == "to_str" { return WVal { code: "bm_dec_to_str(" + oc + ")", ty: str_ty }; }
+            if n == "Uuid" && meth == "to_str" { return WVal { code: "bm_uuid_to_str(" + oc + ")", ty: str_ty }; }
+            if n == "Json" && meth == "len" { return WVal { code: "((int64_t)bm_json_len(" + oc + "))", ty: int_ty }; }
+            if n == "ByteBuf" && meth == "len" { return WVal { code: "((int64_t)bm_bytebuf_len(" + oc + "))", ty: int_ty }; }
+            if n == "ByteBuf" && meth == "is_empty" { return WVal { code: "(bm_bytebuf_len(" + oc + ") == 0)", ty: bool_ty }; }
+        },
+        .TyByteBuf => {
+            if meth == "len" { return WVal { code: "((int64_t)bm_bytebuf_len(" + oc + "))", ty: int_ty }; }
+            if meth == "is_empty" { return WVal { code: "(bm_bytebuf_len(" + oc + ") == 0)", ty: bool_ty }; }
+        },
+        .TyList(_) => {
+            if meth == "len" { return WVal { code: "((int64_t)bm_list_len(" + oc + "))", ty: int_ty }; }
+            if meth == "is_empty" { return WVal { code: "(bm_list_len(" + oc + ") == 0)", ty: bool_ty }; }
+        },
+        .TyMap(kty, _) => {
+            if meth == "len" { return WVal { code: "((int64_t)bm_map_len(" + oc + "))", ty: int_ty }; }
+            if meth == "is_empty" { return WVal { code: "(bm_map_len(" + oc + ") == 0)", ty: bool_ty }; }
+            if meth == "contains" && ac.len() > 1 {
+                if ec_val_is_named(st, kty, "Str") { return WVal { code: "bm_map_contains(" + oc + ", " + ac[1] + ")", ty: bool_ty }; }
+                return WVal { code: "bm_map_contains_typed(" + oc + ", &(" + self.emit_c_types.ec_c_type_st(st, kty) + "){ " + ac[1] + " })", ty: bool_ty };
+            }
+        },
+        .TySet(kty) => {
+            if meth == "len" { return WVal { code: "((int64_t)bm_set_len(" + oc + "))", ty: int_ty }; }
+            if meth == "is_empty" { return WVal { code: "(bm_set_len(" + oc + ") == 0)", ty: bool_ty }; }
+            if meth == "contains" && ac.len() > 1 {
+                if ec_val_is_named(st, kty, "Str") { return WVal { code: "bm_set_contains(" + oc + ", " + ac[1] + ")", ty: bool_ty }; }
+                return WVal { code: "bm_set_contains_typed(" + oc + ", &(" + self.emit_c_types.ec_c_type_st(st, kty) + "){ " + ac[1] + " })", ty: bool_ty };
+            }
+        },
+        .TyOption(inner) => {
+            if meth == "is_some" { return WVal { code: "((" + oc + ").is_some)", ty: bool_ty }; }
+            if meth == "is_none" { return WVal { code: "(!((" + oc + ").is_some))", ty: bool_ty }; }
+            if meth == "unwrap_or" && ac.len() > 1 { return WVal { code: "(((" + oc + ").is_some) ? ((" + oc + ").value) : (" + ac[1] + "))", ty: inner }; }
+        },
+        .TyResult(ok_ty, _) => {
+            if meth == "is_ok" { return WVal { code: "((" + oc + ").is_ok)", ty: bool_ty }; }
+            if meth == "is_err" { return WVal { code: "(!((" + oc + ").is_ok))", ty: bool_ty }; }
+            if meth == "unwrap_or" && ac.len() > 1 { return WVal { code: "(((" + oc + ").is_ok) ? ((" + oc + ").data.ok) : (" + ac[1] + "))", ty: ok_ty }; }
+        },
+        _ => {},
+    }
+    return ec_val_unsupported();
+}
+
+test "emit_c_json_meth emits pure static and instance C11 expressions" {
+    var m = self.ast.ast_empty_module("jm", "jm.bm");
+    m.aliases.push(self.ast.BmAliasDecl { name: "Label", target: .TyNamed("Str"), has_where: false, where_expr: .ENone, desc: "", line: 1 });
+    let st = self.emit_c_types.ec_build_symtab([self.ast.ast_empty_module("", ""), m]);
+    assert(ec_val_is_named(st, .TyNamed("Label"), "Str"), "alias peels to Str");
+    assert(!ec_val_is_named(st, .TyNamed("Label"), "Int"), "alias does not match Int");
+    assert_eq(ec_val_pure_static("Str", "from_int", ["", "x"]).code, "bm_int_to_str(x)");
+    assert_eq(ec_val_pure_static("Str", "from_bool", ["", "b"]).code, "bm_bool_to_str(b)");
+    assert_eq(ec_val_pure_static("Str", "from_float", ["", "f"]).code, "bm_float_to_str(f)");
+    assert_eq(ec_val_pure_static("Str", "from_decimal", ["", "d"]).code, "bm_dec_to_str(d)");
+    assert_eq(ec_val_pure_static("Str", "from_uuid", ["", "u"]).code, "bm_uuid_to_str(u)");
+    assert_eq(ec_val_pure_static("Bytes", "from_str", ["", "s"]).code, "bm_bytes_from_str(s)");
+    assert_eq(ec_val_pure_static("Bytes", "concat", ["", "a", "b"]).code, "bm_bytes_concat(a, b)");
+    assert_eq(ec_val_pure_static("Bytes", "gzip", ["", "a"]).code, "bm_bytes_gzip(a)");
+    assert(ec_val_pure_static("Uuid", "v4", [""]).code.contains("unsupported where method"), "Uuid.v4 rejected");
+    let sv = WVal { code: "s", ty: .TyNamed("Label") };
+    assert_eq(ec_val_pure_meth(st, sv, "to_lower", [""]).code, "bm_str_to_lower(s)");
+    assert_eq(ec_val_pure_meth(st, sv, "to_upper", [""]).code, "bm_str_to_upper(s)");
+    assert_eq(ec_val_pure_meth(st, sv, "replace", ["", "a", "b"]).code, "bm_str_replace(s, a, b)");
+    assert_eq(ec_val_pure_meth(st, sv, "char_at", ["", "0"]).code, "bm_str_char_at(s, (uint64_t)(0))");
+    assert_eq(ec_val_pure_meth(st, sv, "byte_at", ["", "0"]).code, "__bm_val_opt_i64(bm_str_byte_at(s, (uint64_t)(0)))");
+    assert_eq(ec_val_pure_meth(st, sv, "find_byte", ["", "65", "0"]).code, "__bm_val_opt_i64(bm_str_find_byte(s, (int64_t)(65), (uint64_t)(0)))");
+    assert_eq(ec_val_pure_meth(st, sv, "hash", [""]).code, "bm_str_hash(s)");
+    assert_eq(ec_val_pure_meth(st, sv, "html_escape", [""]).code, "bm_str_html_escape(s)");
+    assert_eq(ec_val_pure_meth(st, sv, "json_escape", [""]).code, "bm_str_json_escape(s)");
+    assert_eq(ec_val_pure_meth(st, sv, "json_quote", [""]).code, "bm_str_json_quote(s)");
+    let bv = WVal { code: "bs", ty: .TyNamed("Bytes") };
+    assert_eq(ec_val_pure_meth(st, bv, "to_str", [""]).code, "bm_bytes_to_str(bs)");
+    assert_eq(ec_val_pure_meth(st, bv, "slice", ["", "0", "4"]).code, "bm_bytes_slice(bs, (uint64_t)(0), (uint64_t)(4))");
+    assert_eq(ec_val_pure_meth(st, bv, "byte_at", ["", "1"]).code, "__bm_val_opt_i64(bm_bytes_byte_at(bs, (uint64_t)(1)))");
+    assert_eq(ec_val_pure_meth(st, bv, "find_byte", ["", "9", "0"]).code, "__bm_val_opt_i64(bm_bytes_find_byte(bs, (int64_t)(9), (uint64_t)(0)))");
+    assert_eq(ec_val_pure_meth(st, WVal { code: "d", ty: .TyNamed("Decimal") }, "to_str", [""]).code, "bm_dec_to_str(d)");
+    assert_eq(ec_val_pure_meth(st, WVal { code: "u", ty: .TyNamed("Uuid") }, "to_str", [""]).code, "bm_uuid_to_str(u)");
+    assert_eq(ec_val_pure_meth(st, WVal { code: "j", ty: .TyNamed("Json") }, "len", [""]).code, "((int64_t)bm_json_len(j))");
+    let mp = WVal { code: "mp", ty: .TyMap(.TyNamed("Str"), .TyNamed("Int")) };
+    assert_eq(ec_val_pure_meth(st, mp, "len", [""]).code, "((int64_t)bm_map_len(mp))");
+    assert_eq(ec_val_pure_meth(st, mp, "is_empty", [""]).code, "(bm_map_len(mp) == 0)");
+    assert_eq(ec_val_pure_meth(st, mp, "contains", ["", "k"]).code, "bm_map_contains(mp, k)");
+    let imp = WVal { code: "imp", ty: .TyMap(.TyNamed("Int"), .TyNamed("Str")) };
+    assert_eq(ec_val_pure_meth(st, imp, "contains", ["", "1"]).code, "bm_map_contains_typed(imp, &(int64_t){ 1 })");
+    let sp = WVal { code: "sp", ty: .TySet(.TyNamed("Str")) };
+    assert_eq(ec_val_pure_meth(st, sp, "len", [""]).code, "((int64_t)bm_set_len(sp))");
+    assert_eq(ec_val_pure_meth(st, sp, "is_empty", [""]).code, "(bm_set_len(sp) == 0)");
+    assert_eq(ec_val_pure_meth(st, sp, "contains", ["", "k"]).code, "bm_set_contains(sp, k)");
+    let ov = WVal { code: "opt", ty: .TyOption(.TyNamed("Int")) };
+    assert_eq(ec_val_pure_meth(st, ov, "unwrap_or", ["", "7"]).code, "(((opt).is_some) ? ((opt).value) : (7))");
+    let rv = WVal { code: "res", ty: .TyResult(.TyNamed("Str"), .TyNamed("Str")) };
+    assert_eq(ec_val_pure_meth(st, rv, "is_ok", [""]).code, "((res).is_ok)");
+    assert_eq(ec_val_pure_meth(st, rv, "is_err", [""]).code, "(!((res).is_ok))");
+    assert_eq(ec_val_pure_meth(st, rv, "unwrap_or", ["", "d"]).code, "(((res).is_ok) ? ((res).data.ok) : (d))");
+    assert(ec_val_pure_meth(st, sv, "bogus", [""]).code.contains("unsupported where method"), "unknown rejected");
+}

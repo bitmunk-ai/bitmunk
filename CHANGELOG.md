@@ -5,6 +5,23 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.7] - 2026-12-30
+
+### Added
+- **Statement-Level `@note("...")` Rationale Attribute (`core/compiler/src/parser_note.bm`, `parser_expr.bm`, `sema.bm`)**:
+  - Added `@note("...")` as a prefix attribute on statements inside `{ ... }` blocks for non-obvious inline rationale while keeping `//` and `/* */` banned (`E_PROSE_COMMENT_BANNED`). Rejects empty strings, non-string args, item-level `@intent`/`@desc` inside blocks, and dangling `@note` before `}` with `E_INVALID_NOTE_ATTR`.
+- **Concise 2-Segment Package-Root Resolution (`core/compiler/src/parser_expr.bm`, `parser_pat.bm`, `sema_resolve_ty.bm`, `sema_resolve_expr.bm`)**:
+  - Enabled 2-segment `<dep>.<sym>` paths for declared external dependencies across types, generic types, struct literals, function calls, generic calls, enum variants (`<dep>.<Enum>.<Variant>`), and `match` patterns. Resolves `lib.bm` facade exports first, then unique `pub` exports across `<dep>/src/*.bm`, rejecting ambiguous exports with `E_AMBIGUOUS_SYMBOL` and private items with `E_PRIVATE_SYMBOL`.
+  - Preserved 3-segment `<dep>.<mod>.<sym>` for explicit disambiguation and intra-package `self.<mod>.<sym>` so `self.<field>` in `where` clauses is never shadowed.
+- **Extended Pure Stdlib Support in `@spec` & Direct Inline `where` Methods (`core/compiler/src/sema_contracts.bm`, `emit_c_json_meth.bm`, `emit_c_json_val.bm`)**:
+  - Expanded `@spec` functions and contracts to all pure read-only stdlib methods (`.parse_int`, `.parse_float`, `.unwrap_or`, `.split`, `.find`, `.to_lower`, `.to_upper`, `.replace`, `List.get`, `Map.get`, `Set.contains`, `Json.*`, `Decimal.parse`, `Uuid.parse`, etc.) and pure static constructors while keeping `Uuid.v4`, `Instant.*`, and mutating methods forbidden.
+  - Extracted inline `where` C11 method emission into `emit_c_json_meth.bm` and guided multi-step pure validation (such as `.parse_int()` / `.split()`) into `@spec fn` helpers instead of silently falling back or failing at C compile time.
+
+### Changed
+- **Documentation, Drift Gate & Version Sync (`skill/SKILL.md`, `core/compiler/src/driver_guide.bm`, `driver_guide_topics.bm`, `docs/`, `README.md`)**:
+  - Added `@note` to the `driver_guide.bm` drift gate and updated `driver_guide_topics.bm`, `skill/SKILL.md`, `docs/language-reference.md`, and `docs/acorn-package-manager.md` with `@note("...")`, 2-segment `<dep>.<sym>`, `@spec` pure helper examples, `bm_odm` v0.3.0 (recommended default persistence layer with 2-segment cheat-sheet), and `bmdock` `--copy` / default non-root `--user 65532:65532` guidance.
+  - Bumped core toolchain (`bitmunk`, `acorn`, `bitmunk-core`), `bmdock`, core examples, docs, `skill/SKILL.md`, and installer references to `0.6.7`, and updated built-in Acorn catalog entry for `bm_odm` to `0.3.0`.
+
 ## [0.6.6] - 2026-12-30
 
 ### Added

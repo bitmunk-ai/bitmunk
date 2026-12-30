@@ -71,7 +71,7 @@ test "driver_guide serves topics and enforces SKILL.md drift gate" {
         let kws = ["", "module", "uses", "pub", "struct", "enum", "fn", "requires", "ensures", "let", "var", "return", "yield", "defer", "errdefer", "par", "par_map", "race", "timeout", "decide", "answer", "test", "with", "mock", "self"];
         let caps = ["", "io", "fs", "env", "net", "crypto", "proc", "cache", "clock", "rand", "ai.decide", "ai.answer", "secret.expose"];
         let cmds = ["", "build", "check", "test", "run", "verify", "report", "deadcode", "map", "rewrite", "show", "guide", "mutate"];
-        let attrs = ["", "@intent", "@desc", "@verified", "@spec", "@budget", "@live_ai", "@allow_untested"];
+        let attrs = ["", "@intent", "@desc", "@note", "@verified", "@spec", "@budget", "@live_ai", "@allow_untested"];
         let errs = ["", "E_PROSE_COMMENT_BANNED", "E_IMPORT_BANNED", "E_NESTED_MODULE_DIR", "E_PRIVATE_SYMBOL", "E_MODULE_CYCLE", "E_ORPHAN_MODULE", "E_FFI_FORBIDDEN_IN_DEP", "E_ERRDEFER_REQUIRES_FALLIBLE", "E_RETURN_IN_DEFER", "E_INVALID_BUDGET_ATTR", "E_UNKNOWN_SYMBOL", "E_VERIFICATION_FAILED"];
         let prop = ["", "Tape", "Tape.draw"];
         dg_assert_tokens(guide_txt, skill_txt, kws, "keyword");

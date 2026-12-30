@@ -320,6 +320,7 @@ fn p_parse_postfix(p_in: self.parser_core.Parser, allow_struct: Bool) -> self.pa
             if raw_blk && (no_else || (val_blk && self.parser_core.p_is_upper_ident(self.parser_core.p_peek_at(p, 1).lexeme))) { break; }
             let mr = self.parser_core.p_expect_name(self.parser_core.p_bump(p), "field or method"); p = mr.p;
             let qpfx = match expr {
+                .EIdent(r) => if !self.parser_core.p_is_upper_ident(r) { r } else { "" },
                 .EField(inner, sub) => match inner {
                     .EIdent(r) => r + "." + sub,
                     _ => "",
@@ -386,9 +387,11 @@ pub fn p_parse_expr_no_struct(p: self.parser_core.Parser) -> self.parser_core.PE
 
 @intent("Parse a single statement supporting let (read-only), var (mutable), and yield while rejecting let mut")
 fn p_parse_stmt(p_in: self.parser_core.Parser) -> PStmtRes {
-    let k = self.parser_core.p_peek(p_in).kind;
+    let p0 = self.parser_note.p_parse_stmt_notes(p_in);
+    if !p0.ok { return PStmtRes { p: p0, stmt: .SBreak }; }
+    let k = self.parser_core.p_peek(p0).kind;
     if k == .KwLet || k == .KwVar {
-        let is_mut = k == .KwVar; var p = self.parser_core.p_bump(p_in);
+        let is_mut = k == .KwVar; var p = self.parser_core.p_bump(p0);
         if self.parser_core.p_at(p, .KwMut) {
             var msg = "redundant 'mut' after 'var'; write 'var x = ...;'";
             if !is_mut { msg = "Bitmunk does not use 'let mut'; use 'var' for mutable variables"; }
@@ -401,14 +404,14 @@ fn p_parse_stmt(p_in: self.parser_core.Parser) -> PStmtRes {
         return PStmtRes { p: self.parser_core.p_eat(vr.p, .Semi), stmt: .SLet(is_mut, nr.val, has_ty, ty, vr.expr) };
     }
     if k == .KwReturn {
-        let p = self.parser_core.p_bump(p_in);
+        let p = self.parser_core.p_bump(p0);
         if self.parser_core.p_at(p, .Semi) || self.parser_core.p_at(p, .RBrace) { return PStmtRes { p: self.parser_core.p_eat(p, .Semi), stmt: .SReturn(false, .ENone) }; }
         let vr = p_parse_expr(p);
         return PStmtRes { p: self.parser_core.p_eat(vr.p, .Semi), stmt: .SReturn(true, vr.expr) };
     }
-    if k == .KwYield { let vr = p_parse_expr(self.parser_core.p_bump(p_in)); return PStmtRes { p: self.parser_core.p_eat(vr.p, .Semi), stmt: .SYield(vr.expr) }; }
+    if k == .KwYield { let vr = p_parse_expr(self.parser_core.p_bump(p0)); return PStmtRes { p: self.parser_core.p_eat(vr.p, .Semi), stmt: .SYield(vr.expr) }; }
     if k == .KwWhile {
-        let cr = p_parse_expr_no_struct(self.parser_core.p_bump(p_in));
+        let cr = p_parse_expr_no_struct(self.parser_core.p_bump(p0));
         var p = cr.p;
         var invs: List<self.ast.BmExpr> = [.ENone];
         while p.ok && self.parser_core.p_at(p, .Ident) && self.parser_core.p_peek(p).lexeme == "invariant" {
@@ -420,15 +423,15 @@ fn p_parse_stmt(p_in: self.parser_core.Parser) -> PStmtRes {
         return PStmtRes { p: br.p, stmt: .SWhile(cr.expr, invs, br.stmts) };
     }
     if k == .KwFor {
-        let nr = self.parser_core.p_expect_name(self.parser_core.p_bump(p_in), "loop variable");
+        let nr = self.parser_core.p_expect_name(self.parser_core.p_bump(p0), "loop variable");
         let ir = p_parse_expr_no_struct(self.parser_core.p_expect(nr.p, .KwIn, "`in`"));
         let br = p_parse_block(ir.p);
         return PStmtRes { p: br.p, stmt: .SFor(nr.val, ir.expr, br.stmts) };
     }
-    if k == .KwBreak { return PStmtRes { p: self.parser_core.p_eat(self.parser_core.p_bump(p_in), .Semi), stmt: .SBreak }; }
-    if k == .KwContinue { return PStmtRes { p: self.parser_core.p_eat(self.parser_core.p_bump(p_in), .Semi), stmt: .SContinue }; }
-    if k == .KwDefer || k == .KwErrdefer { let br = p_parse_block(self.parser_core.p_bump(p_in)); return PStmtRes { p: br.p, stmt: .SDefer(k == .KwErrdefer, br.stmts) }; }
-    let er = p_parse_expr(p_in);
+    if k == .KwBreak { return PStmtRes { p: self.parser_core.p_eat(self.parser_core.p_bump(p0), .Semi), stmt: .SBreak }; }
+    if k == .KwContinue { return PStmtRes { p: self.parser_core.p_eat(self.parser_core.p_bump(p0), .Semi), stmt: .SContinue }; }
+    if k == .KwDefer || k == .KwErrdefer { let br = p_parse_block(self.parser_core.p_bump(p0)); return PStmtRes { p: br.p, stmt: .SDefer(k == .KwErrdefer, br.stmts) }; }
+    let er = p_parse_expr(p0);
     if self.parser_core.p_at(er.p, .Eq) { let vr = p_parse_expr(self.parser_core.p_bump(er.p)); return PStmtRes { p: self.parser_core.p_eat(vr.p, .Semi), stmt: .SAssign(er.expr, vr.expr) }; }
     let has_semi = self.parser_core.p_at(er.p, .Semi);
     return PStmtRes { p: self.parser_core.p_eat(er.p, .Semi), stmt: .SExpr(er.expr, has_semi) };
@@ -485,4 +488,6 @@ test "parser_expr parses dot variants var par race yield and rejects Rust idioms
     assert_eq(p_parse_expr(self.parser_core.p_new(self.lexer.lex_source(".trim").tokens)).p.err_code, "E_PARSE_ERROR");
     assert_eq(p_parse_expr(self.parser_core.p_new(self.lexer.lex_source("(1, 2)").tokens)).p.err_code, "E_RUST_SYNTAX");
     assert_eq(p_parse_expr(self.parser_core.p_new(self.lexer.lex_source("()").tokens)).p.err_code, "E_RUST_SYNTAX");
+    assert(p_parse_block(self.parser_core.p_new(self.lexer.lex_source("{ @note(\"why\") let x = 1; return x; }").tokens)).p.ok, "stmt note");
+    assert(match p_parse_expr(self.parser_core.p_new(self.lexer.lex_source("dep.Box<Int> { v: 1 }").tokens)).expr { .EStructLit(sn, _) => sn == "dep.Box<Int>", _ => false } && match p_parse_expr(self.parser_core.p_new(self.lexer.lex_source("dep.Ticket { id: 1 }").tokens)).expr { .EStructLit(sn, _) => sn == "dep.Ticket", _ => false }, "2-seg struct lit");
 }

@@ -1,0 +1,58 @@
+module bitmunk.parser_note uses {}
+
+
+@intent("Consume zero or more statement-level @note(\"...\") attributes preceding a block statement")
+pub fn p_parse_stmt_notes(p_in: self.parser_core.Parser) -> self.parser_core.Parser {
+    var p = p_in;
+    var saw_note = false;
+    while p.ok && self.parser_core.p_at(p, .At) {
+        p = self.parser_core.p_bump(p);
+        let nr = self.parser_core.p_expect_name(p, "statement attribute");
+        p = nr.p;
+        if !p.ok { return p; }
+        if nr.val != "note" {
+            if nr.val == "intent" || nr.val == "desc" {
+                return self.parser_core.p_fail_code(p, "E_INVALID_NOTE_ATTR", "@" + nr.val + " is an item-level attribute; use @note(\"...\") for statement-level rationale inside function bodies");
+            }
+            return self.parser_core.p_fail_code(p, "E_INVALID_NOTE_ATTR", "unknown statement attribute '@" + nr.val + "'; only @note(\"...\") is allowed on statements inside blocks");
+        }
+        p = self.parser_core.p_expect(p, .LParen, "`(`");
+        if !p.ok { return p; }
+        if !self.parser_core.p_at(p, .StrLit) {
+            return self.parser_core.p_fail_code(p, "E_INVALID_NOTE_ATTR", "@note requires a non-empty string literal: @note(\"...\")");
+        }
+        if self.parser_core.p_peek(p).lexeme == "" {
+            return self.parser_core.p_fail_code(p, "E_INVALID_NOTE_ATTR", "@note(\"...\") string literal cannot be empty");
+        }
+        p = self.parser_core.p_bump(p);
+        p = self.parser_core.p_expect(p, .RParen, "`)`");
+        saw_note = true;
+    }
+    if p.ok && saw_note && (self.parser_core.p_at(p, .RBrace) || self.parser_core.p_at(p, .Eof)) {
+        return self.parser_core.p_fail_code(p, "E_INVALID_NOTE_ATTR", "@note(\"...\") must precede a statement inside a block");
+    }
+    return p;
+}
+
+test "parser_note accepts valid statement notes and rejects invalid or dangling attributes" {
+    let p_none = p_parse_stmt_notes(self.parser_core.p_new(self.lexer.lex_source("let x = 1;").tokens));
+    assert(p_none.ok && self.parser_core.p_peek(p_none).kind == .KwLet, "no note passthrough");
+    let p_one = p_parse_stmt_notes(self.parser_core.p_new(self.lexer.lex_source("@note(\"rationale\") let x = 1;").tokens));
+    assert(p_one.ok && self.parser_core.p_peek(p_one).kind == .KwLet, "single note consumed");
+    let p_two = p_parse_stmt_notes(self.parser_core.p_new(self.lexer.lex_source("@note(\"first\") @note(\"second\") return 1;").tokens));
+    assert(p_two.ok && self.parser_core.p_peek(p_two).kind == .KwReturn, "multiple notes consumed");
+    let p_empty = p_parse_stmt_notes(self.parser_core.p_new(self.lexer.lex_source("@note(\"\") let x = 1;").tokens));
+    assert(!p_empty.ok && p_empty.err_code == "E_INVALID_NOTE_ATTR" && p_empty.err_msg.contains("empty"), "empty note rejected");
+    let p_intent = p_parse_stmt_notes(self.parser_core.p_new(self.lexer.lex_source("@intent(\"x\") let y = 1;").tokens));
+    assert(!p_intent.ok && p_intent.err_code == "E_INVALID_NOTE_ATTR" && p_intent.err_msg.contains("item-level"), "intent rejected on stmt");
+    let p_desc = p_parse_stmt_notes(self.parser_core.p_new(self.lexer.lex_source("@desc(\"x\") let y = 1;").tokens));
+    assert(!p_desc.ok && p_desc.err_code == "E_INVALID_NOTE_ATTR" && p_desc.err_msg.contains("item-level"), "desc rejected on stmt");
+    let p_unk = p_parse_stmt_notes(self.parser_core.p_new(self.lexer.lex_source("@verified let y = 1;").tokens));
+    assert(!p_unk.ok && p_unk.err_code == "E_INVALID_NOTE_ATTR" && p_unk.err_msg.contains("unknown statement attribute"), "unknown attr rejected");
+    let p_num = p_parse_stmt_notes(self.parser_core.p_new(self.lexer.lex_source("@note(123) let x = 1;").tokens));
+    assert(!p_num.ok && p_num.err_code == "E_INVALID_NOTE_ATTR" && p_num.err_msg.contains("string literal"), "non-string note rejected");
+    let p_dang = p_parse_stmt_notes(self.parser_core.p_new(self.lexer.lex_source("@note(\"x\") }").tokens));
+    assert(!p_dang.ok && p_dang.err_code == "E_INVALID_NOTE_ATTR" && p_dang.err_msg.contains("precede a statement"), "dangling note before brace rejected");
+    let p_eof = p_parse_stmt_notes(self.parser_core.p_new(self.lexer.lex_source("@note(\"x\")").tokens));
+    assert(!p_eof.ok && p_eof.err_code == "E_INVALID_NOTE_ATTR", "dangling note at eof rejected");
+}

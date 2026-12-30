@@ -10,24 +10,25 @@ Every `.bm` file starts with a `module` declaration listing the capabilities it 
 
 ```bm
 module orders uses { io, crypto, ai.decide }
-import types;
-import bm_web_kit.sql;
 ```
 
-- **Intra-package imports**: `import foo;` resolves to `src/foo.bm`.
-- **Cross-package imports**: `import pkg.mod_name;` resolves to `<dep.path>/src/mod_name.bm` declared in `acorn.bm`.
-- **Dot-only paths**: `::` is banned everywhere (`E_RUST_SYNTAX`); modules, imports, and enum variants use `.` exclusively.
+- **No `import` statements (`E_IMPORT_BANNED`)**: Bitmunk uses flat 1-level `src/<mod>.bm` files and canonical rooted paths:
+  - **2-segment `<dep>.<sym>`** (default for declared dependencies): resolves through `<dep>`'s `src/lib.bm` facade first, or a unique `pub` export across `<dep>/src/*.bm` (e.g., `bm_odm.from_env`, `bm_odm.write_put`, `bm_odm.Db`). Ambiguous exports fail with `E_AMBIGUOUS_SYMBOL`.
+  - **3-segment `<dep>.<mod>.<sym>`**: explicit module qualification for disambiguation (or `<alias>.<mod>.<sym>` when aliased in `acorn.bm`).
+  - **Intra-package `self.<mod>.<sym>`**: sibling modules in the same package (always 3-segment so `self.<field>` in `where` clauses is never shadowed).
+- **Dot-only paths**: `::` is banned everywhere (`E_RUST_SYNTAX`); modules, types, and enum variants use `.` exclusively.
 - **Canonical capabilities (12 active)**: `io`, `fs`, `env`, `net`, `crypto`, `proc`, `cache`, `clock`, `rand`, `ai.decide`, `ai.answer`, `secret.expose`. (`uses {}` is strictly pure — `cache.*` requires `cache`, `Instant.*` / `.elapsed_ms()` require `clock`, and `Uuid.v4()` requires `rand`. The legacy `http` alias was removed; `ffi` is reserved/unimplemented — `extern` is rejected with `E_RUST_SYNTAX`.)
 - **No prose comments**: `//` and `/* ... */` are lex errors (`E_PROSE_COMMENT_BANNED`). Use structured attributes instead:
   - `@intent("...")` on functions, structs, and enums
   - `@desc("...")` on enum variants and struct fields (also exported to `decide<T>` criteria and JSON Schema)
+  - `@note("...")` on statements inside `{ ... }` blocks for non-obvious inline rationale (non-empty string literal required; rejects dangling `@note` or `@intent`/`@desc` inside blocks with `E_INVALID_NOTE_ATTR`)
   - `@live_ai` on tests that hit live AI endpoints
   - `@allow_untested` on rare functions exempt from mandatory TDD coverage
   - `@verified` and `@spec` on formally verified functions and pure spec helpers (see §9)
 
 ### Reserved Keywords
 
-`module`, `import`, `uses`, `pub`, `type`, `where`, `struct`, `enum`, `fn`, `requires`, `ensures`, `let`, `var`, `mut`, `return`, `yield`, `if`, `else`, `match`, `while`, `for`, `in`, `break`, `continue`, `defer`, `par`, `par_map`, `race`, `timeout`, `decide`, `answer`, `test`, `with`, `mock`, `true`, `false`, `self`.
+`module`, `uses`, `pub`, `type`, `where`, `struct`, `enum`, `fn`, `requires`, `ensures`, `let`, `var`, `mut`, `return`, `yield`, `if`, `else`, `match`, `while`, `for`, `in`, `break`, `continue`, `defer`, `errdefer`, `par`, `par_map`, `race`, `timeout`, `decide`, `answer`, `test`, `with`, `mock`, `true`, `false`, `self` (`import` is rejected with `E_IMPORT_BANNED`).
 
 > Note: **`limit`** is **not** a reserved keyword — it is parsed contextually as a named argument in `par_map(xs, limit: N, ...)`, so `limit` can be used freely as a variable or field name elsewhere.
 
@@ -286,8 +287,9 @@ Each invariant generates both an entry obligation (`mod::fn#inv:<line>:<idx>`) a
 ### Strict Pure `where` Restrictions
 
 - **Zero silent `true` fallbacks**: Unsupported operators, methods, or expressions in `where` or contract clauses are hard compile errors (`E_UNSUPPORTED_CONTRACT_EXPR`), and runtime emission fails closed rather than silently returning `true`.
-- **Allowed pure subset**: Scalars, arithmetic/comparison/boolean ops, field access, enum paths, `@spec` calls (DAG-only), and pure built-in methods (`.len`, `.is_empty`, `.is_some`, `.is_none`, `.contains`, `.starts_with`, `.ends_with`, `.trim`, `.slice`). `requires`/`ensures`/`invariant`/`@spec` also allow pure `if`/`else`, `match`, indexing, struct/list literals, and constructors; `where` restricts those further to keep generated validators predictable.
-- **Forbidden (`E_IMPURE_WHERE` / `E_IMPURE_CONTRACT`)**: Capability/module calls (`io`, `fs`, `net`, `env`, `proc`, `crypto`, `cache`, `clock`, `rand`, `Secret`), `println`/`eprintln`/`print`/`todo`/`unimplemented`, `decide`/`answer`, `par`/`par_map`/`race`, mutating methods (`push`, `insert`, `set`, `pop`, `remove`, `clear`, `append`), assignments, loops, `defer`, `break`, `continue`, and non-`@spec` calls.
+- **Allowed pure subset in `@spec` / contracts**: Scalars, arithmetic/comparison/boolean ops, field access, enum paths, `@spec` calls (DAG-only), pure `if`/`else`, `match`, indexing, struct/list literals, and **all pure read-only stdlib methods** (`.len`, `.is_empty`, `.is_some`, `.is_none`, `.is_ok`, `.is_err`, `.unwrap_or`, `.unwrap`, `.expect`, `.contains`, `.starts_with`, `.ends_with`, `.trim`, `.slice`, `.to_lower`, `.to_upper`, `.replace`, `.split`, `.find`, `.char_at`, `.byte_at`, `.find_byte`, `.hash`, `.html_escape`, `.json_escape`, `.json_quote`, `.parse_int`, `.parse_float`, `.to_str`, `.to_json`, `.stringify`, `.as_secs`, `.as_millis`, `.as_nanos`, `.get`, `.keys`, `.kind`, `.as_str`, `.as_int`, `.as_float`, `.as_bool`, `.get_field`, `.at`, `.obj_keys`, `.validate`, `.render`, `.parts`, `.args`, `.is_arg_tainted`), plus pure static constructors (`Str.from_*`, `Bytes.{from_str,concat,gzip}`, `Decimal.parse`, `Uuid.parse`, `Json.{parse,stringify,null,from_*,schema,decode_validated}`, `Untrusted.{new,validate}`, `List.new<T>()`, `Map.new<K, V>()`, `Set.new<K>()`).
+- **Inline `where` vs `@spec fn` helper**: Keep inline `where` expressions compact (core string/bytes/collection/option/result predicates directly lowered to C11). Multi-step pure validation (e.g., `.parse_int()`, `.parse_float()`, `.unwrap_or()`, `.split()`, `.find()`, `Json.parse`, `Decimal.parse`, `Uuid.parse`) must be placed inside a `@spec fn` helper and called from `where` — unsupported inline calls fail at compile time with `E_UNSUPPORTED_CONTRACT_EXPR` and point to `@spec fn`.
+- **Forbidden (`E_IMPURE_WHERE` / `E_IMPURE_CONTRACT`)**: Capability/module calls (`io`, `fs`, `net`, `env`, `proc`, `crypto`, `cache`, `clock`, `rand`, `Secret`, `Instant.*`, `Uuid.v4`), `println`/`eprintln`/`print`/`todo`/`unimplemented`, `decide`/`answer`, `par`/`par_map`/`race`, mutating methods (`push`, `push_html`, `push_json`, `push_byte`, `push_bytes`, `push_str`, `push_zeros`, `finish`, `insert`, `set`, `sort`, `extend`, `pop`, `remove`, `clear`, `append`), assignments, loops, `defer`, `break`, `continue`, and non-`@spec` calls.
 - **Field-level enforcement**: Struct literals (even without an outer struct `where` clause), typed `let`/`var` bindings, and field mutations validate every `Score<MIN, MAX>`, refined alias, and nested `where` field—and re-validate enclosing refined structs on mutation.
 
 ### Holes (`?`, `?name`) & Probes (`{! expr !}`)

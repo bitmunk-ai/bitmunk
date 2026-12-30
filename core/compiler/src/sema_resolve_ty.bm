@@ -49,6 +49,9 @@ pub struct SrExprsRes { pub ctx: SrCtx, pub exprs: List<self.ast.BmExpr> }
 @desc("SrCtx paired with a 1-indexed BmStmt list")
 pub struct SrStmtsRes { pub ctx: SrCtx, pub stmts: List<self.ast.BmStmt> }
 
+@desc("Result of resolving a 2-segment <dep>.<item> package-root path")
+pub struct SrShortRes { pub ctx: SrCtx, pub mod_stem: Str, pub ok: Bool }
+
 @intent("Create a sentinel SrModEntry for 1-indexed list initialization")
 pub fn sr_seed_mod() -> SrModEntry {
     return SrModEntry {
@@ -190,33 +193,100 @@ pub fn sr_keep_bare_fn(pkg_id: Str, stem: Str, raw_name: Str, is_root: Bool) -> 
     return is_root && stem == "main" && raw_name == "main";
 }
 
-@intent("Verify item existence and pub visibility inside a resolved target module")
-fn sr_check_target_pub(ctx: SrCtx, tm: SrModEntry, root: Str, mod_stem: Str, item: Str, kind: Str) -> SrCtx {
-    let qn = root + "." + mod_stem + "." + item;
+@intent("Check declaration visibility in tm: 2 for pub, 1 for private, 0 for absent")
+fn sr_mod_decl_vis(tm: SrModEntry, item: Str, kind: Str) -> Int {
     if kind == "fn" {
-        if !self.manifest_scan.man_str_list_has(tm.fns, item) { return sr_err(ctx, "E_UNKNOWN_FUNCTION", "unknown function `" + qn + "`"); }
-        if !self.manifest_scan.man_str_list_has(tm.pub_fns, item) { return sr_err(ctx, "E_PRIVATE_SYMBOL", "`" + qn + "` is private; add `pub` to `" + item + "` in `" + tm.file + "`"); }
-        return ctx;
-    }
-    if kind == "enum" {
-        if !self.manifest_scan.man_str_list_has(tm.enums, item) { return sr_err(ctx, "E_UNKNOWN_NAMESPACE", "unknown enum `" + qn + "`"); }
-        if !self.manifest_scan.man_str_list_has(tm.pub_decls, "enum:" + item) { return sr_err(ctx, "E_PRIVATE_SYMBOL", "`" + qn + "` is private; add `pub` to `" + item + "` in `" + tm.file + "`"); }
-        return ctx;
+        if !self.manifest_scan.man_str_list_has(tm.fns, item) { return 0; }
+        if self.manifest_scan.man_str_list_has(tm.pub_fns, item) { return 2; }
+        return 1;
     }
     if kind == "struct" {
-        if !self.manifest_scan.man_str_list_has(tm.structs, item) { return sr_err(ctx, "E_UNKNOWN_NAMESPACE", "unknown struct `" + qn + "`"); }
-        if !self.manifest_scan.man_str_list_has(tm.pub_decls, "struct:" + item) { return sr_err(ctx, "E_PRIVATE_SYMBOL", "`" + qn + "` is private; add `pub` to `" + item + "` in `" + tm.file + "`"); }
-        return ctx;
+        if !self.manifest_scan.man_str_list_has(tm.structs, item) { return 0; }
+        if self.manifest_scan.man_str_list_has(tm.pub_decls, "struct:" + item) { return 2; }
+        return 1;
+    }
+    if kind == "enum" {
+        if !self.manifest_scan.man_str_list_has(tm.enums, item) { return 0; }
+        if self.manifest_scan.man_str_list_has(tm.pub_decls, "enum:" + item) { return 2; }
+        return 1;
     }
     let is_st = self.manifest_scan.man_str_list_has(tm.structs, item);
     let is_en = self.manifest_scan.man_str_list_has(tm.enums, item);
     let is_al = self.manifest_scan.man_str_list_has(tm.aliases, item);
-    if !is_st && !is_en && !is_al { return sr_err(ctx, "E_TYPE_MISMATCH", "unknown type `" + qn + "`"); }
+    if !is_st && !is_en && !is_al { return 0; }
     let pub_ok = (is_st && self.manifest_scan.man_str_list_has(tm.pub_decls, "struct:" + item))
         || (is_en && self.manifest_scan.man_str_list_has(tm.pub_decls, "enum:" + item))
         || (is_al && self.manifest_scan.man_str_list_has(tm.pub_decls, "alias:" + item));
-    if !pub_ok { return sr_err(ctx, "E_PRIVATE_SYMBOL", "`" + qn + "` is private; add `pub` to `" + item + "` in `" + tm.file + "`"); }
-    return ctx;
+    if pub_ok { return 2; }
+    return 1;
+}
+
+@intent("Find the winning module stem for a 2-segment dep.item without emitting diagnostics")
+fn sr_find_dep_short_stem(mods: List<SrModEntry>, dep: Str, item: Str, kind: Str) -> Str {
+    let lidx = sr_find_mod(mods, dep, "lib");
+    if lidx > 0 && sr_mod_decl_vis(mods[lidx], item, kind) == 2 { return "lib"; }
+    var found = "";
+    var count = 0;
+    var i = 1;
+    while i < mods.len() {
+        if mods[i].pkg_id == dep && sr_mod_decl_vis(mods[i], item, kind) == 2 {
+            found = mods[i].mod_stem;
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    if count == 1 { return found; }
+    return "";
+}
+
+@intent("Resolve a 2-segment <dep>.<item> package-root reference with lib facade priority")
+pub fn sr_resolve_dep_short(ctx_in: SrCtx, dep: Str, item: Str, kind: Str) -> SrShortRes {
+    if dep == "self" {
+        return SrShortRes { ctx: sr_err(ctx_in, "E_UNKNOWN_NAMESPACE", "intra-package path `self." + item + "` requires a module segment; use `self.<mod>." + item + "`"), mod_stem: "", ok: false };
+    }
+    if !self.manifest_scan.man_str_list_has(ctx_in.direct_deps, dep) {
+        if self.manifest_scan.man_str_list_has(ctx_in.trans_deps, dep) {
+            return SrShortRes { ctx: sr_err(ctx_in, "E_UNDECLARED_DEPENDENCY", "dependency `" + dep + "` is transitive and not declared in acorn.bm; add Dep { name: \"" + dep + "\", ... } to acorn.bm"), mod_stem: "", ok: false };
+        }
+        return SrShortRes { ctx: sr_err(ctx_in, "E_UNKNOWN_NAMESPACE", "unknown namespace root `" + dep + "` in `" + dep + "." + item + "`; declare `" + dep + "` in acorn.bm or use `self.<mod>." + item + "`"), mod_stem: "", ok: false };
+    }
+    let lidx = sr_find_mod(ctx_in.mods, dep, "lib");
+    if lidx > 0 && sr_mod_decl_vis(ctx_in.mods[lidx], item, kind) == 2 {
+        return SrShortRes { ctx: ctx_in, mod_stem: "lib", ok: true };
+    }
+    var pub_stems: List<Str> = [""];
+    var priv_stems: List<Str> = [""];
+    var i = 1;
+    while i < ctx_in.mods.len() {
+        if ctx_in.mods[i].pkg_id == dep {
+            let v = sr_mod_decl_vis(ctx_in.mods[i], item, kind);
+            if v == 2 { pub_stems.push(ctx_in.mods[i].mod_stem); }
+            else if v == 1 { priv_stems.push(ctx_in.mods[i].mod_stem); }
+        }
+        i = i + 1;
+    }
+    if pub_stems.len() == 2 { return SrShortRes { ctx: ctx_in, mod_stem: pub_stems[1], ok: true }; }
+    if pub_stems.len() > 2 {
+        return SrShortRes { ctx: sr_err(ctx_in, "E_AMBIGUOUS_SYMBOL", "ambiguous symbol `" + dep + "." + item + "`; exported by both `" + dep + "." + pub_stems[1] + "." + item + "` and `" + dep + "." + pub_stems[2] + "." + item + "` — qualify the module explicitly"), mod_stem: "", ok: false };
+    }
+    if priv_stems.len() >= 2 {
+        return SrShortRes { ctx: sr_err(ctx_in, "E_PRIVATE_SYMBOL", "`" + dep + "." + priv_stems[1] + "." + item + "` is private; add `pub` to `" + item + "`"), mod_stem: "", ok: false };
+    }
+    if kind == "fn" { return SrShortRes { ctx: sr_err(ctx_in, "E_UNKNOWN_FUNCTION", "unknown function `" + dep + "." + item + "`"), mod_stem: "", ok: false }; }
+    if kind == "type" { return SrShortRes { ctx: sr_err(ctx_in, "E_TYPE_MISMATCH", "unknown type `" + dep + "." + item + "`"), mod_stem: "", ok: false }; }
+    return SrShortRes { ctx: sr_err(ctx_in, "E_UNKNOWN_NAMESPACE", "unknown " + kind + " `" + dep + "." + item + "`"), mod_stem: "", ok: false };
+}
+
+@intent("Verify item existence and pub visibility inside a resolved target module")
+fn sr_check_target_pub(ctx: SrCtx, tm: SrModEntry, root: Str, mod_stem: Str, item: Str, kind: Str) -> SrCtx {
+    let qn = root + "." + mod_stem + "." + item;
+    let v = sr_mod_decl_vis(tm, item, kind);
+    if v == 2 { return ctx; }
+    if v == 1 { return sr_err(ctx, "E_PRIVATE_SYMBOL", "`" + qn + "` is private; add `pub` to `" + item + "` in `" + tm.file + "`"); }
+    if kind == "fn" { return sr_err(ctx, "E_UNKNOWN_FUNCTION", "unknown function `" + qn + "`"); }
+    if kind == "enum" { return sr_err(ctx, "E_UNKNOWN_NAMESPACE", "unknown enum `" + qn + "`"); }
+    if kind == "struct" { return sr_err(ctx, "E_UNKNOWN_NAMESPACE", "unknown struct `" + qn + "`"); }
+    return sr_err(ctx, "E_TYPE_MISMATCH", "unknown type `" + qn + "`");
 }
 
 @intent("Resolve a 3-segment rooted reference root.mod.item verifying access and pub visibility")
@@ -268,8 +338,11 @@ pub fn sr_qual_local_fn(ctx: SrCtx, name: Str) -> Str {
 fn sr_resolve_ty_name(ctx_in: SrCtx, n: Str) -> SrCtx {
     if !n.contains(".") { return ctx_in; }
     let segs = sr_split_dots(n);
+    if segs.len() == 3 {
+        return sr_resolve_dep_short(ctx_in, segs[1], segs[2], "type").ctx;
+    }
     if segs.len() != 4 {
-        return sr_err(ctx_in, "E_UNKNOWN_NAMESPACE", "invalid type path `" + n + "`; use `self.<mod>.<Type>` or `<dep>.<mod>.<Type>`");
+        return sr_err(ctx_in, "E_UNKNOWN_NAMESPACE", "invalid type path `" + n + "`; use `<dep>.<Type>`, `self.<mod>.<Type>`, or `<dep>.<mod>.<Type>`");
     }
     return sr_resolve_target(ctx_in, segs[1], segs[2], segs[3], "type");
 }
@@ -278,6 +351,13 @@ fn sr_resolve_ty_name(ctx_in: SrCtx, n: Str) -> SrCtx {
 fn sr_map_ty_name(ctx: SrCtx, n: Str) -> Str {
     if !n.contains(".") { return sr_qual_local_type(ctx, n); }
     let segs = sr_split_dots(n);
+    if segs.len() == 3 {
+        if segs[1] != "self" && self.manifest_scan.man_str_list_has(ctx.direct_deps, segs[1]) {
+            let stem = sr_find_dep_short_stem(ctx.mods, segs[1], segs[2], "type");
+            if stem != "" { return self.ast.ast_qual_sym(segs[1], stem, segs[2]); }
+        }
+        return n;
+    }
     if segs.len() != 4 { return n; }
     let tpkg = if segs[1] == "self" { ctx.pkg_id } else { segs[1] };
     return self.ast.ast_qual_sym(tpkg, segs[2], segs[3]);
@@ -287,7 +367,10 @@ fn sr_map_ty_name(ctx: SrCtx, n: Str) -> Str {
 pub fn sr_rewrite_ty(ctx_in: SrCtx, ty: self.ast.BmType) -> SrTyRes {
     var ctx = ctx_in;
     return match ty {
-        .TyNamed(n) => SrTyRes { ctx: sr_resolve_ty_name(ctx, n), ty: .TyNamed(sr_map_ty_name(ctx, n)) },
+        .TyNamed(n) => {
+            let c2 = sr_resolve_ty_name(ctx, n);
+            yield SrTyRes { ctx: c2, ty: .TyNamed(sr_map_ty_name(c2, n)) };
+        },
         .TyApp(n, args) => {
             let ra = sr_rewrite_tys(ctx, args);
             let c2 = sr_resolve_ty_name(ra.ctx, n);
@@ -323,9 +406,18 @@ test "sema_resolve_ty validates casing, namespaces, shadowing, visibility, and r
     tm.fns.push("priv_fn");
     var cm = sr_seed_mod(); cm.pkg_id = "app"; cm.mod_stem = "main"; cm.file = "src/main.bm"; cm.is_root = true;
     cm.fns.push("helper");
+    var dlib = sr_seed_mod(); dlib.pkg_id = "bm_json"; dlib.mod_stem = "lib"; dlib.file = "src/lib.bm"; dlib.is_direct_dep = true;
+    dlib.structs.push("Item"); dlib.pub_decls.push("struct:Item");
+    var da = sr_seed_mod(); da.pkg_id = "bm_json"; da.mod_stem = "mod_a"; da.file = "src/mod_a.bm"; da.is_direct_dep = true;
+    da.structs.push("Item"); da.pub_decls.push("struct:Item");
+    da.structs.push("Box"); da.pub_decls.push("struct:Box");
+    da.structs.push("Clash"); da.pub_decls.push("struct:Clash");
+    da.structs.push("Hidden");
+    var db = sr_seed_mod(); db.pkg_id = "bm_json"; db.mod_stem = "mod_b"; db.file = "src/mod_b.bm"; db.is_direct_dep = true;
+    db.structs.push("Clash"); db.pub_decls.push("struct:Clash");
     let ctx = SrCtx {
         pkg_id: "app", cur_stem: "main", cur_file: "src/main.bm", cur_line: 1, is_root: true,
-        mods: [sr_seed_mod(), tm, cm], direct_deps: ["", "bm_json"], trans_deps: ["", "hidden_dep"],
+        mods: [sr_seed_mod(), tm, cm, dlib, da, db], direct_deps: ["", "bm_json"], trans_deps: ["", "hidden_dep"],
         local_binds: [""], edges: [""], issues: [self.sema_types.st_seed_issue()], allow_legacy: false, struct_fields: [""],
     };
     let rt = sr_rewrite_ty(ctx, .TyNamed("self.types.Ticket"));
@@ -333,6 +425,10 @@ test "sema_resolve_ty validates casing, namespaces, shadowing, visibility, and r
     assert(self.manifest_scan.man_str_list_has(rt.ctx.edges, "main->types"), "sibling edge recorded");
     assert_eq(sr_qual_local_fn(rt.ctx, "helper"), "app_BM_main_BM_helper");
     assert_eq(sr_qual_local_fn(rt.ctx, "main"), "main");
+    let s1 = sr_rewrite_ty(ctx, .TyNamed("bm_json.Item"));
+    assert(s1.ctx.issues.len() == 1 && self.ast.ast_type_key(s1.ty) == "bm_json_BM_lib_BM_Item", "lib facade priority");
+    let s2 = sr_rewrite_ty(ctx, .TyApp("bm_json.Box", [.TyUnit, .TyNamed("bm_json.Item")]));
+    assert(s2.ctx.issues.len() == 1 && self.ast.ast_type_key(s2.ty) == "bm_json_BM_mod_a_BM_Box__bm_json_BM_lib_BM_Item", "2-seg generic type");
     let i1 = sr_resolve_target(rt.ctx, "self", "types", "priv_fn", "fn").issues;
     assert_eq(i1[i1.len() - 1].code, "E_PRIVATE_SYMBOL");
     let i2 = sr_resolve_target(rt.ctx, "hidden_dep", "m", "f", "fn").issues;
@@ -343,6 +439,14 @@ test "sema_resolve_ty validates casing, namespaces, shadowing, visibility, and r
     assert_eq(i4[i4.len() - 1].code, "E_SHADOWS_NAMESPACE");
     let i5 = sr_check_shadow(rt.ctx, "BadName").issues;
     assert_eq(i5[i5.len() - 1].code, "E_INVALID_IDENT_CASE");
-    let i6 = sr_rewrite_ty(ctx, .TyNamed("bad.path")).ctx.issues;
-    assert_eq(i6[i6.len() - 1].code, "E_UNKNOWN_NAMESPACE");
+    let i6 = sr_rewrite_ty(ctx, .TyNamed("bm_json.Clash")).ctx.issues;
+    assert_eq(i6[i6.len() - 1].code, "E_AMBIGUOUS_SYMBOL");
+    let i7 = sr_rewrite_ty(ctx, .TyNamed("bm_json.Hidden")).ctx.issues;
+    assert_eq(i7[i7.len() - 1].code, "E_PRIVATE_SYMBOL");
+    let i8 = sr_rewrite_ty(ctx, .TyNamed("self.Ticket")).ctx.issues;
+    assert(i8[i8.len() - 1].code == "E_UNKNOWN_NAMESPACE" && i8[i8.len() - 1].msg.contains("self.<mod>.Ticket"), "self 2-seg rejected");
+    let i9 = sr_rewrite_ty(ctx, .TyNamed("hidden_dep.Item")).ctx.issues;
+    assert_eq(i9[i9.len() - 1].code, "E_UNDECLARED_DEPENDENCY");
+    let i10 = sr_rewrite_ty(ctx, .TyNamed("bad.path")).ctx.issues;
+    assert_eq(i10[i10.len() - 1].code, "E_UNKNOWN_NAMESPACE");
 }

@@ -37,6 +37,12 @@ fn sr_is_mod_root(ctx: self.sema_resolve_ty.SrCtx, root: Str) -> Bool {
     return root == "self" || self.manifest_scan.man_str_list_has(ctx.direct_deps, root) || self.manifest_scan.man_str_list_has(ctx.trans_deps, root);
 }
 
+@intent("Return true if name is an unshadowed direct or transitive dependency root (excluding self)")
+fn sr_is_dep_root(ctx: self.sema_resolve_ty.SrCtx, name: Str) -> Bool {
+    if name == "self" || self.manifest_scan.man_str_list_has(ctx.local_binds, name) { return false; }
+    return self.manifest_scan.man_str_list_has(ctx.direct_deps, name) || self.manifest_scan.man_str_list_has(ctx.trans_deps, name);
+}
+
 @intent("Extract [\"\", root, mod, EnumName] from root.mod.Enum if PascalCase and unshadowed")
 fn sr_enum_prefix(ctx: self.sema_resolve_ty.SrCtx, obj: self.ast.BmExpr) -> List<Str> {
     return match obj {
@@ -64,6 +70,11 @@ fn sr_rewrite_one_raw_ty(ctx_in: self.sema_resolve_ty.SrCtx, part: Str) -> SrRaw
     }
     if part.contains(".") {
         let segs = self.sema_resolve_ty.sr_split_dots(part);
+        if segs.len() == 3 {
+            let sr = self.sema_resolve_ty.sr_resolve_dep_short(ctx_in, segs[1], segs[2], "type");
+            let txt = if sr.ok { self.ast.ast_qual_sym(segs[1], sr.mod_stem, segs[2]) } else { part };
+            return SrRawTyRes { ctx: sr.ctx, text: txt };
+        }
         if segs.len() == 4 {
             let c1 = self.sema_resolve_ty.sr_resolve_target(ctx_in, segs[1], segs[2], segs[3], "type");
             let tpkg = if segs[1] == "self" { c1.pkg_id } else { segs[1] };
@@ -110,7 +121,14 @@ pub fn sr_rewrite_struct_lit(ctx_in: self.sema_resolve_ty.SrCtx, sname: Str, fld
     var new_base = base;
     if base.contains(".") {
         let segs = self.sema_resolve_ty.sr_split_dots(base);
-        if segs.len() == 4 {
+        if segs.len() == 3 {
+            let sr = self.sema_resolve_ty.sr_resolve_dep_short(ctx, segs[1], segs[2], "struct");
+            ctx = sr.ctx;
+            if sr.ok {
+                ctx = sr_check_lit_fields(ctx, segs[1], sr.mod_stem, segs[2], nfs);
+                new_base = self.ast.ast_qual_sym(segs[1], sr.mod_stem, segs[2]);
+            }
+        } else if segs.len() == 4 {
             ctx = self.sema_resolve_ty.sr_resolve_target(ctx, segs[1], segs[2], segs[3], "struct");
             let tpkg = if segs[1] == "self" { ctx.pkg_id } else { segs[1] };
             ctx = sr_check_lit_fields(ctx, tpkg, segs[2], segs[3], nfs);
@@ -128,10 +146,17 @@ pub fn sr_rewrite_struct_lit(ctx_in: self.sema_resolve_ty.SrCtx, sname: Str, fld
     return self.sema_resolve_ty.SrExprRes { ctx: ctx, expr: .EStructLit(final_name, nfs) };
 }
 
-@intent("Resolve field access handling root.mod.item and root.mod.Enum.Variant")
+@intent("Resolve field access handling dep.item, dep.Enum.Variant, root.mod.item, and root.mod.Enum.Variant")
 fn sr_rewrite_field(ctx_in: self.sema_resolve_ty.SrCtx, obj: self.ast.BmExpr, f: Str) -> self.sema_resolve_ty.SrExprRes {
     var ctx = ctx_in;
     let rm = sr_root_mod_pair(obj);
+    if rm.len() == 3 && sr_is_dep_root(ctx, rm[1]) && self.sema_resolve_ty.sr_is_pascal(rm[2]) {
+        let sr = self.sema_resolve_ty.sr_resolve_dep_short(ctx, rm[1], rm[2], "enum");
+        if sr.ok {
+            return self.sema_resolve_ty.SrExprRes { ctx: sr.ctx, expr: .EField(.EIdent(self.ast.ast_qual_sym(rm[1], sr.mod_stem, rm[2])), f) };
+        }
+        return self.sema_resolve_ty.SrExprRes { ctx: sr.ctx, expr: .EField(obj, f) };
+    }
     if rm.len() == 3 && sr_is_mod_root(ctx, rm[1]) && !(rm[1] == "self" && self.manifest_scan.man_str_list_has(ctx.struct_fields, rm[2])) {
         let kind = if self.sema_resolve_ty.sr_is_pascal(f) { "type" } else { "fn" };
         ctx = self.sema_resolve_ty.sr_resolve_target(ctx, rm[1], rm[2], f, kind);
@@ -144,14 +169,31 @@ fn sr_rewrite_field(ctx_in: self.sema_resolve_ty.SrCtx, obj: self.ast.BmExpr, f:
         let tpkg = if ie[1] == "self" { ctx.pkg_id } else { ie[1] };
         return self.sema_resolve_ty.SrExprRes { ctx: ctx, expr: .EField(.EIdent(self.ast.ast_qual_sym(tpkg, ie[2], ie[3])), f) };
     }
+    let dep_name = match obj { .EIdent(d) => d, _ => "" };
+    if dep_name != "" && sr_is_dep_root(ctx, dep_name) && self.sema_resolve_ty.sr_find_mod(ctx.mods, dep_name, f) == 0 {
+        let kind = if self.sema_resolve_ty.sr_is_pascal(f) { "type" } else { "fn" };
+        let sr = self.sema_resolve_ty.sr_resolve_dep_short(ctx, dep_name, f, kind);
+        if sr.ok {
+            return self.sema_resolve_ty.SrExprRes { ctx: sr.ctx, expr: .EIdent(self.ast.ast_qual_sym(dep_name, sr.mod_stem, f)) };
+        }
+        return self.sema_resolve_ty.SrExprRes { ctx: sr.ctx, expr: .EField(obj, f) };
+    }
     let ro = sr_rewrite_expr(ctx, obj);
     return self.sema_resolve_ty.SrExprRes { ctx: ro.ctx, expr: .EField(ro.expr, f) };
 }
 
-@intent("Resolve method call handling root.mod.fn(...) and root.mod.Enum.Variant(...)")
+@intent("Resolve method call handling dep.fn(...), dep.Enum.Variant(...), root.mod.fn(...), and root.mod.Enum.Variant(...)")
 fn sr_rewrite_method(ctx_in: self.sema_resolve_ty.SrCtx, obj: self.ast.BmExpr, m: Str, args: List<self.ast.BmExpr>) -> self.sema_resolve_ty.SrExprRes {
     var ctx = ctx_in;
     let rm = sr_root_mod_pair(obj);
+    if rm.len() == 3 && sr_is_dep_root(ctx, rm[1]) && self.sema_resolve_ty.sr_is_pascal(rm[2]) {
+        let sr = self.sema_resolve_ty.sr_resolve_dep_short(ctx, rm[1], rm[2], "enum");
+        let ra = sr_rewrite_exprs(sr.ctx, args);
+        if sr.ok {
+            return self.sema_resolve_ty.SrExprRes { ctx: ra.ctx, expr: .EMethod(.EIdent(self.ast.ast_qual_sym(rm[1], sr.mod_stem, rm[2])), m, ra.exprs) };
+        }
+        return self.sema_resolve_ty.SrExprRes { ctx: ra.ctx, expr: .EMethod(obj, m, ra.exprs) };
+    }
     if rm.len() == 3 && sr_is_mod_root(ctx, rm[1]) && !(rm[1] == "self" && self.manifest_scan.man_str_list_has(ctx.struct_fields, rm[2])) {
         ctx = self.sema_resolve_ty.sr_resolve_target(ctx, rm[1], rm[2], m, "fn");
         let tpkg = if rm[1] == "self" { ctx.pkg_id } else { rm[1] };
@@ -165,19 +207,37 @@ fn sr_rewrite_method(ctx_in: self.sema_resolve_ty.SrCtx, obj: self.ast.BmExpr, m
         let ra = sr_rewrite_exprs(ctx, args);
         return self.sema_resolve_ty.SrExprRes { ctx: ra.ctx, expr: .EMethod(.EIdent(self.ast.ast_qual_sym(tpkg, ie[2], ie[3])), m, ra.exprs) };
     }
+    let dep_name = match obj { .EIdent(d) => d, _ => "" };
+    if dep_name != "" && sr_is_dep_root(ctx, dep_name) {
+        let sr = self.sema_resolve_ty.sr_resolve_dep_short(ctx, dep_name, m, "fn");
+        let ra = sr_rewrite_exprs(sr.ctx, args);
+        if sr.ok {
+            return self.sema_resolve_ty.SrExprRes { ctx: ra.ctx, expr: .ECall(self.ast.ast_qual_sym(dep_name, sr.mod_stem, m), ra.exprs) };
+        }
+        return self.sema_resolve_ty.SrExprRes { ctx: ra.ctx, expr: .EMethod(obj, m, ra.exprs) };
+    }
     let ro = sr_rewrite_expr(ctx, obj); let ra = sr_rewrite_exprs(ro.ctx, args);
     return self.sema_resolve_ty.SrExprRes { ctx: ra.ctx, expr: .EMethod(ro.expr, m, ra.exprs) };
 }
 
-@intent("Resolve generic method call handling root.mod.fn<T>(...)")
+@intent("Resolve generic method call handling dep.fn<T>(...) and root.mod.fn<T>(...)")
 fn sr_rewrite_method_gen(ctx_in: self.sema_resolve_ty.SrCtx, obj: self.ast.BmExpr, m: Str, targs: List<self.ast.BmType>, args: List<self.ast.BmExpr>) -> self.sema_resolve_ty.SrExprRes {
     let rt = self.sema_resolve_ty.sr_rewrite_tys(ctx_in, targs);
     let rm = sr_root_mod_pair(obj);
-    if rm.len() == 3 && sr_is_mod_root(rt.ctx, rm[1]) && !(rm[1] == "self" && self.manifest_scan.man_str_list_has(rt.ctx.struct_fields, rm[2])) {
+    if rm.len() == 3 && sr_is_mod_root(rt.ctx, rm[1]) && !(rm[1] == "self" && self.manifest_scan.man_str_list_has(rt.ctx.struct_fields, rm[2])) && !self.sema_resolve_ty.sr_is_pascal(rm[2]) {
         let c1 = self.sema_resolve_ty.sr_resolve_target(rt.ctx, rm[1], rm[2], m, "fn");
         let tpkg = if rm[1] == "self" { c1.pkg_id } else { rm[1] };
         let ra = sr_rewrite_exprs(c1, args);
         return self.sema_resolve_ty.SrExprRes { ctx: ra.ctx, expr: .ECallGen(self.ast.ast_qual_sym(tpkg, rm[2], m), rt.tys, ra.exprs) };
+    }
+    let dep_name = match obj { .EIdent(d) => d, _ => "" };
+    if dep_name != "" && sr_is_dep_root(rt.ctx, dep_name) {
+        let sr = self.sema_resolve_ty.sr_resolve_dep_short(rt.ctx, dep_name, m, "fn");
+        let ra = sr_rewrite_exprs(sr.ctx, args);
+        if sr.ok {
+            return self.sema_resolve_ty.SrExprRes { ctx: ra.ctx, expr: .ECallGen(self.ast.ast_qual_sym(dep_name, sr.mod_stem, m), rt.tys, ra.exprs) };
+        }
+        return self.sema_resolve_ty.SrExprRes { ctx: ra.ctx, expr: .EMethodGen(obj, m, rt.tys, ra.exprs) };
     }
     let ro = sr_rewrite_expr(rt.ctx, obj); let ra = sr_rewrite_exprs(ro.ctx, args);
     return self.sema_resolve_ty.SrExprRes { ctx: ra.ctx, expr: .EMethodGen(ro.expr, m, rt.tys, ra.exprs) };
@@ -191,7 +251,13 @@ fn sr_rewrite_match(ctx_in: self.sema_resolve_ty.SrCtx, sc: self.ast.BmExpr, arm
         let saved = ctx.local_binds; var p = arms[i].pat;
         if p.kind == "variant" && p.name.contains(".") {
             let segs = self.sema_resolve_ty.sr_split_dots(p.name);
-            if segs.len() == 4 {
+            if segs.len() == 3 {
+                let sr = self.sema_resolve_ty.sr_resolve_dep_short(ctx, segs[1], segs[2], "enum");
+                ctx = sr.ctx;
+                if sr.ok {
+                    p = self.ast.BmPat { kind: p.kind, name: self.ast.ast_qual_sym(segs[1], sr.mod_stem, segs[2]), var_name: p.var_name, binds: p.binds };
+                }
+            } else if segs.len() == 4 {
                 ctx = self.sema_resolve_ty.sr_resolve_target(ctx, segs[1], segs[2], segs[3], "enum");
                 let tpkg = if segs[1] == "self" { ctx.pkg_id } else { segs[1] };
                 p = self.ast.BmPat { kind: p.kind, name: self.ast.ast_qual_sym(tpkg, segs[2], segs[3]), var_name: p.var_name, binds: p.binds };
@@ -337,25 +403,57 @@ test "sema_resolve_expr rewrites nested generic struct lits, rooted calls, enums
     tm.structs.push("Ticket"); tm.structs.push("Box"); tm.pub_decls.push("struct:Ticket"); tm.pub_decls.push("field:Ticket.id"); tm.pub_decls.push("struct:Box"); tm.pub_decls.push("field:Box.v");
     tm.enums.push("Queue"); tm.pub_decls.push("enum:Queue"); tm.fns.push("mk"); tm.pub_fns.push("mk");
     var cm = self.sema_resolve_ty.sr_seed_mod(); cm.pkg_id = "app"; cm.mod_stem = "main"; cm.file = "src/main.bm"; cm.is_root = true;
+    var dl = self.sema_resolve_ty.sr_seed_mod(); dl.pkg_id = "bm_dep"; dl.mod_stem = "lib"; dl.file = "src/lib.bm"; dl.is_direct_dep = true;
+    dl.structs.push("Item"); dl.pub_decls.push("struct:Item"); dl.pub_decls.push("field:Item.id");
+    dl.structs.push("Box"); dl.pub_decls.push("struct:Box"); dl.pub_decls.push("field:Box.v");
+    dl.enums.push("Kind"); dl.pub_decls.push("enum:Kind");
+    dl.fns.push("make"); dl.pub_fns.push("make"); dl.fns.push("decode"); dl.pub_fns.push("decode");
+    var d2 = self.sema_resolve_ty.sr_seed_mod(); d2.pkg_id = "bm_dep"; d2.mod_stem = "codec"; d2.file = "src/codec.bm"; d2.is_direct_dep = true;
+    d2.fns.push("make"); d2.pub_fns.push("make"); d2.fns.push("dup"); d2.pub_fns.push("dup"); d2.fns.push("priv_op");
+    var d3 = self.sema_resolve_ty.sr_seed_mod(); d3.pkg_id = "bm_dep"; d3.mod_stem = "other"; d3.file = "src/other.bm"; d3.is_direct_dep = true;
+    d3.fns.push("dup"); d3.pub_fns.push("dup"); d3.fns.push("only"); d3.pub_fns.push("only");
     let ctx = self.sema_resolve_ty.SrCtx {
         pkg_id: "app", cur_stem: "main", cur_file: "src/main.bm", cur_line: 1, is_root: true,
-        mods: [self.sema_resolve_ty.sr_seed_mod(), tm, cm], direct_deps: ["", "bm_json"], trans_deps: [""],
+        mods: [self.sema_resolve_ty.sr_seed_mod(), tm, cm, dl, d2, d3], direct_deps: ["", "bm_dep"], trans_deps: [""],
         local_binds: [""], edges: [""], issues: [self.sema_types.st_seed_issue()], allow_legacy: false, struct_fields: [""],
     };
     let lit = sr_rewrite_struct_lit(ctx, "self.types.Box<List<self.types.Ticket>>", [self.ast.ast_seed_field_init(), self.ast.BmFieldInit { name: "v", value: .EList([.ENone]) }]);
     assert_eq(lit.ctx.issues.len(), 1);
-    let lnm = match lit.expr { .EStructLit(n, _) => n, _ => "" };
-    assert_eq(lnm, "app_BM_types_BM_Box<List<app_BM_types_BM_Ticket>>");
+    assert_eq(match lit.expr { .EStructLit(n, _) => n, _ => "" }, "app_BM_types_BM_Box<List<app_BM_types_BM_Ticket>>");
     let call = sr_rewrite_expr(ctx, .EMethod(.EField(.EIdent("self"), "types"), "mk", [.ENone, .ELitInt(1)]));
-    let cnm = match call.expr { .ECall(n, _) => n, _ => "" };
-    assert_eq(cnm, "app_BM_types_BM_mk");
+    assert_eq(match call.expr { .ECall(n, _) => n, _ => "" }, "app_BM_types_BM_mk");
     let ev = sr_rewrite_expr(ctx, .EField(.EField(.EField(.EIdent("self"), "types"), "Queue"), "Billing"));
-    let ev_ok = match ev.expr { .EField(o, v) => match o { .EIdent(nm) => nm == "app_BM_types_BM_Queue" && v == "Billing", _ => false }, _ => false };
-    assert(ev_ok, "qualified enum variant rewritten");
+    assert(match ev.expr { .EField(o, v) => match o { .EIdent(nm) => nm == "app_BM_types_BM_Queue" && v == "Billing", _ => false }, _ => false }, "qualified enum variant");
     let mres = sr_rewrite_expr(ctx, .EMatch(.EIdent("x"), [self.ast.ast_seed_arm(), self.ast.BmMatchArm { pat: self.ast.BmPat { kind: "variant", name: "self.types.Queue", var_name: "Billing", binds: [""] }, body: .ELitInt(1) }]));
-    assert_eq(mres.ctx.issues.len(), 1);
-    let mnm = match mres.expr { .EMatch(_, arms) => arms[1].pat.name, _ => "" };
-    assert_eq(mnm, "app_BM_types_BM_Queue");
-    let priv = sr_rewrite_struct_lit(ctx, "self.types.Ticket", [self.ast.ast_seed_field_init(), self.ast.BmFieldInit { name: "secret_fld", value: .ELitInt(1) }]);
-    assert_eq(priv.ctx.issues[1].code, "E_PRIVATE_SYMBOL");
+    assert(mres.ctx.issues.len() == 1 && match mres.expr { .EMatch(_, arms) => arms[1].pat.name == "app_BM_types_BM_Queue", _ => false }, "match pattern rewritten");
+    let dlit = sr_rewrite_struct_lit(ctx, "bm_dep.Box<bm_dep.Item>", [self.ast.ast_seed_field_init(), self.ast.BmFieldInit { name: "v", value: .ELitInt(1) }]);
+    assert(dlit.ctx.issues.len() == 1 && match dlit.expr { .EStructLit(n, _) => n == "bm_dep_BM_lib_BM_Box<bm_dep_BM_lib_BM_Item>", _ => false }, "2-seg generic struct lit");
+    let dc = sr_rewrite_expr(ctx, .EMethod(.EIdent("bm_dep"), "make", [.ENone, .ELitInt(1)]));
+    assert(dc.ctx.issues.len() == 1 && match dc.expr { .ECall(n, _) => n == "bm_dep_BM_lib_BM_make", _ => false }, "2-seg fn call with lib priority");
+    let dcg = sr_rewrite_expr(ctx, .EMethodGen(.EIdent("bm_dep"), "decode", [.TyUnit, .TyNamed("bm_dep.Item")], [.ENone, .ELitInt(1)]));
+    assert(dcg.ctx.issues.len() == 1 && match dcg.expr { .ECallGen(n, ts, _) => n == "bm_dep_BM_lib_BM_decode" && self.ast.ast_type_key(ts[1]) == "bm_dep_BM_lib_BM_Item", _ => false }, "2-seg generic call");
+    let dfn = sr_rewrite_expr(ctx, .EField(.EIdent("bm_dep"), "make"));
+    assert(dfn.ctx.issues.len() == 1 && match dfn.expr { .EIdent(n) => n == "bm_dep_BM_lib_BM_make", _ => false }, "2-seg fn value");
+    let dmod = sr_rewrite_expr(ctx, .EField(.EIdent("bm_dep"), "codec"));
+    assert(dmod.ctx.issues.len() == 1 && match dmod.expr { .EField(_, f) => f == "codec", _ => false }, "module name not resolved as fn");
+    let deu = sr_rewrite_expr(ctx, .EField(.EField(.EIdent("bm_dep"), "Kind"), "Alpha"));
+    assert(deu.ctx.issues.len() == 1 && match deu.expr { .EField(o, v) => match o { .EIdent(nm) => nm == "bm_dep_BM_lib_BM_Kind" && v == "Alpha", _ => false }, _ => false }, "2-seg unit enum");
+    let depc = sr_rewrite_expr(ctx, .EMethod(.EField(.EIdent("bm_dep"), "Kind"), "Beta", [.ENone, .ELitInt(2)]));
+    assert(depc.ctx.issues.len() == 1 && match depc.expr { .EMethod(o, v, _) => match o { .EIdent(nm) => nm == "bm_dep_BM_lib_BM_Kind" && v == "Beta", _ => false }, _ => false }, "2-seg payload enum ctor");
+    let dm = sr_rewrite_expr(ctx, .EMatch(.EIdent("x"), [self.ast.ast_seed_arm(), self.ast.BmMatchArm { pat: self.ast.BmPat { kind: "variant", name: "bm_dep.Kind", var_name: "Alpha", binds: [""] }, body: .ELitInt(1) }]));
+    assert(dm.ctx.issues.len() == 1 && match dm.expr { .EMatch(_, arms) => arms[1].pat.name == "bm_dep_BM_lib_BM_Kind", _ => false }, "2-seg match pattern");
+    let d3c = sr_rewrite_expr(ctx, .EMethod(.EField(.EIdent("bm_dep"), "other"), "only", [.ENone]));
+    assert(d3c.ctx.issues.len() == 1 && match d3c.expr { .ECall(n, _) => n == "bm_dep_BM_other_BM_only", _ => false }, "3-seg dep call intact");
+    let e1 = sr_rewrite_struct_lit(ctx, "self.types.Ticket", [self.ast.ast_seed_field_init(), self.ast.BmFieldInit { name: "secret_fld", value: .ELitInt(1) }]).ctx.issues;
+    assert_eq(e1[e1.len() - 1].code, "E_PRIVATE_SYMBOL");
+    let e2 = sr_rewrite_struct_lit(ctx, "bm_dep.Item", [self.ast.ast_seed_field_init(), self.ast.BmFieldInit { name: "priv_f", value: .ELitInt(1) }]).ctx.issues;
+    assert_eq(e2[e2.len() - 1].code, "E_PRIVATE_SYMBOL");
+    let e3 = sr_rewrite_struct_lit(ctx, "self.Item", [self.ast.ast_seed_field_init()]).ctx.issues;
+    assert_eq(e3[e3.len() - 1].code, "E_UNKNOWN_NAMESPACE");
+    let e4 = sr_rewrite_expr(ctx, .EMethod(.EIdent("bm_dep"), "dup", [.ENone])).ctx.issues;
+    assert_eq(e4[e4.len() - 1].code, "E_AMBIGUOUS_SYMBOL");
+    let e5 = sr_rewrite_expr(ctx, .EMethod(.EIdent("bm_dep"), "priv_op", [.ENone])).ctx.issues;
+    assert_eq(e5[e5.len() - 1].code, "E_PRIVATE_SYMBOL");
+    let e6 = sr_rewrite_expr(ctx, .EMatch(.EIdent("x"), [self.ast.ast_seed_arm(), self.ast.BmMatchArm { pat: self.ast.BmPat { kind: "variant", name: "self.Queue", var_name: "Billing", binds: [""] }, body: .ELitInt(1) }])).ctx.issues;
+    assert_eq(e6[e6.len() - 1].code, "E_UNKNOWN_NAMESPACE");
 }

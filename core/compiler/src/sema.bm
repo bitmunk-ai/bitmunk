@@ -199,16 +199,18 @@ pub fn sema_fix_hint(code: Str, msg: Str) -> Str {
         "E_BARE_VARIANT_PATTERN" => "Prefix enum variant patterns with '.' or the enum name (e.g. '.Billing' or 'Queue.Billing').",
         "E_UNKNOWN_VARIANT" => "Check the variant name spelling or declare it in an enum.",
         "E_AMBIGUOUS_VARIANT" => "Qualify the variant with its enum name (e.g. 'TokKind.LtEq').",
-        "E_PROSE_COMMENT_BANNED" => "Remove // or /* */ comments and use @intent(\"...\") or @desc(\"...\").",
+        "E_PROSE_COMMENT_BANNED" => "Remove // or /* */ comments; use @intent(\"...\") or @desc(\"...\") on items, or @note(\"...\") on statements inside function bodies.",
+        "E_INVALID_NOTE_ATTR" => msg,
+        "E_AMBIGUOUS_SYMBOL" => msg,
         "E_STUB_FORBIDDEN" => "Replace empty bodies, todo(), and unimplemented() with real logic.",
         "E_SILENT_ERROR_SWALLOW" => "Return, log, or propagate errors with '?' instead of an empty Err arm.",
         "E_MISSING_CAPABILITY" => if msg.contains("; use ") { msg } else { "Add the required capability to the module header 'uses { ... }'." },
         "E_TAINT_VIOLATION" => "Validate Untrusted<T> via Untrusted.validate(x)? or Json.decode_validated<T>(x)? first.",
         "E_SECRET_LEAK" => "Redact secrets or unwrap only inside Secret.expose(s, fn(raw: Str) -> R { ... }).",
         "E_TAUTOLOGICAL_TEST" => "Add real assertions comparing computed outputs to expected values.",
-        "E_IMPURE_WHERE" => "Remove I/O, AI, concurrency, mutation, and non-@spec calls from 'where' clauses.",
-        "E_IMPURE_CONTRACT" => "Keep requires/ensures/invariant/@spec pure: remove I/O, AI, concurrency, mutation, loops, assignments, and non-@spec calls.",
-        "E_UNSUPPORTED_CONTRACT_EXPR" => "Use only supported pure expressions and built-in methods (.len, .is_empty, .is_some, .is_none, .contains, .starts_with, .ends_with, .trim, .slice) in contracts and 'where' clauses.",
+        "E_IMPURE_WHERE" => "Annotate pure helper functions with '@spec', and remove I/O, AI, concurrency, and mutation from 'where' clauses.",
+        "E_IMPURE_CONTRACT" => "Keep requires/ensures/invariant/@spec pure: annotate pure helpers with '@spec', and remove I/O, AI, concurrency, mutation, loops, and assignments.",
+        "E_UNSUPPORTED_CONTRACT_EXPR" => if msg.contains("@spec") { msg } else { "Wrap multi-step pure logic (e.g. .parse_int, .split, Json.parse) in a '@spec fn' helper and call it from 'where'/contracts." },
         "E_CYCLIC_SPEC" => "Break the recursion cycle between @spec functions so every @spec helper forms a DAG.",
         "E_UNSOLVED_HOLE" => "Replace the '?' hole with a concrete expression, or pass '--allow-holes' during development.",
         "I_HOLE" => "Replace the '?' hole with a concrete expression, or keep '--allow-holes' during development.",
@@ -218,8 +220,8 @@ pub fn sema_fix_hint(code: Str, msg: Str) -> Str {
         "E_VERIFIER_MISSING" => "Build bitmunk-core ('bin/bitmunk build core/verifier -o bin/bitmunk-core') or add it to PATH.",
         "E_UNUSED_MUST_USE" => "Handle the Result or Decision value, propagate it with '?', or explicitly discard it with 'let _ = ...'.",
         "E_NON_EXHAUSTIVE_MATCH" => "Add the missing match arms to cover every variant/value, or add a catch-all '_ => ...' arm.",
-        "E_UNKNOWN_FUNCTION" => if msg.contains("; use ") { msg } else { "Define the function, call it via 'self.<mod>.<fn>(...)' or '<dep>.<mod>.<fn>(...)', or use a supported builtin (println, eprintln, assert, assert_eq, Ok, Err, Some, None)." },
-        "E_UNKNOWN_NAMESPACE" => if msg.contains("; use ") { msg } else { "Use a supported stdlib namespace (fs, proc, env, crypto, http, Json, Uuid, Decimal, Str, StrBuf, ByteBuf, Bytes, Secret, Untrusted, List, Map, Set, Instant, cache), 'self.<mod>.<item>', or '<dep>.<mod>.<item>'." },
+        "E_UNKNOWN_FUNCTION" => if msg.contains("; use ") { msg } else { "Define the function, call it via '<dep>.<fn>(...)', 'self.<mod>.<fn>(...)', or '<dep>.<mod>.<fn>(...)', or use a supported builtin (println, eprintln, assert, assert_eq, Ok, Err, Some, None)." },
+        "E_UNKNOWN_NAMESPACE" => if msg.contains("; use ") { msg } else { "Use a supported stdlib namespace (fs, proc, env, crypto, http, Json, Uuid, Decimal, Str, StrBuf, ByteBuf, Bytes, Secret, Untrusted, List, Map, Set, Instant, cache), '<dep>.<item>', 'self.<mod>.<item>', or '<dep>.<mod>.<item>'." },
         "E_UNKNOWN_METHOD" => if msg.contains("; use ") { msg } else { "Check the receiver type and method spelling/arity against the Bitmunk stdlib reference." },
         "E_IMPORT_BANNED" => "Remove 'import' and qualify cross-module items as 'self.<mod>.<sym>' or '<dep>.<mod>.<sym>' (or run 'bitmunk rewrite <path>').",
         "E_NESTED_MODULE_DIR" => "Move nested .bm files up to flat 1-level 'src/<mod>.bm'.",
@@ -281,4 +283,12 @@ test "sema enforces net capability and runs full project check" {
     assert(!pr.uses_ai, "non-AI project has uses_ai=false");
     assert(pr.symbol_map_json.contains("\"root_merkle_sha256\":\""), "symbol map JSON built");
     assert(pr.cov_sites.len() >= 3, "cov sites collected");
+    assert(sema_fix_hint("E_PROSE_COMMENT_BANNED", "").contains("@note"), "note hint");
+    assert_eq(sema_fix_hint("E_INVALID_NOTE_ATTR", "bad note"), "bad note");
+    assert_eq(sema_fix_hint("E_AMBIGUOUS_SYMBOL", "ambig"), "ambig");
+    assert(sema_fix_hint("E_IMPURE_WHERE", "").contains("@spec") && sema_fix_hint("E_IMPURE_CONTRACT", "").contains("@spec"), "spec hints");
+    assert_eq(sema_fix_hint("E_UNSUPPORTED_CONTRACT_EXPR", "move to @spec fn"), "move to @spec fn");
+    assert(sema_fix_hint("E_UNSUPPORTED_CONTRACT_EXPR", "generic").contains(".parse_int"), "fallback contract hint");
+    assert(sema_fix_hint("E_UNKNOWN_FUNCTION", "unknown").contains("<dep>.<fn>(...)"), "2-seg fn hint");
+    assert(sema_fix_hint("E_UNKNOWN_NAMESPACE", "unknown").contains("<dep>.<item>"), "2-seg ns hint");
 }

@@ -133,7 +133,7 @@ pub fn bm_maybe_auto_upgrade(args: List<Str>) -> Int {
         .Ok(s) => { new_ver = s.trim(); },
         .Err(_) => { return -1; },
     }
-    if !new_ver.starts_with("bitmunk ") || new_ver == "bitmunk 0.6.6 (self-hosted)" {
+    if !new_ver.starts_with("bitmunk ") || new_ver == "bitmunk 0.6.7 (self-hosted)" {
         return -1;
     }
     var exec_args: List<Str> = ["BITMUNK_REEXECED_UPGRADE=1", bm_bin];

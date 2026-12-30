@@ -16,21 +16,22 @@ Install or update Bitmunk yourself — do **not** ask the user to run installati
    export PATH="$HOME/.bitmunk/bin:$PATH"
    curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
    ```
-   `install.sh` installs when missing, atomically updates when older, and skips in ~0.2s if already on the latest release (resolves `latest` via `releases/latest/download/VERSION` and `SHA256SUMS.txt` before falling back to HTML redirects, so restricted proxies that block `/releases/latest` still work; flags: `--check`, `--force`, `--quiet`; pin version or directory via `BITMUNK_VERSION=v0.6.6 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`). Installed `acorn` and `bitmunk` binaries also auto-update to `releases/latest` every 15 minutes (`BITMUNK_UPDATE_CHECK_TTL_SEC`, default `900`), guarded against overwriting local monorepo checkouts (`BITMUNK_NO_AUTO_UPDATE=1` or `ACORN_OFFLINE=1` to opt out). Manual update: `acorn upgrade` or `bitmunk upgrade` (alias: `self-update`).
+   `install.sh` installs when missing, atomically updates when older, and skips in ~0.2s if already on the latest release (resolves `latest` via `releases/latest/download/VERSION` and `SHA256SUMS.txt` before falling back to HTML redirects, so restricted proxies that block `/releases/latest` still work; flags: `--check`, `--force`, `--quiet`; pin version or directory via `BITMUNK_VERSION=v0.6.7 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`). Installed `acorn` and `bitmunk` binaries also auto-update to `releases/latest` every 15 minutes (`BITMUNK_UPDATE_CHECK_TTL_SEC`, default `900`), guarded against overwriting local monorepo checkouts (`BITMUNK_NO_AUTO_UPDATE=1` or `ACORN_OFFLINE=1` to opt out). Manual update: `acorn upgrade` or `bitmunk upgrade` (alias: `self-update`).
 2. **NEVER** run `make bootstrap` or build `bitmunk-ai/bitmunk` from source when working on websites, apps, packages, or scripts — even if `bitmunk-ai/bitmunk` is mounted in the workspace! Always use the prebuilt toolchain in `$HOME/.bitmunk/bin`.
 3. **Contributors actively editing `bitmunk-ai/bitmunk` only**: respect the N-1 bootstrap contract in `COMPATIBILITY` (`MIN_BOOTSTRAP_VERSION`, `MIN_RUNTIME_ABI_VERSION`). Run `make bootstrap-fast` (prebuilt runtime, zero Cargo) or `make verify-compat` (proves `v${MIN_BOOTSTRAP_VERSION}` compiles `HEAD`). For new-architecture or air-gapped ports, use `./scripts/bootstrap.sh --from-c bitmunk-<tag>-bootstrap.c` from GitHub Releases.
 
 ## 1. Canonical LL(1) Syntax & 10 Anti-Pitfall Compiler Rules
 
-1. **Zero prose comments (`E_PROSE_COMMENT_BANNED`)**: `//` and `/* ... */` are lex errors in `.bm` and `acorn.bm`. Document intent and AI semantics with structured attributes instead:
+1. **Zero prose comments (`E_PROSE_COMMENT_BANNED`)**: `//` and `/* ... */` are lex errors in `.bm` and `acorn.bm`. Document intent, rationale, and AI semantics with structured attributes instead:
    - `@intent("short summary")` on functions, structs, enums (captured in AST and `bitmunk show` / `bitmunk map --json`)
    - `@desc("semantic description")` on enum variants, struct fields, types
+   - `@note("why")` prefix attribute on statements inside `{ ... }` blocks for non-obvious inline rationale (e.g., `@note("Serialize RMW under transaction snapshot") let tx = bm_odm.tx_begin(db)?;`; rejects empty strings, non-strings, item attributes inside blocks, or dangling `@note` before `}` with `E_INVALID_NOTE_ATTR`)
    - `@verified` / `@spec` on formally verified functions and pure spec helpers
    - `@budget(max_steps: N, max_heap_allocs: N, max_buffer_copies: N)` on `fn` and `test` items (`E_INVALID_BUDGET_ATTR`)
    - `@live_ai` on tests that call live AI endpoints
    - `@allow_untested` on rare functions exempt from `E_UNTESTED_FUNCTION`
 2. **Hard size budgets (`E_BUDGET_EXCEEDED`)**: Default limits (overridable in `acorn.bm` `arch`): 500 lines/file, 3500 AST nodes/file, 100 lines/function, 8 clone statements.
-3. **Importless canonical rooted paths, flat `src/<mod>.bm`, strict `pub`, & zero orphans (`E_IMPORT_BANNED`, `E_NESTED_MODULE_DIR`, `E_PRIVATE_SYMBOL`, `E_MODULE_CYCLE`, `E_ORPHAN_MODULE`)**: Bitmunk has **no `import` statements** — migrate legacy files with `bitmunk rewrite <path>`. Place modules directly under `src/<mod>.bm` (1-level flat layout). Reference sibling items via `self.<mod>.<item>` and dependency items via `<dep>.<mod>.<item>` (or `<alias>.<mod>.<item>`). Cross-module access requires `pub` on items and struct fields. Every `.bm` file in `src/` must be reachable from `src/main.bm` (or `src/lib.bm`) with zero cycles.
+3. **Importless canonical rooted paths, flat `src/<mod>.bm`, strict `pub`, & zero orphans (`E_IMPORT_BANNED`, `E_NESTED_MODULE_DIR`, `E_PRIVATE_SYMBOL`, `E_AMBIGUOUS_SYMBOL`, `E_MODULE_CYCLE`, `E_ORPHAN_MODULE`)**: Bitmunk has **no `import` statements** — migrate legacy files with `bitmunk rewrite <path>`. Place modules directly under `src/<mod>.bm` (1-level flat layout). Use concise **2-segment `<dep>.<sym>`** as the default for declared dependencies (e.g., `bm_odm.from_env`, `bm_odm.write_put`, `bm_odm.Db`, `bm_web_kit.serve_rpc`; prefers `<dep>/src/lib.bm`, else a unique `pub` export across `<dep>/src/*.bm`), **3-segment `<dep>.<mod>.<sym>`** (or `<alias>.<mod>.<sym>`) for explicit disambiguation, and **`self.<mod>.<sym>`** for sibling modules in the same package (kept 3-segment so `self.<field>` inside `where` is never shadowed). Cross-module access requires `pub` on items and struct fields. Every `.bm` file in `src/` must be reachable from `src/main.bm` (or `src/lib.bm`) with zero cycles.
 4. **AST clone rejection (`E_DUPLICATE_AST_CLONE`)**: Functions are hashed with alpha-renamed local identifiers; near-duplicate copy-paste blocks (>= `max_clone_stmts` statements) fail compilation.
 5. **Zero stubs (`E_STUB_FORBIDDEN`)**: Empty bodies (`{}`), `todo(...)`, and `unimplemented(...)` are rejected.
 6. **Taint & secret tracking (`E_TAINT_VIOLATION`, `E_SECRET_LEAK`)**:
@@ -86,6 +87,23 @@ test "double_val computes twice input" {
       pub subject: Str,
   } where self.amount >= 0.00d && self.subject != ""
   ```
+- **`@spec` helpers for multi-step `where` validation**:
+  ```bm
+  @intent("Validate YYYY-MM-DD calendar date format")
+  @spec
+  pub fn is_iso_day(s: Str) -> Bool {
+      let parts = s.split("-");
+      return if parts.len() != 3 {
+          false
+      } else {
+          let m = parts[1].parse_int().unwrap_or(0);
+          let d = parts[2].parse_int().unwrap_or(0);
+          yield parts[0].len() == 4 && m >= 1 && m <= 12 && d >= 1 && d <= 31;
+      };
+  }
+  pub type IsoDay = Str where is_iso_day(self);
+  ```
+  Pure helpers called from `where`/`requires`/`ensures` must be marked `@spec` (note: `if` inside `@spec` functions requires an `else` branch — use `if ... { ... } else { ... }`, not early-return `if` without `else`) and may use all pure read-only stdlib methods (`.parse_int`, `.parse_float`, `.unwrap_or`, `.split`, `.find`, `.to_lower`, `.to_upper`, `.replace`, `Json.parse`, `Decimal.parse`, `Uuid.parse`, `List.get`, `Map.get`, `Set.contains`, etc.). Put multi-step pure methods inside a `@spec fn` helper rather than inline in `where`.
 - **Enums & recursive ADTs** (automatically ARC-boxed when recursive; variants must be `PascalCase` [`E_INVALID_VARIANT_NAME`]; use `.Variant` / `.Variant(args)` or `Enum.Variant` / `Enum.Variant(args)` — `E_BARE_VARIANT_PATTERN`/`E_UNKNOWN_VARIANT`/`E_AMBIGUOUS_VARIANT` enforce clarity):
   ```bm
   pub enum Queue {
@@ -192,7 +210,7 @@ Native manifest syntax (no prose comments allowed). Both `acorn.bm` and `acorn.l
 ```bm
 Package {
     name: "web_primitives_poc",
-    version: "0.6.6",
+    version: "0.6.7",
     ai_profile: "none",
     arch: Arch {
         max_file_lines: 500,
@@ -236,7 +254,7 @@ Commands (standalone `acorn` binary built from `core/acorn/`):
 ### If `acorns.bitmunk.ai` is blocked (`go get`-style direct GitHub workflow)
 
 Some agent sandboxes block `acorns.bitmunk.ai` from the shell while allowing GitHub (`codeload.github.com`):
-- **Built-in vibe templates & pinned `bm_*` packages**: `acorn new my_app -t <tracker|crm|saas|game>` and `acorn add bm_web_kit@0.6.0` automatically fall back to direct `github.com/bitmunk-ai/acorns/packages/<pkg>@<ver>` downloads with zero extra flags.
+- **Built-in vibe templates & pinned `bm_*` packages**: `acorn new my_app -t <tracker|crm|saas|game>` and `acorn add bm_web_kit@0.6.0` automatically fall back to direct `github.com/bitmunk-ai/acorns/packages/<pkg>@<ver>` downloads with zero extra flags. For multi-user or Cloud Run web apps, default to **`bm_odm`** (`acorn add github.com/bitmunk-ai/acorns/packages/bm_odm@0.3.0`; `BM_ODM_BACKEND=memory` in local dev & tests, zero-key GCP Metadata Server ADC on Cloud Run — see §7.3).
 - **Any 1st-party or 3rd-party package (or remote template)**:
   1. Discover packages via your web fetch tool (not `curl`) on `https://acorns.bitmunk.ai/v1/packages` or `https://acorns.bitmunk.ai/v1/packages/<name>/<version>` and read its `direct_spec` (e.g., `github.com/bitmunk-ai/acorns/packages/bm_web_game@0.1.0`) and optional `merkle_sha256`.
   2. Install directly from GitHub in one command (`acorn` resolves the tag, scans capabilities unless `--allow-uses` is set, hydrates transitive deps, and merges `Grant` entries):
@@ -305,33 +323,25 @@ Prefer **Bitmunk Typed RPC** (tRPC/Connect-style) over ad-hoc REST or GraphQL fo
 - **Introspection & validating SDK**: Serve `GET /rpc/schema.json` (`rpc_schema_manifest_json`, linked from `/llms.txt`) and `GET /rpc/client.js` (`rpc_client_js`, exposing `window.rpc.call(proc, input)`, `window.rpc.procs[proc](input)`, and `window.rpc.setBearerToken(tok)`).
 - **Typed test requests**: Use `http_test_req(method, path, body)` or `http_test_req_hdrs(method, path, hdrs, body)` with explicit `Map.new<Str, Str>()`.
 
-### 7.3 Typed Document ODM & GCP Firestore (`bm_odm` v0.2.0)
+### 7.3 Typed Document ODM & GCP Firestore (`bm_odm` v0.3.0)
 
-`bm_odm` v0.2.0 (`acorn add bm_odm --allow-uses cache,clock,crypto,env,fs,net,rand,secret.expose`, zero `proc` capability — 100% `bmdock` `FROM scratch` safe) provides a Convex/Drizzle-inspired typed document ODM over **GCP Firestore REST v1** (pooled HTTP/2 `h2` + native SWAR streaming wire transcoder) and an offline zero-network **Memory TDD engine** (`cache.*`):
+`bm_odm` v0.3.0 (`acorn add github.com/bitmunk-ai/acorns/packages/bm_odm@0.3.0`, zero `proc` capability — 100% `bmdock` `FROM scratch` safe; `allow_uses: ["cache", "clock", "crypto", "env", "fs", "net", "rand", "secret.expose"]`) is the **recommended default persistence layer for multi-user and Cloud Run web apps**. Set `BM_ODM_BACKEND=memory` in local dev and tests for zero-network offline TDD (`cache.*`), and deploy to Cloud Run using zero-key GCP Metadata Server ADC over pooled HTTP/2 `h2` + Firestore REST v1 (named databases via `FIRESTORE_DATABASE_ID` or `firebase-applet-config.json` `.firestoreDatabaseId`).
 
-- **Rooted Paths**: Reference modules directly without `import` via `bm_odm.types.<sym>`, `bm_odm.query_lint.<sym>`, `bm_odm.memory_engine.<sym>`, `bm_odm.env_auth.<sym>`, and `bm_odm.odm.<sym>`.
-- **Environment & Named Databases**:
-  - `odm_memory(database_id, test_namespace) -> OdmDb` — deterministic zero-network offline backend for mandatory `test "..."` blocks (`odm_reset_memory(db)`, `odm_test_set_clock_ms(db, ts)`, `odm_test_inject_conflict_once(db)`).
-  - `odm_from_env(fallback_database_id) -> Result<OdmDb, Str>` — resolves `BM_ODM_BACKEND=memory` → `FIRESTORE_EMULATOR_HOST` (plain `http://`, `Bearer owner`) → live GCP Cloud Run/GCE Metadata Server singleflight ADC (`FIRESTORE_DATABASE_ID` / `firebase-applet-config.json` `.firestoreDatabaseId` for named Enterprise/Starter-Tier DBs, `GOOGLE_OAUTH_ACCESS_TOKEN` wrapped in `Secret<Str>`). Also `odm_gcp_named(proj, db)`, `odm_gcp_with_token(proj, db, secret_tok)`, `odm_emulator(host_port, proj, db)`.
-- **Collections, Envelopes & Exact Types**:
-  - `DocId` (`Str where is_valid_doc_id(self)` — blocks `/`, `.`, `..`, `__.*__`; mint via `odm_new_id()`), `TimestampMs` (`Int where self >= 0`; `odm_now_ms()`).
-  - `odm_col_typed<T>(name, ts_fields_csv, dec_fields_csv, indexes) -> OdmCol<T>` (also `odm_col<T>(name)`, `odm_col_indexed<T>(name, indexes)`, `odm_subcol<P, C>(parent, parent_id, child_name)`): captures `Json.schema<T>()`, maps `ts_fields_csv` to native Firestore RFC3339 `timestampValue`, and maps `dec_fields_csv` (`Decimal`, e.g. `19.99d`) to lossless `{"raw","sort"}` 59-byte order-preserving sort keys!
-  - `OdmDoc<T> { id, path, data: T, create_time_ms, update_time_ms, update_token }` and `OdmPage<T> { items: List<OdmDoc<T>>, next_cursor: Option<Str>, has_more: Bool }`.
-- **CRUD, Batching (Zero N+1), Index Queries & `defer` Transactions**:
-  - CRUD: `odm_get<T>(db, col, id)`, `odm_get_required<T>(db, col, id)`, `odm_get_many<T>(db, col, ids)`, **`odm_get_many_map<T>(db, col, ids) -> Result<Map<Str, OdmDoc<T>>, Str>`** (`:batchGet`), `odm_create<T>`, `odm_add<T>`, `odm_put<T>`, `odm_put_cas<T>(db, col, id, prev_token, next)`, `odm_delete<T>`.
-  - Partial transforms (`where`-validated): **`odm_patch<T>(db, col, id, [odm_inc_dec("balance", -19.99d), odm_server_time("updated_at_ms"), odm_array_union_str("tags", ["paid"])])`**.
-  - Index-bound queries:
-    `let q = odm_with_cursor(odm_on_index("by_org_created", [odm_eq_str("org_id", org)], .Desc, 25), cursor);`
-    `let page = odm_query<Order>(db, col, q)?;` and `odm_count<Order>(db, col, filters)?` (`odm_export_indexes_json(col_id, indexes)` exports `firestore.indexes.json`).
-  - Transactions & atomic batches:
+- **Concise 2-segment package-root API (`bm_odm.*` — prefer over 3-segment `odm_*`, note `query_where` because `where` is a keyword)**:
+  - **Types**: `bm_odm.Db`, `bm_odm.OdmCol<T>`, `bm_odm.OdmDoc<T>` (`.id`, `.data`, `.update_token`), `bm_odm.OdmPage<T>` (`.items`, `.next_cursor`, `.has_more`), `bm_odm.Tx`, `bm_odm.Write`, `bm_odm.Query`, `bm_odm.Filter`, `bm_odm.Order`, `bm_odm.Transform`, `bm_odm.DocId`, `bm_odm.TimestampMs`.
+  - **Connect & Collections**: `bm_odm.from_env(fallback_db_id) -> Result<bm_odm.Db, Str>`, `bm_odm.memory(db_id, ns) -> bm_odm.Db`, `bm_odm.col<T>(name) -> bm_odm.OdmCol<T>`, `bm_odm.col_indexed<T>(name, indexes)`, `bm_odm.subcol<P, C>(parent, parent_id, child_name)`, `bm_odm.new_id() -> bm_odm.DocId`, `bm_odm.now_ms() -> bm_odm.TimestampMs`.
+  - **CRUD & Queries**: `bm_odm.get<T>(db, col, id) -> Result<Option<bm_odm.OdmDoc<T>>, Str>`, `bm_odm.get_required<T>(db, col, id)`, `bm_odm.create<T>(db, col, id, val)`, `bm_odm.add<T>(db, col, val)`, `bm_odm.put<T>(db, col, id, val)`, `bm_odm.patch<T>(db, col, id, ops)`, `bm_odm.delete<T>(db, col, id) -> Result<Bool, Str>`, `bm_odm.query<T>(db, col, q) -> Result<bm_odm.OdmPage<T>, Str>`, `bm_odm.query_where(filters, orders, page_size) -> bm_odm.Query`, `bm_odm.with_cursor(q, cursor_opt)`, `bm_odm.eq_str(f, v)`, `bm_odm.eq_int(f, v)`, `bm_odm.gte_int(f, v)`, `bm_odm.lte_int(f, v)`, `bm_odm.asc(f)`, `bm_odm.desc(f)`.
+  - **Batch & Transactions**: `bm_odm.write_create<T>(col, id, val) -> bm_odm.Write`, `bm_odm.write_put<T>(col, id, val)`, `bm_odm.write_transform<T>(col, id, ops)`, `bm_odm.write_delete<T>(col, id)`, `bm_odm.set_str(f, v)`, `bm_odm.set_int(f, v)`, `bm_odm.inc_int(f, delta)`, `bm_odm.commit_writes(db, writes) -> Result<Unit, Str>`, `bm_odm.tx_begin(db) -> Result<bm_odm.Tx, Str>` (pair with `defer { bm_odm.tx_cleanup(tx); }`), `bm_odm.tx_get<T>(tx, col, id)`, `bm_odm.tx_commit(tx, writes) -> Result<Unit, Str>`, `bm_odm.classify_err(err)`, `bm_odm.rpc_err(proc_name, err)`.
+  - **Transaction example**:
     ```bm
-    let tx = odm_tx_begin(db)?;
-    defer { odm_tx_cleanup(tx); }
-    let w = odm_tx_get<Wallet>(tx, wallets, wid)?;
-    odm_tx_commit(tx, [odm_write_put<Wallet>(wallets, wid, next_w), odm_write_put<Order>(orders, oid, next_o)])?;
+    @note("Serialize RMW under transaction snapshot")
+    let tx = bm_odm.tx_begin(db)?;
+    defer { bm_odm.tx_cleanup(tx); }
+    let w = bm_odm.tx_get<Wallet>(tx, wallets, wid)?;
+    bm_odm.tx_commit(tx, [bm_odm.write_put<Wallet>(wallets, wid, next_w), bm_odm.write_put<Order>(orders, oid, next_o)])?;
     ```
-  - Error classification & RPC bridge: `odm_classify_err(err) -> OdmErrKind` (`.NotFound`, `.AlreadyExists`, `.Conflict`, `.Validation`, `.InvalidQuery`, `.IndexRequired`, `.PermissionDenied`, `.QuotaExhausted`, `.Transport`) and `odm_rpc_err(proc_name, err) -> HttpResponse`.
-- **4 Multi-DB Portability Seams**: (1) `OdmBackend` (`Memory`, `Emulator`, `GcpRest`), (2) `OdmDialect` (`FirestoreStrict` vs `MongoFlexible` query linter), (3) `"v1:..."` engine-neutral opaque pagination cursors (`odm_cursor_encode`/`decode`), and (4) `odm_portable_flat_collection_name("users/u1/orders") -> "users__orders"`.
+- **3-segment compatibility & extra helpers**: Legacy `bm_odm.<mod>.<sym>` paths (`types`, `query_lint`, `memory_engine`, `env_auth`, `odm`) and `odm_*` functions (`odm_col_typed<T>`, `odm_get_many_map<T>`, `odm_put_cas<T>`, `odm_on_index`, `odm_export_indexes_json`, `odm_reset_memory`, `odm_test_set_clock_ms`, `odm_test_inject_conflict_once`) remain 100% supported.
+- **4 Multi-DB Portability Seams**: (1) `OdmBackend` (`Memory`, `Emulator`, `GcpRest`), (2) `OdmDialect` (`FirestoreStrict` vs `MongoFlexible` query linter), (3) `"v1:..."` engine-neutral opaque pagination cursors (`cursor_encode`/`cursor_decode`), and (4) `odm_portable_flat_collection_name("users/u1/orders") -> "users__orders"`.
 
 ## 8. Mandatory Container Packaging & Deployment (`bmdock`)
 
@@ -339,6 +349,7 @@ Every Bitmunk service or binary container build and deployment (Cloud Run `BYOP`
 
 - Build & package via `bitmunk build <path> --release --static --docker -t <registry>/<repo>/<image>:<tag> [--copy <src>:<dst>]...` (or `bmdock build <path> --tag <image:tag> [--copy <src>:<dst>]... [--binary <elf>] [-o <archive.tar>] [--oci-layout <dir>] [--load] [--push] [--insecure] [--port 8080/tcp] [--user <uid:gid>] [--allow-proc] [--json]`; check version via `bmdock --version`).
 - Bundle static frontend files or directories (such as `web/` HTML/CSS/JS) directly into the `FROM scratch` layer with repeatable `--copy <src>:<dst>` (e.g. `bitmunk build . --release --static --docker --copy web:/web -t myapp:latest`).
+- `bmdock` defaults to non-root **`--user 65532:65532`**; writable mounted host volumes (e.g. `-v ./data:/data`) need UID `65532` write permission (`chown 65532:65532`) or an explicit `--user <uid>:<gid>` (e.g. `--user 0:0`).
 - Linux release tarballs bundle `lib/musl/libbitmunk_{core,rt,ai}.a` and `lib/musl/libunwind.a` (for source builds, run `make runtime-musl tools`). Linking `--static` / `--docker` on Linux requires `musl-gcc` (`sudo apt-get install musl-tools`) in addition to `clang` — no Rust toolchain is required.
 - `bmdock` inspects ELF headers (`PT_INTERP`) and **refuses dynamic glibc binaries** in `FROM scratch` images.
 - Only fall back to `--no-build --base-image=osonly24 --run-upload` when deploying to a **Starter Tier** GCP project that blocks custom images / Artifact Registry.

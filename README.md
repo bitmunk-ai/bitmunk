@@ -116,7 +116,7 @@ To pin a specific release or custom directory:
 
 ```bash
 curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | \
-  BITMUNK_VERSION=v0.6.6 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh
+  BITMUNK_VERSION=v0.6.7 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh
 ```
 
 ### Manual Download
@@ -124,8 +124,8 @@ curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/instal
 Download the tarball for your platform from [Releases](https://github.com/bitmunk-ai/bitmunk/releases), verify against `SHA256SUMS.txt`, extract, and add its `bin/` directory to `PATH`:
 
 ```bash
-tar -xzf bitmunk-v0.6.6-x86_64-unknown-linux-gnu.tar.gz
-export PATH="$PWD/bitmunk-v0.6.6-x86_64-unknown-linux-gnu/bin:$PATH"
+tar -xzf bitmunk-v0.6.7-x86_64-unknown-linux-gnu.tar.gz
+export PATH="$PWD/bitmunk-v0.6.7-x86_64-unknown-linux-gnu/bin:$PATH"
 ```
 
 Each release archive is self-contained:
@@ -171,7 +171,7 @@ make selfhost
 make emit-bootstrap-c
 
 # Bootstrap from a portable C11 release asset (bitmunk-<tag>-bootstrap.c)
-./scripts/bootstrap.sh --from-c /path/to/bitmunk-v0.6.6-bootstrap.c
+./scripts/bootstrap.sh --from-c /path/to/bitmunk-v0.6.7-bootstrap.c
 ```
 
 `make bootstrap` (alias: `make`) runs [`scripts/bootstrap.sh`](scripts/bootstrap.sh), which verifies:
@@ -221,7 +221,7 @@ acorn upgrade
 acorn new hello_bm --template cli
 acorn new my_tracker --template tracker
 acorn add bm_web_kit
-acorn add bm_odm --git https://github.com/bitmunk-ai/acorns --tag bm_odm-v0.2.0 --subdir packages/bm_odm
+acorn add bm_odm --git https://github.com/bitmunk-ai/acorns --tag bm_odm-v0.3.0 --subdir packages/bm_odm
 acorn check hello_bm --json
 acorn test hello_bm --json
 acorn build hello_bm
@@ -251,7 +251,7 @@ Bitmunk is organized into focused repositories with independent SemVer releasesâ
 
 | Repository | Contents & Role | Releases / Live Endpoint |
 |---|---|---|
-| [`bitmunk-ai/bitmunk`](https://github.com/bitmunk-ai/bitmunk) | Core language, offline self-hosted compiler (`bitmunk`), standalone Acorn CLI (`acorn`), pure-Bitmunk `.bmcert` proof verifier (`bitmunk-core`), modular static runtimes, `bmdock` `FROM scratch` OCI container builder, and core language examples. | Toolchain SemVer (`v0.6.6`) |
+| [`bitmunk-ai/bitmunk`](https://github.com/bitmunk-ai/bitmunk) | Core language, offline self-hosted compiler (`bitmunk`), standalone Acorn CLI (`acorn`), pure-Bitmunk `.bmcert` proof verifier (`bitmunk-core`), modular static runtimes, `bmdock` `FROM scratch` OCI container builder, and core language examples. | Toolchain SemVer (`v0.6.7`) |
 | [`bitmunk-ai/acorns`](https://github.com/bitmunk-ai/acorns) | Official first-party Acorn packages and showcase examples. | Per-package tags (`<pkg>-vX.Y.Z`) |
 | [`bitmunk-ai/registry`](https://github.com/bitmunk-ai/registry) | Native Bitmunk service indexing GitHub/Git tags, capability ceilings, and SHA-256 Merkle digests. | [`https://acorns.bitmunk.ai`](https://acorns.bitmunk.ai) |
 | [`bitmunk-ai/website`](https://github.com/bitmunk-ai/website) | Native Bitmunk HTTP server and interactive compiler workbench. | [`https://bitmunk.ai`](https://bitmunk.ai) |

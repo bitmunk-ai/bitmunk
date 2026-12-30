@@ -79,8 +79,8 @@ Built-in catalog entries (`acorn search`):
 | `bm_json` | `0.1.1` | `data` | `[]` | `bundled` | Pure Bitmunk JSON encoding, escaping, and decoding helpers. |
 | `bm_web_kit` | `0.6.0` | `web` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Typed RPC (`rpc`), `Secret<Str>` auth (`auth`), durable WAL storage (`store`), UI components (`components`), SQL/HTML escaping, and crypto helpers. |
 | `bm_web_game` | `0.1.0` | `game` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Arcade game kit built on `bm_web_kit`: deterministic PRNG, `@verified` grid/anti-cheat math, signed run tickets, ranked leaderboards, and Canvas HUD/D-pad UI. |
-| `bmdock` | `0.6.6` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
-| `bm_odm` | `0.2.0` | `database` | `["cache", "clock", "crypto", "env", "fs", "net", "rand", "secret.expose"]` | `bundled` | Typed document ODM with GCP Firestore REST v1, named DBs, Metadata ADC, exact `Decimal` sort keys, `defer` transactions, offline Memory TDD engine, and multi-DB-ready core. |
+| `bmdock` | `0.6.7` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
+| `bm_odm` | `0.3.0` | `database` | `["cache", "clock", "crypto", "env", "fs", "net", "rand", "secret.expose"]` | `bundled` | Typed document ODM with GCP Firestore REST v1, named DBs, Metadata ADC, exact `Decimal` sort keys, `defer` transactions, offline Memory TDD engine, and multi-DB-ready core. |
 | `macos_ui` | `0.1.0` | `macos` | `["io"]` | `planned-binding` | Native macOS AppKit/SwiftUI bindings. |
 | `android_sdk` | `0.1.0` | `android` | `["io", "fs", "net"]` | `planned-binding` | Android NDK/Jetpack activity, intent, and UI bindings. |
 | `metal_gpu` | `0.1.0` | `gpu` | `["io"]` | `planned-binding` | Apple Metal compute and render pipeline bindings. |
@@ -137,16 +137,16 @@ Run `acorn templates` to list built-in starters, and `acorn new <dir> --template
 
 ---
 
-## 5. Typed Document ODM (`bm_odm` v0.2.0 in `bitmunk-ai/acorns`)
+## 5. Typed Document ODM (`bm_odm` v0.3.0 in `bitmunk-ai/acorns`)
 
-Add `bm_odm` to any Bitmunk service with:
+Add `bm_odm` (default persistence layer for multi-user / Cloud Run Bitmunk web apps) with:
 
 ```sh
-acorn add bm_odm --allow-uses cache,clock,crypto,env,fs,net,rand,secret.expose
+acorn add github.com/bitmunk-ai/acorns/packages/bm_odm@0.3.0
 ```
 
 Key capabilities and ergonomic primitives (see `bitmunk-ai/acorns/examples/firestore_odm_service/`):
 - **Zero-`proc` `FROM scratch` Cloud Run safety**: Uses pooled HTTP/2 (`h2` + `rustls` + `webpki-roots`) and native SWAR streaming Firestore JSON transcoding (`Json.fs_*`) with singleflight GCE/Cloud Run Metadata Server OAuth2 token caching — never invokes `gcloud` subprocesses.
-- **Zero-network offline TDD (`odm_memory`) & zero-code GCP promotion (`odm_from_env`)**: Run mandatory inline `test` blocks against `odm_memory("my-db", "test_ns")` in `<5ms`, promote to `FIRESTORE_EMULATOR_HOST` in CI, and run against named GCP Firestore Enterprise/Starter-Tier databases (`FIRESTORE_DATABASE_ID` / `firebase-applet-config.json`) in production.
-- **Monomorphized generic collections & envelopes**: `odm_col_typed<T>(name, ts_fields_csv, dec_fields_csv, indexes) -> OdmCol<T>`, `OdmDoc<T>`, `OdmPage<T>`, `odm_get_many_map<T>` (`:batchGet`), `odm_patch<T>` (`where`-validated field transforms), `odm_on_index` (composite-index-checked cursor pagination), and `defer { odm_tx_cleanup(tx); }` serializable transactions.
+- **Zero-network offline TDD (`bm_odm.memory`) & zero-code GCP promotion (`bm_odm.from_env`)**: Run mandatory inline `test` blocks against `bm_odm.memory("my-db", "test_ns")` (`BM_ODM_BACKEND=memory`) in `<5ms`, promote to `FIRESTORE_EMULATOR_HOST` in CI, and run against named GCP Firestore Enterprise/Starter-Tier databases (`FIRESTORE_DATABASE_ID` / `firebase-applet-config.json`) in production.
+- **Concise 2-segment package-root facade (`bm_odm.*`)**: `bm_odm.col<T>`, `bm_odm.col_indexed<T>`, `bm_odm.Db`, `bm_odm.OdmCol<T>`, `bm_odm.OdmDoc<T>`, `bm_odm.OdmPage<T>`, `bm_odm.get<T>`, `bm_odm.put<T>`, `bm_odm.patch<T>`, `bm_odm.query<T>`, `bm_odm.query_where`, `bm_odm.write_put<T>`, `bm_odm.commit_writes`, and `defer { bm_odm.tx_cleanup(tx); }` serializable transactions (full `odm_*` 3-segment API remains supported).
 - **4 Multi-DB Portability Seams**: `OdmBackend` (`Memory` / `Emulator` / `GcpRest`), `OdmDialect` (`FirestoreStrict` / `MongoFlexible`), `"v1:..."` engine-neutral cursors, and `odm_portable_flat_collection_name`.

@@ -8,7 +8,7 @@ set -eu
 #   curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
 #
 # Options (via environment variables or flags):
-#   BITMUNK_VERSION     Release tag to install (default: latest, e.g. v0.6.6)
+#   BITMUNK_VERSION     Release tag to install (default: latest, e.g. v0.6.7)
 #   BITMUNK_INSTALL_DIR Installation root (default: $HOME/.bitmunk)
 #   BITMUNK_REPO        GitHub repository (default: bitmunk-ai/bitmunk)
 #   --check             Check if an update is available (exit 0 up-to-date, 10 update available)
@@ -57,7 +57,7 @@ Usage:
   curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
 
 Options (via environment variables or flags):
-  BITMUNK_VERSION / --version <tag>   Release tag to install (default: latest, e.g. v0.6.6)
+  BITMUNK_VERSION / --version <tag>   Release tag to install (default: latest, e.g. v0.6.7)
   BITMUNK_INSTALL_DIR / --dir <path>  Installation root (default: $HOME/.bitmunk)
   BITMUNK_REPO / --repo <owner/repo>  GitHub repository (default: bitmunk-ai/bitmunk)
   --check                             Check for updates without downloading (exit 0 current, 10 update available)
@@ -134,7 +134,7 @@ resolve_latest_version() {
 if [ "$VERSION" = "latest" ]; then
     VERSION="$(resolve_latest_version || true)"
     if [ -z "$VERSION" ] || [ "$VERSION" = "releases" ] || [ "$VERSION" = "latest" ]; then
-        echo "error: could not resolve latest release tag for ${REPO}; specify BITMUNK_VERSION (e.g. v0.6.6)" >&2
+        echo "error: could not resolve latest release tag for ${REPO}; specify BITMUNK_VERSION (e.g. v0.6.7)" >&2
         exit 1
     fi
 fi

@@ -14,12 +14,12 @@ pub fn dg_topics() -> List<GuideTopic> {
     out.push(GuideTopic {
         name: "manifesto",
         summary: "Core LLM-first design principles and size/quality gates",
-        content: "# Bitmunk Manifesto\n\nBitmunk is optimized for unambiguous LLM authoring, static verification, and native-ELF speed.\n- Zero prose comments (E_PROSE_COMMENT_BANNED): use @intent and @desc attributes.\n- Importless canonical rooted paths: self.<mod>.<sym> and <dep>.<mod>.<sym>.\n- Hard budgets: 500 lines/file, 3500 AST nodes/file, 100 lines/fn, 8 clone statements.\n- Mandatory inline TDD (E_UNTESTED_FUNCTION), explicit generics, and strict capability ceilings.",
+        content: "# Bitmunk Manifesto\n\nBitmunk is optimized for unambiguous LLM authoring, static verification, and native-ELF speed.\n- Zero prose comments (E_PROSE_COMMENT_BANNED): use @intent/@desc on items and @note(\"...\") on statements inside function bodies.\n- Importless canonical rooted paths: <dep>.<sym>, <dep>.<mod>.<sym>, and self.<mod>.<sym>.\n- Hard budgets: 500 lines/file, 3500 AST nodes/file, 100 lines/fn, 8 clone statements.\n- Mandatory inline TDD (E_UNTESTED_FUNCTION), explicit generics, and strict capability ceilings.",
     });
     out.push(GuideTopic {
         name: "modules",
         summary: "Importless rooted paths, flat src/<mod>.bm layout, pub, and cycles",
-        content: "# Modules & Rooted Paths\n\nBitmunk has NO import statements (E_IMPORT_BANNED). Run `bitmunk rewrite <path>` to migrate legacy code.\n- Flat 1-level layout: src/<mod>.bm only (E_NESTED_MODULE_DIR rejects subdirectories).\n- Call sibling items via `self.<mod>.<sym>` and dependency items via `<dep>.<mod>.<sym>`.\n- Cross-module access requires `pub` on items and struct fields (E_PRIVATE_SYMBOL).\n- Derived dependency graph rejects cycles (E_MODULE_CYCLE) and unreachable files (E_ORPHAN_MODULE).",
+        content: "# Modules & Rooted Paths\n\nBitmunk has NO import statements (E_IMPORT_BANNED). Run `bitmunk rewrite <path>` to migrate legacy code.\n- Flat 1-level layout: src/<mod>.bm only (E_NESTED_MODULE_DIR rejects subdirectories).\n- Call declared dependency package-root items via concise 2-segment `<dep>.<sym>` (e.g. `bm_odm.write_put`, `bm_odm.Db`; prefers `lib.bm` facade, else unique `pub` export).\n- Use 3-segment `<dep>.<mod>.<sym>` for explicit disambiguation and `self.<mod>.<sym>` for sibling modules in the same package.\n- Cross-module access requires `pub` on items and struct fields (E_PRIVATE_SYMBOL).\n- Derived dependency graph rejects cycles (E_MODULE_CYCLE) and unreachable files (E_ORPHAN_MODULE).",
     });
     out.push(GuideTopic {
         name: "syntax",
@@ -29,7 +29,7 @@ pub fn dg_topics() -> List<GuideTopic> {
     out.push(GuideTopic {
         name: "types",
         summary: "Primitives, refinements, structs, enums, collections, and wrappers",
-        content: "# Types & Refinements\n\nPrimitives: Int, Float, Bool, Str, Bytes, Char, Byte, Unit, Decimal (19.99d), Uuid, Duration (5s), Instant.\n- Refinement types: `type Pos = Int where self > 0` and struct `where` invariants.\n- Explicit type arguments are required on `List.new<T>()`, `Map.new<K, V>()`, `Set.new<K>()`, `Json.schema<T>()`, and `Json.decode_validated<T>(raw)`.\n- Wrappers: `Option<T>`, `Result<T, E>`, `Untrusted<T>`, `Secret<T>`, `Score<MIN, MAX>`, `Decision<T>`, `Interp`.",
+        content: "# Types & Refinements\n\nPrimitives: Int, Float, Bool, Str, Bytes, Char, Byte, Unit, Decimal (19.99d), Uuid, Duration (5s), Instant.\n- Refinement types: `type Pos = Int where self > 0` and struct `where` invariants.\n- Move multi-step pure validation (e.g. `.parse_int()`, `.unwrap_or()`, `.split()`, `.to_lower()`, `Json.parse`, `Decimal.parse`, `Uuid.parse`) into a pure `@spec fn` helper called from `where` instead of writing it inline.\n- Explicit type arguments are required on `List.new<T>()`, `Map.new<K, V>()`, `Set.new<K>()`, `Json.schema<T>()`, and `Json.decode_validated<T>(raw)`.\n- Wrappers: `Option<T>`, `Result<T, E>`, `Untrusted<T>`, `Secret<T>`, `Score<MIN, MAX>`, `Decision<T>`, `Interp`.",
     });
     out.push(GuideTopic {
         name: "capabilities",
@@ -44,7 +44,7 @@ pub fn dg_topics() -> List<GuideTopic> {
     out.push(GuideTopic {
         name: "verification",
         summary: "@verified/@spec, QF-LIA proofs, fast check erasure, and .bmcert",
-        content: "# Formal Verification & Check Erasure\n\n- `@verified` functions and pure `@spec` helpers use QF-LIA contracts (`requires`, `ensures`, `while ... invariant`).\n- Always-on fast interval + difference-constraint check erasure certifies safe loop bounds and emits `bm_list_get_unchecked` when proved by `bitmunk-core`.\n- Run `bitmunk report <path> --no-cache --emit-cert audit.bmcert --json` and `bitmunk-core check audit.bmcert --json`.\n- Never weaken `ensures`, strengthen `requires`, or drop `@verified` to pass checks.",
+        content: "# Formal Verification & Check Erasure\n\n- `@verified` functions and pure `@spec` helpers use QF-LIA contracts (`requires`, `ensures`, `while ... invariant`).\n- `@spec fn` helpers called inside `where`/`requires`/`ensures` may use all pure read-only stdlib methods (`.parse_int`, `.parse_float`, `.unwrap_or`, `.split`, `.find`, `.to_lower`, `.to_upper`, `.replace`, `Json.parse`, `Decimal.parse`, `Uuid.parse`, `List.get`, `Map.get`, `Set.contains`, etc.); keep multi-step pure methods inside `@spec fn` rather than inline in `where`.\n- Always-on fast interval + difference-constraint check erasure certifies safe loop bounds and emits `bm_list_get_unchecked` when proved by `bitmunk-core`.\n- Run `bitmunk report <path> --no-cache --emit-cert audit.bmcert --json` and `bitmunk-core check audit.bmcert --json`.\n- Never weaken `ensures`, strengthen `requires`, or drop `@verified` to pass checks.",
     });
     out.push(GuideTopic {
         name: "testing",
@@ -74,12 +74,12 @@ pub fn dg_topics() -> List<GuideTopic> {
     out.push(GuideTopic {
         name: "bmdock",
         summary: "Daemonless FROM scratch static musl OCI container compilation",
-        content: "# Container Packaging (`bmdock`)\n\nBuild minimal static musl OCI images with zero OS base layer:\n- `bitmunk build <path> --release --static --docker -t <registry>/<repo>/<image>:<tag>`\n- `bmdock` rejects dynamic glibc binaries (PT_INTERP) and requires `--allow-proc` when `proc` capability is used.",
+        content: "# Container Packaging (`bmdock`)\n\nBuild minimal static musl OCI images with zero OS base layer:\n- `bitmunk build <path> --release --static --docker -t <registry>/<repo>/<image>:<tag> [--copy <src>:<dst>]...`\n- Bundle static assets with repeatable `--copy <src>:<dst>` (e.g. `web:/web`).\n- Defaults to non-root `--user 65532:65532`; writable mounted host volumes need UID 65532 write permission or `--user <uid>:<gid>`.\n- `bmdock` rejects dynamic glibc binaries (PT_INTERP) and requires `--allow-proc` when `proc` capability is used.",
     });
     out.push(GuideTopic {
         name: "errors",
         summary: "Key compiler diagnostic codes and recommended fixes",
-        content: "# Common Diagnostic Codes\n\n- E_PROSE_COMMENT_BANNED: replace comments with @intent/@desc\n- E_IMPORT_BANNED: remove import, use self.<mod>.<sym> / <dep>.<mod>.<sym> or `bitmunk rewrite`\n- E_NESTED_MODULE_DIR: flatten src/<mod>.bm to 1 level\n- E_PRIVATE_SYMBOL: mark cross-module item/field `pub`\n- E_MODULE_CYCLE / E_ORPHAN_MODULE: break cycles or remove/wire unreachable module\n- E_DEP_CAPABILITY_VIOLATION / E_FFI_FORBIDDEN_IN_DEP: tighten dep or add Grant/allow_ffi\n- E_ERRDEFER_REQUIRES_FALLIBLE / E_RETURN_IN_DEFER: errdefer needs Result/Option and no inner return/?\n- E_INVALID_BUDGET_ATTR: valid keys are max_steps, max_heap_allocs, max_buffer_copies with Int >= 0\n- E_UNKNOWN_SYMBOL: check name passed to `bitmunk show`\n- E_VERIFICATION_FAILED: fix bug or precondition (never weaken ensures)",
+        content: "# Common Diagnostic Codes\n\n- E_PROSE_COMMENT_BANNED: replace `//` and `/* */` with @intent/@desc on items or @note(\"...\") for statement-level rationale inside function bodies\n- E_IMPORT_BANNED: remove import, use <dep>.<sym> / <dep>.<mod>.<sym> / self.<mod>.<sym> or `bitmunk rewrite`\n- E_NESTED_MODULE_DIR: flatten src/<mod>.bm to 1 level\n- E_PRIVATE_SYMBOL: mark cross-module item/field `pub`\n- E_MODULE_CYCLE / E_ORPHAN_MODULE: break cycles or remove/wire unreachable module\n- E_DEP_CAPABILITY_VIOLATION / E_FFI_FORBIDDEN_IN_DEP: tighten dep or add Grant/allow_ffi\n- E_ERRDEFER_REQUIRES_FALLIBLE / E_RETURN_IN_DEFER: errdefer needs Result/Option and no inner return/?\n- E_INVALID_BUDGET_ATTR: valid keys are max_steps, max_heap_allocs, max_buffer_copies with Int >= 0\n- E_UNKNOWN_SYMBOL: check name passed to `bitmunk show`\n- E_VERIFICATION_FAILED: fix bug or precondition (never weaken ensures)",
     });
     return out;
 }

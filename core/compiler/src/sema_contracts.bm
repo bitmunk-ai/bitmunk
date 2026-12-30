@@ -1,32 +1,16 @@
 module bitmunk.sema_contracts uses {}
 
-
 @desc("Single-pass module symbol index for contract purity, cycle, and must-use checks")
 struct ScIndex {
-    aliases: List<self.ast.BmAliasDecl>,
-    fn_names: List<Str>,
-    fn_rets: List<self.ast.BmType>,
-    spec_names: List<Str>,
-    spec_fns: List<self.ast.BmFnDecl>,
-    spec_files: List<Str>,
-    enum_vars: List<Str>,
+    aliases: List<self.ast.BmAliasDecl>, fn_names: List<Str>, fn_rets: List<self.ast.BmType>,
+    spec_names: List<Str>, spec_fns: List<self.ast.BmFnDecl>, spec_files: List<Str>, enum_vars: List<Str>,
 }
 
 @desc("Context for contract purity, soundness, hole, and must-use checks")
-struct ScCtx {
-    file: Str,
-    line: Int,
-    idx: ScIndex,
-    issues: List<self.sema_types.SemaIssue>,
-    allow_holes: Bool,
-}
+struct ScCtx { file: Str, line: Int, idx: ScIndex, issues: List<self.sema_types.SemaIssue>, allow_holes: Bool }
 
 @desc("State for 3-color DFS cycle detection across @spec functions")
-struct ScDfsState {
-    idx: ScIndex,
-    done: List<Str>,
-    issues: List<self.sema_types.SemaIssue>,
-}
+struct ScDfsState { idx: ScIndex, done: List<Str>, issues: List<self.sema_types.SemaIssue> }
 
 @intent("Append a semantic issue to ScCtx")
 fn sc_err(ctx_in: ScCtx, code: Str, msg: Str) -> ScCtx {
@@ -75,9 +59,9 @@ fn sc_lookup_ret_ty(idx: ScIndex, name: Str) -> self.ast.BmType {
     return .TyUnit;
 }
 
-@intent("Check whether identifier is a forbidden capability namespace in contracts")
+@intent("Check whether identifier is a forbidden capability or impure namespace in contracts")
 fn sc_is_cap_ns(ns: Str) -> Bool {
-    return ns == "io" || ns == "fs" || ns == "net" || ns == "http" || ns == "env" || ns == "proc" || ns == "crypto" || ns == "cache" || ns == "secret" || ns == "Secret";
+    return ns == "io" || ns == "fs" || ns == "net" || ns == "http" || ns == "env" || ns == "proc" || ns == "crypto" || ns == "cache" || ns == "secret" || ns == "Secret" || ns == "Instant" || ns == "Tape";
 }
 
 @intent("Check whether direct call name is forbidden as impure in contracts")
@@ -87,12 +71,40 @@ fn sc_is_impure_call(name: Str) -> Bool {
 
 @intent("Check whether method name mutates receiver state")
 fn sc_is_mut_meth(meth: Str) -> Bool {
-    return meth == "push" || meth == "push_html" || meth == "push_json" || meth == "insert" || meth == "set" || meth == "sort" || meth == "extend" || meth == "pop" || meth == "remove" || meth == "clear" || meth == "append";
+    return meth == "push" || meth == "push_html" || meth == "push_json" || meth == "push_byte" || meth == "push_bytes" || meth == "push_str" || meth == "push_zeros" || meth == "finish" || meth == "insert" || meth == "set" || meth == "sort" || meth == "extend" || meth == "pop" || meth == "remove" || meth == "clear" || meth == "append";
 }
 
-@intent("Check whether method name is a pure built-in supported by contract evaluators")
+@intent("Check whether instance method is pure and allowed in @spec, requires, ensures, and invariants")
 fn sc_is_pure_meth(meth: Str) -> Bool {
-    return meth == "len" || meth == "is_empty" || meth == "is_some" || meth == "is_none" || meth == "contains" || meth == "starts_with" || meth == "ends_with" || meth == "trim" || meth == "slice";
+    return meth == "len" || meth == "is_empty" || meth == "is_some" || meth == "is_none" || meth == "is_ok" || meth == "is_err" || meth == "unwrap_or" || meth == "unwrap" || meth == "expect"
+        || meth == "contains" || meth == "starts_with" || meth == "ends_with" || meth == "trim" || meth == "slice" || meth == "to_lower" || meth == "to_upper" || meth == "replace" || meth == "split" || meth == "find" || meth == "char_at" || meth == "byte_at" || meth == "find_byte" || meth == "hash" || meth == "html_escape" || meth == "json_escape" || meth == "json_quote" || meth == "parse_int" || meth == "parse_float"
+        || meth == "to_str" || meth == "to_json" || meth == "stringify" || meth == "as_secs" || meth == "as_millis" || meth == "as_nanos"
+        || meth == "get" || meth == "keys"
+        || meth == "kind" || meth == "as_str" || meth == "as_int" || meth == "as_float" || meth == "as_bool" || meth == "get_field" || meth == "at" || meth == "obj_keys"
+        || meth == "validate" || meth == "render" || meth == "parts" || meth == "args" || meth == "is_arg_tainted";
+}
+
+@intent("Check whether instance method is supported inline in C11 where validators (emit_c_json_meth)")
+fn sc_is_where_inline_meth(meth: Str) -> Bool {
+    return meth == "len" || meth == "is_empty" || meth == "is_some" || meth == "is_none" || meth == "is_ok" || meth == "is_err" || meth == "unwrap_or"
+        || meth == "contains" || meth == "starts_with" || meth == "ends_with" || meth == "trim" || meth == "slice" || meth == "to_lower" || meth == "to_upper" || meth == "replace" || meth == "char_at" || meth == "byte_at" || meth == "find_byte" || meth == "hash" || meth == "html_escape" || meth == "json_escape" || meth == "json_quote" || meth == "to_str";
+}
+
+@intent("Check whether static namespace call is pure and allowed in @spec and contracts")
+fn sc_is_pure_static(ns: Str, meth: Str, is_gen: Bool) -> Bool {
+    if is_gen { return (ns == "Json" && (meth == "schema" || meth == "decode_validated")) || ((ns == "List" || ns == "Map" || ns == "Set") && meth == "new"); }
+    if ns == "Str" { return meth == "from_int" || meth == "from_bool" || meth == "from_float" || meth == "from_decimal" || meth == "from_uuid" || meth == "from_codepoint"; }
+    if ns == "Bytes" { return meth == "from_str" || meth == "concat" || meth == "gzip"; }
+    if ns == "Decimal" { return meth == "parse" || meth == "from_str"; }
+    if ns == "Uuid" { return meth == "parse"; }
+    if ns == "Json" { return meth == "parse" || meth == "stringify" || meth == "null" || meth == "from_bool" || meth == "from_int" || meth == "from_float" || meth == "from_str" || meth == "fs_decimal_sort_key" || meth == "fs_format_rfc3339_ms" || meth == "fs_parse_rfc3339_ms" || meth == "fs_decode_doc" || meth == "fs_decode_batch" || meth == "fs_decode_query" || meth == "fs_encode_fields"; }
+    return ns == "Untrusted" && (meth == "new" || meth == "validate");
+}
+
+@intent("Check whether static call is supported inline in C11 where validators (emit_c_json_meth)")
+fn sc_is_where_inline_static(ns: Str, meth: Str) -> Bool {
+    return (ns == "Str" && (meth == "from_int" || meth == "from_bool" || meth == "from_float" || meth == "from_decimal" || meth == "from_uuid"))
+        || (ns == "Bytes" && (meth == "from_str" || meth == "concat" || meth == "gzip"));
 }
 
 @intent("Check whether direct call is a pure enum or builtin constructor")
@@ -112,11 +124,15 @@ fn sc_check_contract_method(ctx_in: ScCtx, recv: self.ast.BmExpr, meth: Str, arg
     var ctx = ctx_in;
     let imp = if is_where { "E_IMPURE_WHERE" } else { "E_IMPURE_CONTRACT" };
     let ns = match recv { .EIdent(n) => n, _ => "" };
-    if sc_is_cap_ns(ns) { ctx = sc_err(ctx, imp, "capability/module call `" + ns + "." + meth + "` is forbidden in contract"); }
+    if sc_is_cap_ns(ns) || (ns == "Uuid" && meth == "v4") { ctx = sc_err(ctx, imp, "capability/impure call `" + ns + "." + meth + "` is forbidden in contract"); }
     else if sc_is_mut_meth(meth) { ctx = sc_err(ctx, imp, "mutating method `." + meth + "` is forbidden in contract"); }
-    else if is_gen { ctx = sc_err(ctx, "E_UNSUPPORTED_CONTRACT_EXPR", "generic method `." + meth + "` is unsupported in contract"); }
+    else if sc_is_pure_static(ns, meth, is_gen) {
+        if is_where && !sc_is_where_inline_static(ns, meth) { ctx = sc_err(ctx, "E_UNSUPPORTED_CONTRACT_EXPR", "static call `" + ns + "." + meth + "` cannot be used inline in `where`; move it into a `@spec fn` helper and call that helper in `where`"); }
+        return sc_check_contract_exprs(ctx, args, is_where);
+    } else if is_gen { ctx = sc_err(ctx, "E_UNSUPPORTED_CONTRACT_EXPR", "generic method `." + meth + "` is unsupported in contract"); }
     else if !is_where && ns != "" && self.manifest_scan.man_str_list_has(ctx.idx.enum_vars, ns + "::" + meth) { return sc_check_contract_exprs(ctx, args, is_where); }
     else if !sc_is_pure_meth(meth) { ctx = sc_err(ctx, "E_UNSUPPORTED_CONTRACT_EXPR", "unsupported method `." + meth + "` in contract"); }
+    else if is_where && !sc_is_where_inline_meth(meth) { ctx = sc_err(ctx, "E_UNSUPPORTED_CONTRACT_EXPR", "method `." + meth + "` cannot be used inline in `where`; move it into a `@spec fn` helper and call that helper in `where`"); }
     return sc_check_contract_exprs(sc_check_contract_expr(ctx, recv, is_where), args, is_where);
 }
 
@@ -129,7 +145,10 @@ fn sc_check_contract_call(ctx_in: ScCtx, name: Str, args: List<self.ast.BmExpr>,
     else if self.manifest_scan.man_str_list_has(ctx.idx.spec_names, name) { return sc_check_contract_exprs(ctx, args, is_where); }
     else if sc_is_pure_ctor(name) {
         if is_where { ctx = sc_err(ctx, "E_UNSUPPORTED_CONTRACT_EXPR", "constructor `" + name + "` is unsupported in where clause"); }
-    } else { ctx = sc_err(ctx, imp, "call to non-@spec function `" + name + "` is forbidden in contract"); }
+    } else {
+        let msg = if is_where { "call to non-@spec function `" + name + "` is forbidden in `where` clause; mark pure helper functions with `@spec`" } else { "call to non-@spec function `" + name + "` is forbidden in contract; mark pure helper functions with `@spec`" };
+        ctx = sc_err(ctx, imp, msg);
+    }
     return sc_check_contract_exprs(ctx, args, is_where);
 }
 
@@ -448,4 +467,20 @@ test "sema_contracts detects cyclic specs unsolved holes and unused must-use val
     ok_f.body.push(.SReturn(true, .EIf(.ELitBool(true), [.SBreak, .SExpr(.ECall("Ok", [.ENone, .ELitInt(1)]), false)], true, [.SBreak, .SExpr(.ECall("Err", [.ENone, .ELitStr("e")]), false)])));
     ok_m.fns.push(ok_f);
     assert_eq(sc_codes(sc_check_module_contracts(ok_m, [self.ast.ast_empty_module("", ""), ok_m], false)), "");
+    assert(sc_is_pure_meth("split") && sc_is_pure_meth("parse_int") && sc_is_pure_meth("to_lower") && sc_is_pure_meth("unwrap_or") && sc_is_pure_meth("get_field") && sc_is_pure_meth("is_arg_tainted") && sc_is_pure_meth("as_secs"), "pure @spec methods");
+    assert(sc_is_mut_meth("push_byte") && sc_is_mut_meth("finish") && sc_is_mut_meth("insert") && sc_is_mut_meth("remove"), "mut methods forbidden");
+    assert(sc_is_pure_static("Str", "from_int", false) && sc_is_pure_static("Bytes", "from_str", false) && sc_is_pure_static("Decimal", "parse", false) && sc_is_pure_static("Uuid", "parse", false) && sc_is_pure_static("Json", "parse", false) && sc_is_pure_static("Json", "schema", true) && sc_is_pure_static("Map", "new", true), "pure statics");
+    assert(!sc_is_pure_static("Uuid", "v4", false) && sc_is_cap_ns("Instant") && sc_is_cap_ns("Tape"), "impure statics rejected");
+    assert(sc_is_where_inline_meth("to_lower") && sc_is_where_inline_meth("unwrap_or") && sc_is_where_inline_static("Str", "from_int") && !sc_is_where_inline_meth("parse_int") && !sc_is_where_inline_meth("split") && !sc_is_where_inline_static("Json", "parse"), "where inline parity");
+    var wm = self.ast.ast_empty_module("sc_w", "sc_w.bm");
+    wm.aliases.push(self.ast.BmAliasDecl { name: "WP", target: .TyNamed("Str"), has_where: true, where_expr: .EMethod(.EMethod(.EIdent("self"), "parse_int", [.ENone]), "is_some", [.ENone]), desc: "", line: 1 });
+    wm.aliases.push(self.ast.BmAliasDecl { name: "WS", target: .TyNamed("Str"), has_where: true, where_expr: .EBinary(.Gt, .EMethod(.EMethod(.EIdent("self"), "split", [.ENone, .ELitStr(",")]), "len", [.ENone]), .ELitInt(0)), desc: "", line: 2 });
+    wm.aliases.push(self.ast.BmAliasDecl { name: "WU", target: .TyNamed("Str"), has_where: true, where_expr: .EMethod(.EIdent("Uuid"), "v4", [.ENone]), desc: "", line: 3 });
+    wm.aliases.push(self.ast.BmAliasDecl { name: "WN", target: .TyNamed("Int"), has_where: true, where_expr: .ECall("helper", [.ENone, .EIdent("self")]), desc: "", line: 4 });
+    let wiss = sc_check_module_contracts(wm, [self.ast.ast_empty_module("", ""), wm], false);
+    assert(wiss[1].msg.contains("@spec fn") && wiss[2].msg.contains("@spec fn") && wiss[3].code == "E_IMPURE_WHERE" && wiss[4].msg.contains("mark pure helper functions with `@spec`"), "where hints & Uuid.v4");
+    var sm = self.ast.ast_empty_module("sc_sp", "sc_sp.bm"); var spf = self.ast.ast_seed_fn(); spf.name = "ok_spec"; spf.is_spec = true; spf.ret_ty = .TyNamed("Bool");
+    spf.body.push(.SLet(false, "m", false, .TyUnit, .EMethodGen(.EIdent("Map"), "new", [.TyUnit, .TyNamed("Str"), .TyNamed("Int")], [.ENone])));
+    spf.body.push(.SReturn(true, .EBinary(.And, .EMethod(.EMethod(.EIdent("s"), "parse_int", [.ENone]), "is_some", [.ENone]), .EMethod(.EMethod(.EIdent("Json"), "parse", [.ENone, .EIdent("s")]), "is_ok", [.ENone]))));
+    sm.fns.push(spf); assert_eq(sc_codes(sc_check_module_contracts(sm, [self.ast.ast_empty_module("", ""), sm], false)), "");
 }

@@ -100,12 +100,16 @@ pub fn p_parse_pattern(p_in: self.parser_core.Parser) -> PPatRes {
         name = segs[1];
         vname = segs[2];
         kind = "variant";
+    } else if segs.len() == 4 {
+        name = segs[1] + "." + segs[2];
+        vname = segs[3];
+        kind = "variant";
     } else if segs.len() == 5 {
         name = segs[1] + "." + segs[2] + "." + segs[3];
         vname = segs[4];
         kind = "variant";
     } else if segs.len() != 2 {
-        return PPatRes { p: self.parser_core.p_fail_code(p, "E_PARSE_ERROR", "invalid qualified pattern; expected '.Variant', 'Enum.Variant', or '<root>.<mod>.<Enum>.<Variant>'"), pat: self.ast.BmPat { kind: "wild", name: "_", var_name: "", binds: empty_binds } };
+        return PPatRes { p: self.parser_core.p_fail_code(p, "E_PARSE_ERROR", "invalid qualified pattern; expected '.Variant', 'Enum.Variant', '<dep>.<Enum>.<Variant>', or '<root>.<mod>.<Enum>.<Variant>'"), pat: self.ast.BmPat { kind: "wild", name: "_", var_name: "", binds: empty_binds } };
     } else if first == "Ok" || first == "Err" || first == "Some" || first == "None" {
         kind = "builtin_var";
         vname = first;
@@ -276,4 +280,8 @@ test "parser_pat parses dot and qualified variants rejects :: and splits tagged 
     assert(tu.ok && tu.segs[1].text == "é 🐿 ", "tagged string unicode escape decoded");
     assert(!p_split_tagged_str("f:\\u{}").ok, "empty tagged unicode escape rejected");
     assert(!p_split_tagged_str("f:\\u{D800}").ok, "surrogate tagged unicode escape rejected");
+    let r5 = p_parse_pattern(self.parser_core.p_new(self.lexer.lex_source("bm_json.Json.Str(s)").tokens));
+    assert(r5.p.ok && r5.pat.kind == "variant" && r5.pat.name == "bm_json.Json" && r5.pat.var_name == "Str" && r5.pat.binds[1] == "s", "2-seg dep enum pattern");
+    let r6 = p_parse_pattern(self.parser_core.p_new(self.lexer.lex_source("a.b.c.d.e").tokens));
+    assert(!r6.p.ok && r6.p.err_code == "E_PARSE_ERROR" && r6.p.err_msg.contains("<dep>.<Enum>.<Variant>"), "invalid 5-seg pattern error");
 }
