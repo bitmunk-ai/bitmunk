@@ -154,12 +154,13 @@ fn tpl_write_files(dir: Str, tpl: TemplateInfo, pkg_name: Str, is_init: Bool, js
     return 0;
 }
 
-@intent("Create or initialize a Bitmunk package from a quick-start template")
+@intent("Create or initialize a Bitmunk package from a built-in or remote github.com template")
 pub fn scaffold_package(dir: Str, tpl_id: Str, is_lib_flag: Bool, is_init: Bool, json: Bool) -> Int {
     let chosen_id = if tpl_id != "" { tpl_id } else if is_lib_flag { "lib" } else { "cli" };
-    let tpl = find_template(chosen_id);
+    let is_remote_tpl = self.direct.direct_is_github_spec(chosen_id);
+    let tpl = if is_remote_tpl { TemplateInfo { id: chosen_id, platform: "remote", is_lib: false, ai_profile: "none", summary: "", recommended_bindings: "" } } else { find_template(chosen_id) };
     if tpl.id == "" {
-        ac_emit_err("E_UNKNOWN_TEMPLATE", "unknown template `" + chosen_id + "`; run `acorn templates` to list options", dir, json);
+        ac_emit_err("E_UNKNOWN_TEMPLATE", "unknown template `" + chosen_id + "`; run `acorn templates` or pass `github.com/<owner>/<repo>[/<subdir>][@<ver>]`", dir, json);
         return 1;
     }
     if !is_init && fs.is_dir(dir) {
@@ -178,24 +179,31 @@ pub fn scaffold_package(dir: Str, tpl_id: Str, is_lib_flag: Bool, is_init: Bool,
         .Err(e) => { ac_emit_err("E_SCAFFOLD_ERROR", "failed to create `" + dir + "/src`: " + e, dir, json); return 1; },
     }
     let pkg_name = self.manifest.man_infer_pkg_name(dir);
-    let man_path = dir + "/acorn.bm";
-    let lock_path = dir + "/acorn.lock.json";
-    if self.templates_vibe.vibe_is_template(tpl.id) && (!is_init || !fs.exists(man_path)) {
-        let ve = self.templates_vibe.vibe_write_manifest_and_lock_for(dir, tpl.id, pkg_name, tpl.ai_profile);
-        if ve != "" { ac_emit_err("E_SCAFFOLD_ERROR", ve, man_path, json); return 1; }
+    if is_remote_tpl {
+        match self.direct.direct_scaffold_github_template(dir, chosen_id, pkg_name, is_init) {
+            .Ok(_) => {},
+            .Err(e) => { ac_emit_err("E_SCAFFOLD_ERROR", e, dir, json); return 1; },
+        }
     } else {
-        if !is_init || !fs.exists(man_path) {
-            var m = self.manifest.manifest_default(pkg_name); m.ai_profile = tpl.ai_profile;
-            let we = tpl_write(man_path, self.manifest.manifest_format_bm(m));
-            if we != "" { ac_emit_err("E_SCAFFOLD_ERROR", we, man_path, json); return 1; }
+        let man_path = dir + "/acorn.bm";
+        let lock_path = dir + "/acorn.lock.json";
+        if self.templates_vibe.vibe_is_template(tpl.id) && (!is_init || !fs.exists(man_path)) {
+            let ve = self.templates_vibe.vibe_write_manifest_and_lock_for(dir, tpl.id, pkg_name, tpl.ai_profile);
+            if ve != "" { ac_emit_err("E_SCAFFOLD_ERROR", ve, man_path, json); return 1; }
+        } else {
+            if !is_init || !fs.exists(man_path) {
+                var m = self.manifest.manifest_default(pkg_name); m.ai_profile = tpl.ai_profile;
+                let we = tpl_write(man_path, self.manifest.manifest_format_bm(m));
+                if we != "" { ac_emit_err("E_SCAFFOLD_ERROR", we, man_path, json); return 1; }
+            }
+            if !is_init || !fs.exists(lock_path) {
+                let we = tpl_write(lock_path, "{}\n");
+                if we != "" { ac_emit_err("E_SCAFFOLD_ERROR", we, lock_path, json); return 1; }
+            }
         }
-        if !is_init || !fs.exists(lock_path) {
-            let we = tpl_write(lock_path, "{}\n");
-            if we != "" { ac_emit_err("E_SCAFFOLD_ERROR", we, lock_path, json); return 1; }
-        }
+        let rc = tpl_write_files(dir, tpl, pkg_name, is_init, json);
+        if rc != 0 { return rc; }
     }
-    let rc = tpl_write_files(dir, tpl, pkg_name, is_init, json);
-    if rc != 0 { return rc; }
     if json {
         println("{\"ok\":true,\"name\":\"" + self.scan.man_escape_str(pkg_name) + "\",\"path\":\"" + self.scan.man_escape_str(dir) + "\",\"template\":\"" + self.scan.man_escape_str(tpl.id) + "\",\"lib\":" + Str.from_bool(tpl.is_lib) + "}");
     } else {
@@ -236,10 +244,11 @@ test "templates list lookup and scaffold all eleven quick-start templates" with 
     assert_eq(scaffold_package(root + "/cli", "cli", false, false, true), 1);
 }
 
-test "scaffold_package exits 1 for vibe template when offline and deps are missing" with mock {
+test "scaffold_package exits 1 for vibe and remote templates when offline and missing" with mock {
     env => { "ACORN_OFFLINE": "1", "ACORN_PACKAGES_DIR": "/tmp/acorn_missing_pkgs_xyz", "ACORN_STORE_DIR": "/tmp/acorn_missing_store_xyz", "BITMUNK_HOME": "/tmp/acorn_missing_home_xyz", "HOME": "/tmp/acorn_missing_home_xyz" },
 } {
     let dir = "/tmp/acorn_tpl_offline_fail";
     let _ = fs.remove_file(dir + "/acorn.bm");
     assert_eq(scaffold_package(dir, "tracker", false, true, true), 1);
+    assert_eq(scaffold_package(dir + "_gh", "github.com/bitmunk-ai/acorns/examples/vibe_tracker", false, true, true), 1);
 }

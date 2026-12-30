@@ -253,73 +253,18 @@ pub fn remote_lookup_pkg_from(registry_url: Str, name: Str, version: Str) -> Res
     return .Ok(meta);
 }
 
-@intent("Return configured fallback index URL or default GitHub index when using the public registry")
-pub fn remote_fallback_index_url() -> Str {
-    match env.get("ACORN_REGISTRY_FALLBACK_URL") {
-        .Some(v) => { let t = v.trim(); return if t == "" || t == "none" || t == "0" || t == "off" { "" } else { t }; },
-        .None => {},
-    }
-    if env.get("ACORN_REGISTRY_URL").unwrap_or("").trim() != "" { return ""; }
-    return "https://raw.githubusercontent.com/bitmunk-ai/acorns/main/index.json";
-}
-
-@intent("Find a matching package record inside a static index JSON document")
-pub fn remote_find_in_index(raw: Str, name: Str, version: Str) -> RemotePkgMeta {
-    let pkgs = remote_parse_search_json(raw); var first_match = remote_empty_meta(name); var i = 0;
-    while i < pkgs.len() {
-        let p = pkgs[i];
-        if p.name == name {
-            if version != "" && p.version == version { return p; }
-            if !first_match.found { first_match = p; }
-        }
-        i = i + 1;
-    }
-    return if version != "" { remote_empty_meta(name) } else { first_match };
-}
-
-@intent("Look up package metadata from a static JSON index URL via curl")
-pub fn remote_lookup_pkg_fallback(index_url: Str, name: Str, version: Str) -> Result<RemotePkgMeta, Str> {
-    if index_url == "" { return .Err("fallback index disabled"); }
-    let body = proc.run("curl", ["-fsSL", "--connect-timeout", "5", "--max-time", "20", index_url])?;
-    let meta = remote_find_in_index(body, name, version);
-    if !meta.found { return .Err("E_REGISTRY_PARSE: package `" + name + "` not found in fallback index"); }
-    return .Ok(meta);
-}
-
-@intent("Look up package metadata from the configured Acorn registry with GitHub index fallback")
+@intent("Look up package metadata from the configured Acorn registry")
 pub fn remote_lookup_pkg(name: Str, version: Str) -> Result<RemotePkgMeta, Str> {
-    match remote_lookup_pkg_from(remote_registry_url(), name, version) {
-        .Ok(meta) => { return .Ok(meta); },
-        .Err(primary_err) => {
-            let fb = remote_fallback_index_url();
-            if fb != "" && name != "" && !name.contains("/") && !name.contains("..") {
-                match remote_lookup_pkg_fallback(fb, name, version) { .Ok(meta) => { return .Ok(meta); }, .Err(fe) => { let _d = fe.len(); } }
-            }
-            return .Err(primary_err);
-        },
-    }
+    return remote_lookup_pkg_from(remote_registry_url(), name, version);
 }
 
-@intent("Search the configured Acorn registry with GitHub index fallback")
+@intent("Search the configured Acorn registry for packages matching query")
 pub fn remote_search_registry(query: Str) -> Result<List<RemotePkgMeta>, Str> {
     if remote_is_offline() { return .Err("offline"); }
-    let q = query.trim(); let q_enc = encode_query(q);
-    let url = remote_registry_url() + "/v1/packages" + (if q_enc != "" { "?q=" + q_enc } else { "" });
-    match proc.run("curl", ["-fsSL", "--connect-timeout", "3", "--max-time", "10", url]) {
-        .Ok(body) => { return .Ok(remote_parse_search_json(body)); },
-        .Err(err) => {
-            let fb = remote_fallback_index_url(); if fb == "" { return .Err(err); }
-            let all = remote_parse_search_json(proc.run("curl", ["-fsSL", "--connect-timeout", "3", "--max-time", "10", fb])?);
-            if q == "" { return .Ok(all); }
-            let ql = q.to_lower(); var out: List<RemotePkgMeta> = []; var i = 0;
-            while i < all.len() {
-                let p = all[i];
-                if (p.name + " " + p.category + " " + p.summary).to_lower().contains(ql) { out.push(p); }
-                i = i + 1;
-            }
-            return .Ok(out);
-        },
-    }
+    let q = encode_query(query.trim());
+    let url = remote_registry_url() + "/v1/packages" + (if q != "" { "?q=" + q } else { "" });
+    let body = proc.run("curl", ["-fsSL", "--connect-timeout", "3", "--max-time", "10", url])?;
+    return .Ok(remote_parse_search_json(body));
 }
 
 @intent("Locate the extracted package root inside unz_dir honoring optional subdir")
@@ -417,9 +362,9 @@ pub fn remote_cmd_search(query: Str, json: Bool) -> Int {
     return self.store.cmd_search_with_remote(q, names, vers, cats, caps, shas, sums, json);
 }
 
-test "remote resolves registry JSON fallback index #subdir tarballs and Merkle checks offline" {
+test "remote resolves registry JSON #subdir tarballs and Merkle checks offline" {
     assert_eq(str_find("a#subdir=b", "#subdir="), 1);
-    assert(remote_registry_url() != "" && remote_fallback_index_url().contains("index.json"));
+    assert(remote_registry_url() != "");
     let _off = remote_is_offline();
     assert(remote_is_safe_subdir("packages/bm_odm") && !remote_is_safe_subdir("../escape") && !remote_is_safe_subdir("/abs"));
     assert_eq(remote_split_subdir("https://codeload.github.com/bitmunk-ai/acorns/tar.gz/refs/tags/v1#subdir=packages/bm_odm").subdir, "packages/bm_odm");
@@ -430,11 +375,7 @@ test "remote resolves registry JSON fallback index #subdir tarballs and Merkle c
     let meta_arr = remote_parse_pkg_json("{\"ok\":true,\"package\":{\"name\":\"bm_odm\",\"version\":\"0.2.0\",\"capabilities\":[\"cache\",\"crypto\"],\"repository\":\"https://github.com/bitmunk-ai/acorns\",\"git_ref\":\"bm_odm-v0.2.0\",\"subdir\":\"packages/bm_odm\",\"merkle_sha256\":\"abc123\"}}", "bm_odm");
     assert(meta_arr.found && meta_arr.capabilities.len() == 3 && meta_arr.tarball_url.contains("codeload.github.com"));
     assert_eq(self.scan.man_join_strs(remote_parse_pkg_json("{\"name\":\"bm_x\",\"version\":\"0.1.0\",\"capabilities\":\"net, crypto\"}", "bm_x").capabilities, ","), "crypto,net");
-    let idx_raw = "{\"ok\":true,\"packages\":[{\"name\":\"bm_a\",\"version\":\"2.0.0\"},{\"name\":\"bm_a\",\"version\":\"1.0.0\"},{\"name\":\"bm_b\",\"version\":\"2.0.0\"}]}";
-    assert_eq(remote_parse_search_json(idx_raw).len(), 3);
-    assert_eq(remote_find_in_index(idx_raw, "bm_a", "").version, "2.0.0");
-    assert_eq(remote_find_in_index(idx_raw, "bm_a", "1.0.0").version, "1.0.0");
-    assert(!remote_find_in_index(idx_raw, "bm_a", "9.9.9").found);
+    assert_eq(remote_parse_search_json("{\"ok\":true,\"packages\":[{\"name\":\"bm_a\",\"version\":\"1.0.0\"},{\"name\":\"bm_b\",\"version\":\"2.0.0\"}]}").len(), 2);
     assert(remote_lookup_pkg("../bad", "").is_err());
     assert_eq(remote_cmd_search("macos", true), 0);
     let tmp = proc.run("mktemp", ["-d", "/tmp/acorn_remote_unit_XXXXXX"]).unwrap_or("").trim();
@@ -449,16 +390,10 @@ test "remote resolves registry JSON fallback index #subdir tarballs and Merkle c
     let _ = fs.mkdir_all(tmp + "/v1/packages");
     let pkg_obj = "{\"name\":\"mock_sub\",\"version\":\"0.3.0\",\"capabilities\":[\"crypto\"],\"tarball_url\":\"file://" + tar_path + "\",\"subdir\":\"packages/mock_sub\",\"merkle_sha256\":\"" + expected + "\"}";
     let _ = fs.write_str(tmp + "/v1/packages/mock_sub", "{\"ok\":true,\"package\":" + pkg_obj + "}");
-    let _ = fs.write_str(tmp + "/index.json", "{\"ok\":true,\"packages\":[" + pkg_obj + "]}");
     match remote_lookup_pkg_from("file://" + tmp, "mock_sub", "") {
         .Ok(meta) => { assert_eq(meta.version, "0.3.0"); assert_eq(meta.merkle_sha256, expected); },
         .Err(e) => { assert(false, "file registry lookup failed: " + e); },
     }
-    match remote_lookup_pkg_fallback("file://" + tmp + "/index.json", "mock_sub", "0.3.0") {
-        .Ok(meta) => { assert_eq(meta.merkle_sha256, expected); },
-        .Err(e) => { assert(false, "fallback index lookup failed: " + e); },
-    }
-    assert(remote_lookup_pkg_fallback("", "mock_sub", "").is_err());
     let url_frag = "file://" + tar_path + "#subdir=packages/mock_sub";
     match remote_fetch_to_store(url_frag, "", "", expected) {
         .Ok(st) => { assert_eq(st.sha, expected); assert_eq(st.lock_source, url_frag); assert(self.store.store_has(expected)); },

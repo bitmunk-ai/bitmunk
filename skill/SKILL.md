@@ -16,7 +16,7 @@ Install or update Bitmunk yourself — do **not** ask the user to run installati
    export PATH="$HOME/.bitmunk/bin:$PATH"
    curl -fsSL https://github.com/bitmunk-ai/bitmunk/releases/latest/download/install.sh | sh
    ```
-   `install.sh` installs when missing, atomically updates when older, and skips in ~0.2s if already on the latest release (resolves `latest` via `releases/latest/download/VERSION` and `SHA256SUMS.txt` before falling back to HTML redirects, so restricted proxies that block `/releases/latest` still work; flags: `--check`, `--force`, `--quiet`; pin version or directory via `BITMUNK_VERSION=v0.6.4 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`). Installed `acorn` and `bitmunk` binaries also auto-update to `releases/latest` every 15 minutes (`BITMUNK_UPDATE_CHECK_TTL_SEC`, default `900`), guarded against overwriting local monorepo checkouts (`BITMUNK_NO_AUTO_UPDATE=1` or `ACORN_OFFLINE=1` to opt out). Manual update: `acorn upgrade` or `bitmunk upgrade` (alias: `self-update`).
+   `install.sh` installs when missing, atomically updates when older, and skips in ~0.2s if already on the latest release (resolves `latest` via `releases/latest/download/VERSION` and `SHA256SUMS.txt` before falling back to HTML redirects, so restricted proxies that block `/releases/latest` still work; flags: `--check`, `--force`, `--quiet`; pin version or directory via `BITMUNK_VERSION=v0.6.5 BITMUNK_INSTALL_DIR="$HOME/.local/bitmunk" sh`). Installed `acorn` and `bitmunk` binaries also auto-update to `releases/latest` every 15 minutes (`BITMUNK_UPDATE_CHECK_TTL_SEC`, default `900`), guarded against overwriting local monorepo checkouts (`BITMUNK_NO_AUTO_UPDATE=1` or `ACORN_OFFLINE=1` to opt out). Manual update: `acorn upgrade` or `bitmunk upgrade` (alias: `self-update`).
 2. **NEVER** run `make bootstrap` or build `bitmunk-ai/bitmunk` from source when working on websites, apps, packages, or scripts — even if `bitmunk-ai/bitmunk` is mounted in the workspace! Always use the prebuilt toolchain in `$HOME/.bitmunk/bin`.
 3. **Contributors actively editing `bitmunk-ai/bitmunk` only**: respect the N-1 bootstrap contract in `COMPATIBILITY` (`MIN_BOOTSTRAP_VERSION`, `MIN_RUNTIME_ABI_VERSION`). Run `make bootstrap-fast` (prebuilt runtime, zero Cargo) or `make verify-compat` (proves `v${MIN_BOOTSTRAP_VERSION}` compiles `HEAD`). For new-architecture or air-gapped ports, use `./scripts/bootstrap.sh --from-c bitmunk-<tag>-bootstrap.c` from GitHub Releases.
 
@@ -192,7 +192,7 @@ Native manifest syntax (no prose comments allowed). Both `acorn.bm` and `acorn.l
 ```bm
 Package {
     name: "web_primitives_poc",
-    version: "0.6.4",
+    version: "0.6.5",
     ai_profile: "none",
     arch: Arch {
         max_file_lines: 500,
@@ -210,16 +210,16 @@ Package {
 ```
 
 Commands (standalone `acorn` binary built from `core/acorn/`):
-- `acorn templates [--json]` — list all 11 templates (`cli`, `lib`, `web`, `ai-agent`, `macos-ui`, `android-app`, `ffi-binding`, plus vibe quick-starts `tracker`, `crm`, `saas`, `game`)
-- `acorn new <dir> [-t/--template <id>] [--lib]` — scaffold a package (`tracker`/`crm`/`saas` auto-import `bm_web_kit` v0.6.0 + `bm_json` v0.1.1; `game` also attaches `bm_web_game` v0.1.0 + transitive `Grant`; fails closed with exit `1` and an `acorn add --git` hint if required template dependencies cannot be fetched)
-- `acorn init [dir] [-t/--template <id>] [--lib]` — initialize Acorn in an existing directory without clobbering files
-- `acorn add <name>[@<ver>] [--path <dir>] [--git <url>] [--tag <ref>] [--subdir <rel>] [--store] [--version <v>] [--allow-uses <caps>]` — add a dependency from a local path, GitHub/Git tarball (`#subdir=`), or Acorn registry (`ACORN_REGISTRY_URL`, default `https://acorns.bitmunk.ai`, automatic fallback to `ACORN_REGISTRY_FALLBACK_URL` = `https://raw.githubusercontent.com/bitmunk-ai/acorns/main/index.json` when using the default public registry, `ACORN_OFFLINE=1` to disable network), recursively hydrate transitive deps, and auto-merge required `Grant` entries
+- `acorn templates [--json]` — list all 11 built-in templates (`cli`, `lib`, `web`, `ai-agent`, `macos-ui`, `android-app`, `ffi-binding`, plus vibe quick-starts `tracker`, `crm`, `saas`, `game`); `acorn new` / `acorn init` also accept any remote GitHub template via `-t github.com/<owner>/<repo>[/<subdir>][@<ver>]`
+- `acorn new <dir> [-t/--template <id|github.com/...>] [--lib]` — scaffold a package from a built-in template (`tracker`/`crm`/`saas` auto-import `bm_web_kit` v0.6.0 + `bm_json` v0.1.1; `game` also attaches `bm_web_game` v0.1.0 + transitive `Grant`, with direct GitHub fallback if `acorns.bitmunk.ai` is blocked and fail-closed exit `1` if offline/unreachable) or directly from a remote GitHub template directory
+- `acorn init [dir] [-t/--template <id|github.com/...>] [--lib]` — initialize Acorn in an existing directory without clobbering files
+- `acorn add <name|github.com/...>[@<ver>] [--path <dir>] [--git <url>] [--tag <ref>] [--subdir <rel>] [--sha256 <hex64>] [--store] [--version <v>] [--allow-uses <caps>]` — add a dependency from a Go-style GitHub specifier (`github.com/<owner>/<repo>[/<subdir>]@<ver>` — auto-resolves monorepo/root tags and scans required capabilities when `--allow-uses` is omitted), local path, Git tarball (`#subdir=`), or Acorn registry (`ACORN_REGISTRY_URL`, default `https://acorns.bitmunk.ai`, `ACORN_OFFLINE=1` to disable network), recursively hydrate transitive deps, and auto-merge required `Grant` entries
 - `acorn install [dir]` — verify local store entries and recursively hydrate missing direct and transitive remote/git/registry dependencies into `~/.acorn/store/v1/<sha256>`
 - `acorn publish [dir] [--repo <url>] [--tag <ref>] [--subdir <rel>] [--summary <s>] [--category <c>] [--dry-run] [--json]` — publish package metadata (including versioned `deps`) to `<ACORN_REGISTRY_URL>/v1/packages` using `ACORN_PUBLISH_TOKEN`
 - `acorn lock [dir]` — compute deterministic SHA-256 Merkle hashes into `acorn.lock.json`
 - `acorn verify [dir] [--json]` — verify lockfile integrity (`E_LOCKFILE_MISMATCH`) and capability ceilings
 - `acorn tree [dir] [--json]` — print dependency DAG and allowed capabilities
-- `acorn search [query] [--json]` — search the Acorn registry (with GitHub `index.json` fallback), local store, and built-in catalog
+- `acorn search [query] [--json]` — search the Acorn registry, local store, and built-in catalog
 - `acorn store [status|path] [--json]` — inspect the local content-addressable store
 - `acorn upgrade [--check] [--version <tag>] [--dir <path>] [--repo <owner/repo>] [--force] [--auto] [--quiet] [--json]` (alias `self-update`) — check/atomically update the installed prebuilt toolchain (`bitmunk`, `acorn`, `bitmunk-core`, `bmdock`, libs, headers) to `releases/latest`
 - `acorn check [dir] [--json] [--only <pfx>] [--allow-holes] [--no-cache] [--step-limit <N>] [--unlocked]` — delegate to `bitmunk check`
@@ -233,20 +233,21 @@ Commands (standalone `acorn` binary built from `core/acorn/`):
 - `acorn guide [topic] [--json]` — delegate to `bitmunk guide`
 - `acorn mutate [dir] [--only <prefix>] [--min-score <0..100>] [--json]` — delegate to `bitmunk mutate`
 
-### If `acorns.bitmunk.ai` is blocked
+### If `acorns.bitmunk.ai` is blocked (`go get`-style direct GitHub workflow)
 
-Some agent sandboxes block `acorns.bitmunk.ai` from the shell while allowing GitHub (`raw.githubusercontent.com` and `codeload.github.com`):
-- **Automatic fallback (`acorn >= 0.6.4`)**: When `acorns.bitmunk.ai` is unreachable (and `ACORN_REGISTRY_URL` is unset), `acorn add`, `acorn new`, and `acorn search` automatically fall back to `https://raw.githubusercontent.com/bitmunk-ai/acorns/main/index.json` (override with `ACORN_REGISTRY_FALLBACK_URL`, or disable with `ACORN_REGISTRY_FALLBACK_URL=none`), fetch the tagged GitHub tarball, and verify `merkle_sha256`.
-- **Manual fallback (older `acorn`, third-party packages, or if raw GitHub index is also blocked)**:
-  1. With your web fetch tool (not `curl`), read `https://acorns.bitmunk.ai/v1/packages/<name>/<version>` (or `/v1/packages`). Note `repository`, `git_ref`, `subdir`, `capabilities`, and `merkle_sha256`.
-  2. Install directly from GitHub:
+Some agent sandboxes block `acorns.bitmunk.ai` from the shell while allowing GitHub (`codeload.github.com`):
+- **Built-in vibe templates & pinned `bm_*` packages**: `acorn new my_app -t <tracker|crm|saas|game>` and `acorn add bm_web_kit@0.6.0` automatically fall back to direct `github.com/bitmunk-ai/acorns/packages/<pkg>@<ver>` downloads with zero extra flags.
+- **Any 1st-party or 3rd-party package (or remote template)**:
+  1. Discover packages via your web fetch tool (not `curl`) on `https://acorns.bitmunk.ai/v1/packages` or `https://acorns.bitmunk.ai/v1/packages/<name>/<version>` and read its `direct_spec` (e.g., `github.com/bitmunk-ai/acorns/packages/bm_web_game@0.1.0`) and optional `merkle_sha256`.
+  2. Install directly from GitHub in one command (`acorn` resolves the tag, scans capabilities unless `--allow-uses` is set, hydrates transitive deps, and merges `Grant` entries):
      ```sh
-     acorn add <name>@<version> --git <repository> --tag <git_ref> \
-       --subdir <subdir> --version <version> --allow-uses <capabilities>
+     acorn add github.com/<owner>/<repo>[/<subdir>]@<version> [--sha256 <merkle_sha256>]
      ```
-  3. Confirm the printed `sha256=` equals `merkle_sha256` (if it differs, re-read once; if it still differs, stop and tell the user).
-  4. Add only direct dependencies — `acorn` recursively hydrates transitive deps and merges required `Grant` entries. Run `acorn tree` and check each transitive dependency's short hash against the registry `merkle_sha256`.
-  5. Finish with `acorn verify`, `acorn check`, and `acorn test`. If both web fetch and GitHub are blocked, ask the user to allow the domain rather than looking for another route.
+  3. Scaffold any remote GitHub template directly:
+     ```sh
+     acorn new my_app -t github.com/<owner>/<repo>[/<subdir>][@<version>]
+     ```
+  4. Verify with `acorn tree`, `acorn verify`, `acorn check`, and `acorn test`. If both web fetch and GitHub are blocked, ask the user to allow the domain rather than looking for another route.
 
 Direct `bitmunk` commands: `build`, `check`, `test`, `run`, `verify`, `report`, `deadcode`, `map`, `rewrite`, `show`, `guide`, `mutate`, `upgrade` (alias `self-update`), `version`, `help` (unknown commands/flags exit `2`). Key flags: `--emit-cert <file.bmcert>`, `--allow-proc`, `--unlocked`, `--no-cache`, `--dry-run`, `--sig`, `--docs`, `--callers`, `--list [<sym>]`, `--only <prefix>`, `--seed <N>`, `--seeds <START:COUNT>`, `--fuzz <N|Duration>`, `--replay <bt1_hex>`, `--min-score <0..100>`, `--step-limit <N>`, `--allow-holes`.
 

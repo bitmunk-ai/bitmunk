@@ -79,7 +79,7 @@ Built-in catalog entries (`acorn search`):
 | `bm_json` | `0.1.1` | `data` | `[]` | `bundled` | Pure Bitmunk JSON encoding, escaping, and decoding helpers. |
 | `bm_web_kit` | `0.6.0` | `web` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Typed RPC (`rpc`), `Secret<Str>` auth (`auth`), durable WAL storage (`store`), UI components (`components`), SQL/HTML escaping, and crypto helpers. |
 | `bm_web_game` | `0.1.0` | `game` | `["cache", "crypto", "fs", "secret.expose"]` | `bundled` | Arcade game kit built on `bm_web_kit`: deterministic PRNG, `@verified` grid/anti-cheat math, signed run tickets, ranked leaderboards, and Canvas HUD/D-pad UI. |
-| `bmdock` | `0.6.4` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
+| `bmdock` | `0.6.5` | `container` | `["io", "fs", "env", "proc", "crypto", "net", "secret.expose"]` | `bundled` | Scratch OCI/Docker image compiler and registry pusher written in Bitmunk. |
 | `bm_odm` | `0.2.0` | `database` | `["cache", "clock", "crypto", "env", "fs", "net", "rand", "secret.expose"]` | `bundled` | Typed document ODM with GCP Firestore REST v1, named DBs, Metadata ADC, exact `Decimal` sort keys, `defer` transactions, offline Memory TDD engine, and multi-DB-ready core. |
 | `macos_ui` | `0.1.0` | `macos` | `["io"]` | `planned-binding` | Native macOS AppKit/SwiftUI bindings. |
 | `android_sdk` | `0.1.0` | `android` | `["io", "fs", "net"]` | `planned-binding` | Android NDK/Jetpack activity, intent, and UI bindings. |

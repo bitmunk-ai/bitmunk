@@ -13,12 +13,12 @@ pub fn vibe_is_template(tpl_id: Str) -> Bool {
     return tpl_id == "tracker" || tpl_id == "crm" || tpl_id == "saas" || tpl_id == "game";
 }
 
-@intent("Format an actionable error message with --git fallback when a vibe template dep cannot be fetched")
+@intent("Format an actionable error message with direct GitHub fallback when a vibe template dep cannot be fetched")
 fn vibe_dep_fetch_err(dep_name: Str, default_ver: Str, reason: Str) -> Str {
-    return "failed to resolve template dependency `" + dep_name + "@" + default_ver + "` (" + reason + "); retry online or run `acorn add " + dep_name + "@" + default_ver + " --git https://github.com/bitmunk-ai/acorns --tag " + dep_name + "-v" + default_ver + " --subdir packages/" + dep_name + "`";
+    return "failed to resolve template dependency `" + dep_name + "@" + default_ver + "` (" + reason + "); retry online or run `acorn add github.com/bitmunk-ai/acorns/packages/" + dep_name + "@" + default_ver + "`";
 }
 
-@intent("Import a bundled, cached, or remote package into the local Acorn store and append manifest and lock entries")
+@intent("Import a bundled, cached, registry, or direct GitHub package into the local Acorn store")
 fn vibe_attach_bundled_dep(dep_name: Str, default_ver: Str, allow_uses: List<Str>, acc: VibeDepAcc) -> VibeDepAcc {
     if acc.err != "" { return acc; }
     var dep_dir = self.store.store_find_bundled_pkg(dep_name);
@@ -47,7 +47,18 @@ fn vibe_attach_bundled_dep(dep_name: Str, default_ver: Str, allow_uses: List<Str
                     };
                 }
             },
-            .Err(e) => VibeDepAcc { deps: next_deps, lock: next_lock, err: vibe_dep_fetch_err(dep_name, default_ver, e) },
+            .Err(reg_err) => {
+                let gh_spec = "github.com/bitmunk-ai/acorns/packages/" + dep_name;
+                yield match self.direct.direct_fetch_github_pkg(gh_spec, default_ver, "") {
+                    .Ok(st) => {
+                        let rver = if st.version != "" { st.version } else { default_ver };
+                        next_deps.push(self.manifest.AcornDep { name: dep_name, alias: "", version: rver, path: "", git: st.lock_source, allow_uses: caps, allow_ffi: false });
+                        next_lock.push(self.manifest.AcornLockEntry { name: dep_name, version: rver, source: st.lock_source, merkle_sha256: st.sha, allow_uses: caps, allow_ffi: false });
+                        yield VibeDepAcc { deps: next_deps, lock: next_lock, err: "" };
+                    },
+                    .Err(_) => VibeDepAcc { deps: next_deps, lock: next_lock, err: vibe_dep_fetch_err(dep_name, default_ver, reg_err) },
+                };
+            },
         };
     }
     let dm = self.manifest.manifest_load(dep_dir);
@@ -278,10 +289,10 @@ test "templates_vibe generates all four templates and writes bundled manifest an
     assert_eq(gm.grants.len(), 2);
 }
 
-test "templates_vibe fails closed with --git hint when offline and deps are missing" with mock {
+test "templates_vibe fails closed with direct github.com hint when offline and deps are missing" with mock {
     env => { "ACORN_OFFLINE": "1", "ACORN_PACKAGES_DIR": "/tmp/acorn_missing_pkgs_xyz", "ACORN_STORE_DIR": "/tmp/acorn_missing_store_xyz", "BITMUNK_HOME": "/tmp/acorn_missing_home_xyz", "HOME": "/tmp/acorn_missing_home_xyz" },
 } {
     let dir = "/tmp/acorn_vibe_fail_unit"; let _ = fs.mkdir_all(dir);
     let err = vibe_write_manifest_and_lock(dir, "fail_trk", "none");
-    assert(err.contains("bm_json@0.1.1") && err.contains("--git https://github.com/bitmunk-ai/acorns"), "fail closed with git hint");
+    assert(err.contains("github.com/bitmunk-ai/acorns/packages/bm_json@0.1.1"), "fail closed with direct github.com hint");
 }

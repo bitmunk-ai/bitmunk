@@ -1,0 +1,203 @@
+module acorn.direct uses { fs, env, proc, crypto }
+
+
+@desc("Parsed Go-style GitHub package or template specifier")
+pub struct DirectGitHubSpec {
+    pub owner_repo: Str,
+    pub repo_url: Str,
+    pub subdir: Str,
+    pub leaf_name: Str,
+    pub version_or_ref: Str,
+    pub valid: Bool,
+}
+
+@intent("Return true when raw is a Go-style github.com package or template specifier")
+pub fn direct_is_github_spec(raw: Str) -> Bool {
+    let t = raw.trim();
+    return t.starts_with("github.com/") || t.starts_with("https://github.com/");
+}
+
+@intent("Extract the final path segment of a relative path")
+fn last_path_seg(rel: Str) -> Str {
+    let s = self.scan.path_strip_slash(rel);
+    var i = s.len() - 1;
+    while i >= 0 && s.slice(i, i + 1) != "/" { i = i - 1; }
+    return if i < 0 { s } else { s.slice(i + 1, s.len()) };
+}
+
+@intent("Parse github.com/<owner>/<repo>[/<subdir>][@<ver_or_ref>] into a DirectGitHubSpec")
+pub fn direct_parse_github_spec(raw: Str, explicit_ver: Str) -> DirectGitHubSpec {
+    let invalid = DirectGitHubSpec { owner_repo: "", repo_url: "", subdir: "", leaf_name: "", version_or_ref: "", valid: false };
+    var s = raw.trim();
+    if s.starts_with("https://") { s = s.slice(8, s.len()); }
+    if !s.starts_with("github.com/") { return invalid; }
+    var rest = s.slice(11, s.len());
+    var ver = explicit_ver.trim();
+    let at = self.remote.str_find(rest, "@");
+    if at >= 0 {
+        if ver == "" { ver = rest.slice(at + 1, rest.len()).trim(); }
+        rest = rest.slice(0, at);
+    }
+    rest = self.scan.path_strip_slash(rest);
+    if rest.contains("..") || rest.contains("\\") || rest.contains(" ") { return invalid; }
+    let s1 = self.remote.str_find(rest, "/");
+    if s1 <= 0 { return invalid; }
+    let owner = rest.slice(0, s1);
+    let after_owner = rest.slice(s1 + 1, rest.len());
+    let s2 = self.remote.str_find(after_owner, "/");
+    let repo_raw = if s2 >= 0 { after_owner.slice(0, s2) } else { after_owner };
+    let repo = if repo_raw.ends_with(".git") { repo_raw.slice(0, repo_raw.len() - 4) } else { repo_raw };
+    let subdir = if s2 >= 0 { self.scan.path_strip_slash(after_owner.slice(s2 + 1, after_owner.len())) } else { "" };
+    if owner == "" || repo == "" || !self.remote.remote_is_safe_subdir(subdir) { return invalid; }
+    let leaf = if subdir != "" { last_path_seg(subdir) } else { repo };
+    let pair = owner + "/" + repo;
+    return DirectGitHubSpec {
+        owner_repo: pair,
+        repo_url: "https://github.com/" + pair,
+        subdir: subdir,
+        leaf_name: leaf,
+        version_or_ref: ver,
+        valid: true,
+    };
+}
+
+@intent("Build ordered candidate GitHub codeload refs for a parsed DirectGitHubSpec")
+pub fn direct_candidate_refs(spec: DirectGitHubSpec) -> List<Str> {
+    var out: List<Str> = [];
+    let v = spec.version_or_ref.trim();
+    if v == "" {
+        out.push("HEAD");
+        return out;
+    }
+    let starts_digit = v.len() > 0 && "0123456789".contains(v.slice(0, 1));
+    if spec.subdir != "" {
+        if starts_digit {
+            out.push("refs/tags/" + spec.leaf_name + "-v" + v);
+            out.push("refs/tags/" + spec.subdir + "/v" + v);
+            out.push("refs/tags/v" + v);
+            out.push("refs/tags/" + v);
+        } else {
+            out.push("refs/tags/" + v);
+            out.push(v);
+        }
+    } else if starts_digit {
+        out.push("refs/tags/v" + v);
+        out.push("refs/tags/" + v);
+    } else {
+        out.push("refs/tags/" + v);
+        out.push(v);
+    }
+    return out;
+}
+
+@intent("Fetch a Go-style github.com package directly from codeload.github.com into the store")
+pub fn direct_fetch_github_pkg(raw_spec: Str, explicit_ver: Str, expected_sha: Str) -> Result<self.remote.RemoteStoredPkg, Str> {
+    if self.remote.remote_is_offline() {
+        return .Err("offline; cannot fetch `" + raw_spec + "`");
+    }
+    let spec = direct_parse_github_spec(raw_spec, explicit_ver);
+    if !spec.valid {
+        return .Err("E_INVALID_ARGS: invalid GitHub specifier `" + raw_spec + "` (expected github.com/<owner>/<repo>[/<subdir>][@<version>])");
+    }
+    let refs = direct_candidate_refs(spec);
+    var last_err = "E_FETCH_ERROR: failed to fetch `" + raw_spec + "`";
+    var i = 0;
+    while i < refs.len() {
+        let tar_url = "https://codeload.github.com/" + spec.owner_repo + "/tar.gz/" + refs[i];
+        match self.remote.remote_fetch_to_store(tar_url, spec.subdir, "", expected_sha) {
+            .Ok(st) => { return .Ok(st); },
+            .Err(e) => {
+                if e.contains("E_LOCKFILE_MISMATCH") || e.contains("E_MANIFEST_ERROR") || e.contains("E_INVALID_SUBDIR") {
+                    return .Err(e);
+                }
+                last_err = e;
+            },
+        }
+        i = i + 1;
+    }
+    return .Err(last_err);
+}
+
+@intent("Copy an extracted template directory into dest_dir rewriting package name and hydrating deps")
+pub fn direct_copy_template_dir(src_root: Str, dest_dir: Str, pkg_name: Str, is_init: Bool) -> Result<Unit, Str> {
+    if !fs.exists(src_root + "/acorn.bm") {
+        return .Err("template at `" + src_root + "` is missing acorn.bm");
+    }
+    let files = self.scan.man_sort_dedup_strs(self.manifest.man_collect_rel_files(src_root, "", [""]));
+    var i = 1;
+    while i < files.len() {
+        let rel = files[i];
+        let src_file = src_root + "/" + rel;
+        let dst_file = dest_dir + "/" + rel;
+        let parent = self.scan.path_dirname(dst_file);
+        fs.mkdir_all(parent)?;
+        if !is_init || !fs.exists(dst_file) {
+            if rel == "acorn.bm" {
+                var m = self.manifest.manifest_load(src_root);
+                m.name = pkg_name;
+                fs.write_str(dst_file, self.manifest.manifest_format_bm(m))?;
+            } else {
+                let data = fs.read_bytes(src_file)?;
+                fs.write_bytes(dst_file, data)?;
+            }
+        }
+        i = i + 1;
+    }
+    let h_st = self.hydrate.hydrate_tree(dest_dir, self.hydrate.hydrate_new_state());
+    if h_st.err_code != "" {
+        return .Err(h_st.err_code + ": " + h_st.err_msg);
+    }
+    return .Ok();
+}
+
+@intent("Fetch a remote GitHub template specifier, copy into dest_dir, rename package, and hydrate deps")
+pub fn direct_scaffold_github_template(dest_dir: Str, raw_spec: Str, pkg_name: Str, is_init: Bool) -> Result<Str, Str> {
+    let st = direct_fetch_github_pkg(raw_spec, "", "")?;
+    let tpl_dir = self.store.store_pkg_dir(st.sha);
+    direct_copy_template_dir(tpl_dir, dest_dir, pkg_name, is_init)?;
+    return .Ok(st.sha);
+}
+
+test "direct parses Go-style github.com specifiers builds candidate refs and copies templates offline" {
+    assert(direct_is_github_spec("github.com/bitmunk-ai/acorns/packages/bm_web_kit@0.6.0"));
+    assert(direct_is_github_spec("https://github.com/bitmunk-ai/acorns"));
+    assert(!direct_is_github_spec("bm_web_kit"));
+    let sp1 = direct_parse_github_spec("github.com/bitmunk-ai/acorns/packages/bm_web_kit@0.6.0", "");
+    assert(sp1.valid);
+    assert_eq(sp1.owner_repo, "bitmunk-ai/acorns");
+    assert_eq(sp1.subdir, "packages/bm_web_kit");
+    assert_eq(sp1.leaf_name, "bm_web_kit");
+    assert_eq(sp1.version_or_ref, "0.6.0");
+    let refs1 = direct_candidate_refs(sp1);
+    assert_eq(refs1[0], "refs/tags/bm_web_kit-v0.6.0");
+    assert_eq(refs1[1], "refs/tags/packages/bm_web_kit/v0.6.0");
+    assert_eq(refs1[2], "refs/tags/v0.6.0");
+    let sp2 = direct_parse_github_spec("https://github.com/acme/stripe_bm.git@1.2.3", "");
+    assert(sp2.valid && sp2.subdir == "" && sp2.leaf_name == "stripe_bm");
+    assert_eq(direct_candidate_refs(sp2)[0], "refs/tags/v1.2.3");
+    let sp3 = direct_parse_github_spec("github.com/acme/tpl", "");
+    assert(sp3.valid && direct_candidate_refs(sp3)[0] == "HEAD");
+    let sp4 = direct_parse_github_spec("github.com/acme/tpl@main", "");
+    assert_eq(direct_candidate_refs(sp4)[1], "main");
+    assert(!direct_parse_github_spec("github.com/onlyowner", "").valid);
+    assert(!direct_parse_github_spec("github.com/a/b/../evil", "").valid);
+    assert(direct_fetch_github_pkg("github.com/bad", "", "").is_err());
+    let tmp = proc.run("mktemp", ["-d", "/tmp/acorn_direct_unit_XXXXXX"]).unwrap_or("").trim();
+    assert(tmp != "");
+    let src_tpl = tmp + "/tpl_src"; let _ = fs.mkdir_all(src_tpl + "/src");
+    let _ = fs.write_str(src_tpl + "/acorn.bm", "Package {\n    name: \"orig_tpl\",\n    version: \"0.1.0\",\n    ai_profile: \"none\",\n    arch: Arch { max_file_lines: 500, max_fn_lines: 100 },\n    deps: [],\n}\n");
+    let _ = fs.write_str(src_tpl + "/acorn.lock.json", "{}\n");
+    let _ = fs.write_str(src_tpl + "/src/main.bm", "module main uses { io }\npub fn main() -> Int { println(\"hi\"); return 0; }\n");
+    let dst = tmp + "/my_new_app"; let _ = fs.mkdir_all(dst);
+    assert(direct_copy_template_dir(src_tpl, dst, "my_new_app", false).is_ok());
+    assert_eq(self.manifest.manifest_load(dst).name, "my_new_app");
+    assert(fs.exists(dst + "/src/main.bm"));
+    assert(direct_copy_template_dir(tmp + "/missing", dst, "x", false).is_err());
+    let _rm = proc.run("rm", ["-rf", tmp]);
+}
+
+test "direct_scaffold_github_template rejects offline remote fetches cleanly" with mock {
+    env => { "ACORN_OFFLINE": "1" },
+} {
+    assert(direct_scaffold_github_template("/tmp/acorn_direct_off_tpl", "github.com/bitmunk-ai/acorns/examples/vibe_tracker", "demo", false).is_err());
+}

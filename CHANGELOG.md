@@ -5,6 +5,24 @@ All notable changes to Bitmunk are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.5] - 2026-12-30
+
+### Added
+- **Go-Style Direct GitHub Packages & Templates (`core/acorn/src/direct.bm`)**:
+  - Added first-class `github.com/<owner>/<repo>[/<subdir>][@<version>]` (and `https://github.com/...`) resolution for `acorn add`, auto-resolving monorepo (`<leaf>-v<ver>`, `<subdir>/v<ver>`) and root (`v<ver>`) tags, reading the package name from `acorn.bm`, auto-scanning required capabilities when `--allow-uses` is omitted, hydrating transitive deps, and merging `Grant` entries.
+  - Added `--sha256 <hex64>` on `acorn add` for fail-closed Merkle verification on direct GitHub and `--git` installs.
+  - Added remote GitHub template scaffolding via `acorn new <dir> -t github.com/<owner>/<repo>[/<subdir>][@<ver>]` (and `acorn init`), rewriting `acorn.bm`'s package name and hydrating dependencies automatically so templates scale outside the compiler binary.
+  - Added automatic direct GitHub fallback for built-in vibe templates (`tracker`, `crm`, `saas`, `game`) and pinned official `bm_*@<ver>` packages when `acorns.bitmunk.ai` is unreachable.
+
+### Removed
+- **Removed Monolithic `index.json` Fallback (`core/acorn/src/remote.bm`)**:
+  - Replaced the single-file `index.json` fallback with scalable `go get`-style direct GitHub specifiers (`github.com/<owner>/<repo>[/<subdir>]@<ver>`).
+
+### Changed
+- **Agent Guidance & Version Sync (`skill/SKILL.md`)**:
+  - Updated `skill/SKILL.md` Section 5 to document the Go-style direct GitHub install/template workflow and `--sha256` verification.
+  - Bumped core toolchain (`bitmunk`, `acorn`, `bitmunk-core`), `bmdock`, core examples, docs, `skill/SKILL.md`, and installer references to `0.6.5`.
+
 ## [0.6.4] - 2026-12-30
 
 ### Added

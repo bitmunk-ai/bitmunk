@@ -53,6 +53,7 @@ pub fn ac_find_bundled_pkg(dep_name: Str) -> Str {
 
 @desc("Resolved add source details for writing acorn.bm and acorn.lock.json")
 struct AddResolved {
+    resolved_name: Str,
     sha: Str,
     ver: Str,
     lock_src: Str,
@@ -75,48 +76,77 @@ fn ac_split_name_ver(raw: Str, explicit_ver: Str) -> List<Str> {
     return [raw, explicit_ver];
 }
 
-@intent("Resolve an acorn add dependency from local path, git/tarball URL, or registry")
-fn ac_resolve_add(proj_dir: Str, dep_name: Str, dep_path: Str, dep_git: Str, dep_tag: Str, dep_subdir: Str, dep_ver: Str, use_store: Bool, caps_in: List<Str>) -> AddResolved {
+@intent("Build an AddResolved error sentinel")
+fn ac_add_err(ver: Str, caps: List<Str>, code: Str, msg: Str) -> AddResolved {
+    return AddResolved { resolved_name: "", sha: "", ver: ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: code, err_msg: msg };
+}
+
+@intent("Finalize a fetched store package resolving its manifest name and optional scanned capabilities")
+fn ac_finish_direct_store(fallback_name: Str, dep_ver: Str, st: self.remote.RemoteStoredPkg, caps_in: List<Str>, set_git: Bool) -> AddResolved {
+    let pkg_dir = self.store.store_pkg_dir(st.sha);
+    let dm = self.manifest.manifest_load(pkg_dir);
+    let rname = if dm.found && dm.name != "" { dm.name } else { fallback_name };
+    let v = if dep_ver != "" { dep_ver } else if dm.found && dm.version != "" { dm.version } else { st.version };
+    let caps = if caps_in.len() <= 1 { self.publish.pub_scan_package(pkg_dir).capabilities } else { caps_in };
+    let mgit = if set_git { st.lock_source } else { "" };
+    return AddResolved { resolved_name: rname, sha: st.sha, ver: v, lock_src: st.lock_source, man_path: "", man_git: mgit, caps: caps, stored: true, err_code: "", err_msg: "" };
+}
+
+@intent("Resolve an acorn add dependency from Go-style GitHub spec, local path, git/tarball URL, or registry")
+fn ac_resolve_add(proj_dir: Str, raw_spec: Str, dep_name: Str, dep_path: Str, dep_git: Str, dep_tag: Str, dep_subdir: Str, dep_ver: Str, dep_sha: Str, use_store: Bool, caps_in: List<Str>) -> AddResolved {
     var caps = caps_in;
+    if dep_path == "" && dep_git == "" && self.direct.direct_is_github_spec(raw_spec) {
+        return match self.direct.direct_fetch_github_pkg(raw_spec, dep_ver, dep_sha) {
+            .Ok(st) => ac_finish_direct_store(dep_name, dep_ver, st, caps, true),
+            .Err(e) => ac_add_err(dep_ver, caps, if e.contains("E_LOCKFILE_MISMATCH") { "E_LOCKFILE_MISMATCH" } else { "E_FETCH_ERROR" }, e),
+        };
+    }
     if dep_git != "" {
-        return match self.remote.remote_fetch_to_store(dep_git, dep_subdir, dep_tag, "") {
-            .Ok(st) => {
-                let v = if dep_ver != "" { dep_ver } else { st.version };
-                yield AddResolved { sha: st.sha, ver: v, lock_src: st.lock_source, man_path: "", man_git: st.lock_source, caps: caps, stored: true, err_code: "", err_msg: "" };
-            },
-            .Err(e) => AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: if e.contains("E_LOCKFILE_MISMATCH") { "E_LOCKFILE_MISMATCH" } else { "E_FETCH_ERROR" }, err_msg: e },
+        return match self.remote.remote_fetch_to_store(dep_git, dep_subdir, dep_tag, dep_sha) {
+            .Ok(st) => ac_finish_direct_store(dep_name, dep_ver, st, caps, true),
+            .Err(e) => ac_add_err(dep_ver, caps, if e.contains("E_LOCKFILE_MISMATCH") { "E_LOCKFILE_MISMATCH" } else { "E_FETCH_ERROR" }, e),
         };
     }
     if dep_path == "" {
         let local = ac_find_bundled_pkg(dep_name);
         if local != "" {
-            return ac_resolve_add(proj_dir, dep_name, local, "", "", "", dep_ver, true, caps);
+            return ac_resolve_add(proj_dir, dep_name, dep_name, local, "", "", "", dep_ver, dep_sha, true, caps);
         }
         if self.remote.remote_is_offline() {
-            return AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: "E_REGISTRY_NOT_CONFIGURED", err_msg: "offline and `" + dep_name + "` not found locally; pass --path <dir> or --git <url>" };
+            return ac_add_err(dep_ver, caps, "E_REGISTRY_NOT_CONFIGURED", "offline and `" + dep_name + "` not found locally; pass --path <dir>, --git <url>, or github.com/<owner>/<repo>@<ver>");
         }
         return match self.remote.remote_lookup_pkg(dep_name, dep_ver) {
             .Ok(meta) => {
                 if caps.len() <= 1 { caps = meta.capabilities; }
                 let fetch_url = if meta.tarball_url != "" { meta.tarball_url } else { meta.repository };
+                let exp_sha = if dep_sha != "" { dep_sha } else { meta.merkle_sha256 };
                 if fetch_url == "" {
-                    yield AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: "E_FETCH_ERROR", err_msg: "registry entry `" + dep_name + "` has no tarball_url or repository" };
+                    yield ac_add_err(dep_ver, caps, "E_FETCH_ERROR", "registry entry `" + dep_name + "` has no tarball_url or repository");
                 } else {
-                    yield match self.remote.remote_fetch_to_store(fetch_url, meta.subdir, meta.git_ref, meta.merkle_sha256) {
+                    yield match self.remote.remote_fetch_to_store(fetch_url, meta.subdir, meta.git_ref, exp_sha) {
                         .Ok(st) => {
                             let v = if dep_ver != "" { dep_ver } else if meta.version != "" { meta.version } else { st.version };
-                            yield AddResolved { sha: st.sha, ver: v, lock_src: st.lock_source, man_path: "", man_git: "", caps: caps, stored: true, err_code: "", err_msg: "" };
+                            yield AddResolved { resolved_name: dep_name, sha: st.sha, ver: v, lock_src: st.lock_source, man_path: "", man_git: "", caps: caps, stored: true, err_code: "", err_msg: "" };
                         },
-                        .Err(e) => AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: if e.contains("E_LOCKFILE_MISMATCH") { "E_LOCKFILE_MISMATCH" } else { "E_FETCH_ERROR" }, err_msg: e },
+                        .Err(e) => ac_add_err(dep_ver, caps, if e.contains("E_LOCKFILE_MISMATCH") { "E_LOCKFILE_MISMATCH" } else { "E_FETCH_ERROR" }, e),
                     };
                 }
             },
-            .Err(e) => AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: "E_REGISTRY_NOT_CONFIGURED", err_msg: "failed to resolve `" + dep_name + "` from registry: " + e },
+            .Err(e) => {
+                if dep_name.starts_with("bm_") && dep_ver != "" {
+                    let gh_spec = "github.com/bitmunk-ai/acorns/packages/" + dep_name;
+                    match self.direct.direct_fetch_github_pkg(gh_spec, dep_ver, dep_sha) {
+                        .Ok(st) => { return ac_finish_direct_store(dep_name, dep_ver, st, caps, true); },
+                        .Err(de) => { let _d = de.len(); },
+                    }
+                }
+                yield ac_add_err(dep_ver, caps, "E_REGISTRY_NOT_CONFIGURED", "failed to resolve `" + dep_name + "` from registry (" + e + "); if acorns.bitmunk.ai is blocked, run `acorn add github.com/<owner>/<repo>[/<subdir>]@<version>`");
+            },
         };
     }
     let resolved = self.manifest.manifest_resolve_dep_dir(proj_dir, dep_path);
     if !fs.is_dir(resolved) {
-        return AddResolved { sha: "", ver: dep_ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: "E_DEP_NOT_FOUND", err_msg: "dependency `" + dep_name + "` path `" + resolved + "` does not exist" };
+        return ac_add_err(dep_ver, caps, "E_DEP_NOT_FOUND", "dependency `" + dep_name + "` path `" + resolved + "` does not exist");
     }
     var ver = dep_ver;
     if ver == "" { let dm = self.manifest.manifest_load(resolved); if dm.found { ver = dm.version; } }
@@ -125,17 +155,19 @@ fn ac_resolve_add(proj_dir: Str, dep_name: Str, dep_path: Str, dep_git: Str, dep
     if use_store {
         match self.store.store_import_dir(resolved) {
             .Ok(imported_sha) => { sha = imported_sha; lock_src = "store:" + imported_sha; man_path = ""; },
-            .Err(e) => { return AddResolved { sha: "", ver: ver, lock_src: "", man_path: "", man_git: "", caps: caps, stored: false, err_code: "E_STORE_ERROR", err_msg: e }; },
+            .Err(e) => { return ac_add_err(ver, caps, "E_STORE_ERROR", e); },
         }
     }
-    return AddResolved { sha: sha, ver: ver, lock_src: lock_src, man_path: man_path, man_git: "", caps: caps, stored: use_store, err_code: "", err_msg: "" };
+    return AddResolved { resolved_name: dep_name, sha: sha, ver: ver, lock_src: lock_src, man_path: man_path, man_git: "", caps: caps, stored: use_store, err_code: "", err_msg: "" };
 }
 
-@intent("Add or update a dependency in acorn.bm from path, git URL, or Acorn registry")
-pub fn cmd_add_ex(proj_dir: Str, dep_name_in: Str, dep_path: Str, dep_git: Str, dep_tag: Str, dep_subdir: Str, dep_ver_in: Str, use_store: Bool, allow_uses: List<Str>, json: Bool) -> Int {
+@intent("Add or update a dependency in acorn.bm from Go-style GitHub spec, path, git URL, or registry")
+pub fn cmd_add_ex(proj_dir: Str, dep_name_in: Str, dep_path: Str, dep_git: Str, dep_tag: Str, dep_subdir: Str, dep_ver_in: Str, dep_sha: Str, use_store: Bool, allow_uses: List<Str>, json: Bool) -> Int {
+    let is_gh = dep_path == "" && dep_git == "" && self.direct.direct_is_github_spec(dep_name_in);
     let nv = ac_split_name_ver(dep_name_in, dep_ver_in);
-    let dep_name = nv[0]; let dep_ver = nv[1];
-    if dep_name == "" {
+    let dep_name0 = if is_gh { self.direct.direct_parse_github_spec(dep_name_in, dep_ver_in).leaf_name } else { nv[0] };
+    let dep_ver = nv[1];
+    if dep_name_in.trim() == "" || (!is_gh && dep_name0 == "") {
         self.templates.ac_emit_err("E_INVALID_ARGS", "missing dependency name for `acorn add`", proj_dir, json);
         return 1;
     }
@@ -151,11 +183,12 @@ pub fn cmd_add_ex(proj_dir: Str, dep_name_in: Str, dep_path: Str, dep_git: Str, 
         ci = ci + 1;
     }
     let init_caps = self.scan.man_sort_dedup_strs(raw_caps);
-    let res = ac_resolve_add(proj_dir, dep_name, dep_path, dep_git, dep_tag, dep_subdir, dep_ver, use_store, init_caps);
+    let res = ac_resolve_add(proj_dir, dep_name_in, dep_name0, dep_path, dep_git, dep_tag, dep_subdir, dep_ver, dep_sha, use_store, init_caps);
     if res.err_code != "" {
         self.templates.ac_emit_err(res.err_code, res.err_msg, bm_path, json);
         return 1;
     }
+    let dep_name = if res.resolved_name != "" { res.resolved_name } else { dep_name0 };
     let added_dir = if res.stored { self.store.store_pkg_dir(res.sha) } else { self.manifest.manifest_resolve_dep_dir(proj_dir, res.man_path) };
     let h_st = self.hydrate.hydrate_tree(added_dir, self.hydrate.hydrate_new_state());
     if h_st.err_code != "" {
@@ -188,7 +221,7 @@ pub fn cmd_add_ex(proj_dir: Str, dep_name_in: Str, dep_path: Str, dep_git: Str, 
 
 @intent("Add or update a local or registry dependency in acorn.bm")
 pub fn cmd_add(proj_dir: Str, dep_name: Str, dep_path: Str, dep_ver: Str, use_store: Bool, allow_uses: List<Str>, json: Bool) -> Int {
-    return cmd_add_ex(proj_dir, dep_name, dep_path, "", "", "", dep_ver, use_store, allow_uses, json);
+    return cmd_add_ex(proj_dir, dep_name, dep_path, "", "", "", dep_ver, "", use_store, allow_uses, json);
 }
 
 @intent("Recursively verify or hydrate local store entries for all direct and transitive dependencies")
@@ -410,6 +443,8 @@ test "commands add store-backed deps install lock tree and handle missing regist
     assert(!self.store.store_has(rsha), "not stored yet");
     assert_eq(cmd_install(happ, true), 0);
     assert(self.store.store_has(rsha), "hydrated by cmd_install");
+    assert_eq(cmd_add_ex(happ, "rpkg_direct", "", "file://" + rtar, "", "", "", rsha, false, [""], true), 0);
+    assert_eq(cmd_add_ex(happ, "rpkg_badsha", "", "file://" + rtar, "", "", "", "0000000000000000000000000000000000000000000000000000000000000000", false, [""], true), 1);
     let _rm_h = proc.run("rm", ["-rf", htmp]);
     assert_eq(cmd_verify("/nonexistent/acorn", app_dir, true), 0);
     assert_eq(cmd_verify("/nonexistent/acorn", root + "/missing_app", true), 1);
