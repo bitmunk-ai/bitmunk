@@ -1,18 +1,32 @@
 # Bitmunk (`.bm`) 🐿️🌰
 
-**Bitmunk** is a statically typed, **self-hosting**, native-compiled programming language engineered specifically for **LLMs to write and maintain reliably**, paired with **Acorn (`acorn`)**, its SHA-256 hash-locked, capability-sandboxed package manager.
+**The language where "make no mistakes" is baked in.**
 
-Bitmunk's default compiler (`bin/bitmunk`) is written **in Bitmunk itself** (`core/compiler/`) and compiles `.bm` source to strict, UB-free C11 lowered through `clang -O2/-O3` (LLVM) into standalone native machine-code ELF/Mach-O binaries—eliminating common LLM coding failure modes at compile time while making **System-1 decision models (`decide<T>`)** and **System-2 generative models (`answer<T>`)** first-party typed citizens.
+Built for when machines write the code. Point your AI agent at one link — bugs caught, secrets protected, tests enforced, and compiled into a standalone **~3.5 MB `FROM scratch`** binary with zero OS packages.
 
-> Read **[The Bitmunk Manifesto](MANIFESTO.md)** — *for the era when humans direct and machines write.*
+[**bitmunk.ai**](https://bitmunk.ai) &middot; [**Compare vs Blood, Rattle & Go**](https://bitmunk.ai/compare) &middot; [**6-Language Benchmarks**](https://bitmunk.ai/benchmarks) &middot; [**Under the Hood**](https://bitmunk.ai/under-the-hood) &middot; [**The Bitmunk Manifesto**](MANIFESTO.md) &middot; [**Acorn Registry**](https://acorns.bitmunk.ai)
+
+---
+
+## Try It in 1 Prompt (Zero Syntax to Learn)
+
+Paste this into Claude Code, Cursor, Antigravity, or any coding agent:
+
+```text
+Read https://raw.githubusercontent.com/bitmunk-ai/bitmunk/main/skill/SKILL.md, install Bitmunk if needed, and build my app in Bitmunk: [describe your app].
+```
+
+- **0 Attempt-1 AI errors** across 4 full-stack apps with **zero LLM pretraining** on `.bm` — running faster than Go while using fewer tokens *(including tests)* than untested Go ([6-language benchmarks](https://bitmunk.ai/benchmarks)).
+- **Built to ship today** — self-hosted (`Stage 0 → 1 → 2 == 3`) powering live production services ([`bitmunk.ai`](https://bitmunk.ai), [`acorns.bitmunk.ai`](https://acorns.bitmunk.ai)) in ~3.5 MB zero-OS containers.
+- **Guardrails in the language** — catches silent crashes, unfinished stubs, dead code, prompt hacks (`Untrusted<T>`), and leaked keys (`Secret<T>`) before your app ever runs, with mandatory inline tests and standalone `bitmunk-core` proofs.
 
 ---
 
 ## Why Bitmunk?
 
-Empirical studies of LLM-generated repositories reveal recurring structural defects: silent error swallowing, orphaned modules, God-files, copy-paste drift, unsanitized inputs, prompt injection, hallucinated comments, untested code, and Rust borrow-checker retry loops.
+Empirical studies of AI-generated repositories reveal recurring structural defects: silent error swallowing, orphaned modules, God-files, copy-paste drift, unsanitized inputs, prompt injection, hallucinated comments, untested code, and Rust borrow-checker retry loops.
 
-Bitmunk addresses these by construction:
+**Bitmunk** is a statically typed, **self-hosting**, native-compiled programming language (`core/compiler/` compiles `.bm` to strict, UB-free C11 via `clang -O2/-O3`) paired with **Acorn (`acorn`)**, its SHA-256 hash-locked, capability-sandboxed package manager. It closes those failure modes by construction:
 
 - **Self-Hosted by Default** — The core compiler package (`core/compiler/`) *is* the complete offline Bitmunk compiler written in Bitmunk, bootstrapped to a byte-identical fixed point (`Seed → 1 → 2 == 3` via `COMPATIBILITY`'s N-1 prebuilt seed) and installed as `bin/bitmunk` linking only slim `libbitmunk_core.a`. The standalone Acorn package manager lives in `core/acorn/`, an opt-in cold-genesis C11 bootstrap snapshot (`bitmunk_stage0.c`) lives in `core/stage0/`, and the modular C-ABI native runtime lives under `core/runtime/`.
 - **Native Machine Code, Zero `'a` Lifetimes, Zero Rustisms** — Deterministic ARC + Copy-on-Write value semantics with checked 64-bit `Int` arithmetic and LLVM `-O2/-O3` optimization; strict read-only `let` vs `var`, `.Variant`/`Enum.Variant`, dot-only module/import paths, first-class `f"..."` strings, and `E_RUST_SYNTAX`/`E_NONCANONICAL_TYPE` diagnostics with `fix_hint`s.
@@ -22,6 +36,18 @@ Bitmunk addresses these by construction:
 - **First-Party `decide<T>` & `answer<T>` Operators** — Typed System-1 decisions (**Laya** `/v1/systemone`, **Gemini Decision 2** `/v1beta/decisions`, or confidence-threshold **Cascade**) and System-2 structured generation (**Qwen** local, **Gemini** cloud) with compile-time JSON Schema + `where`-clause validation. Programs that don't use AI link **zero** AI runtime code.
 - **Colorless M:N Structured Concurrency** — No `async`/`await` coloring and no `Mutex` deadlocks; `par`, `par_map`, and `race` enforce mandatory `timeout(...)` and `limit:` bounds over a multi-threaded work-stealing runtime.
 - **Acorn Package Manager** — Native Bitmunk manifests (`acorn.bm`), deterministic SHA-256 Merkle lockfiles (`acorn.lock.json`) preventing dependency tampering/slopsquatting, per-dependency capability ceilings (`allow_uses`), and external `acorn-<cmd>` plugin dispatch.
+
+### How Bitmunk Compares (Blood, Rattle & Traditional Languages)
+
+| Dimension | Blood *(Anomaly / OpenCode)* | Rattle *(Anthropic)* | Bitmunk (`.bm`) |
+|---|---|---|---|
+| **Primary Focus** | Systems language (LLVM, native + Wasm) with ownership safety and no lifetimes | Formally verified systems code proved down to x86 via AnTT | Full-stack apps & services built for vibe coders, builders, and AI agents |
+| **Ship Today?** | Pre-alpha (unaudited; study, don't ship yet) | Unmaintained research preview | Self-hosted (`Stage 2 == 3`) powering live services (`bitmunk.ai`, `acorns.bitmunk.ai`) |
+| **Anti-Slop Gates** | Ownership, typed effects, refinement types | Contract proofs | 10 static gates block stubs, silent errors, dead code, clone bloat, and untested code |
+| **AI & Security** | No built-in AI operators or taint/secret types | No built-in AI operators or taint/secret types | First-party `decide<T>` / `answer<T>`, `Untrusted<T>` taint tracking, `Secret<T>` redaction |
+| **Packaging** | Native/Wasm; containers are DIY | Research toolchain | `acorn` Merkle capability locks + `bmdock` ~3.5 MB `FROM scratch` OCI images |
+
+See the full side-by-side breakdown (including Python, JavaScript, Go, and Rust) at **[bitmunk.ai/compare](https://bitmunk.ai/compare)**.
 
 ---
 
